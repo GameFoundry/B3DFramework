@@ -505,6 +505,93 @@ void Texture::Relocate(Texture& target)
 		mBindlessSlots.Retarget(*previousNativeResource, *GetGpuResource());
 }
 
+void Texture::SetResidentMipLevel(u32 mipLevel)
+{
+	ASSERT_IF_NOT_RENDER_THREAD;
+
+	if(!B3D_ENSURE_LOG(mPageTable != nullptr || mipLevel == 0, "Cannot set resident mip level {0} of texture '{1}', which isn't virtual.", mipLevel, mName))
+		return;
+
+	if(!B3D_ENSURE_LOG(mipLevel <= mProperties.MipMapCount, "Resident mip level {0} of texture '{1}' is out of range. Valid range is [0, {2}].", mipLevel, mName, mProperties.MipMapCount))
+		return;
+
+#if B3D_BUILD_TYPE_DEVELOPMENT
+	if(mPageTable != nullptr)
+	{
+		const GpuVirtualTextureLayout& layout = mPageTable->GetTextureLayout();
+		bool isCommitted = !layout.HasSharedTail || mPageTable->IsCommitted(layout.GetMipLevelPages(0, layout.FirstTailMipLevel));
+		for(u32 arrayLayer = 0; arrayLayer < mProperties.GetFaceCount() && isCommitted; arrayLayer++)
+			isCommitted = mPageTable->IsCommitted(layout.GetMipChainPages(arrayLayer, mipLevel));
+
+		if(!B3D_ENSURE_LOG(isCommitted, "Cannot make mip level {0} of the virtual texture '{1}' resident, since some pages of it or of coarser mip levels have no memory. Commit them first.", mipLevel, mName))
+			return;
+	}
+#endif
+
+	if(mipLevel == mResidentMipLevel)
+		return;
+
+	mResidentMipLevel = mipLevel;
+	mBindlessSlots.Refresh();
+	NotifyResidentMipLevelChanged();
+}
+
+u32 Texture::ClampToResidentMipLevel(const TextureSurface& surface) const
+{
+	if(mResidentMipLevel <= surface.MipLevel)
+		return surface.MipLevel;
+
+	const u32 lastMipLevel = surface.MipLevel + surface.MipLevelCount - 1;
+#if B3D_BUILD_TYPE_DEVELOPMENT
+	if(mResidentMipLevel > lastMipLevel)
+		B3D_LOG(Error, LogTexture, "A view of mip levels [{0}, {1}] of the virtual texture '{2}' samples mip levels without memory, since its resident mip level is {3}.", surface.MipLevel, lastMipLevel, mName, mResidentMipLevel);
+#endif
+
+	return std::min(mResidentMipLevel, lastMipLevel);
+}
+
+#if B3D_BUILD_TYPE_DEVELOPMENT
+bool Texture::ValidateCommitted(u32 mipLevel, u32 firstArrayLayer, u32 arrayLayerCount, const PixelVolume& volume) const
+{
+	if(mPageTable == nullptr)
+		return true;
+
+	const GpuVirtualTextureLayout& layout = mPageTable->GetTextureLayout();
+	bool isCommitted = true;
+	for(u32 arrayLayer = firstArrayLayer; arrayLayer < firstArrayLayer + arrayLayerCount && isCommitted; arrayLayer++)
+	{
+		if(mipLevel >= layout.FirstTailMipLevel)
+		{
+			isCommitted = mPageTable->IsCommitted(layout.GetMipLevelPages(arrayLayer, mipLevel));
+			continue;
+		}
+
+		// The tiles the volume touches. Within a row of tiles, pages are consecutive.
+		const Vector3I& tileSize = layout.TileSize;
+		const Vector3I firstTile((i32)volume.Left / tileSize.X, (i32)volume.Top / tileSize.Y, (i32)volume.Front / tileSize.Z);
+		const Vector3I endTile(((i32)volume.Right + tileSize.X - 1) / tileSize.X, ((i32)volume.Bottom + tileSize.Y - 1) / tileSize.Y, ((i32)volume.Back + tileSize.Z - 1) / tileSize.Z);
+		for(i32 tileZ = firstTile.Z; tileZ < endTile.Z && isCommitted; tileZ++)
+		{
+			for(i32 tileY = firstTile.Y; tileY < endTile.Y && isCommitted; tileY++)
+			{
+				const u32 firstPageIndex = layout.GetPageIndex(arrayLayer, mipLevel, Vector3I(firstTile.X, tileY, tileZ));
+				isCommitted = mPageTable->IsCommitted(GpuPageRange(firstPageIndex, (u32)(endTile.X - firstTile.X)));
+			}
+		}
+	}
+
+	return B3D_ENSURE_LOG(isCommitted, "Cannot access mip level {0} of array layers [{1}, {2}] of the virtual texture '{3}', since some of its pages have no memory. Commit them first.", mipLevel,
+		firstArrayLayer, firstArrayLayer + arrayLayerCount - 1, mName);
+}
+
+bool Texture::ValidateCommitted(u32 mipLevel, u32 arrayLayer) const
+{
+	u32 width, height, depth;
+	PixelUtility::GetSizeForMipLevel(mProperties.Width, mProperties.Height, mProperties.Depth, mipLevel, width, height, depth);
+	return ValidateCommitted(mipLevel, arrayLayer, 1, PixelVolume(0, 0, 0, width, height, depth));
+}
+#endif
+
 void Texture::SetCurrentAllocation(const GpuAllocation& allocation)
 {
 	if(mIsAllocationOwner)
@@ -535,6 +622,7 @@ void Texture::Initialize()
 		{
 			const GpuPageTableFlags pageTableFlags = mProperties.Usage.IsSet(TextureUsageFlag::Bindless) ? GpuPageTableFlag::Bindless : GpuPageTableFlag::None;
 			mPageTable = B3DMakeUnique<GpuPageTable>(device, *GetGpuResource(), layout, *pagePool, pageTableFlags);
+			mResidentMipLevel = mProperties.MipMapCount;
 		}
 	}
 
@@ -763,6 +851,9 @@ void TextureUtility::Write(const TShared<Texture>& texture, const PixelData& sou
 	const IGpuResource* const gpuResource = texture->GetGpuResource();
 	const bool hasQueuedTransfers = gpuResource != nullptr && gpuResource->HasQueuedTransfers();
 
+	// Pages committed since mappings of a virtual texture were queued may have no memory yet
+	const bool hasQueuedPageMappingAdds = gpuResource != nullptr && gpuResource->HasQueuedPageMappingAdds();
+
 	// Check is the GPU currently reading or writing from the image
 	const u32 subresourceIndex = textureProperties.MapToSubresourceIndex(arrayLayer, mipLevel);
 	const u32 subresourceUseCount = texture->GetUseCount(subresourceIndex);
@@ -770,7 +861,7 @@ void TextureUtility::Write(const TShared<Texture>& texture, const PixelData& sou
 
 	// Try direct mapping if texture supports it
 	void* mappedMemory = texture->GetMappedMemory();
-	if(mappedMemory != nullptr && !hasQueuedTransfers)
+	if(mappedMemory != nullptr && !hasQueuedTransfers && !hasQueuedPageMappingAdds)
 	{
 		const bool isBound = subresourceBoundCount > 0;
 
@@ -864,12 +955,15 @@ void TextureUtility::Read(const TShared<Texture>& texture, PixelData& destinatio
 	const IGpuResource* const gpuResource = texture->GetGpuResource();
 	const bool hasQueuedTransfers = gpuResource != nullptr && gpuResource->HasQueuedTransfers();
 
+	// Pages committed since mappings of a virtual texture were queued may have no memory yet
+	const bool hasQueuedPageMappingAdds = gpuResource != nullptr && gpuResource->HasQueuedPageMappingAdds();
+
 	// Check is the GPU currently writing to the texture
 	const GpuQueueMask subresourceWriteUseMask = texture->GetUseMask(mipLevel, arrayLayer, GpuAccessFlag::Write);
 
 	// If memory is host visible try mapping it directly
 	void* mappedMemory = texture->GetMappedMemory();
-	if(mappedMemory != nullptr)
+	if(mappedMemory != nullptr && !hasQueuedPageMappingAdds)
 	{
 		// Note: Even if GPU isn't currently using the buffer, but the buffer supports GPU writes, we consider it as
 		// being used because the write could have completed yet still not visible, so we need to wait for any

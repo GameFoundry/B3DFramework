@@ -456,6 +456,12 @@ namespace b3d
 		 */
 		void Retarget(IGpuResource& previousNativeResource, IGpuResource& nativeResource);
 
+		/**
+		 * Rewrites every slot from its view, after a property the views depend on changed, such as the resident mip level of a virtual
+		 * texture (see render::Texture::SetResidentMipLevel()). The slots keep their indices. See GpuBindlessHeaps::UpdateResourceSlot().
+		 */
+		void Refresh();
+
 		/** Returns the index of the default view's slot, or kGpuBindlessInvalidIndex if not registered. */
 		u32 GetDefaultIndex() const { return mDefaultIndex; }
 

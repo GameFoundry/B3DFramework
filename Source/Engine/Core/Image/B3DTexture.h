@@ -651,6 +651,23 @@ namespace b3d
 			/** Returns the page table of a virtual texture (see TextureUsageFlag::Virtual), or null if the texture isn't virtual or initialized. */
 			GpuPageTable* GetPageTable() const { return mPageTable.get(); }
 
+			/** Returns the finest mip level shaders sample, see SetResidentMipLevel(). */
+			u32 GetResidentMipLevel() const { return mResidentMipLevel; }
+
+			/**
+			 * Sets the finest mip level that shaders sample a virtual texture at. Sampling clamps the level of detail to it, through parameter
+			 * sets and bindless slots, while the mip levels and dimensions shaders see stay those of the whole texture. Loads of a texel aren't
+			 * clamped: shaders that load from a virtual texture must clamp the mip level themselves. Storage views ignore the level.
+			 *
+			 * Every page of @p mipLevel and the coarser mip levels, in every array layer, must be committed. A virtual texture starts at its
+			 * coarsest mip level, and textures that aren't virtual stay at mip level 0.
+			 *
+			 * Parameter sets bound after the call sample with the new level. Bindless slots change at the end of the frame, and work recorded
+			 * before then reads with the previous level, so the pages of a mip level this call stops sampling may be decommitted in the same
+			 * frame (see GpuPageTable::Decommit()).
+			 */
+			void SetResidentMipLevel(u32 mipLevel);
+
 			/**
 			 * Returns true if the texture is fixed to the memory it was created at. Such a texture never recreates its native resource or
 			 * moves to other memory.
@@ -694,6 +711,13 @@ namespace b3d
 			 * they recorded. See GpuMemoryDefragmenter.
 			 */
 			void Relocate(Texture& target);
+
+			/**
+			 * Returns the first mip level of @p surface, raised to the resident mip level (see SetResidentMipLevel()) but no higher than the
+			 * last mip level of @p surface. Backends set it as the minimum level of detail of a sampled view of @p surface, which must be
+			 * resolved (see TextureProperties::ResolveSurface()). Development builds log an error if no mip level of @p surface is resident.
+			 */
+			u32 ClampToResidentMipLevel(const TextureSurface& surface) const;
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
 			/**
@@ -764,6 +788,26 @@ namespace b3d
 			static TShared<Texture> kNormal;
 
 		protected:
+			friend class b3d::GpuTransferQueue;
+			friend class GpuCommandBuffer;
+
+			/**
+			 * Called after SetResidentMipLevel() changed the resident mip level. Backends whose parameter sets don't pick up the changed
+			 * sampled views on their own make them do so here.
+			 */
+			virtual void NotifyResidentMipLevelChanged() { }
+
+#if B3D_BUILD_TYPE_DEVELOPMENT
+			/**
+			 * Returns true if the texels of @p volume, in mip level @p mipLevel of @p arrayLayerCount array layers from @p firstArrayLayer,
+			 * have memory. Always true for a texture that isn't virtual. Logs an error if it returns false.
+			 */
+			bool ValidateCommitted(u32 mipLevel, u32 firstArrayLayer, u32 arrayLayerCount, const PixelVolume& volume) const;
+
+			/** Same as ValidateCommitted(u32, u32, u32, const PixelVolume&), for the whole mip level @p mipLevel of array layer @p arrayLayer. */
+			bool ValidateCommitted(u32 mipLevel, u32 arrayLayer) const;
+#endif
+
 			/************************************************************************/
 			/* 								TEXTURE VIEW                      		*/
 			/************************************************************************/
@@ -808,6 +852,7 @@ namespace b3d
 
 			u32 mFrameGraphResourceIndex = ~0u; /**< See SetFrameGraphResourceIndex(). */
 			TUnique<GpuPageTable> mPageTable; /**< See GetPageTable(). */
+			u32 mResidentMipLevel = 0; /**< See SetResidentMipLevel(). */
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
 			u32 mFrameGraphId = 0; /**< See SetFrameGraphId(). */

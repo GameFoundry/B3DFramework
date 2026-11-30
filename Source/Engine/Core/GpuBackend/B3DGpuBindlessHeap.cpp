@@ -633,6 +633,20 @@ void GpuBindlessResourceSlots::Retarget(IGpuResource& previousNativeResource, IG
 		mHeaps->GetDevice().UnpinResource(previousNativeResource);
 }
 
+void GpuBindlessResourceSlots::Refresh()
+{
+	ASSERT_IF_NOT_RENDER_THREAD;
+
+	if(mHeaps == nullptr)
+		return;
+
+	if(mDefaultIndex != kGpuBindlessInvalidIndex)
+		mHeaps->UpdateResourceSlot(mDefaultIndex, mDefaultView, this, nullptr);
+
+	for(const ViewSlot& viewSlot : mViewSlots)
+		mHeaps->UpdateResourceSlot(viewSlot.Index, viewSlot.View, this, nullptr);
+}
+
 u32 GpuBindlessResourceSlots::GetOrCreateIndex(const GpuBindlessResourceView& view)
 {
 	ASSERT_IF_NOT_RENDER_THREAD;

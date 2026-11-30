@@ -25,7 +25,7 @@ namespace b3d
 	 * slot. The CPU can't access the pages through mapped memory until then, so GpuBufferUtility::Write() and Read() go through a staging
 	 * buffer meanwhile. TryCommitImmediately() maps them before it returns, where the device supports it.
 	 *
-	 * Decommitted memory stays mapped until the GPU finishes the current frame, since work submitted before may still use it. Until then the
+	 * Decommitted memory stays mapped until the GPU finishes the current frame, since work of that frame may still use it. Until then the
 	 * pages have a pending removal, and only a commit from the page pool that gives them their old memory back is accepted.
 	 *
 	 * @note	Thread safe.
@@ -75,8 +75,8 @@ namespace b3d
 		bool TryCommit(u32 firstPageIndex, const GpuPageAllocation& memory);
 
 		/**
-		 * Removes the memory of the pages of @p range. Work submitted after the call must not access them. Memory from the page pool goes
-		 * back to it once the GPU finishes the current frame.
+		 * Removes the memory of the pages of @p range. The memory stays mapped until the GPU finishes the current frame, so work submitted in
+		 * this frame may still access the pages, and work of later frames must not. Memory from the page pool then goes back to it.
 		 */
 		void Decommit(const GpuPageRange& range);
 

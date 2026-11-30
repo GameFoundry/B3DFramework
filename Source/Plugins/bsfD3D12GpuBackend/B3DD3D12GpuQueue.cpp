@@ -108,7 +108,8 @@ void D3D12GpuQueue::ExecuteSubmitOnSubmitThread(const D3D12GpuCommandBufferSubmi
 		{
 			D3D12GpuCommandBufferSubmitInformation transitionSubmitInformation;
 			transitionSubmitInformation.PrimaryCommandBuffer = submitInformation.GraphicsTransitionCommandBuffer;
-			graphicsQueue->ExecuteSubmitOnSubmitThread(transitionSubmitInformation, {}, {}, {});
+			// The transitions may touch pages of virtual textures, so they wait for page mappings too
+			graphicsQueue->ExecuteSubmitOnSubmitThread(transitionSubmitInformation, {}, waitFences, {});
 
 			queueWaits[graphicsQueue->GetId().Id] = graphicsQueue->GetLastSignaledFenceValue();
 		}

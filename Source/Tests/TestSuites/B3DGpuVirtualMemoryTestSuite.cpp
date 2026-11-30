@@ -658,6 +658,38 @@ void GpuVirtualMemoryTestSuite::TestVirtualTexture()
 		B3D_TEST_ASSERT(pageTable.GetCommittedPageCount() == mipChainPages.PageCount)
 		B3D_TEST_ASSERT(!pageTable.IsCommitted(layout.GetMipLevelPages(0, 0)))
 
+		// Sampling starts at the coarsest mip level, and moves to finer mip levels once their pages and the pages of coarser ones have memory
+		B3D_TEST_ASSERT(texture->GetResidentMipLevel() == createInformation.MipMapCount)
+		texture->SetResidentMipLevel(1);
+		B3D_TEST_ASSERT(texture->GetResidentMipLevel() == 1)
+
+		const TextureSurface completeSurface = texture->GetProperties().ResolveSurface(TextureSurface::kComplete, false);
+		B3D_TEST_ASSERT(texture->ClampToResidentMipLevel(completeSurface) == 1)
+		B3D_TEST_ASSERT(texture->ClampToResidentMipLevel(TextureSurface(2, 3)) == 2)
+
+#if B3D_BUILD_TYPE_DEVELOPMENT
+		{
+			LoggingScope logs(*this);
+			logs.ExpectError("Cannot make mip level 0 of the virtual texture 'Virtual texture' resident, since some pages of it or of coarser mip levels have no memory.");
+			texture->SetResidentMipLevel(0);
+			B3D_TEST_ASSERT(texture->GetResidentMipLevel() == 1)
+		}
+
+		{
+			LoggingScope logs(*this);
+			logs.ExpectError("A view of mip levels [0, 0] of the virtual texture 'Virtual texture' samples mip levels without memory, since its resident mip level is 1.");
+			B3D_TEST_ASSERT(texture->ClampToResidentMipLevel(TextureSurface(0, 1)) == 0)
+		}
+
+		// Writes to mip levels without memory are skipped
+		{
+			LoggingScope logs(*this);
+			logs.ExpectError("Cannot access mip level 0 of array layers [0, 0] of the virtual texture 'Virtual texture', since some of its pages have no memory.");
+			const TShared<PixelData> mipLevelData = PixelData::Create(createInformation.Width, createInformation.Height, 1, createInformation.Format);
+			render::TextureUtility::Write(texture, *mipLevelData, 0, 0);
+		}
+#endif
+
 		texture = nullptr;
 		CompleteFrames(*device);
 		B3D_TEST_ASSERT(GetAllocatedPageCount(*device) == initialAllocatedPageCount)

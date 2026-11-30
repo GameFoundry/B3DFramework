@@ -273,6 +273,11 @@ void GpuTransferQueue::QueueUpload(GpuStagingBuffer&& source, const TShared<rend
 	if(!GpuCommandBuffer::TryGetBufferTextureCopyInformation(*source.mBuffer, *destination, 0, mipLevel, arrayLayer, upload.ImageCopy))
 		return;
 
+#if B3D_BUILD_TYPE_DEVELOPMENT
+	if(!destination->ValidateCommitted(mipLevel, arrayLayer))
+		return;
+#endif
+
 	DroppedTransfers droppedTransfers;
 	{
 		// See QueueUpload(GpuStagingBuffer&&, const TShared<render::GpuBuffer>&, u32, u32)
@@ -359,6 +364,11 @@ void GpuTransferQueue::RecordUpload(GpuStagingBuffer&& source, const TShared<ren
 	QueuedTransfer upload;
 	if(!GpuCommandBuffer::TryGetBufferTextureCopyInformation(*source.mBuffer, *destination, 0, mipLevel, arrayLayer, upload.ImageCopy))
 		return;
+
+#if B3D_BUILD_TYPE_DEVELOPMENT
+	if(!destination->ValidateCommitted(mipLevel, arrayLayer))
+		return;
+#endif
 
 	RecordUpload(source, GetTransferResourceInformation(*destination, commandBuffer.GetQueueType()), std::move(upload), commandBuffer);
 }
@@ -630,6 +640,10 @@ bool GpuTransferQueue::TryRecreateNativeResource(render::GpuBuffer& resource)
 
 bool GpuTransferQueue::TryRecreateNativeResource(render::Texture& resource)
 {
+	// Recreating would drop the page mappings, while the page table keeps them
+	if(!B3D_ENSURE(resource.GetPageTable() == nullptr))
+		return false;
+
 	DroppedTransfers droppedTransfers;
 	Lock lock(mMutex);
 

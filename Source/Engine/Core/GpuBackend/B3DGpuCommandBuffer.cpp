@@ -313,6 +313,11 @@ void GpuCommandBuffer::CopyBufferToTexture(const TShared<GpuBuffer>& source, con
 		return;
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
+	if(!destination->ValidateCommitted(mipLevel, arrayLayer))
+		return;
+#endif
+
+#if B3D_BUILD_TYPE_DEVELOPMENT
 	if(mBarrierValidator != nullptr)
 	{
 		mBarrierValidator->ValidateBufferAccess(*source, GpuStageFlag::Transfer, GpuAccessFlag::Read);
@@ -759,6 +764,13 @@ bool GpuCommandBuffer::CopyTexture(const TShared<Texture>& source, const TShared
 		return false;
 	}
 
+#if B3D_BUILD_TYPE_DEVELOPMENT
+	const PixelVolume destinationVolume((u32)copyInformation.DestinationPosition.X, (u32)copyInformation.DestinationPosition.Y, (u32)copyInformation.DestinationPosition.Z,
+		destinationRight, destinationBottom, destinationBack);
+	if(!destination->ValidateCommitted(copyInformation.DestinationMip, copyInformation.DestinationFace, copyInformation.FaceCount, destinationVolume))
+		return false;
+#endif
+
 	const bool sourceHasMultipleSamples = sourceProperties.SampleCount > 1;
 	const bool destinationHasMultipleSamples = destinationProperties.SampleCount > 1;
 
@@ -856,6 +868,19 @@ bool GpuCommandBuffer::BlitTexture(const TShared<Texture>& source, const TShared
 		mBarrierValidator->ValidateTextureAccess(*source, sourceRange, GpuImageLayout::Undefined, GpuStageFlag::Transfer, GpuAccessFlag::Read);
 		mBarrierValidator->ValidateTextureAccess(*destination, destinationRange, GpuImageLayout::Undefined, GpuStageFlag::Transfer, GpuAccessFlag::Write);
 	}
+
+	// An empty destination volume covers the whole face
+	PixelVolume destinationVolume = blitInformation.DestinationVolume;
+	if(destinationVolume.GetWidth() == 0 || destinationVolume.GetHeight() == 0 || destinationVolume.GetDepth() == 0)
+	{
+		u32 destinationWidth, destinationHeight, destinationDepth;
+		PixelUtility::GetSizeForMipLevel(destinationProperties.Width, destinationProperties.Height, destinationProperties.Depth, blitInformation.DestinationMip, destinationWidth,
+			destinationHeight, destinationDepth);
+		destinationVolume = PixelVolume(0, 0, 0, destinationWidth, destinationHeight, destinationDepth);
+	}
+
+	if(!destination->ValidateCommitted(blitInformation.DestinationMip, blitInformation.DestinationFace, blitInformation.FaceCount, destinationVolume))
+		return false;
 #endif
 
 	return true;
