@@ -230,6 +230,7 @@ namespace b3d
 		bool SupportsRenderTargets = false;
 		bool SupportsPageAliasing = false; /**< The same memory pages may be mapped to several page ranges at once. */
 		bool ReadsZeroFromUncommittedPages = false; /**< Otherwise reads of uncommitted pages are undefined, and may be fatal. */
+		bool SupportsImmediateMapping = false; /**< GpuPageTable::TryCommitImmediately() can map memory to pages before it returns. */
 	};
 
 	/** Types of GPU vendors. */

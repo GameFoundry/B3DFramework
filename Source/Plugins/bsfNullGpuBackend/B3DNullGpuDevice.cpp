@@ -132,6 +132,11 @@ namespace b3d
 			// Virtual resources have no memory to map, and null fences are always signalled
 		}
 
+		void NullGpuDevice::MapVirtualMemory(TArrayView<const GpuPageMapping> mappings)
+		{
+			// Virtual resources have no memory to map
+		}
+
 		void NullGpuDevice::InitializeCapabilities()
 		{
 			// Set driver version
@@ -160,7 +165,7 @@ namespace b3d
 
 			// Page tables work as on other devices, without memory behind the pages
 			// TODO - Temporary, so the virtual memory core can be tested before other backends support it. Remove once GpuVirtualMemoryTestSuite
-			// runs on Vulkan and D3D12 with virtual buffers and textures (end of phase 3 of the virtual memory plan): these capabilities, the page pool, GetPagePool(), TryGetVirtualTextureLayout(), the size 0 resources of
+			// runs on Vulkan and D3D12 with virtual buffers and textures (end of phase 3 of the virtual memory plan): these capabilities, the page pool, GetPagePool(), MapVirtualMemory(), TryGetVirtualTextureLayout(), the size 0 resources of
 			// virtual buffers and the copy skip in NullGpuCommandBuffer.
 			if(gGpuVirtualMemory)
 			{
@@ -174,6 +179,7 @@ namespace b3d
 				virtualMemory.SupportsRenderTargets = true;
 				virtualMemory.SupportsPageAliasing = true;
 				virtualMemory.ReadsZeroFromUncommittedPages = true;
+				virtualMemory.SupportsImmediateMapping = true;
 			}
 
 			// Set conventions (matching Vulkan for consistency)
@@ -338,7 +344,7 @@ namespace b3d
 					tailSize += PixelUtility::GetMemorySize(mipWidth, mipHeight, mipDepth, properties.Format);
 			}
 
-			layout.TailPageCount = (u32)((tailSize + kGpuPageSize - 1) / kGpuPageSize);
+			layout.TailPageCount = GetGpuPageCount(tailSize);
 			layout.UpdatePageCounts(isVolume ? 1 : properties.GetFaceCount());
 
 			outLayout = layout;

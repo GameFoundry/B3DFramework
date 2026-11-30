@@ -30,6 +30,7 @@
 #include "GpuBackend/B3DGpuProgramParameterDescription.h"
 #include "Utility/B3DBitwise.h"
 #include "GpuBackend/Allocators/B3DGpuTransientHeapPool.h"
+#include "GpuBackend/Allocators/B3DGpuPagePool.h"
 #include "GpuBackend/B3DGpuPageMappingQueue.h"
 
 #if B3D_PLATFORM_WIN32
@@ -97,6 +98,7 @@ D3D12GpuDevice::D3D12GpuDevice(IDXGIAdapter4* adapter) : mAdapter(adapter)
 
 	// Shaders index the descriptor heaps directly, which needs shader model 6.6 and resource binding tier 3
 	mSupportsBindlessResources = baseOptions.ResourceBindingTier >= D3D12_RESOURCE_BINDING_TIER_3;
+	mTiledResourcesTier = baseOptions.TiledResourcesTier;
 
 	// Older runtimes fail the query, which counts as unsupported
 	D3D12_FEATURE_DATA_TIGHT_ALIGNMENT tightAlignment = {};
@@ -211,6 +213,18 @@ D3D12GpuDevice::D3D12GpuDevice(IDXGIAdapter4* adapter) : mAdapter(adapter)
 	transientConfiguration.CompletionTracker = &mFrameCompletionTracker;
 	mTransientHeapPool = AddTransientHeapPool(B3DMakeUnique<TGpuTransientHeapPool<D3D12HeapBackend>>(mHeapBackend.get(), transientConfiguration));
 
+	// Pages of virtual buffers and textures share one pool
+	if(mCapabilities.HasCapability(RSC_VIRTUAL_BUFFERS))
+	{
+		TGpuPagePool<D3D12HeapBackend>::Configuration pageConfiguration;
+		pageConfiguration.HeapCreateInformation.Memory = mDefaultHeapMemory;
+		pageConfiguration.HeapCreateInformation.Flags = D3D12_HEAP_FLAG_ALLOW_ALL_BUFFERS_AND_TEXTURES;
+		pageConfiguration.CompletionTracker = &mFrameCompletionTracker;
+		pageConfiguration.MaxEmptyHeapCount = 1;
+
+		mPagePool = AddPagePool(B3DMakeUnique<TGpuPagePool<D3D12HeapBackend>>(mHeapBackend.get(), pageConfiguration));
+	}
+
 	if(mSupportsBindlessResources)
 	{
 		GpuBindlessHeapsCreateInformation heapsCreateInformation;
@@ -292,6 +306,9 @@ D3D12GpuDevice::~D3D12GpuDevice()
 			queue = nullptr;
 	}
 
+	mLastPageMappingFence.Reset();
+	mPageMappingCommandQueue.Reset();
+
 	// Shader-visible heaps are manager-owned resources, and descriptor tables free their ranges through the descriptor manager
 	mDescriptorManager->DestroyFallbackResourceHeap();
 
@@ -300,6 +317,7 @@ D3D12GpuDevice::~D3D12GpuDevice()
 
 	// Transient resources are destroyed with the GpuWorkContexts that cache them, before the device
 	DestroyTransientHeapPools();
+	DestroyPagePools();
 
 	// Allocators and scratch page pools own the native heaps, so destroy them before their heap backend
 	for(TUnique<GpuMemoryAllocator>& allocator : mGpuMemoryAllocators)
@@ -564,9 +582,11 @@ GpuMemoryRequirements D3D12GpuDevice::GetMemoryRequirements(const GpuBufferCreat
 {
 	GpuMemoryRequirements output;
 
+	// Reserved resources can't use tight alignment
+	const bool isVirtual = createInformation.Flags.IsSet(GpuBufferFlag::Virtual);
 	const u32 resourceSize = D3D12GpuBuffer::GetResourceSize(createInformation, b3d::GpuBuffer::CalculateTotalBufferSize(createInformation, *this));
 	const D3D12_RESOURCE_DESC resourceDescription = D3D12GpuBuffer::GetResourceDescription(resourceSize, D3D12Utility::GetBufferResourceFlags(createInformation.Flags),
-		mIsTightAlignmentSupported);
+		mIsTightAlignmentSupported && !isVirtual);
 
 	const D3D12_RESOURCE_ALLOCATION_INFO allocationInfo = mDevice->GetResourceAllocationInfo(0, 1, &resourceDescription);
 	if(allocationInfo.SizeInBytes == UINT64_MAX)
@@ -651,6 +671,11 @@ IGpuTransientHeapPool* D3D12GpuDevice::GetTransientHeapPool(u32 memoryType)
 		B3D_ASSERT(false && "Only buffers in GPU memory (GpuBufferMemory::Device) can be transient.");
 		return nullptr;
 	}
+}
+
+IGpuPagePool* D3D12GpuDevice::GetPagePool(u32 memoryType)
+{
+	return (D3D12HeapClass)memoryType == D3D12HeapClass::DefaultBuffer ? mPagePool : nullptr;
 }
 
 TShared<GpuQueryPool> D3D12GpuDevice::CreateQueryPool(const GpuQueryPoolCreateInformation& createInformation)
@@ -798,10 +823,104 @@ void D3D12GpuDevice::ExecuteSubmit(GpuQueue& queue, const TShared<GpuCommandBuff
 	static_cast<D3D12GpuQueue&>(queue).ExecuteSubmitOnSubmitThread(submitInformation, queueWaits, waitFences, signalFences);
 }
 
-void D3D12GpuDevice::ExecutePageMappings(TArrayView<const GpuPageMapping> /*mappings*/, const GpuTimelineFenceAndValue& /*signalFence*/)
+void D3D12GpuDevice::ExecutePageMappings(TArrayView<const GpuPageMapping> mappings, const GpuTimelineFenceAndValue& signalFence)
 {
-	// The device reports no virtual memory capabilities, so no page table makes mappings
-	B3D_ENSURE_LOG(false, "The D3D12 device doesn't support page mappings.");
+	if(!B3D_ENSURE_LOG(mPageMappingCommandQueue != nullptr, "The D3D12 device doesn't support page mappings."))
+		return;
+
+	// Submissions that use the changed resources wait for the fence
+	ID3D12Fence* const fence = signalFence.Fence != nullptr ? static_cast<D3D12GpuTimelineFence&>(*signalFence.Fence).GetD3D12Fence() : nullptr;
+	if(!B3D_ENSURE(fence != nullptr))
+		return;
+
+	// Mappings of one resource to one heap, executed by one UpdateTileMappings() call
+	struct TileMappingGroup
+	{
+		TileMappingGroup(IGpuResource* resource, IGpuHeap* heap)
+			: Resource(resource), Heap(heap)
+		{ }
+
+		IGpuResource* Resource = nullptr;
+		IGpuHeap* Heap = nullptr;
+		u32 FirstRangeIndex = 0;
+		u32 RangeCount = 0;
+		u32 FilledRangeCount = 0;
+	};
+
+	// Number of pending updates past which UpdateTileMappings() slows down (measured on NVIDIA and AMD). A call never holds more ranges.
+	static constexpr u32 kMaximumRangeCountPerCall = 128;
+
+	FrameAllocatorScope frameScope;
+
+	// A resource maps to several heaps, since the page pool grows in heaps of gpu.VirtualMemory.PageHeapSize, and removals map to none. A
+	// mapping joins the latest group of its resource only if that group maps to the same heap, so mappings of the same pages execute in
+	// order.
+	FrameVector<TileMappingGroup> groups;
+	FrameVector<u32> groupIndices;
+	FrameUnorderedMap<IGpuResource*, u32> latestGroupIndices;
+	groupIndices.reserve(mappings.size());
+	for(const GpuPageMapping& mapping : mappings)
+	{
+		u32 groupIndex = (u32)groups.size();
+		const auto latestGroupIterator = latestGroupIndices.find(mapping.Resource);
+		if(latestGroupIterator != latestGroupIndices.end() && groups[latestGroupIterator->second].Heap == mapping.Heap)
+			groupIndex = latestGroupIterator->second;
+		else
+		{
+			groups.push_back(TileMappingGroup(mapping.Resource, mapping.Heap));
+			latestGroupIndices[mapping.Resource] = groupIndex;
+		}
+
+		groups[groupIndex].RangeCount++;
+		groupIndices.push_back(groupIndex);
+	}
+
+	u32 nextRangeIndex = 0;
+	for(TileMappingGroup& group : groups)
+	{
+		group.FirstRangeIndex = nextRangeIndex;
+		nextRangeIndex += group.RangeCount;
+	}
+
+	// Every mapping is one region of the resource and one range of the heap, of the same size. Buffer tiles are pages, addressed by X.
+	FrameVector<D3D12_TILED_RESOURCE_COORDINATE> regionCoordinates(mappings.size());
+	FrameVector<D3D12_TILE_REGION_SIZE> regionSizes(mappings.size());
+	FrameVector<D3D12_TILE_RANGE_FLAGS> rangeFlags(mappings.size());
+	FrameVector<UINT> heapRangeFirstTileIndices(mappings.size());
+	FrameVector<UINT> rangeTileCounts(mappings.size());
+	for(u32 mappingIndex = 0; mappingIndex < (u32)mappings.size(); mappingIndex++)
+	{
+		const GpuPageMapping& mapping = mappings[mappingIndex];
+		TileMappingGroup& group = groups[groupIndices[mappingIndex]];
+		const u32 rangeIndex = group.FirstRangeIndex + group.FilledRangeCount++;
+
+		regionCoordinates[rangeIndex].X = mapping.Pages.FirstPageIndex;
+		regionSizes[rangeIndex].NumTiles = mapping.Pages.PageCount;
+		rangeFlags[rangeIndex] = mapping.Heap != nullptr ? D3D12_TILE_RANGE_FLAG_NONE : D3D12_TILE_RANGE_FLAG_NULL;
+		heapRangeFirstTileIndices[rangeIndex] = mapping.FirstHeapPageIndex;
+		rangeTileCounts[rangeIndex] = mapping.Pages.PageCount;
+	}
+
+	for(const TileMappingGroup& group : groups)
+	{
+		// The device has no virtual textures (RSC_VIRTUAL_TEXTURES), so every resource is a buffer
+		ID3D12Resource* const resource = static_cast<D3D12Buffer*>(group.Resource)->GetD3D12Resource();
+		ID3D12Heap* const heap = group.Heap != nullptr ? ToD3D12GpuHeap(group.Heap).Heap.Get() : nullptr;
+
+		const u32 endRangeIndex = group.FirstRangeIndex + group.RangeCount;
+		for(u32 firstRangeIndex = group.FirstRangeIndex; firstRangeIndex < endRangeIndex; firstRangeIndex += kMaximumRangeCountPerCall)
+		{
+			const u32 rangeCount = std::min(kMaximumRangeCountPerCall, endRangeIndex - firstRangeIndex);
+			mPageMappingCommandQueue->UpdateTileMappings(resource, rangeCount, &regionCoordinates[firstRangeIndex], &regionSizes[firstRangeIndex], heap, rangeCount,
+				&rangeFlags[firstRangeIndex], &heapRangeFirstTileIndices[firstRangeIndex], &rangeTileCounts[firstRangeIndex], D3D12_TILE_MAPPING_FLAG_NONE);
+		}
+	}
+
+	mPageMappingCommandQueue->Signal(fence, signalFence.Value);
+	mLastPageMappingFence = fence;
+	mLastPageMappingFenceValue = signalFence.Value;
+
+	LogDebugLayerMessages();
 }
 
 void D3D12GpuDevice::RefreshCompletionState(GpuQueue& queue, bool forceWait, u64 lastFenceValue)
@@ -831,6 +950,10 @@ void D3D12GpuDevice::ExecuteWaitUntilIdle()
 				queue->WaitUntilIdleNative();
 		}
 	}
+
+	// A null event blocks until the fence reaches the value
+	if(mLastPageMappingFence != nullptr)
+		mLastPageMappingFence->SetEventOnCompletion(mLastPageMappingFenceValue, nullptr);
 }
 
 void D3D12GpuDevice::ExecuteWaitUntilIdle(GpuQueue& queue)
@@ -861,6 +984,10 @@ D3D12HeapClass D3D12GpuDevice::GetBufferHeapClass(GpuBufferType type, GpuBufferM
 	default:
 		break;
 	}
+
+	// Pages of virtual buffers come from the page pool (see GetPagePool())
+	if(flags.IsSet(GpuBufferFlag::Virtual))
+		return D3D12HeapClass::DefaultBuffer;
 
 	// Unified memory is system memory, which never falls back
 	const bool isUnified = mCapabilities.HasCapability(RSC_UNIFIED_MEMORY);
@@ -1377,6 +1504,36 @@ void D3D12GpuDevice::InitializeCapabilities()
 		rayTracing.SupportsCallablePrograms = true;
 
 		mCapabilities.SetCapability(RSC_RAY_TRACING_PIPELINE);
+	}
+
+	// Virtual buffers are reserved resources, whose pages the page mapping queue maps. Half of the process's GPU address space is left to
+	// resources with memory of their own.
+	// TODO - Virtual textures (RSC_VIRTUAL_TEXTURES): volume textures need tiled resources tier 3, mipmapped texture arrays tier 4
+	D3D12_FEATURE_DATA_GPU_VIRTUAL_ADDRESS_SUPPORT virtualAddressSupport = {};
+	const bool hasVirtualAddressSupport = SUCCEEDED(mDevice->CheckFeatureSupport(D3D12_FEATURE_GPU_VIRTUAL_ADDRESS_SUPPORT, &virtualAddressSupport, sizeof(virtualAddressSupport)));
+	if(gGpuVirtualMemory && mTiledResourcesTier >= D3D12_TILED_RESOURCES_TIER_1 && hasVirtualAddressSupport && virtualAddressSupport.MaxGPUVirtualAddressBitsPerProcess > 0)
+	{
+		// Page mappings execute on a copy queue of their own, so they don't wait for earlier work on the engine's queues
+		D3D12_COMMAND_QUEUE_DESC pageMappingQueueDescription = {};
+		pageMappingQueueDescription.Type = D3D12_COMMAND_LIST_TYPE_COPY;
+
+		const HRESULT queueResult = mDevice->CreateCommandQueue(&pageMappingQueueDescription, IID_PPV_ARGS(&mPageMappingCommandQueue));
+		if(SUCCEEDED(queueResult))
+			mPageMappingCommandQueue->SetName(L"Page mapping queue");
+		else
+			B3D_LOG(Warning, LogRenderBackend, "D3D12: Failed to create the page mapping queue (hr={0}), so virtual buffers are not supported.", (u32)queueResult);
+	}
+
+	if(mPageMappingCommandQueue != nullptr)
+	{
+		B3D_LOG(Info, LogRenderBackend, "D3D12: Tiled resources tier {0}, {1}-bit GPU addresses.", (u32)mTiledResourcesTier, virtualAddressSupport.MaxGPUVirtualAddressBitsPerProcess);
+
+		GpuVirtualMemoryCapabilities& virtualMemory = mCapabilities.VirtualMemory;
+		virtualMemory.MaximumVirtualSize = 1ull << (std::min(virtualAddressSupport.MaxGPUVirtualAddressBitsPerProcess, 64u) - 1);
+		virtualMemory.SupportsPageAliasing = true;
+		virtualMemory.ReadsZeroFromUncommittedPages = mTiledResourcesTier >= D3D12_TILED_RESOURCES_TIER_2;
+
+		mCapabilities.SetCapability(RSC_VIRTUAL_BUFFERS);
 	}
 
 	mCapabilities.Conventions.NdcYAxis = GpuBackendConventions::Axis::Up;

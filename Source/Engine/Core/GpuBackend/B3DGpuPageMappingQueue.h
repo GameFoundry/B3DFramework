@@ -24,16 +24,14 @@ namespace b3d
 	struct GpuPageMappingBatch
 	{
 		TArray<GpuPageMapping> Mappings; /**< In the order they were made. Each resource is pinned until the batch executes. */
-		u32 RemovalCount = 0; /**< Number of mappings that unmap pages. */
 		bool ChangesBindlessResources = false; /**< True if a mapping changes a resource with a bindless slot. */
 	};
 
 	/**
 	 * Page mappings of one device's virtual buffers and textures that haven't executed yet. Adds, which map memory to unmapped pages, are
-	 * queued immediately. Removals, which unmap pages, stay pending in their GpuPageTable until the frame
-	 * they were made in completes, since earlier work may still use the old memory, and are queued then. Flush() hands the queued mappings to
-	 * the submit thread as one batch, which executes before the next command, so every command buffer submitted after a mapping was queued
-	 * sees it.
+	 * queued immediately. Removals, which unmap pages, stay pending in their GpuPageTable until the frame they were made in completes, since
+	 * earlier work may still use the old memory, and are queued then. Flush() hands the queued mappings to the submit thread as one batch,
+	 * which executes before the next command, so every command buffer submitted after a mapping was queued sees it.
 	 *
 	 * @note	Thread safe.
 	 */
@@ -44,11 +42,8 @@ namespace b3d
 		GpuPageMappingQueue(GpuDevice& device, const IGpuCompletionTracker& frameCompletionTracker);
 		~GpuPageMappingQueue();
 
-		/**
-		 * Maps memory to unmapped pages. If the device supports immediate mapping (see GpuDevice::TryExecutePageMappingsImmediately()) and
-		 * every removal queued by QueueRemovals() has executed, the mappings execute before this method returns. Otherwise they are queued.
-		 */
-		void ExecuteOrQueueAdds(TArrayView<const GpuPageMapping> mappings, GpuPageTableFlags flags);
+		/** Queues mappings that map memory to unmapped pages. They execute after every mapping queued before them. */
+		void QueueAdds(TArrayView<const GpuPageMapping> mappings, GpuPageTableFlags flags);
 
 		/** Queues mappings that unmap pages. They execute after every mapping queued before them. */
 		void QueueRemovals(TArrayView<const GpuPageMapping> mappings, GpuPageTableFlags flags);
@@ -81,14 +76,13 @@ namespace b3d
 		void Clear();
 
 	private:
-		/** Appends @p mappings to the queued batch, and pins their resources. Must be called with mMutex locked. */
+		/** Appends @p mappings to the queued batch, and pins their resources and counts the mappings in them. Must be called with mMutex locked. */
 		void AddToQueuedBatch(TArrayView<const GpuPageMapping> mappings, GpuPageTableFlags flags);
 
 		GpuDevice& mDevice;
 		const IGpuCompletionTracker& mFrameCompletionTracker;
 
 		GpuPageMappingBatch mQueuedBatch;
-		std::atomic<u32> mUnexecutedRemovalCount = 0; /**< Removals queued or handed to the submit thread, and not yet executed. */
 		mutable Mutex mMutex;
 
 		TArray<GpuPageTable*> mTablesWithPendingRemovals;

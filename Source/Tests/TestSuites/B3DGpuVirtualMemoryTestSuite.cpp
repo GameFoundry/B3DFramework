@@ -24,6 +24,7 @@ GpuVirtualMemoryTestSuite::GpuVirtualMemoryTestSuite()
 	B3D_ADD_TEST(GpuVirtualMemoryTestSuite::TestTextureLayout)
 	B3D_ADD_TEST(GpuVirtualMemoryTestSuite::TestPageTable)
 	B3D_ADD_TEST(GpuVirtualMemoryTestSuite::TestVirtualTexture)
+	B3D_ADD_TEST(GpuVirtualMemoryTestSuite::TestVirtualBufferContents)
 }
 
 namespace
@@ -137,10 +138,17 @@ namespace
 		return allocation.Heap == heap && allocation.Pages.FirstPageIndex == firstPageIndex && allocation.Pages.PageCount == pageCount;
 	}
 
-	/** Returns the pages allocated from the page pool of the device's first memory type. */
+	/** Returns the page pool the virtual buffers of the tests take their memory from. */
+	IGpuPagePool& GetBufferPagePool(GpuDevice& device)
+	{
+		const GpuBufferCreateInformation createInformation = GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), kElementCount, GpuBufferFlag::Virtual);
+		return *device.GetPagePool(device.GetMemoryRequirements(createInformation).MemoryType);
+	}
+
+	/** Returns the pages allocated from the page pool the virtual buffers of the tests take their memory from. */
 	u32 GetAllocatedPageCount(GpuDevice& device)
 	{
-		return device.GetPagePool(0)->GetStatistics().AllocatedPageCount;
+		return GetBufferPagePool(device).GetStatistics().AllocatedPageCount;
 	}
 
 	/** Ends enough frames on the render thread for the GPU to complete the frames before. Render thread only. */
@@ -457,6 +465,7 @@ void GpuVirtualMemoryTestSuite::TestPageTable()
 		B3D_TEST_ASSERT(pageTable.TryCommit(GpuPageRange(2, 3)))
 		B3D_TEST_ASSERT(pageTable.GetCommittedPageCount() == 3)
 		B3D_TEST_ASSERT(pageTable.IsCommitted(GpuPageRange(2, 3)) && !pageTable.IsCommitted(GpuPageRange(1, 3)) && !pageTable.IsCommitted(GpuPageRange(4, 2)))
+		B3D_TEST_ASSERT(device->GetPageMappingQueue().HasQueuedMappings() && buffer->GetGpuResource()->HasQueuedPageMappingAdds())
 
 		device->FlushPageMappings();
 		B3D_TEST_ASSERT(!device->GetPageMappingQueue().HasQueuedMappings())
@@ -481,7 +490,7 @@ void GpuVirtualMemoryTestSuite::TestPageTable()
 		B3D_TEST_ASSERT(GetAllocatedPageCount(*device) == initialAllocatedPageCount + kPageCount - 1)
 
 		// Memory from an allocation can't be given to pages with memory, or with a pending removal until the frame of the removal completes
-		IGpuPagePool& pagePool = *device->GetPagePool(0);
+		IGpuPagePool& pagePool = GetBufferPagePool(*device);
 		TArray<GpuPageAllocation> externalAllocations;
 		B3D_TEST_ASSERT(pagePool.TryAllocate(2, externalAllocations) && externalAllocations.Size() == 1)
 		B3D_TEST_ASSERT(GetAllocatedPageCount(*device) == initialAllocatedPageCount + kPageCount + 1)
@@ -499,7 +508,6 @@ void GpuVirtualMemoryTestSuite::TestPageTable()
 		// removal completes
 		B3D_TEST_ASSERT(pageTable.TryCommit(5, externalAllocations[0]))
 		B3D_TEST_ASSERT(pageTable.GetCommittedPageCount() == kPageCount && pageTable.IsCommitted(GpuPageRange(5, 2)))
-		B3D_TEST_ASSERT(device->GetPageMappingQueue().HasQueuedMappings())
 
 		pageTable.Decommit(GpuPageRange(5, 2));
 		B3D_TEST_ASSERT(pageTable.GetCommittedPageCount() == kPageCount - 2 && !pageTable.TryCommit(5, externalAllocations[0]))
@@ -530,6 +538,47 @@ void GpuVirtualMemoryTestSuite::TestPageTable()
 		buffer = nullptr;
 		CompleteFrames(*device);
 		B3D_TEST_ASSERT(GetAllocatedPageCount(*device) == initialAllocatedPageCount)
+
+		// An immediate commit maps the pages before it returns, unless mappings of the resource are queued, since a queued removal could undo it
+		{
+			TShared<render::GpuBuffer> immediateBuffer = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), kElementCount, GpuBufferFlag::Virtual));
+			GpuPageTable& immediatePageTable = *immediateBuffer->GetPageTable();
+			const IGpuResource& immediateResource = *immediateBuffer->GetGpuResource();
+
+			if(!device->GetCapabilities().VirtualMemory.SupportsImmediateMapping)
+				B3D_TEST_ASSERT(!immediatePageTable.TryCommitImmediately(GpuPageRange(0, 2)) && immediatePageTable.GetCommittedPageCount() == 0)
+			else
+			{
+				B3D_TEST_ASSERT(immediatePageTable.TryCommitImmediately(GpuPageRange(0, 2)))
+				B3D_TEST_ASSERT(immediatePageTable.IsCommitted(GpuPageRange(0, 2)) && !immediateResource.HasQueuedPageMappingAdds())
+
+				// Ends frames until the frame of the decommit completes, then queues its removal without handing it to the submit thread
+				immediatePageTable.Decommit(GpuPageRange(1, 1));
+
+				const TShared<render::Renderer> renderer = render::GetRenderer();
+				for(u32 frameIndex = 0; frameIndex < RenderThread::kMaximumFramesInFlight; frameIndex++)
+				{
+					renderer->BeginFrame();
+					renderer->EndFrame();
+				}
+
+				device->GetPageMappingQueue().QueueCompletedRemovals();
+				B3D_TEST_ASSERT(immediateResource.HasQueuedPageMappingRemovals())
+
+				B3D_TEST_ASSERT(!immediatePageTable.TryCommitImmediately(GpuPageRange(1, 2)) && immediatePageTable.GetCommittedPageCount() == 1)
+				B3D_TEST_ASSERT(immediatePageTable.TryCommit(GpuPageRange(1, 2)) && immediateResource.HasQueuedPageMappingAdds())
+
+				device->FlushPageMappings();
+				device->WaitUntilIdle();
+				B3D_TEST_ASSERT(!immediateResource.HasQueuedPageMappingAdds() && !immediateResource.HasQueuedPageMappingRemovals())
+				B3D_TEST_ASSERT(immediatePageTable.TryCommitImmediately(GpuPageRange(3, 1)) && immediatePageTable.GetCommittedPageCount() == 4)
+			}
+
+			immediatePageTable.Decommit(GpuPageRange(0, kPageCount));
+			immediateBuffer = nullptr;
+			CompleteFrames(*device);
+			B3D_TEST_ASSERT(GetAllocatedPageCount(*device) == initialAllocatedPageCount)
+		}
 
 		// Commits and decommits of every other page, filled in by commits of whole ranges
 		{
@@ -622,4 +671,83 @@ void GpuVirtualMemoryTestSuite::TestVirtualTexture()
 		cpuInformation.Usage |= TextureUsageFlag::StoreOnCPUWithGPUAccess;
 		B3D_TEST_ASSERT(device->CreateTexture(cpuInformation) == nullptr)
 	}
+}
+
+void GpuVirtualMemoryTestSuite::TestVirtualBufferContents()
+{
+	GpuBackend& backend = GpuBackend::Instance();
+	if(backend.GetDeviceCount() == 0)
+		return;
+
+	const TShared<GpuDevice> device = backend.GetDevice(0);
+	if(!device->GetCapabilities().HasCapability(RSC_VIRTUAL_BUFFERS))
+		return;
+
+	// Buffers of the Null backend have no memory
+	const bool checksContents = device->GetCapabilities().BackendName != "Null";
+
+	GetRenderThread().PostCommand([this, &device, checksContents]()
+	{
+		static constexpr u32 kPageCount = 16;
+		static constexpr u32 kElementCountPerPage = kGpuPageSize / sizeof(u32);
+
+		TShared<render::GpuBuffer> buffer = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), kPageCount * kElementCountPerPage, GpuBufferFlag::Virtual));
+		B3D_TEST_ASSERT(buffer != nullptr && buffer->GetPageTable() != nullptr)
+		if(buffer == nullptr || buffer->GetPageTable() == nullptr)
+			return;
+
+		GpuPageTable& pageTable = *buffer->GetPageTable();
+
+		// Writes each element of pageCount pages from firstPageIndex on with its index
+		const auto fnWriteElementIndices = [&buffer](u32 firstPageIndex, u32 pageCount)
+		{
+			const u32 firstElementIndex = firstPageIndex * kElementCountPerPage;
+			TArray<u32> values(pageCount * kElementCountPerPage);
+			for(u32 valueIndex = 0; valueIndex < (u32)values.Size(); valueIndex++)
+				values[valueIndex] = firstElementIndex + valueIndex;
+
+			render::GpuBufferUtility::Write(buffer, firstElementIndex * sizeof(u32), (u32)values.Size() * sizeof(u32), values.Data());
+		};
+
+		// Returns true if every element of the first pageCount pages holds its index
+		const auto fnHasElementIndices = [&buffer, checksContents](u32 pageCount)
+		{
+			if(!checksContents)
+				return true;
+
+			TArray<u32> values(pageCount * kElementCountPerPage);
+			render::GpuBufferUtility::Read(buffer, 0, (u32)values.Size() * sizeof(u32), values.Data());
+			for(u32 valueIndex = 0; valueIndex < (u32)values.Size(); valueIndex++)
+			{
+				if(values[valueIndex] != valueIndex)
+					return false;
+			}
+
+			return true;
+		};
+
+		// Mapped immediately where the device supports it, so the write goes to the pages directly
+		const GpuPageRange firstPages(0, 2);
+		B3D_TEST_ASSERT(pageTable.TryCommitImmediately(firstPages) || pageTable.TryCommit(firstPages))
+		fnWriteElementIndices(0, 2);
+		B3D_TEST_ASSERT(fnHasElementIndices(2))
+
+		// With the mappings queued, the write goes through staging and runs after them
+		B3D_TEST_ASSERT(pageTable.TryCommit(GpuPageRange(2, 3)))
+		fnWriteElementIndices(2, 3);
+		B3D_TEST_ASSERT(fnHasElementIndices(5))
+
+		// Decommitting pages, and committing them again later, keeps the contents of the pages that stay committed
+		pageTable.Decommit(GpuPageRange(1, 4));
+		B3D_TEST_ASSERT(fnHasElementIndices(1))
+
+		CompleteFrames(*device);
+		B3D_TEST_ASSERT(pageTable.TryCommit(GpuPageRange(1, kPageCount - 1)))
+		fnWriteElementIndices(1, kPageCount - 1);
+		B3D_TEST_ASSERT(fnHasElementIndices(kPageCount))
+
+		pageTable.Decommit(GpuPageRange(0, kPageCount));
+		buffer = nullptr;
+		CompleteFrames(*device);
+	}, "GpuVirtualMemoryTestSuite::TestVirtualBufferContents", true);
 }

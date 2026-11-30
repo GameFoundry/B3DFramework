@@ -6,6 +6,7 @@
 #include "B3DMetalResidencySet.h"
 #include "GpuBackend/Allocators/B3DGpuAllocator.h"
 #include "GpuBackend/Allocators/B3DGpuLinearAllocator.h"
+#include "GpuBackend/Allocators/B3DGpuPagePool.h"
 #include "GpuBackend/Allocators/B3DGpuTlsfAllocator.h"
 #include "GpuBackend/Allocators/B3DGpuTransientHeapPool.h"
 #include "Utility/B3DPool.h"
@@ -38,10 +39,23 @@ namespace b3d
 			return *static_cast<MetalGpuHeap*>(heap);
 		}
 
+		/** Flags that describe how the memory of a heap created by MetalHeapBackend is used. */
+		enum class MetalHeapFlag
+		{
+			None = 0,
+
+			/** The heap's memory is mapped to the pages of placement sparse resources whose sparse page size is kGpuPageSize or smaller. */
+			SparsePages = 1 << 0
+		};
+
+		typedef Flags<MetalHeapFlag> MetalHeapFlags;
+		B3D_FLAGS_OPERATORS(MetalHeapFlag)
+
 		/** Initializer struct for MetalHeapBackend::CreateHeap. */
 		struct MetalHeapCreateInformation
 		{
 			MetalMemoryType MemoryType = MetalMemoryType::Private; /**< Memory type of the heap to create. */
+			MetalHeapFlags Flags = MetalHeapFlag::None;
 		};
 
 		/**
@@ -136,6 +150,13 @@ namespace b3d
 			 * @p completionTracker reports the GPU has finished with them.
 			 */
 			TUnique<IGpuTransientHeapPool> CreateTransientHeapPool(IGpuCompletionTracker& completionTracker);
+
+			/**
+			 * Creates the page pool of the private memory type, whose heaps can be mapped to the pages of placement sparse resources
+			 * with a sparse page size of kGpuPageSize. Freed pages and unused heaps are reclaimed once @p completionTracker reports the
+			 * GPU has finished with them.
+			 */
+			TUnique<IGpuPagePool> CreatePagePool(IGpuCompletionTracker& completionTracker);
 
 			/**
 			 * Returns the memory requirements of a buffer of @p length bytes, allocated from @p memoryType. Memory type is

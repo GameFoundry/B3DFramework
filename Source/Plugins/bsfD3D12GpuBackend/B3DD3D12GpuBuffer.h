@@ -15,15 +15,17 @@ namespace b3d
 		 */
 
 		/**
-		 * Wraps a native D3D12 buffer, a placed resource of its own in a native heap. Lifetime is owned by the device's resource manager and
-		 * released via IGpuResource::Destroy(), deferred until the GPU is done with the resource.
+		 * Wraps a native D3D12 buffer: a placed resource of its own in a native heap, or a reserved resource of a virtual buffer (see
+		 * GpuBufferFlag::Virtual). Lifetime is owned by the device's resource manager and released via IGpuResource::Destroy(), deferred
+		 * until the GPU is done with the resource.
 		 */
 		class D3D12Buffer : public TD3D12Resource<IGpuBufferResource>
 		{
 		public:
 			/**
-			 * Creates a buffer that owns @p resource, placed at @p allocation. Owns @p allocation until its tracked GPU uses complete, if the
-			 * allocation is owned. @p mappedData is the persistent CPU mapping of the resource, or null.
+			 * Creates a buffer that owns @p resource, placed at @p allocation, or a reserved resource if @p allocation is empty. Owns
+			 * @p allocation until its tracked GPU uses complete, if the allocation is owned. @p mappedData is the persistent CPU mapping of
+			 * the resource, or null.
 			 */
 			D3D12Buffer(D3D12ResourceManager* owner, GpuAllocation allocation, ComPtr<ID3D12Resource> resource, void* mappedData, const StringView& name = "");
 			~D3D12Buffer() override;

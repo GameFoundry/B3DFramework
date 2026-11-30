@@ -230,6 +230,11 @@ void GpuTransferQueue::QueueUpload(GpuStagingBuffer&& source, const TShared<rend
 	if(!B3D_ENSURE(source.mQueue == this && destination != nullptr) || !IsTransferRangeValid(*destination, destinationOffset, length, *source.mBuffer))
 		return;
 
+#if B3D_BUILD_TYPE_DEVELOPMENT
+	if(!destination->ValidateCommitted(destinationOffset, length))
+		return;
+#endif
+
 	QueuedTransfer upload;
 	upload.Offset = destinationOffset;
 	upload.Length = length;
@@ -333,6 +338,11 @@ void GpuTransferQueue::RecordUpload(GpuStagingBuffer&& source, const TShared<ren
 {
 	if(!B3D_ENSURE(source.mQueue == this && destination != nullptr) || !IsTransferRangeValid(*destination, destinationOffset, length, *source.mBuffer))
 		return;
+
+#if B3D_BUILD_TYPE_DEVELOPMENT
+	if(!destination->ValidateCommitted(destinationOffset, length))
+		return;
+#endif
 
 	QueuedTransfer upload;
 	upload.Offset = destinationOffset;
@@ -950,7 +960,7 @@ void GpuTransferQueue::RecordTransfer(GpuCommandBuffer& commandBuffer, const Tra
 			commandBuffer.CopyBufferToTexture(source, static_cast<IGpuImageResource&>(destination), transfer.ImageCopy);
 		else
 		{
-			const GpuBufferCopyRange range{ 0, transfer.Offset, transfer.Length };
+			const GpuBufferCopyRange range(0, transfer.Offset, transfer.Length);
 			commandBuffer.CopyBufferToBuffer(source, static_cast<IGpuBufferResource&>(destination), TArrayView<const GpuBufferCopyRange>(&range, 1));
 		}
 
@@ -971,7 +981,7 @@ void GpuTransferQueue::RecordTransfer(GpuCommandBuffer& commandBuffer, const Tra
 			commandBuffer.CopyTextureToBuffer(static_cast<IGpuImageResource&>(source), staging, transfer.ImageCopy);
 		else
 		{
-			const GpuBufferCopyRange range{ transfer.Offset, 0, transfer.Length };
+			const GpuBufferCopyRange range(transfer.Offset, 0, transfer.Length);
 			commandBuffer.CopyBufferToBuffer(static_cast<IGpuBufferResource&>(source), staging, TArrayView<const GpuBufferCopyRange>(&range, 1));
 		}
 
@@ -1021,7 +1031,7 @@ void GpuTransferQueue::RecordTransfer(GpuCommandBuffer& commandBuffer, const Tra
 		}
 		else
 		{
-			const GpuBufferCopyRange range{ 0, 0, transfer.Length };
+			const GpuBufferCopyRange range(0, 0, transfer.Length);
 			commandBuffer.CopyBufferToBuffer(static_cast<IGpuBufferResource&>(source), static_cast<IGpuBufferResource&>(destination),
 				TArrayView<const GpuBufferCopyRange>(&range, 1));
 		}

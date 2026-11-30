@@ -288,7 +288,7 @@ namespace b3d::render
 			IGpuPagePool* pagePool = mDevice.GetPagePool(memoryRequirements.MemoryType);
 			if(B3D_ENSURE(pagePool != nullptr))
 			{
-				const u32 pageCount = (u32)(((u64)mTotalSize + kGpuPageSize - 1) / kGpuPageSize);
+				const u32 pageCount = GetGpuPageCount(mTotalSize);
 				const GpuPageTableFlags pageTableFlags = mInformation.Flags.IsSet(GpuBufferFlag::Bindless) ? GpuPageTableFlag::Bindless : GpuPageTableFlag::None;
 				mPageTable = B3DMakeUnique<GpuPageTable>(mDevice, *GetGpuResource(), pageCount, *pagePool, pageTableFlags);
 			}
@@ -392,6 +392,12 @@ namespace b3d::render
 #if B3D_BUILD_TYPE_DEVELOPMENT
 	void GpuBuffer::ValidateMap(u32 offset, u32 size, GpuMapOptions options)
 	{
+		const IGpuResource* const gpuResource = GetGpuResource();
+		if(gpuResource != nullptr && gpuResource->HasQueuedPageMappingAdds())
+		{
+			B3D_LOG(Error, LogRenderBackend, "Mapping the virtual buffer '{0}' while mappings of its pages are queued. Pages committed since may have no memory yet, and accessing them may crash. Use GpuBufferUtility::Write() or Read(), or commit with GpuPageTable::TryCommitImmediately().", mName);
+		}
+
 		if(options.IsSet(GpuMapOption::Write))
 		{
 			// We currently don't track exact bound ranges for buffers that aren't suballocated, so we cannot warn in that case
@@ -408,7 +414,17 @@ namespace b3d::render
 		else
 		{
 			// TODO - When reading buffers writable by the GPU we should also check if they are currently used by the GPU. But it's not a common case to have a CPU visible buffers writable by the GPU, so skipping that for now.
-		}	
+		}
+	}
+
+	bool GpuBuffer::ValidateCommitted(u32 offset, u32 length) const
+	{
+		if(mPageTable == nullptr || length == 0)
+			return true;
+
+		const u32 firstPageIndex = offset / kGpuPageSize;
+		const u32 endPageIndex = GetGpuPageCount((u64)offset + length);
+		return B3D_ENSURE_LOG(mPageTable->IsCommitted(GpuPageRange(firstPageIndex, endPageIndex - firstPageIndex)), "Cannot access {0} bytes at offset {1} of the virtual buffer '{2}', since some of its pages have no memory. Commit them first.", length, offset, GetName());
 	}
 #endif
 
@@ -498,6 +514,11 @@ namespace b3d::render
 		if(length == 0)
 			return;
 
+#if B3D_BUILD_TYPE_DEVELOPMENT
+		if(!buffer->ValidateCommitted(offset, length))
+			return;
+#endif
+
 		const GpuBufferInformation& gpuBufferInformation = buffer->GetInformation();
 		const bool supportsGPUWrites = gpuBufferInformation.Flags.IsSet(GpuBufferFlag::GpuWrite);
 
@@ -521,12 +542,15 @@ namespace b3d::render
 		const IGpuResource* const gpuResource = buffer->GetGpuResource();
 		const bool hasQueuedTransfers = gpuResource != nullptr && gpuResource->HasQueuedTransfers();
 
+		// Pages committed since mappings of a virtual buffer were queued may have no memory yet
+		const bool hasQueuedPageMappingAdds = gpuResource != nullptr && gpuResource->HasQueuedPageMappingAdds();
+
 		// Check is the GPU currently reading or writing from the buffer
 		const u32 useCount = buffer->GetUseCount();
 		const u32 boundCount = buffer->GetBoundCount();
 
 		void* mappedMemory = buffer->GetMappedMemory();
-		if(mappedMemory != nullptr && !hasQueuedTransfers)
+		if(mappedMemory != nullptr && !hasQueuedTransfers && !hasQueuedPageMappingAdds)
 		{
 			const bool isBound = boundCount > 0;
 
@@ -619,7 +643,9 @@ namespace b3d::render
 		const GpuDeviceCapabilities& capabilities = buffer->GetDevice().GetCapabilities();
 		const bool isCached = gpuBufferInformation.Type == GpuBufferType::StagingRead ||
 			(gpuBufferInformation.Type != GpuBufferType::StagingWrite && gpuBufferInformation.Memory == GpuBufferMemory::MappedCached);
-		const bool readsThroughStaging = !isCached && capabilities.HasCapability(RSC_RESIZABLE_BAR);
+		// Pages committed since mappings of a virtual buffer were queued may have no memory yet
+		const bool hasQueuedPageMappingAdds = gpuResource != nullptr && gpuResource->HasQueuedPageMappingAdds();
+		const bool readsThroughStaging = (!isCached && capabilities.HasCapability(RSC_RESIZABLE_BAR)) || hasQueuedPageMappingAdds;
 
 		void* mappedMemory = readsThroughStaging ? nullptr : buffer->GetMappedMemory();
 		if(mappedMemory != nullptr)

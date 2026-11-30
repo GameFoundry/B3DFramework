@@ -373,6 +373,18 @@ namespace b3d
 		void NotifyPageMappingsExecuted(u64 fenceValue) { mPageMappingFenceValue = std::max(mPageMappingFenceValue, fenceValue); }
 
 		/**
+		 * Notifies the resource, a virtual buffer or texture, that @p mapping of its pages was queued on GpuPageMappingQueue.
+		 * HasQueuedPageMappingAdds() or HasQueuedPageMappingRemovals() returns true until it is followed by a NotifyPageMappingDequeued().
+		 */
+		void NotifyPageMappingQueued(const GpuPageMapping& mapping);
+
+		/**
+		 * Notifies the resource that @p mapping, announced by NotifyPageMappingQueued(), left the queue, either executed or dropped. A thread
+		 * that then sees the count drop also sees the memory the mapping mapped.
+		 */
+		void NotifyPageMappingDequeued(const GpuPageMapping& mapping);
+
+		/**
 		 * Checks if the resource is currently in use by the GPU.
 		 *
 		 * @note Resource usage is only checked at certain points of the program. This means the resource could be
@@ -432,6 +444,15 @@ namespace b3d
 
 		/** Returns true while transfers to the resource are queued on GpuTransferQueue, see NotifyTransfersQueued(). Thread safe. */
 		bool HasQueuedTransfers() const { return mQueuedTransfersCount.load(std::memory_order_acquire) > 0; }
+
+		/**
+		 * Returns true while mappings that give pages of the resource memory are queued, see NotifyPageMappingQueued(). The page table
+		 * reports those pages as committed, but the CPU can't access them through mapped memory yet. Thread safe.
+		 */
+		bool HasQueuedPageMappingAdds() const { return mQueuedPageMappingAddCount.load(std::memory_order_acquire) > 0; }
+
+		/** Returns true while mappings that unmap pages of the resource are queued, see NotifyPageMappingQueued(). Thread safe. */
+		bool HasQueuedPageMappingRemovals() const { return mQueuedPageMappingRemovalCount.load(std::memory_order_acquire) > 0; }
 
 		/**
 		 * Returns the queue waits that a submission accessing the resource as @p access needs: for each queue, the fence value of the
@@ -522,6 +543,12 @@ namespace b3d
 
 		/** Number of NotifyTransfersQueued() calls not matched by a NotifyTransfersDequeued() yet. See HasQueuedTransfers(). */
 		std::atomic<u32> mQueuedTransfersCount = 0;
+
+		/** Mappings that map memory to pages, announced by NotifyPageMappingQueued() and not dequeued yet. See HasQueuedPageMappingAdds(). */
+		std::atomic<u32> mQueuedPageMappingAddCount = 0;
+
+		/** Same as mQueuedPageMappingAddCount, for mappings that unmap pages. See HasQueuedPageMappingRemovals(). */
+		std::atomic<u32> mQueuedPageMappingRemovalCount = 0;
 
 		/** Fence value of the latest submission on each queue that read the resource, see NotifySubmitted(). Submit thread only. */
 		GpuQueueFenceValues mLastReadFenceValues = {};

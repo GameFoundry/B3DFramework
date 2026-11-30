@@ -69,6 +69,13 @@ namespace b3d
 			heapDescriptor.type = MTLHeapTypePlacement;
 			heapDescriptor.hazardTrackingMode = MTLHazardTrackingModeUntracked;
 
+			const bool hasSparsePages = createInformation.Flags.IsSet(MetalHeapFlag::SparsePages);
+			if (hasSparsePages)
+			{
+				static_assert(kGpuPageSize == 64 * 1024, "Heap pages must match MTLSparsePageSize64.");
+				heapDescriptor.maxCompatiblePlacementSparsePageSize = MTLSparsePageSize64;
+			}
+
 			id<MTLHeap> heap = [device newHeapWithDescriptor:heapDescriptor];
 
 			if (heap == nil)
@@ -77,9 +84,12 @@ namespace b3d
 				return nullptr;
 			}
 
-			heap.label = createInformation.MemoryType == MetalMemoryType::Shared
-				? @"Banshee shared placement heap"
-				: @"Banshee private placement heap";
+			if (hasSparsePages)
+				heap.label = @"Banshee page heap";
+			else if (createInformation.MemoryType == MetalMemoryType::Shared)
+				heap.label = @"Banshee shared placement heap";
+			else
+				heap.label = @"Banshee private placement heap";
 
 			// Covers every resource placed in the heap
 			mResidencySet.Add(heap);
@@ -210,6 +220,17 @@ namespace b3d
 			configuration.CompletionTracker = &completionTracker;
 
 			return B3DMakeUnique<TGpuTransientHeapPool<MetalHeapBackend>>(&mBackend, configuration);
+		}
+
+		TUnique<IGpuPagePool> MetalHeapAllocator::CreatePagePool(IGpuCompletionTracker& completionTracker)
+		{
+			TGpuPagePool<MetalHeapBackend>::Configuration configuration;
+			configuration.HeapCreateInformation.MemoryType = MetalMemoryType::Private;
+			configuration.HeapCreateInformation.Flags = MetalHeapFlag::SparsePages;
+			configuration.CompletionTracker = &completionTracker;
+			configuration.MaxEmptyHeapCount = 1;
+
+			return B3DMakeUnique<TGpuPagePool<MetalHeapBackend>>(&mBackend, configuration);
 		}
 
 		GpuMemoryRequirements MetalHeapAllocator::GetBufferMemoryRequirements(u64 length, MetalMemoryType memoryType) const

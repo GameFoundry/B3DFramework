@@ -275,6 +275,11 @@ void GpuCommandBuffer::CopyBufferToBuffer(const TShared<GpuBuffer>& source, cons
 		const bool overlaps = source == destination && (u64)range.SourceOffset < (u64)range.DestinationOffset + range.Size && (u64)range.DestinationOffset < (u64)range.SourceOffset + range.Size;
 		if(!B3D_ENSURE_LOG(!overlaps, "The ranges of a copy within one buffer must not overlap."))
 			return;
+
+#if B3D_BUILD_TYPE_DEVELOPMENT
+		if(!destination->ValidateCommitted(range.DestinationOffset, range.Size))
+			return;
+#endif
 	}
 
 #if B3D_BUILD_TYPE_DEVELOPMENT

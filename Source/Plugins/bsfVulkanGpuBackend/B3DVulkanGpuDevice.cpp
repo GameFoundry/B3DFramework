@@ -42,7 +42,9 @@ static_assert(false, "Other platform includes go here.");
 #include "B3DVulkanGpuShaderBindingTable.h"
 #include "Utility/B3DBitwise.h"
 #include "GpuBackend/Allocators/B3DGpuTransientHeapPool.h"
+#include "GpuBackend/Allocators/B3DGpuPagePool.h"
 #include "GpuBackend/B3DGpuPageMappingQueue.h"
+#include "GpuBackend/B3DGpuVirtualMemory.h"
 
 using namespace b3d;
 using namespace b3d::render;
@@ -104,8 +106,8 @@ VulkanGpuDevice::VulkanGpuDevice(VkPhysicalDevice device)
 	Vector<VkQueueFamilyProperties> queueFamilyProperties(numQueueFamilies);
 	vkGetPhysicalDeviceQueueFamilyProperties(device, &numQueueFamilies, queueFamilyProperties.data());
 
-	// Create queues
-	const float defaultQueuePriorities[kMaximumGpuQueuesPerType] = { 0.0f };
+	// Create queues. A family may have one queue more than the engine uses, for page mappings.
+	const float defaultQueuePriorities[kMaximumGpuQueuesPerType + 1] = { 0.0f };
 	Vector<VkDeviceQueueCreateInfo> queueCreateInfos;
 
 	auto fnPopulateQueueInfo = [&](GpuQueueType type, uint32_t familyIdx)
@@ -179,6 +181,77 @@ VulkanGpuDevice::VulkanGpuDevice(VkPhysicalDevice device)
 	const u32 transferQueueFamilyIndex = fnFindQueueWithMinimalMatchingSubset(VK_QUEUE_TRANSFER_BIT);
 	if(transferQueueFamilyIndex != ~0u)
 		fnPopulateQueueInfo(GQT_TRANSFER, transferQueueFamilyIndex);
+
+	// Page mappings execute on a queue with sparse binding that no engine queue uses: the next queue of the transfer or compute family, the
+	// first queue of a family without engine queues, or the next queue of the graphics family, in that order. Otherwise they share the engine
+	// queue of the first family with sparse binding.
+	u32 sparseBindingQueueFamilyIndex = ~0u;
+	u32 sparseBindingQueueIndex = 0;
+	if(gGpuVirtualMemory.Get() && mDeviceFeatures.sparseBinding == VK_TRUE && mDeviceFeatures.sparseResidencyBuffer == VK_TRUE)
+	{
+		auto fnHasSparseBinding = [&queueFamilyProperties](u32 familyIndex)
+		{
+			return (queueFamilyProperties[familyIndex].queueFlags & VK_QUEUE_SPARSE_BINDING_BIT) != 0;
+		};
+
+		auto fnHasSpareQueue = [this, &queueFamilyProperties, &fnHasSparseBinding](GpuQueueType type)
+		{
+			const QueueInfo& queueInfo = mQueueInfos[type];
+			return queueInfo.FamilyIndex != ~0u && fnHasSparseBinding(queueInfo.FamilyIndex) && queueFamilyProperties[queueInfo.FamilyIndex].queueCount > (u32)queueInfo.Queues.size();
+		};
+
+		u32 firstFamilyIndex = ~0u;
+		u32 firstUnusedFamilyIndex = ~0u;
+		for(u32 familyIndex = 0; familyIndex < (u32)queueFamilyProperties.size(); familyIndex++)
+		{
+			if(!fnHasSparseBinding(familyIndex))
+				continue;
+
+			if(firstFamilyIndex == ~0u)
+				firstFamilyIndex = familyIndex;
+
+			if(firstUnusedFamilyIndex == ~0u && !mQueueFamilies.Contains(familyIndex))
+				firstUnusedFamilyIndex = familyIndex;
+		}
+
+		auto fnUseSpareQueue = [this, &sparseBindingQueueFamilyIndex, &sparseBindingQueueIndex](GpuQueueType type)
+		{
+			sparseBindingQueueFamilyIndex = mQueueInfos[type].FamilyIndex;
+			sparseBindingQueueIndex = (u32)mQueueInfos[type].Queues.size();
+		};
+
+		if(fnHasSpareQueue(GQT_TRANSFER))
+			fnUseSpareQueue(GQT_TRANSFER);
+		else if(fnHasSpareQueue(GQT_COMPUTE))
+			fnUseSpareQueue(GQT_COMPUTE);
+		else if(firstUnusedFamilyIndex != ~0u)
+			sparseBindingQueueFamilyIndex = firstUnusedFamilyIndex;
+		else if(fnHasSpareQueue(GQT_GRAPHICS))
+			fnUseSpareQueue(GQT_GRAPHICS);
+		else
+			sparseBindingQueueFamilyIndex = firstFamilyIndex;
+
+		if(sparseBindingQueueFamilyIndex != ~0u)
+		{
+			auto iterQueueCreateInformation = std::find_if(queueCreateInfos.begin(), queueCreateInfos.end(), [sparseBindingQueueFamilyIndex](const VkDeviceQueueCreateInfo& queueCreateInformation)
+				{ return queueCreateInformation.queueFamilyIndex == sparseBindingQueueFamilyIndex; });
+
+			if(iterQueueCreateInformation != queueCreateInfos.end())
+				iterQueueCreateInformation->queueCount = std::max(iterQueueCreateInformation->queueCount, sparseBindingQueueIndex + 1);
+			else
+			{
+				VkDeviceQueueCreateInfo queueCreateInformation;
+				queueCreateInformation.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
+				queueCreateInformation.pNext = nullptr;
+				queueCreateInformation.flags = 0;
+				queueCreateInformation.queueFamilyIndex = sparseBindingQueueFamilyIndex;
+				queueCreateInformation.queueCount = 1;
+				queueCreateInformation.pQueuePriorities = defaultQueuePriorities;
+
+				queueCreateInfos.push_back(queueCreateInformation);
+			}
+		}
+	}
 
 	// Set up extensions. Required: swapchain, maintenance1, maintenance2. Plus optional ones discovered
 	// below (shader_viewport_index_layer).
@@ -532,6 +605,20 @@ VulkanGpuDevice::VulkanGpuDevice(VkPhysicalDevice device)
 		}
 	}
 
+	// An engine queue shared for page mappings is only used by the submit thread, like the queue of its own, so neither needs a lock
+	if(sparseBindingQueueFamilyIndex != ~0u)
+	{
+		vkGetDeviceQueue(mLogicalDevice, sparseBindingQueueFamilyIndex, sparseBindingQueueIndex, &mSparseBindingQueue);
+		mSparseBindingTimeline = B3DMakeUnique<VulkanGpuTimelineFence>(*this);
+
+		bool isSharedWithEngineQueue = false;
+		for(const QueueInfo& queueInfo : mQueueInfos)
+			isSharedWithEngineQueue |= queueInfo.FamilyIndex == sparseBindingQueueFamilyIndex && sparseBindingQueueIndex < (u32)queueInfo.Queues.size();
+
+		B3D_LOG(Verbose, LogRenderBackend, "Vulkan: Page mappings execute on queue {0} of queue family {1}{2}.", sparseBindingQueueIndex, sparseBindingQueueFamilyIndex,
+			isSharedWithEngineQueue ? ", shared with an engine queue" : ", which no engine queue uses");
+	}
+
 	mHeapBackend = B3DMakeUnique<VulkanHeapBackend>(*this);
 
 	// Buffers and images of one Vulkan memory type share its transient heaps, so they reuse each other's memory. A pool creates no heap
@@ -549,6 +636,29 @@ VulkanGpuDevice::VulkanGpuDevice(VkPhysicalDevice device)
 
 	// Initialize capabilities
 	InitializeCapabilities();
+
+	// Page pools are created up front, since the device only registers pools during initialization. A pool creates no heap until pages are
+	// committed from it.
+	if(mCapabilities.HasCapability(RSC_VIRTUAL_BUFFERS))
+	{
+		VulkanMemoryFlags virtualMemoryFlags;
+		TOptional<VulkanMemoryFlags> virtualFallbackMemoryFlags;
+		VulkanGpuBuffer::GetMemoryFlags(*this, GpuBufferType::StructuredStorage, GpuBufferMemory::Device, GpuBufferFlag::Virtual, virtualMemoryFlags, virtualFallbackMemoryFlags);
+
+		for (u32 memoryTypeIndex = 0; memoryTypeIndex < mMemoryProperties.memoryTypeCount; memoryTypeIndex++)
+		{
+			if(PickMemoryTypeIndex(1u << memoryTypeIndex, virtualMemoryFlags) == VK_MAX_MEMORY_TYPES)
+				continue;
+
+			TGpuPagePool<VulkanHeapBackend>::Configuration configuration;
+			configuration.HeapCreateInformation.MemoryTypeBits = 1u << memoryTypeIndex;
+			configuration.HeapCreateInformation.PropertyFlags = mMemoryProperties.memoryTypes[memoryTypeIndex].propertyFlags;
+			configuration.CompletionTracker = &mFrameCompletionTracker;
+			configuration.MaxEmptyHeapCount = 1;
+
+			mPagePools[memoryTypeIndex] = AddPagePool(B3DMakeUnique<TGpuPagePool<VulkanHeapBackend>>(mHeapBackend.get(), configuration));
+		}
+	}
 
 	mDescriptorManager = B3DNew<VulkanDescriptorManager>(*this);
 	mResourceManager = B3DNew<VulkanResourceManager>(*this);
@@ -707,6 +817,9 @@ VulkanGpuDevice::~VulkanGpuDevice()
 	// Transient resources are destroyed with the GpuWorkContexts that cache them, before the device
 	DestroyTransientHeapPools();
 
+	// Virtual resources are destroyed by now, and pages they still held are freed
+	DestroyPagePools();
+
 	// Drain every per-memory-type allocator before tearing down the heap backend; the allocator
 	// destructor releases all owned heaps via mHeapBackend, so the heap backend must outlive it.
 	for (auto& entry : mGpuMemoryAllocators)
@@ -725,6 +838,7 @@ VulkanGpuDevice::~VulkanGpuDevice()
 		mLinearPagePools[typeIndex].reset();
 
 	mHeapBackend.reset();
+	mSparseBindingTimeline = nullptr;
 
 	vkDestroyDevice(mLogicalDevice, gVulkanAllocator);
 }
@@ -1067,10 +1181,131 @@ void VulkanGpuDevice::ExecuteSubmit(GpuQueue& queue, const TShared<GpuCommandBuf
 	vulkanQueue.ExecuteSubmitOnSubmitThread(submitInformation, queueWaits, waitFences, signalFences);
 }
 
-void VulkanGpuDevice::ExecutePageMappings(TArrayView<const GpuPageMapping> /*mappings*/, const GpuTimelineFenceAndValue& /*signalFence*/)
+void VulkanGpuDevice::ExecutePageMappings(TArrayView<const GpuPageMapping> mappings, const GpuTimelineFenceAndValue& signalFence)
 {
-	// The device reports no virtual memory capabilities, so no page table makes mappings
-	B3D_ENSURE_LOG(false, "The Vulkan device doesn't support page mappings.");
+	if(!B3D_ENSURE(mSparseBindingQueue != VK_NULL_HANDLE && signalFence.Fence != nullptr))
+		return;
+
+	FrameAllocatorScope frameScope;
+
+	// Binds of one VkBindSparseInfo execute in no particular order, so a mapping that overlaps an earlier mapping of the same buffer starts
+	// the next one. Each VkBindSparseInfo binds the mappings from its first mapping index to the next one's. There is always at least one,
+	// so the fence is signalled even without mappings.
+	const u32 mappingCount = (u32)mappings.size();
+	FrameVector<u32> firstMappingIndices;
+	firstMappingIndices.push_back(0);
+	for(u32 mappingIndex = 1; mappingIndex < mappingCount; mappingIndex++)
+	{
+		for(u32 earlierMappingIndex = firstMappingIndices.back(); earlierMappingIndex < mappingIndex; earlierMappingIndex++)
+		{
+			if(mappings[earlierMappingIndex].Resource == mappings[mappingIndex].Resource && mappings[earlierMappingIndex].Pages.Overlaps(mappings[mappingIndex].Pages))
+			{
+				firstMappingIndices.push_back(mappingIndex);
+				break;
+			}
+		}
+	}
+
+	const u32 bindSparseCount = (u32)firstMappingIndices.size();
+	firstMappingIndices.push_back(mappingCount);
+
+	// Within one VkBindSparseInfo, the mappings of a buffer share one buffer bind. Sorting them by buffer makes the memory binds of each
+	// buffer consecutive. Only buffers are virtual, as the device doesn't report RSC_VIRTUAL_TEXTURES.
+	FrameVector<const GpuPageMapping*> sortedMappings(mappingCount);
+	for(u32 mappingIndex = 0; mappingIndex < mappingCount; mappingIndex++)
+		sortedMappings[mappingIndex] = &mappings[mappingIndex];
+
+	FrameVector<VkSparseMemoryBind> memoryBinds(mappingCount);
+	FrameVector<VkSparseBufferMemoryBindInfo> bufferBinds;
+	bufferBinds.reserve(mappingCount);
+
+	FrameVector<u32> firstBufferBindIndices(bindSparseCount + 1); // Of each VkBindSparseInfo, then the total
+	for(u32 bindSparseIndex = 0; bindSparseIndex < bindSparseCount; bindSparseIndex++)
+	{
+		const u32 firstMappingIndex = firstMappingIndices[bindSparseIndex];
+		const u32 endMappingIndex = firstMappingIndices[bindSparseIndex + 1];
+		std::sort(sortedMappings.begin() + firstMappingIndex, sortedMappings.begin() + endMappingIndex, [](const GpuPageMapping* a, const GpuPageMapping* b) { return a->Resource < b->Resource; });
+
+		firstBufferBindIndices[bindSparseIndex] = (u32)bufferBinds.size();
+		for(u32 mappingIndex = firstMappingIndex; mappingIndex < endMappingIndex; mappingIndex++)
+		{
+			const GpuPageMapping& mapping = *sortedMappings[mappingIndex];
+
+			// Virtual buffers have a whole number of pages, so every bind covers whole pages. A mapping without a heap unbinds its pages.
+			VkSparseMemoryBind& memoryBind = memoryBinds[mappingIndex];
+			memoryBind.resourceOffset = (VkDeviceSize)mapping.Pages.FirstPageIndex * kGpuPageSize;
+			memoryBind.size = (VkDeviceSize)mapping.Pages.PageCount * kGpuPageSize;
+			memoryBind.memory = mapping.Heap != nullptr ? ToVulkanGpuHeap(mapping.Heap).Memory : VK_NULL_HANDLE;
+			memoryBind.memoryOffset = mapping.Heap != nullptr ? (VkDeviceSize)mapping.FirstHeapPageIndex * kGpuPageSize : 0;
+			memoryBind.flags = 0;
+
+			const bool startsBuffer = mappingIndex == firstMappingIndex || sortedMappings[mappingIndex - 1]->Resource != mapping.Resource;
+			if(startsBuffer)
+			{
+				VkSparseBufferMemoryBindInfo bufferBind;
+				bufferBind.buffer = static_cast<VulkanBuffer*>(mapping.Resource)->GetVulkanHandle();
+				bufferBind.bindCount = 0;
+				bufferBind.pBinds = &memoryBind;
+				bufferBinds.push_back(bufferBind);
+			}
+
+			bufferBinds.back().bindCount++;
+		}
+	}
+
+	firstBufferBindIndices[bindSparseCount] = (u32)bufferBinds.size();
+
+	// Sparse binds may complete out of order, even on one queue, so each waits for the one before, through mSparseBindingTimeline. The last
+	// one also signals the page mapping fence.
+	const VkSemaphore timelineSemaphore = mSparseBindingTimeline->GetTimelineSemaphore();
+	const VkSemaphore lastSignalSemaphores[2] = { timelineSemaphore, static_cast<VulkanGpuTimelineFence&>(*signalFence.Fence).GetTimelineSemaphore() };
+
+	// Bind i waits for value i of the timeline and signals value i + 1
+	FrameVector<u64> timelineValues(bindSparseCount + 1);
+	for(u32 timelineIndex = 0; timelineIndex <= bindSparseCount; timelineIndex++)
+		timelineValues[timelineIndex] = mSparseBindingTimelineValue + timelineIndex;
+
+	mSparseBindingTimelineValue += bindSparseCount;
+	const u64 lastSignalValues[2] = { mSparseBindingTimelineValue, signalFence.Value };
+
+	FrameVector<VkTimelineSemaphoreSubmitInfo> timelineSubmitInformations(bindSparseCount);
+	FrameVector<VkBindSparseInfo> bindSparseInformations(bindSparseCount);
+	for(u32 bindSparseIndex = 0; bindSparseIndex < bindSparseCount; bindSparseIndex++)
+	{
+		const bool isLast = bindSparseIndex == bindSparseCount - 1;
+		const u32 firstBufferBindIndex = firstBufferBindIndices[bindSparseIndex];
+		const u32 bufferBindCount = firstBufferBindIndices[bindSparseIndex + 1] - firstBufferBindIndex;
+
+		VkTimelineSemaphoreSubmitInfo& timelineSubmitInformation = timelineSubmitInformations[bindSparseIndex];
+		timelineSubmitInformation.sType = VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO;
+		timelineSubmitInformation.pNext = nullptr;
+		timelineSubmitInformation.waitSemaphoreValueCount = 1;
+		timelineSubmitInformation.pWaitSemaphoreValues = &timelineValues[bindSparseIndex];
+		timelineSubmitInformation.signalSemaphoreValueCount = isLast ? 2 : 1;
+		timelineSubmitInformation.pSignalSemaphoreValues = isLast ? lastSignalValues : &timelineValues[bindSparseIndex + 1];
+
+		VkBindSparseInfo& bindSparseInformation = bindSparseInformations[bindSparseIndex];
+		bindSparseInformation.sType = VK_STRUCTURE_TYPE_BIND_SPARSE_INFO;
+		bindSparseInformation.pNext = &timelineSubmitInformation;
+		bindSparseInformation.waitSemaphoreCount = 1;
+		bindSparseInformation.pWaitSemaphores = &timelineSemaphore;
+		bindSparseInformation.bufferBindCount = bufferBindCount;
+		bindSparseInformation.pBufferBinds = bufferBindCount > 0 ? &bufferBinds[firstBufferBindIndex] : nullptr;
+		bindSparseInformation.imageOpaqueBindCount = 0;
+		bindSparseInformation.pImageOpaqueBinds = nullptr;
+		bindSparseInformation.imageBindCount = 0;
+		bindSparseInformation.pImageBinds = nullptr;
+		bindSparseInformation.signalSemaphoreCount = isLast ? 2 : 1;
+		bindSparseInformation.pSignalSemaphores = isLast ? lastSignalSemaphores : &timelineSemaphore;
+	}
+
+	// As with a failed queue submit, the fence never signals, so every submission waiting for it would hang
+	const VkResult result = vkQueueBindSparse(mSparseBindingQueue, bindSparseCount, bindSparseInformations.data(), VK_NULL_HANDLE);
+	if(result != VK_SUCCESS)
+	{
+		B3D_LOG(Fatal, LogRenderBackend, "vkQueueBindSparse failed with VkResult {0}{1}. The GPU device is in an unrecoverable state; aborting.",
+			(i32)result, (result == VK_ERROR_DEVICE_LOST) ? " (VK_ERROR_DEVICE_LOST)" : "");
+	}
 }
 
 void VulkanGpuDevice::RefreshCompletionState(GpuQueue& queue, bool forceWait, u64 lastFenceValue)
@@ -1269,16 +1504,27 @@ VulkanBuffer* VulkanGpuDevice::CreateBuffer(const VulkanBufferCreateInformation&
 	B3D_ASSERT(createResult == VK_SUCCESS);
 	(void)createResult;
 
-	VkMemoryRequirements requirements = {};
-	vkGetBufferMemoryRequirements(mLogicalDevice, buffer, &requirements);
+	// Sparse buffers have no memory of their own. Page mappings bind memory to their pages.
+	if((createInformation.VkCreateInfo.flags & VK_BUFFER_CREATE_SPARSE_BINDING_BIT) != 0)
+	{
+		B3D_ASSERT(!requestedAllocation.HasMemory() && !requestedAllocation.IsPending() && "A sparse buffer cannot be created at an allocation.");
 
-	// Matches GetMemoryRequirements()
-	requirements.alignment = std::max<VkDeviceSize>(requirements.alignment, createInformation.MinimumAlignment);
+		outAllocation = GpuAllocation();
+		return mResourceManager->Create<VulkanBuffer>(createInformation, buffer, VulkanAllocationResult());
+	}
+	else
+	{
+		VkMemoryRequirements requirements = {};
+		vkGetBufferMemoryRequirements(mLogicalDevice, buffer, &requirements);
 
-	const VulkanAllocationResult allocation = ResolveAllocation(requestedAllocation, requirements);
-	outAllocation = allocation.Allocation;
+		// Matches GetMemoryRequirements()
+		requirements.alignment = std::max<VkDeviceSize>(requirements.alignment, createInformation.MinimumAlignment);
 
-	return BindBufferToAllocation(createInformation, buffer, allocation);
+		const VulkanAllocationResult allocation = ResolveAllocation(requestedAllocation, requirements);
+		outAllocation = allocation.Allocation;
+
+		return BindBufferToAllocation(createInformation, buffer, allocation);
+	}
 }
 
 VulkanBuffer* VulkanGpuDevice::CreateBuffer(const VulkanBufferCreateInformation& createInformation, const VulkanMemoryFlags& memoryFlags,
@@ -1417,10 +1663,11 @@ GpuMemoryRequirements VulkanGpuDevice::GetMemoryRequirements(const GpuBufferCrea
 	const u32 size = b3d::GpuBuffer::CalculateTotalBufferSize(createInformation, *this);
 
 	// VK_KHR_maintenance4: query the buffer's memory requirements straight from the create-info, with no
-	// VkBuffer object.
+	// VkBuffer object. Matches the size and flags of VulkanGpuBuffer::CreateBuffer().
 	VkBufferCreateInfo bufferInfo{};
 	bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-	bufferInfo.size = size != 0 ? size : 64;
+	bufferInfo.flags = VulkanGpuBuffer::GetVkBufferCreateFlags(*this, createInformation.Flags);
+	bufferInfo.size = VulkanGpuBuffer::GetVkBufferSize(size != 0 ? size : 64, createInformation.Flags);
 	bufferInfo.usage = VulkanGpuBuffer::GetVkBufferUsageFlags(*this, createInformation);
 
 	// Match the sharing mode of VulkanGpuBuffer::CreateBuffer()
@@ -1621,6 +1868,14 @@ IGpuTransientHeapPool* VulkanGpuDevice::GetTransientHeapPool(u32 encodedMemoryTy
 	return mTransientHeapPools[memoryType.Index];
 }
 
+IGpuPagePool* VulkanGpuDevice::GetPagePool(u32 encodedMemoryType)
+{
+	const VulkanMemoryType memoryType = VulkanMemoryType::Decode(encodedMemoryType);
+	B3D_ASSERT(memoryType.Index < mMemoryProperties.memoryTypeCount);
+
+	return mPagePools[memoryType.Index];
+}
+
 void VulkanGpuDevice::InitializeCapabilities()
 {
 	const VkPhysicalDeviceProperties& deviceProperties = GetDeviceProperties();
@@ -1785,6 +2040,42 @@ void VulkanGpuDevice::InitializeCapabilities()
 			rayTracing.SupportsCallablePrograms = true;
 
 			mCapabilities.SetCapability(RSC_RAY_TRACING_PIPELINE);
+		}
+	}
+
+	// The page mapping queue exists only if gpu.VirtualMemory is on and the device has sparse residency of buffers. Pages must also consist
+	// of whole sparse blocks.
+	if(mSparseBindingQueue != VK_NULL_HANDLE)
+	{
+		GpuVirtualMemoryCapabilities& virtualMemory = mCapabilities.VirtualMemory;
+		virtualMemory.MaximumVirtualSize = deviceLimits.sparseAddressSpaceSize;
+		virtualMemory.SupportsPageAliasing = deviceFeatures.sparseResidencyAliased == VK_TRUE;
+		virtualMemory.ReadsZeroFromUncommittedPages = deviceProperties.sparseProperties.residencyNonResidentStrict == VK_TRUE;
+
+		VkBufferCreateInfo bufferCreateInformation{};
+		bufferCreateInformation.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+		bufferCreateInformation.flags = VulkanGpuBuffer::GetVkBufferCreateFlags(*this, GpuBufferFlag::Virtual);
+		bufferCreateInformation.size = kGpuPageSize;
+		bufferCreateInformation.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
+		bufferCreateInformation.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+
+		VkDeviceBufferMemoryRequirements query{};
+		query.sType = VK_STRUCTURE_TYPE_DEVICE_BUFFER_MEMORY_REQUIREMENTS;
+		query.pCreateInfo = &bufferCreateInformation;
+
+		VkMemoryRequirements2 requirements{};
+		requirements.sType = VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2;
+
+		vkGetDeviceBufferMemoryRequirements(mLogicalDevice, &query, &requirements);
+
+		const VkDeviceSize sparseBlockSize = requirements.memoryRequirements.alignment;
+		if(sparseBlockSize > 0 && kGpuPageSize % sparseBlockSize == 0)
+			mCapabilities.SetCapability(RSC_VIRTUAL_BUFFERS);
+		else
+		{
+			B3D_LOG(Warning, LogRenderBackend, "Vulkan: Virtual buffers are unsupported, as the device's sparse block size of {0} bytes doesn't divide the {1} byte page size.",
+				(u64)sparseBlockSize, kGpuPageSize);
+			virtualMemory = GpuVirtualMemoryCapabilities();
 		}
 	}
 

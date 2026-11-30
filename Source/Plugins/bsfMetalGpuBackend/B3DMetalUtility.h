@@ -113,8 +113,8 @@ namespace b3d
 
 			/**
 			 * Maps a buffer's engine usage (type + flags) to the MTLStorageMode of its backing memory. Buffers that
-			 * GpuBackendUtility::GetBufferPlacement() keeps in unmapped GPU memory are private. Every other buffer, staging buffers
-			 * included, is shared, so the CPU accesses it directly.
+			 * GpuBackendUtility::GetBufferPlacement() keeps in unmapped GPU memory, and virtual buffers, are private. Every other buffer,
+			 * staging buffers included, is shared, so the CPU accesses it directly.
 			 */
 			static MTLStorageMode GetBufferStorageMode(const GpuBufferInformation& information);
 

@@ -2,6 +2,7 @@
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "GpuBackend/B3DGpuPageTable.h"
 #include "GpuBackend/B3DGpuDevice.h"
+#include "GpuBackend/B3DGpuDeviceCapabilities.h"
 #include "GpuBackend/B3DGpuPageMappingQueue.h"
 #include "GpuBackend/Allocators/B3DGpuPagePool.h"
 
@@ -58,6 +59,19 @@ bool GpuPageTable::IsCommitted(const GpuPageRange& range) const
 
 bool GpuPageTable::TryCommit(const GpuPageRange& range)
 {
+	return TryCommitFromPool(range, MappingTiming::Queued);
+}
+
+bool GpuPageTable::TryCommitImmediately(const GpuPageRange& range)
+{
+	return TryCommitFromPool(range, MappingTiming::Immediate);
+}
+
+bool GpuPageTable::TryCommitFromPool(const GpuPageRange& range, MappingTiming timing)
+{
+	if(timing == MappingTiming::Immediate && !mDevice.GetCapabilities().VirtualMemory.SupportsImmediateMapping)
+		return false;
+
 	if(!B3D_ENSURE_LOG(range.GetEndPageIndex() <= mPageCount, "Cannot commit pages {0} to {1} of a page table with {2} pages.", range.FirstPageIndex,
 		range.GetEndPageIndex(), mPageCount))
 	{
@@ -69,6 +83,12 @@ bool GpuPageTable::TryCommit(const GpuPageRange& range)
 
 	Lock lock(mMutex);
 	FrameAllocatorScope frameScope;
+
+	// A queued removal may unmap the pages this maps, since the table treats them as unmapped once the removal is queued, and running first
+	// would let it undo the mapping. Pages that get their old memory back may still wait for a queued add. Under the lock, since only this
+	// table queues mappings of the resource.
+	if(timing == MappingTiming::Immediate && (mResource.HasQueuedPageMappingAdds() || mResource.HasQueuedPageMappingRemovals()))
+		return false;
 
 	SplitRunAt(range.FirstPageIndex);
 	SplitRunAt(range.GetEndPageIndex());
@@ -159,7 +179,15 @@ bool GpuPageTable::TryCommit(const GpuPageRange& range)
 	ReplaceRuns(firstRunIndex, endRunIndex, TArrayView<const Run>(runs.Data(), runs.Size()));
 
 	// Queued under the lock, so a later change of the same pages is queued after
-	mDevice.GetPageMappingQueue().ExecuteOrQueueAdds(TArrayView<const GpuPageMapping>(adds.data(), adds.size()), mFlags);
+	const TArrayView<const GpuPageMapping> addsView(adds.data(), adds.size());
+	if(timing == MappingTiming::Immediate)
+	{
+		if(!addsView.IsEmpty())
+			mDevice.MapVirtualMemory(addsView);
+	}
+	else
+		mDevice.GetPageMappingQueue().QueueAdds(addsView, mFlags);
+
 	return true;
 }
 
@@ -194,7 +222,7 @@ bool GpuPageTable::TryCommit(u32 firstPageIndex, const GpuPageAllocation& memory
 
 	// Queued under the lock, so a later change of the same pages is queued after
 	const GpuPageMapping add(&mResource, range, memory.Heap, memory.Pages.FirstPageIndex);
-	mDevice.GetPageMappingQueue().ExecuteOrQueueAdds(TArrayView<const GpuPageMapping>(&add, 1), mFlags);
+	mDevice.GetPageMappingQueue().QueueAdds(TArrayView<const GpuPageMapping>(&add, 1), mFlags);
 	return true;
 }
 

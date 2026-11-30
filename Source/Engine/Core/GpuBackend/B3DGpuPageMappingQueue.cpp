@@ -18,18 +18,12 @@ GpuPageMappingQueue::~GpuPageMappingQueue()
 	B3D_ASSERT(mTablesWithPendingRemovals.Empty() && "Page tables must be destroyed before their device.");
 }
 
-void GpuPageMappingQueue::ExecuteOrQueueAdds(TArrayView<const GpuPageMapping> mappings, GpuPageTableFlags flags)
+void GpuPageMappingQueue::QueueAdds(TArrayView<const GpuPageMapping> mappings, GpuPageTableFlags flags)
 {
 	if(mappings.IsEmpty())
 		return;
 
 	Lock lock(mMutex);
-
-	// A queued removal that hasn't executed may unmap the same pages these mappings map, since its table treats the pages as unmapped
-	// once the removal is queued. Executing these mappings first would let the removal undo them.
-	if(mUnexecutedRemovalCount.load(std::memory_order_acquire) == 0 && mDevice.TryExecutePageMappingsImmediately(mappings))
-		return;
-
 	AddToQueuedBatch(mappings, flags);
 }
 
@@ -40,8 +34,6 @@ void GpuPageMappingQueue::QueueRemovals(TArrayView<const GpuPageMapping> mapping
 
 	Lock lock(mMutex);
 
-	mQueuedBatch.RemovalCount += (u32)mappings.size();
-	mUnexecutedRemovalCount.fetch_add((u32)mappings.size(), std::memory_order_acq_rel);
 	AddToQueuedBatch(mappings, flags);
 }
 
@@ -51,6 +43,7 @@ void GpuPageMappingQueue::AddToQueuedBatch(TArrayView<const GpuPageMapping> mapp
 	{
 		// The resource must exist until the batch executes, even if its owner destroys it right away
 		mapping.Resource->NotifyPinned();
+		mapping.Resource->NotifyPageMappingQueued(mapping);
 		mQueuedBatch.Mappings.Add(mapping);
 	}
 
@@ -113,11 +106,13 @@ void GpuPageMappingQueue::QueueCompletedRemovals()
 
 void GpuPageMappingQueue::NotifyBatchExecuted(const GpuPageMappingBatch& batch)
 {
-	// Not under the lock, since the submit thread may run a batch inline, on a thread that holds it in Flush()
-	mUnexecutedRemovalCount.fetch_sub(batch.RemovalCount, std::memory_order_acq_rel);
-
+	// Not under the lock, since the submit thread may run a batch inline, on a thread that holds it in Flush(). Dequeued before the unpin,
+	// which may destroy the resource.
 	for(const GpuPageMapping& mapping : batch.Mappings)
+	{
+		mapping.Resource->NotifyPageMappingDequeued(mapping);
 		mapping.Resource->NotifyUnpinned();
+	}
 }
 
 void GpuPageMappingQueue::Clear()

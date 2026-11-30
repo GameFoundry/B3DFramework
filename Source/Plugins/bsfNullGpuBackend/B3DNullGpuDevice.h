@@ -82,6 +82,7 @@ namespace b3d
 			void GetPersistentAllocators(TArray<IGpuAllocator*>& outAllocators) override { outAllocators.Add(mPersistentAllocator.get()); }
 			IGpuTransientHeapPool* GetTransientHeapPool(u32 memoryType) override;
 			IGpuPagePool* GetPagePool(u32 memoryType) override;
+			void MapVirtualMemory(TArrayView<const GpuPageMapping> mappings) override;
 			bool TryGetVirtualTextureLayout(const TextureCreateInformation& createInformation, GpuVirtualTextureLayout& outLayout) const override;
 			TShared<GpuQueryPool> CreateQueryPool(const GpuQueryPoolCreateInformation& createInformation) override;
 			TShared<EventQuery> CreateEventQuery() override;

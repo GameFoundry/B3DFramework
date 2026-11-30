@@ -149,6 +149,15 @@ namespace b3d
 			B3D_VULKAN_EXPORT static VkBufferUsageFlags GetVkBufferUsageFlags(const VulkanGpuDevice& device, const GpuBufferCreateInformation& createInformation);
 
 			/**
+			 * Returns the Vulkan create flags of a buffer with @p flags on @p device. Virtual buffers are sparse, and also aliased if the device
+			 * supports page aliasing.
+			 */
+			static VkBufferCreateFlags GetVkBufferCreateFlags(const VulkanGpuDevice& device, GpuBufferFlags flags);
+
+			/** Returns the size of the Vulkan buffer that holds @p size bytes of a buffer with @p flags. Virtual buffers hold whole pages. */
+			static VkDeviceSize GetVkBufferSize(u32 size, GpuBufferFlags flags);
+
+			/**
 			 * Returns the alignment a buffer of @p type, @p memory and @p flags needs on @p device beyond what Vulkan reports for it, or 1 if
 			 * none. Buffers that can be the scratch memory of an acceleration structure build are aligned for it.
 			 */

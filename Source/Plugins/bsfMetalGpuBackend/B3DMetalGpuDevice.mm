@@ -39,6 +39,9 @@
 #include "CoreObject/B3DRenderThread.h"
 #include "GpuBackend/B3DGpuSubmitThread.h"
 #include "GpuBackend/B3DGpuPageMappingQueue.h"
+#include "GpuBackend/B3DGpuVirtualMemory.h"
+#include "GpuBackend/Allocators/B3DGpuPagePool.h"
+#include "Allocators/B3DFrameAllocator.h"
 #include "B3DMetalVertexInput.h"
 #include "B3DMetalUtility.h"
 #include "B3DMetalGpuAccelerationStructure.h"
@@ -75,8 +78,9 @@ namespace b3d
 			mVertexInputManager = nullptr;
 			mResourceManager.reset();
 
-			// The pool creates its heaps through the heap allocator's backend
+			// The pools create their heaps through the heap allocator's backend
 			DestroyTransientHeapPools();
+			DestroyPagePools();
 			if (mHeapAllocator != nullptr)
 			{
 				mHeapAllocator->Free(mNullVertexBuffer, mNullVertexBufferAllocation);
@@ -93,6 +97,9 @@ namespace b3d
 
 			for (QueueInfo& queueInfo : mQueueInfos)
 				queueInfo.Queues.Clear();
+
+			mPageMappingQueue = nil;
+			mLastPageMappingSignal = GpuTimelineFenceAndValue();
 
 			// No blocking wait can still be registered: every fence and query pool is owned by
 			// objects torn down above, and the queues have been drained.
@@ -185,6 +192,25 @@ namespace b3d
 			InitializeCapabilities();
 
 			mTransientHeapPool = AddTransientHeapPool(mHeapAllocator->CreateTransientHeapPool(mFrameCompletionTracker));
+
+			if (mCapabilities.HasCapability(RSC_VIRTUAL_BUFFERS))
+			{
+				mPagePool = AddPagePool(mHeapAllocator->CreatePagePool(mFrameCompletionTracker));
+
+				MTL4CommandQueueDescriptor* pageMappingQueueDescriptor = [[MTL4CommandQueueDescriptor alloc] init];
+				pageMappingQueueDescriptor.label = @"Banshee page mapping queue";
+
+				NSError* error = nil;
+				mPageMappingQueue = [mMetalDevice newMTL4CommandQueueWithDescriptor:pageMappingQueueDescriptor error:&error];
+				if (mPageMappingQueue == nil)
+				{
+					B3D_LOG(Fatal, LogRenderBackend, "Failed to create the Metal page mapping queue: {0}",
+						error ? String([[error localizedDescription] UTF8String]) : String("No error details were provided."));
+				}
+
+				[mPageMappingQueue addResidencySet:mHeapAllocator->GetResidencySet().GetMetalResidencySet()];
+			}
+
 			mResourceManager = B3DMakeUnique<MetalResourceManager>(*this);
 
 			mClearPipeline = B3DMakeUnique<MetalClearPipeline>(*this);
@@ -339,6 +365,30 @@ namespace b3d
 
 				mCapabilities.SetCapability(RSC_ACCELERATION_STRUCTURES);
 				mCapabilities.SetCapability(RSC_RAY_QUERY);
+			}
+
+			// Placement sparse support is reported from macOS 26.4 on. Metal documents no query for earlier versions, so virtual buffers stay
+			// off there.
+			bool supportsPlacementSparse = false;
+#if defined(__MAC_26_4) && __MAC_OS_X_VERSION_MAX_ALLOWED >= __MAC_26_4
+			if (@available(macOS 26.4, *))
+				supportsPlacementSparse = [mMetalDevice supportsPlacementSparse];
+#endif
+
+			// Pages of virtual buffers map one to one to sparse tiles of 64 KiB sparse pages
+			if (gGpuVirtualMemory.Get() && supportsPlacementSparse && [mMetalDevice sparseTileSizeInBytesForSparsePageSize:MTLSparsePageSize64] == kGpuPageSize)
+			{
+				GpuVirtualMemoryCapabilities& virtualMemory = mCapabilities.VirtualMemory;
+
+				// Metal reports no limit on the address range sparse resources reserve. The longest buffer the device creates is the closest
+				// documented limit.
+				virtualMemory.MaximumVirtualSize = (u64)[mMetalDevice maxBufferLength];
+
+				// Heap tiles may be mapped to several placement sparse buffers at once, as MTL4CommandQueue copies mappings between buffers
+				virtualMemory.SupportsPageAliasing = true;
+				virtualMemory.ReadsZeroFromUncommittedPages = true;
+
+				mCapabilities.SetCapability(RSC_VIRTUAL_BUFFERS);
 			}
 		}
 
@@ -595,6 +645,11 @@ namespace b3d
 			return memoryType == (u32)MetalMemoryType::Private ? mTransientHeapPool : nullptr;
 		}
 
+		IGpuPagePool* MetalGpuDevice::GetPagePool(u32 memoryType)
+		{
+			return memoryType == (u32)MetalMemoryType::Private ? mPagePool : nullptr;
+		}
+
 		TShared<GpuQueryPool> MetalGpuDevice::CreateQueryPool(const GpuQueryPoolCreateInformation& createInformation)
 		{
 			// Without timer queries the device cannot write timestamps at arbitrary points of a command buffer
@@ -755,10 +810,54 @@ namespace b3d
 			metalCommandBuffer.ExecuteSubmitOnSubmitThread(metalQueue, queueWaits, waitFences, signalFences);
 		}
 
-		void MetalGpuDevice::ExecutePageMappings(TArrayView<const GpuPageMapping> /*mappings*/, const GpuTimelineFenceAndValue& /*signalFence*/)
+		void MetalGpuDevice::ExecutePageMappings(TArrayView<const GpuPageMapping> mappings, const GpuTimelineFenceAndValue& signalFence)
 		{
-			// The device reports no virtual memory capabilities, so no page table makes mappings
-			B3D_ENSURE_LOG(false, "The Metal device doesn't support page mappings.");
+			// Without RSC_VIRTUAL_BUFFERS no page table makes mappings
+			if (!B3D_ENSURE_LOG(mPageMappingQueue != nil, "The Metal device doesn't support page mappings."))
+				return;
+
+			id<MTLSharedEvent> signalEvent = signalFence.Fence != nullptr ? static_cast<MetalGpuTimelineFence&>(*signalFence.Fence).GetSharedEvent() : nil;
+			if (!B3D_ENSURE_LOG(signalEvent != nil, "Cannot execute page mappings without an event to signal."))
+				return;
+
+			FrameAllocatorScope frameScope;
+			FrameVector<MTL4UpdateSparseBufferMappingOperation> operations;
+			operations.reserve(mappings.size());
+
+			// Commits the residency of page heaps created since the last submission, before the mappings refer to them
+			mHeapAllocator->GetResidencySet().Commit([this, mappings, signalEvent, &signalFence, &operations]()
+			{
+				// Consecutive mappings of one buffer to one heap are one update. Mappings are only grouped while consecutive, so they execute
+				// in the order they were made.
+				for (u32 mappingIndex = 0; mappingIndex < (u32)mappings.size(); mappingIndex++)
+				{
+					const GpuPageMapping& mapping = mappings[mappingIndex];
+
+					// Sparse tiles are pages, see RSC_VIRTUAL_BUFFERS
+					MTL4UpdateSparseBufferMappingOperation operation;
+					operation.mode = mapping.Heap != nullptr ? MTLSparseTextureMappingModeMap : MTLSparseTextureMappingModeUnmap;
+					operation.bufferRange = NSMakeRange(mapping.Pages.FirstPageIndex, mapping.Pages.PageCount);
+					operation.heapOffset = mapping.Heap != nullptr ? mapping.FirstHeapPageIndex : 0;
+					operations.push_back(operation);
+
+					const bool isLastOfGroup = mappingIndex + 1 == (u32)mappings.size() || mappings[mappingIndex + 1].Resource != mapping.Resource || mappings[mappingIndex + 1].Heap != mapping.Heap;
+					if (isLastOfGroup)
+					{
+						// Only buffers are virtual on this device, as it doesn't report RSC_VIRTUAL_TEXTURES. Unmapping takes no heap.
+						id<MTLBuffer> buffer = static_cast<MetalBuffer*>(mapping.Resource)->GetMetalHandle();
+						id<MTLHeap> heap = mapping.Heap != nullptr ? ToMetalGpuHeap(mapping.Heap).Heap : nil;
+						[mPageMappingQueue updateBufferMappings:buffer heap:heap operations:operations.data() count:operations.size()];
+
+						operations.clear();
+					}
+				}
+
+				// Submissions that access the changed pages wait for the event on their own queue. Metal documents a barrier against
+				// MTLStageResourceState only for texture mappings, so buffer mappings are ordered by the event alone.
+				[mPageMappingQueue signalEvent:signalEvent value:signalFence.Value];
+			});
+
+			mLastPageMappingSignal = signalFence;
 		}
 
 		void MetalGpuDevice::RefreshCompletionState(GpuQueue& queue, bool forceWait, u64 lastFenceValue)
@@ -789,6 +888,10 @@ namespace b3d
 						static_cast<MetalGpuQueue&>(*queue).ExecuteWaitUntilIdle();
 				}
 			}
+
+			// Page mappings execute on a queue of their own
+			if (mLastPageMappingSignal.Fence != nullptr)
+				mLastPageMappingSignal.Fence->Wait(mLastPageMappingSignal.Value);
 		}
 
 		void MetalGpuDevice::ExecuteWaitUntilIdle(GpuQueue& queue)

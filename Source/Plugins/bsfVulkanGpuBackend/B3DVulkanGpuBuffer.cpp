@@ -8,6 +8,7 @@
 #include "B3DVulkanGpuCommandBuffer.h"
 #include "B3DVulkanGpuBackend.h"
 #include "GpuBackend/B3DGpuBackendUtility.h"
+#include "GpuBackend/B3DGpuVirtualMemory.h"
 
 using namespace b3d;
 using namespace b3d::render;
@@ -200,6 +201,27 @@ VkBufferUsageFlags VulkanGpuBuffer::GetVkBufferUsageFlags(const VulkanGpuDevice&
 	return usageFlags;
 }
 
+VkBufferCreateFlags VulkanGpuBuffer::GetVkBufferCreateFlags(const VulkanGpuDevice& device, GpuBufferFlags flags)
+{
+	if(!flags.IsSet(GpuBufferFlag::Virtual))
+		return 0;
+
+	VkBufferCreateFlags createFlags = VK_BUFFER_CREATE_SPARSE_BINDING_BIT | VK_BUFFER_CREATE_SPARSE_RESIDENCY_BIT;
+	if(device.GetCapabilities().VirtualMemory.SupportsPageAliasing)
+		createFlags |= VK_BUFFER_CREATE_SPARSE_ALIASED_BIT;
+
+	return createFlags;
+}
+
+VkDeviceSize VulkanGpuBuffer::GetVkBufferSize(u32 size, GpuBufferFlags flags)
+{
+	if(!flags.IsSet(GpuBufferFlag::Virtual))
+		return size;
+
+	// Page mappings bind whole pages, which must not extend past the end of the buffer
+	return (VkDeviceSize)GetGpuPageCount(size) * kGpuPageSize;
+}
+
 u32 VulkanGpuBuffer::GetMinimumAlignment(const VulkanGpuDevice& device, GpuBufferType type, GpuBufferMemory memory, GpuBufferFlags flags)
 {
 	u32 alignment = 1u;
@@ -231,7 +253,12 @@ void VulkanGpuBuffer::GetMemoryFlags(const VulkanGpuDevice& device, GpuBufferTyp
 	outFallbackMemoryFlags.reset();
 
 	// Map the engine's high-level buffer-usage hint to memory-property flags.
-	if(type == GpuBufferType::StagingRead)
+	if(flags.IsSet(GpuBufferFlag::Virtual))
+	{
+		// Virtual buffers are never mapped. Their pages are in GPU memory.
+		outMemoryFlags = VulkanMemoryFlags(VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 0, kUnusableFlags);
+	}
+	else if(type == GpuBufferType::StagingRead)
 	{
 		// CPU readback (transfer-dst staging): host-visible + cached for fast CPU reads.
 		outMemoryFlags = VulkanMemoryFlags(VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
@@ -305,7 +332,7 @@ VulkanBuffer* VulkanGpuBuffer::CreateBuffer(VulkanGpuDevice& device, u32 size, b
 	VulkanBufferCreateInformation info;
 	info.VkCreateInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
 	info.VkCreateInfo.pNext = nullptr;
-	info.VkCreateInfo.flags = 0;
+	info.VkCreateInfo.flags = GetVkBufferCreateFlags(device, newBufferFlags);
 	info.VkCreateInfo.sharingMode = usesConcurrentSharing ? VK_SHARING_MODE_CONCURRENT : VK_SHARING_MODE_EXCLUSIVE;
 	info.VkCreateInfo.usage = usageFlags;
 	info.VkCreateInfo.queueFamilyIndexCount = usesConcurrentSharing ? (u32)queueFamilies.Size() : 0;
@@ -314,7 +341,7 @@ VulkanBuffer* VulkanGpuBuffer::CreateBuffer(VulkanGpuDevice& device, u32 size, b
 	info.Flags = newBufferFlags;
 	info.DebugName = debugName;
 	info.MinimumAlignment = GetMinimumAlignment(device, newBufferType, mInformation.Memory, newBufferFlags);
-	info.VkCreateInfo.size = size;
+	info.VkCreateInfo.size = GetVkBufferSize(size, newBufferFlags);
 
 	if(staging)
 	{

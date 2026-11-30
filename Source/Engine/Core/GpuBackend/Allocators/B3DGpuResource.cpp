@@ -3,6 +3,7 @@
 #include "GpuBackend/Allocators/B3DGpuResource.h"
 #include "GpuBackend/B3DGpuResourceManager.h"
 #include "GpuBackend/B3DGpuBackendUtility.h"
+#include "GpuBackend/B3DGpuVirtualMemory.h"
 
 namespace b3d
 {
@@ -157,6 +158,19 @@ namespace b3d
 	void IGpuResource::NotifyTransfersDequeued()
 	{
 		[[maybe_unused]] const u32 previousCount = mQueuedTransfersCount.fetch_sub(1, std::memory_order_release);
+		B3D_ASSERT(previousCount > 0);
+	}
+
+	void IGpuResource::NotifyPageMappingQueued(const GpuPageMapping& mapping)
+	{
+		std::atomic<u32>& count = mapping.Heap != nullptr ? mQueuedPageMappingAddCount : mQueuedPageMappingRemovalCount;
+		count.fetch_add(1, std::memory_order_relaxed);
+	}
+
+	void IGpuResource::NotifyPageMappingDequeued(const GpuPageMapping& mapping)
+	{
+		std::atomic<u32>& count = mapping.Heap != nullptr ? mQueuedPageMappingAddCount : mQueuedPageMappingRemovalCount;
+		[[maybe_unused]] const u32 previousCount = count.fetch_sub(1, std::memory_order_release);
 		B3D_ASSERT(previousCount > 0);
 	}
 

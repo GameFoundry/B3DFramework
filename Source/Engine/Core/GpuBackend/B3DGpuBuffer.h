@@ -629,6 +629,8 @@ namespace b3d::render
 		 *
 		 * CPU reads of write-combined memory (GpuBufferMemory::Device and GpuBufferMemory::Mapped on most devices) are slow.
 		 *
+		 * In a virtual buffer, pages whose mappings are queued have no memory yet, see GpuPageTable.
+		 *
 		 * @param offset   Offset in bytes from which to map.
 		 * @param size     Size of the region to map, in bytes.
 		 * @param options  Specifies read/write intent for the mapping.
@@ -855,6 +857,7 @@ namespace b3d::render
 		friend class b3d::GpuDevice;
 		friend class b3d::GpuBuffer;
 		friend class b3d::GpuTransferQueue;
+		friend class GpuCommandBuffer;
 		friend struct GpuBufferUtility;
 
 		/**
@@ -881,6 +884,12 @@ namespace b3d::render
 #if B3D_BUILD_TYPE_DEVELOPMENT
 		/** Logs a warning if the offset we're trying to map is currently being used on GPU, or is bound to any command buffer. */
 		void ValidateMap(u32 offset, u32 size, GpuMapOptions options);
+
+		/**
+		 * Returns true if @p length bytes at @p offset have memory. Always true for a buffer that isn't virtual. Logs an error if it returns
+		 * false.
+		 */
+		bool ValidateCommitted(u32 offset, u32 length) const;
 #endif
 
 	protected:

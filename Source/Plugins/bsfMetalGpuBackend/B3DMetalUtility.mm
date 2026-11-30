@@ -483,6 +483,10 @@ namespace b3d
 			if(isStaging)
 				return MTLStorageModeShared;
 
+			// Pages of virtual buffers are mapped to the private page heaps
+			if(information.Flags.IsSet(GpuBufferFlag::Virtual))
+				return MTLStorageModePrivate;
+
 			const GpuBufferPlacement placement = GpuBackendUtility::GetBufferPlacement(information.Memory, information.Flags, true);
 			return placement == GpuBufferPlacement::UnmappedGpu ? MTLStorageModePrivate : MTLStorageModeShared;
 		}

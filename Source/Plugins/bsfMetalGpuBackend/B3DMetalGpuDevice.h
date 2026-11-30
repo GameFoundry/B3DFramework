@@ -7,6 +7,7 @@
 #include "GpuBackend/B3DGpuDevice.h"
 #include "GpuBackend/B3DGpuDeviceCapabilities.h"
 #include "GpuBackend/B3DGpuBackend.h"
+#include "GpuBackend/B3DGpuTimelineFence.h"
 #include "Allocators/B3DRangeAllocator.h"
 
 namespace b3d
@@ -155,6 +156,7 @@ namespace b3d
 			TShared<GpuTimelineFence> CreateTimelineFence() override;
 			TUnique<IGpuAllocator> CreateScratchAllocator(u32 memoryType, IGpuCompletionTracker& completionTracker, GpuScratchAllocatorFlags flags) override;
 			IGpuTransientHeapPool* GetTransientHeapPool(u32 memoryType) override;
+			IGpuPagePool* GetPagePool(u32 memoryType) override;
 			bool GetAccelerationStructureSizes(const GpuAccelerationStructureInputs& inputs, GpuAccelerationStructureSizes& outSizes) const override;
 			bool WriteRayTracingInstances(TArrayView<const GpuRayTracingInstance> instances, void* destination) const override;
 			bool WriteAccelerationStructureReferences(TArrayView<const render::GpuAccelerationStructure* const> bottomLevels, void* destination) const override;
@@ -234,6 +236,18 @@ namespace b3d
 
 			/** Transient heap pool of the private memory type, owned by GpuDevice. */
 			IGpuTransientHeapPool* mTransientHeapPool = nullptr;
+
+			/** Page pool of the private memory type, owned by GpuDevice. Null without RSC_VIRTUAL_BUFFERS. */
+			IGpuPagePool* mPagePool = nullptr;
+
+			/**
+			 * Queue that executes page mappings. It is none of the engine's queues, so mappings never wait for work submitted to them. Nil
+			 * without RSC_VIRTUAL_BUFFERS.
+			 */
+			id<MTL4CommandQueue> mPageMappingQueue = nil;
+
+			/** Fence and value signalled by the latest page mapping batch, or no fence if none executed. Submit thread only. */
+			GpuTimelineFenceAndValue mLastPageMappingSignal;
 
 			TUnique<MetalResourceManager> mResourceManager;
 			TUnique<MetalClearPipeline> mClearPipeline;

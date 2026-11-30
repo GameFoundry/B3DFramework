@@ -145,6 +145,7 @@ namespace b3d
 			TShared<GpuSplitBarrier> CreateSplitBarrier(TOptional<GpuQueueType> releaseQueue, TOptional<GpuQueueType> acquireQueue) override;
 			TUnique<IGpuAllocator> CreateScratchAllocator(u32 memoryType, IGpuCompletionTracker& completionTracker, GpuScratchAllocatorFlags flags) override;
 			IGpuTransientHeapPool* GetTransientHeapPool(u32 memoryType) override;
+			IGpuPagePool* GetPagePool(u32 memoryType) override;
 
 			void ConvertProjectionMatrix(const Matrix4& input, Matrix4& output) override;
 			GpuUniformBufferInformation GenerateUniformBufferInformation(const String& name, TArray<GpuUniformBufferMemberInformation>& inOutUniforms) override;
@@ -223,6 +224,9 @@ namespace b3d
 			 * VulkanBuffer. A pending allocation suballocates the memory from its allocator, which must serve the
 			 * buffer's memory type (see GetMemoryRequirements()). An allocation with memory binds the buffer to it; the
 			 * buffer frees it on destruction only if the allocation is owned. Outputs the memory the buffer is in to @p outAllocation.
+			 *
+			 * A buffer created with VK_BUFFER_CREATE_SPARSE_BINDING_BIT gets no memory: @p requestedAllocation must be empty, and its pages
+			 * are bound by page mappings (see GpuPageTable).
 			 *
 			 * Thread safe if the allocation's allocator is.
 			 */
@@ -416,6 +420,24 @@ namespace b3d
 
 			/** Transient heap pool of each Vulkan memory type, owned by GpuDevice. Valid for indices below the memory type count. */
 			IGpuTransientHeapPool* mTransientHeapPools[VK_MAX_MEMORY_TYPES];
+
+			/**
+			 * Page pool of each Vulkan memory type virtual buffers can be in, owned by GpuDevice. Null for other memory types, and for all of them
+			 * if the device doesn't support virtual buffers.
+			 */
+			IGpuPagePool* mPagePools[VK_MAX_MEMORY_TYPES] = {};
+
+			/**
+			 * Queue that executes page mappings through sparse binding. A queue no engine queue uses if the device has one, otherwise one of the
+			 * engine queues. Null if the device doesn't support virtual buffers.
+			 */
+			VkQueue mSparseBindingQueue = VK_NULL_HANDLE;
+
+			/** Orders each sparse bind on mSparseBindingQueue after the one before. Null without mSparseBindingQueue. */
+			TUnique<VulkanGpuTimelineFence> mSparseBindingTimeline;
+
+			/** Value the last sparse bind signalled mSparseBindingTimeline with. Submit thread only. */
+			u64 mSparseBindingTimelineValue = 0;
 		};
 
 		/** @} */

@@ -61,6 +61,7 @@ namespace b3d
 			void GetPersistentAllocators(TArray<IGpuAllocator*>& outAllocators) override;
 			TUnique<IGpuAllocator> CreateScratchAllocator(u32 memoryType, IGpuCompletionTracker& completionTracker, GpuScratchAllocatorFlags flags) override;
 			IGpuTransientHeapPool* GetTransientHeapPool(u32 memoryType) override;
+			IGpuPagePool* GetPagePool(u32 memoryType) override;
 			TShared<GpuQueryPool> CreateQueryPool(const GpuQueryPoolCreateInformation& createInformation) override;
 			TShared<EventQuery> CreateEventQuery() override;
 			TShared<GpuProgram> CreateGpuProgram(const GpuProgramCreateInformation& createInformation, GpuObjectCreateFlags flags = GpuObjectCreateFlag::None) override;
@@ -112,7 +113,8 @@ namespace b3d
 			 * system memory and staging buffers are in the memory of upload and readback heaps, which unlike those heaps GPU copies can both
 			 * read and write. Once GPU memory is close to its budget, mapped GPU memory holding GpuBufferMemory::Device buffers falls back to
 			 * default memory, and mapped GPU memory holding GpuBufferMemory::Mapped buffers to the memory of an upload heap (see
-			 * D3D12HeapBackend::CreateHeap()), so the memory of a buffer can differ.
+			 * D3D12HeapBackend::CreateHeap()), so the memory of a buffer can differ. Virtual buffers (GpuBufferFlag::Virtual) are always in
+			 * D3D12HeapClass::DefaultBuffer, since the CPU never maps them.
 			 */
 			D3D12HeapClass GetBufferHeapClass(GpuBufferType type, GpuBufferMemory memory, GpuBufferFlags flags) const;
 
@@ -211,6 +213,7 @@ namespace b3d
 			bool mIsTightAlignmentSupported = false;
 			bool mSupportsBindlessResources = false;
 			bool mHasFullSpeedMappableGpuMemory = false;
+			D3D12_TILED_RESOURCES_TIER mTiledResourcesTier = D3D12_TILED_RESOURCES_TIER_NOT_SUPPORTED;
 			D3D12HeapMemory mDefaultHeapMemory; /**< Memory of a default heap. */
 			D3D12HeapMemory mGpuUploadHeapMemory; /**< Memory of a GPU upload heap: GPU memory the CPU writes, or system memory on unified memory. */
 			D3D12HeapMemory mUploadHeapMemory; /**< Memory of an upload heap. */
@@ -227,6 +230,15 @@ namespace b3d
 
 			/** Transient heap pool of every GPU-only buffer and texture memory type, owned by GpuDevice. */
 			IGpuTransientHeapPool* mTransientHeapPool = nullptr;
+
+			/** Page pool of virtual buffers and textures, owned by GpuDevice. Null without RSC_VIRTUAL_BUFFERS. */
+			IGpuPagePool* mPagePool = nullptr;
+
+			/** Copy queue that executes page mappings (see ExecutePageMappings()), outside the engine's queues. Null without RSC_VIRTUAL_BUFFERS. */
+			ComPtr<ID3D12CommandQueue> mPageMappingCommandQueue;
+			ComPtr<ID3D12Fence> mLastPageMappingFence; /**< Fence the last page mapping batch signals. Submit thread only. */
+			u64 mLastPageMappingFenceValue = 0; /**< Value the last page mapping batch signals. Submit thread only. */
+
 			u64 mTimestampFrequency = 0;
 			bool mLoggedDeviceRemoval = false; /**< Ensures DRED breadcrumbs are logged only once per removal. */
 

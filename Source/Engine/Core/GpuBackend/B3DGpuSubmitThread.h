@@ -283,9 +283,6 @@ namespace b3d::render
 		 */
 		void SubmitTakenTransfers(u64 lastBatch);
 
-		/** Executes @p batch, see QueuePageMappings(). Submit thread only. */
-		void ExecutePageMappings(const GpuPageMappingBatch& batch);
-
 		GpuDevice& mGpuDevice;
 		IGpuSubmitThreadBackend& mBackend;
 		SingleConsumerQueue mCommandQueue;

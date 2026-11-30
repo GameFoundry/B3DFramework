@@ -62,7 +62,21 @@ namespace b3d
 				size = 64;
 
 			GpuAllocation allocation;
-			id<MTLBuffer> handle = mGpuDevice.GetHeapAllocator().AllocateBuffer(size, mMemoryType, mRequestedAllocation, allocation);
+			id<MTLBuffer> handle = nil;
+			if (mInformation.Flags.IsSet(GpuBufferFlag::Virtual))
+			{
+				// Created without memory, which page mappings assign from the page heaps a page at a time. Its size is a whole number of
+				// sparse tiles, which the device reports as one page each (see RSC_VIRTUAL_BUFFERS). The empty allocation makes Free()
+				// remove the buffer from the residency set.
+				const u64 pageCount = GetGpuPageCount(size);
+				const MTLResourceOptions options = MetalUtility::GetResourceOptions(MTLStorageModePrivate);
+				handle = [mGpuDevice.GetMetalDevice() newBufferWithLength:(NSUInteger)(pageCount * kGpuPageSize) options:options placementSparsePageSize:MTLSparsePageSize64];
+				if (handle != nil)
+					mGpuDevice.GetHeapAllocator().GetResidencySet().Add(handle);
+			}
+			else
+				handle = mGpuDevice.GetHeapAllocator().AllocateBuffer(size, mMemoryType, mRequestedAllocation, allocation);
+
 			SetCurrentAllocation(allocation);
 
 			if (handle == nil)
@@ -197,9 +211,10 @@ namespace b3d
 
 			// Views of heap-placed buffers are placed in the heap over the buffer's memory. Shader validation can mistake
 			// views created from the buffer for released heap textures that had the same resource ID, and blocks their
-			// accesses.
+			// accesses. Virtual buffers have no heap of their own, since each page maps to its own heap memory, so their views are always
+			// created from the buffer.
 			id<MTLTexture> view = nil;
-			id<MTLHeap> heap = [mBuffer heap];
+			id<MTLHeap> heap = mFlags.IsSet(GpuBufferFlag::Virtual) ? nil : [mBuffer heap];
 			if (heap != nil)
 			{
 				MTLTextureDescriptor* descriptor = [MTLTextureDescriptor textureBufferDescriptorWithPixelFormat:pixelFormat

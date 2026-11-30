@@ -92,9 +92,9 @@ bool GpuDevice::TryGetVirtualTextureLayout(const TextureCreateInformation& /*cre
 	return false;
 }
 
-bool GpuDevice::TryExecutePageMappingsImmediately(TArrayView<const GpuPageMapping> /*mappings*/)
+void GpuDevice::MapVirtualMemory(TArrayView<const GpuPageMapping> /*mappings*/)
 {
-	return false;
+	B3D_ENSURE_LOG(false, "The GPU device doesn't support immediate page mappings.");
 }
 
 void GpuDevice::FlushPageMappings()

@@ -429,6 +429,11 @@ namespace b3d
 		/** Describes a range of bytes to copy from one buffer to another. */
 		struct GpuBufferCopyRange
 		{
+			GpuBufferCopyRange() = default;
+			GpuBufferCopyRange(u32 sourceOffset, u32 destinationOffset, u32 size)
+				: SourceOffset(sourceOffset), DestinationOffset(destinationOffset), Size(size)
+			{ }
+
 			u32 SourceOffset = 0; /**< Offset into the source buffer, from which to start copying, in bytes. */
 			u32 DestinationOffset = 0; /**< Offset into the destination buffer, at which to place the copied data, in bytes. */
 			u32 Size = 0; /**< Size of the data to copy, in bytes. */
@@ -848,7 +853,7 @@ namespace b3d
 			 */
 			void CopyBufferToBuffer(const TShared<GpuBuffer>& source, const TShared<GpuBuffer>& destination, u32 sourceOffset, u32 destinationOffset, u32 length)
 			{
-				const GpuBufferCopyRange range{ sourceOffset, destinationOffset, length };
+				const GpuBufferCopyRange range(sourceOffset, destinationOffset, length);
 				CopyBufferToBuffer(source, destination, TArrayView<const GpuBufferCopyRange>(&range, 1));
 			}
 

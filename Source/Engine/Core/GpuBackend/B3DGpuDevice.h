@@ -548,11 +548,11 @@ namespace b3d
 		void ReleaseUnpinnedResources(bool isGpuIdle);
 
 		/**
-		 * Executes page mappings of virtual buffers and textures before returning, without ordering them against submitted GPU work (see
-		 * IGpuSubmitThreadBackend::ExecutePageMappings()). Every mapping must map memory to unmapped pages. Returns false and executes nothing
-		 * if the device doesn't support immediate mapping, which is the default. Thread safe.
+		 * Maps memory to unmapped pages of virtual buffers and textures immediately: the memory is mapped once this method returns. The
+		 * mappings aren't ordered against submitted GPU work, unlike IGpuSubmitThreadBackend::ExecutePageMappings(). Every mapping must
+		 * have memory. Only called on devices with GpuVirtualMemoryCapabilities::SupportsImmediateMapping. Thread safe.
 		 */
-		virtual bool TryExecutePageMappingsImmediately(TArrayView<const GpuPageMapping> mappings);
+		virtual void MapVirtualMemory(TArrayView<const GpuPageMapping> mappings);
 
 		/**
 		 * Returns the changes of the memory mapped to the pages of the device's virtual buffers and textures that are not executed yet. Thread

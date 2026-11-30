@@ -17,6 +17,9 @@ namespace b3d
 	/** Size of a page of virtual GPU memory, in bytes. The same on every device. */
 	constexpr u32 kGpuPageSize = 64 * 1024;
 
+	/** Returns the number of pages (see kGpuPageSize) that hold @p size bytes. */
+	constexpr u32 GetGpuPageCount(u64 size) { return (u32)Math::DivideAndRoundUp(size, (u64)kGpuPageSize); }
+
 	/** Consecutive pages, of a virtual texture or buffer or of a heap. */
 	struct GpuPageRange
 	{
@@ -27,6 +30,9 @@ namespace b3d
 
 		/** Returns the index of the page after the last page of the range. */
 		u32 GetEndPageIndex() const { return FirstPageIndex + PageCount; }
+
+		/** Returns true if the range shares a page with @p other. */
+		bool Overlaps(const GpuPageRange& other) const { return FirstPageIndex < other.GetEndPageIndex() && other.FirstPageIndex < GetEndPageIndex(); }
 
 		u32 FirstPageIndex = 0;
 		u32 PageCount = 0;

@@ -33,5 +33,12 @@ namespace b3d
 
 		/** Verifies that a virtual texture gets a page table with the pages of its layout, on devices that support virtual textures. */
 		void TestVirtualTexture();
+
+		/**
+		 * Verifies that writes reach the pages of a virtual buffer committed immediately and queued, and that the contents of committed
+		 * pages survive decommits and commits of other pages, on devices that support virtual buffers. Checks contents only on backends
+		 * that give buffers memory.
+		 */
+		void TestVirtualBufferContents();
 	};
 } // namespace b3d

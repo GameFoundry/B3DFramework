@@ -22,7 +22,8 @@ namespace b3d
 	 *
 	 * New memory is visible to command buffers submitted after the call, and to none submitted before. Its mappings execute on the GPU ahead
 	 * of the next submission, which waits for them only if it uses the resource, or binds a bindless heap while the resource has a bindless
-	 * slot.
+	 * slot. The CPU can't access the pages through mapped memory until then, so GpuBufferUtility::Write() and Read() go through a staging
+	 * buffer meanwhile. TryCommitImmediately() maps them before it returns, where the device supports it.
 	 *
 	 * Decommitted memory stays mapped until the GPU finishes the current frame, since work submitted before may still use it. Until then the
 	 * pages have a pending removal, and only a commit from the page pool that gives them their old memory back is accepted.
@@ -56,6 +57,14 @@ namespace b3d
 		 * how many pages it maps.
 		 */
 		bool TryCommit(const GpuPageRange& range);
+
+		/**
+		 * Same as TryCommit(const GpuPageRange&), except the memory is mapped before this method returns, so the CPU can access the pages
+		 * through mapped memory right away. Returns false and changes nothing if the device doesn't support it (see
+		 * GpuVirtualMemoryCapabilities::SupportsImmediateMapping) or mappings of the resource are queued. Call TryCommit() then instead.
+		 * Mappings stay queued until the submit thread executes them, after GpuDevice::FlushPageMappings() or the next submission.
+		 */
+		bool TryCommitImmediately(const GpuPageRange& range);
 
 		/**
 		 * Gives @p memory to the pages starting at @p firstPageIndex, one page of the table per page of @p memory. The table doesn't own
@@ -97,6 +106,16 @@ namespace b3d
 		/** @} */
 
 	private:
+		/** When the mappings of a commit execute. */
+		enum class MappingTiming
+		{
+			Queued, /**< On the submit thread, see GpuPageMappingQueue. */
+			Immediate /**< Before the commit returns, see GpuDevice::MapVirtualMemory(). */
+		};
+
+		/** Implements TryCommit(const GpuPageRange&) and TryCommitImmediately(). */
+		bool TryCommitFromPool(const GpuPageRange& range, MappingTiming timing);
+
 		/** Consecutive pages of a heap, or no memory. */
 		struct RunMemory
 		{

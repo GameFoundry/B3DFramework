@@ -178,6 +178,11 @@ void D3D12GpuBuffer::RecreateInternalBuffer()
 	D3D12GpuDevice& device = static_cast<D3D12GpuDevice&>(mDevice);
 	const GpuBufferInformation& information = GetInformation();
 
+	// A virtual buffer is created at an empty allocation, since its pages get memory through the page table
+	const bool isVirtual = information.Flags.IsSet(GpuBufferFlag::Virtual);
+	if(!B3D_ENSURE(!isVirtual || !mRequestedAllocation.IsPending()))
+		return;
+
 	GpuAllocation allocation;
 	if(!mRequestedAllocation.IsPending())
 		allocation = mRequestedAllocation;
@@ -192,26 +197,35 @@ void D3D12GpuBuffer::RecreateInternalBuffer()
 		}
 	}
 
+	// Reserved resources can't use tight alignment
 	const u32 resourceSize = GetResourceSize(information, mTotalSize);
 	const D3D12_RESOURCE_DESC resourceDescription = GetResourceDescription(resourceSize, D3D12Utility::GetBufferResourceFlags(information.Flags),
-		device.IsTightAlignmentSupported());
+		device.IsTightAlignmentSupported() && !isVirtual);
 
 	ComPtr<ID3D12Resource> resource;
-	GpuAllocation placedAllocation;
-	HRESULT result = device.CreateResource(resourceDescription, allocation, D3D12_BARRIER_LAYOUT_UNDEFINED, nullptr, resource, placedAllocation);
-
-	// The memory can be the fallback of the requested one (see D3D12HeapBackend::CreateHeap())
-	const D3D12HeapMemory& memory = ToD3D12GpuHeap(allocation.Heap).Memory;
-
 	void* mappedData = nullptr;
-	if(SUCCEEDED(result) && memory.CpuPageProperty != D3D12_CPU_PAGE_PROPERTY_NOT_AVAILABLE)
+	HRESULT result;
+	if(isVirtual)
 	{
-		// The CPU only reads memory it caches, since reading write-combined memory is slow
-		D3D12_RANGE readRange = {};
-		if(memory.CpuPageProperty == D3D12_CPU_PAGE_PROPERTY_WRITE_BACK)
-			readRange.End = (SIZE_T)resourceSize;
+		// Pages get memory through the page table, and the CPU never maps them
+		result = device.GetD3D12Device10()->CreateReservedResource2(&resourceDescription, D3D12_BARRIER_LAYOUT_UNDEFINED, nullptr, nullptr, 0, nullptr, IID_PPV_ARGS(&resource));
+	}
+	else
+	{
+		GpuAllocation placedAllocation;
+		result = device.CreateResource(resourceDescription, allocation, D3D12_BARRIER_LAYOUT_UNDEFINED, nullptr, resource, placedAllocation);
 
-		result = resource->Map(0, &readRange, &mappedData);
+		// The memory can be the fallback of the requested one (see D3D12HeapBackend::CreateHeap())
+		const D3D12HeapMemory& memory = ToD3D12GpuHeap(allocation.Heap).Memory;
+		if(SUCCEEDED(result) && memory.CpuPageProperty != D3D12_CPU_PAGE_PROPERTY_NOT_AVAILABLE)
+		{
+			// The CPU only reads memory it caches, since reading write-combined memory is slow
+			D3D12_RANGE readRange = {};
+			if(memory.CpuPageProperty == D3D12_CPU_PAGE_PROPERTY_WRITE_BACK)
+				readRange.End = (SIZE_T)resourceSize;
+
+			result = resource->Map(0, &readRange, &mappedData);
+		}
 	}
 
 	if(FAILED(result))
