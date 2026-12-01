@@ -28,6 +28,12 @@ namespace b3d
 			}
 		}
 
+		D3D12ReservedImage::D3D12ReservedImage(D3D12ResourceManager* owner, const D3D12ImageCreateInformation& createInformation, const GpuVirtualTextureLayout& pageLayout)
+			: D3D12Image(owner, createInformation), mPageLayout(pageLayout)
+		{
+			mIsReserved = true;
+		}
+
 		D3D12Image::~D3D12Image()
 		{
 			mResource.Reset();
@@ -136,8 +142,10 @@ namespace b3d
 			resourceDesc.Format = D3D12Utility::GetTextureResourceFormat(outViewFormat);
 			resourceDesc.SampleDesc.Count = properties.SampleCount > 0 ? properties.SampleCount : 1;
 			resourceDesc.SampleDesc.Quality = 0;
-			resourceDesc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
 			resourceDesc.Flags = D3D12_RESOURCE_FLAG_NONE;
+
+			// Virtual textures are reserved resources, whose tiles must have the standard shape
+			resourceDesc.Layout = properties.Usage.IsSet(TextureUsageFlag::Virtual) ? D3D12_TEXTURE_LAYOUT_64KB_UNDEFINED_SWIZZLE : D3D12_TEXTURE_LAYOUT_UNKNOWN;
 
 			// Set resource flags based on usage
 			if (properties.Usage.IsSet(TextureUsageFlag::RenderTarget))
@@ -210,9 +218,15 @@ namespace b3d
 				initialLayout = D3D12BarrierUtility::TranslateTextureLayout(GpuImageLayout::ShaderReadOnly, GQT_GRAPHICS, layoutOptions);
 			}
 
+			// A virtual texture is a reserved resource, whose tiles get memory through the page table
+			const bool isVirtual = properties.Usage.IsSet(TextureUsageFlag::Virtual);
 			ComPtr<ID3D12Resource> resource;
 			GpuAllocation allocation;
-			HRESULT hr = device.CreateResource(resourceDesc, mRequestedAllocation, initialLayout.GetLayout(GpuTextureAspectFlag::Color), optimizedClearValue, resource, allocation);
+			HRESULT hr;
+			if(isVirtual)
+				hr = device.GetD3D12Device10()->CreateReservedResource2(&resourceDesc, initialLayout.GetLayout(GpuTextureAspectFlag::Color), nullptr, nullptr, 0, nullptr, IID_PPV_ARGS(&resource));
+			else
+				hr = device.CreateResource(resourceDesc, mRequestedAllocation, initialLayout.GetLayout(GpuTextureAspectFlag::Color), optimizedClearValue, resource, allocation);
 
 			if (FAILED(hr))
 			{
@@ -225,6 +239,22 @@ namespace b3d
 			{
 				const WString wideName = ToWideString(properties.Name);
 				resource->SetName(wideName.c_str());
+			}
+
+			// The pages of a virtual texture are its tiles
+			GpuVirtualTextureLayout pageLayout;
+			if(isVirtual && !device.TryGetReservedTextureLayout(resource.Get(), pageLayout))
+			{
+				B3D_LOG(Error, LogRenderBackend, "D3D12: The tiles of virtual texture '{0}' don't fit the page order of virtual textures.", properties.Name);
+				return;
+			}
+
+			// Texture arrays with mip levels smaller than a tile need tiled resources tier 4
+			const bool isMipmappedArray = isVirtual && pageLayout.PageCount > pageLayout.PageCountPerLayer && pageLayout.FirstTailMipLevel < pageLayout.MipLevelCount;
+			if(isMipmappedArray && !device.GetCapabilities().VirtualMemory.SupportsMipmappedTextureArrays)
+			{
+				B3D_LOG(Error, LogRenderBackend, "D3D12: The device cannot create virtual texture array '{0}' with mip levels smaller than a tile.", properties.Name);
+				return;
 			}
 
 			GpuTextureAspectFlags aspect = GpuTextureAspectFlag::Color;
@@ -246,13 +276,20 @@ namespace b3d
 			imageCreateInformation.AllowConcurrentQueueReads = allowConcurrentQueueReads;
 			imageCreateInformation.Name = properties.Name;
 
-			mImage = device.GetResourceManager().Create<D3D12Image>(imageCreateInformation);
+			if(isVirtual)
+				mImage = device.GetResourceManager().Create<D3D12ReservedImage>(imageCreateInformation, pageLayout);
+			else
+				mImage = device.GetResourceManager().Create<D3D12Image>(imageCreateInformation);
+
 			SetCurrentAllocation(allocation);
+			if(isVirtual)
+				CreatePageTable(pageLayout);
+
 
 			if(startsAtRest && isTarget)
 				mImage->RequestRestingTransition(GpuImageLayout::ShaderReadOnly);
 			if(UsesDefaultSRV())
-				mDefaultSRV = CreateView(TextureSurface::kComplete, ViewType::SRV);
+				mDefaultSRV = CreateView(TextureSurface::kComplete, ViewType::SRV, 0);
 
 			B3D_LOG(Verbose, LogRenderBackend, "D3D12: Created texture '{0}': {1}x{2}, format={3}, mips={4}", properties.Name, properties.Width, properties.Height, (u32)mViewFormat, properties.MipMapCount + 1);
 		}
@@ -328,10 +365,22 @@ namespace b3d
 
 		D3D12_CPU_DESCRIPTOR_HANDLE D3D12Texture::GetSRVHandle(const TextureSurface& surface)
 		{
+			if(GetPageTable() != nullptr)
+			{
+				const TextureSurface resolvedSurface = mProperties.ResolveSurface(surface, false);
+#if B3D_BUILD_TYPE_DEVELOPMENT
+				ValidateResidentMipLevel(resolvedSurface);
+#endif
+
+				// Views whose first mip level is resident don't clamp, and are cached with zero
+				const u32 residentMipLevel = GetResidentMipLevel();
+				return GetOrCreateView(resolvedSurface, ViewType::SRV, residentMipLevel > resolvedSurface.MipLevel ? residentMipLevel : 0);
+			}
+
 			if(UsesDefaultSRV() && surface == TextureSurface::kComplete)
 				return mDefaultSRV;
 
-			return GetOrCreateView(surface, ViewType::SRV);
+			return GetOrCreateView(surface, ViewType::SRV, 0);
 		}
 
 		D3D12_CPU_DESCRIPTOR_HANDLE D3D12Texture::GetUAVHandle(const TextureSurface& surface)
@@ -339,27 +388,27 @@ namespace b3d
 			if(!GetProperties().Usage.IsSet(TextureUsageFlag::AllowUnorderedAccessOnTheGPU))
 				return D3D12_CPU_DESCRIPTOR_HANDLE{ 0 };
 
-			return GetOrCreateView(surface, ViewType::UAV);
+			return GetOrCreateView(surface, ViewType::UAV, 0);
 		}
 
-		D3D12_CPU_DESCRIPTOR_HANDLE D3D12Texture::GetOrCreateView(const TextureSurface& surface, ViewType type)
+		D3D12_CPU_DESCRIPTOR_HANDLE D3D12Texture::GetOrCreateView(const TextureSurface& surface, ViewType type, u32 residentMipLevel)
 		{
 			Lock lock(mViewMutex);
 
 			for(const ViewEntry& entry : mViews)
 			{
-				if(entry.Type == type && entry.Surface == surface)
+				if(entry.Type == type && entry.Surface == surface && entry.ResidentMipLevel == residentMipLevel)
 					return entry.Handle;
 			}
 
-			const D3D12_CPU_DESCRIPTOR_HANDLE handle = CreateView(surface, type);
+			const D3D12_CPU_DESCRIPTOR_HANDLE handle = CreateView(surface, type, residentMipLevel);
 			if(handle.ptr != 0)
-				mViews.Add(ViewEntry(surface, type, handle));
+				mViews.Add(ViewEntry(surface, type, residentMipLevel, handle));
 
 			return handle;
 		}
 
-		D3D12_CPU_DESCRIPTOR_HANDLE D3D12Texture::CreateView(const TextureSurface& surface, ViewType type)
+		D3D12_CPU_DESCRIPTOR_HANDLE D3D12Texture::CreateView(const TextureSurface& surface, ViewType type, u32 residentMipLevel)
 		{
 			ID3D12Resource* nativeResource = GetD3D12Resource();
 			if(nativeResource == nullptr)
@@ -390,6 +439,9 @@ namespace b3d
 				srvDesc.Format = D3D12Utility::GetShaderResourceViewFormat(mViewFormat);
 				srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
 
+				// The minimum level of detail counts from the resource's first mip level, not the view's, and can't be past the view's last mip
+				// level
+				const float minimumLod = (float)std::min(residentMipLevel, baseMip + selectedMipCount - 1);
 				const D3D12_RESOURCE_DESC resourceDescription = nativeResource->GetDesc();
 				srvDesc.ViewDimension = D3D12Utility::GetShaderResourceViewDimension(view.ViewType, resourceDescription.SampleDesc.Count > 1);
 				switch(srvDesc.ViewDimension)
@@ -397,36 +449,43 @@ namespace b3d
 				case D3D12_SRV_DIMENSION_TEXTURE1D:
 					srvDesc.Texture1D.MostDetailedMip = baseMip;
 					srvDesc.Texture1D.MipLevels = selectedMipCount;
+					srvDesc.Texture1D.ResourceMinLODClamp = minimumLod;
 					break;
 				case D3D12_SRV_DIMENSION_TEXTURE1DARRAY:
 					srvDesc.Texture1DArray.MostDetailedMip = baseMip;
 					srvDesc.Texture1DArray.MipLevels = selectedMipCount;
 					srvDesc.Texture1DArray.FirstArraySlice = baseFace;
 					srvDesc.Texture1DArray.ArraySize = selectedFaceCount;
+					srvDesc.Texture1DArray.ResourceMinLODClamp = minimumLod;
 					break;
 				case D3D12_SRV_DIMENSION_TEXTURE3D:
 					srvDesc.Texture3D.MostDetailedMip = baseMip;
 					srvDesc.Texture3D.MipLevels = selectedMipCount;
+					srvDesc.Texture3D.ResourceMinLODClamp = minimumLod;
 					break;
 				case D3D12_SRV_DIMENSION_TEXTURECUBE:
 					srvDesc.TextureCube.MostDetailedMip = baseMip;
 					srvDesc.TextureCube.MipLevels = selectedMipCount;
+					srvDesc.TextureCube.ResourceMinLODClamp = minimumLod;
 					break;
 				case D3D12_SRV_DIMENSION_TEXTURECUBEARRAY:
 					srvDesc.TextureCubeArray.MostDetailedMip = baseMip;
 					srvDesc.TextureCubeArray.MipLevels = selectedMipCount;
 					srvDesc.TextureCubeArray.First2DArrayFace = baseFace;
 					srvDesc.TextureCubeArray.NumCubes = selectedFaceCount / 6;
+					srvDesc.TextureCubeArray.ResourceMinLODClamp = minimumLod;
 					break;
 				case D3D12_SRV_DIMENSION_TEXTURE2DARRAY:
 					srvDesc.Texture2DArray.MostDetailedMip = baseMip;
 					srvDesc.Texture2DArray.MipLevels = selectedMipCount;
 					srvDesc.Texture2DArray.FirstArraySlice = baseFace;
 					srvDesc.Texture2DArray.ArraySize = selectedFaceCount;
+					srvDesc.Texture2DArray.ResourceMinLODClamp = minimumLod;
 					break;
 				case D3D12_SRV_DIMENSION_TEXTURE2D:
 					srvDesc.Texture2D.MostDetailedMip = baseMip;
 					srvDesc.Texture2D.MipLevels = selectedMipCount;
+					srvDesc.Texture2D.ResourceMinLODClamp = minimumLod;
 					break;
 				case D3D12_SRV_DIMENSION_TEXTURE2DMSARRAY:
 					B3D_ASSERT(resourceDescription.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE2D);
@@ -485,10 +544,17 @@ namespace b3d
 			return handle;
 		}
 
+		void D3D12Texture::NotifyResidentMipLevelChanged()
+		{
+			// Parameter sets resolve their views again when the generation changes
+			mResourceGeneration++;
+		}
+
 		bool D3D12Texture::UsesDefaultSRV() const
 		{
+			// Views of virtual textures depend on the resident mip level
 			const TextureUsageFlags usage = GetProperties().Usage;
-			return !usage.IsSetAny(TextureUsageFlag::RenderTarget | TextureUsageFlag::DepthStencil | TextureUsageFlag::AllowUnorderedAccessOnTheGPU);
+			return !usage.IsSetAny(TextureUsageFlag::RenderTarget | TextureUsageFlag::DepthStencil | TextureUsageFlag::AllowUnorderedAccessOnTheGPU | TextureUsageFlag::Virtual);
 		}
 
 		GpuQueueMask D3D12Texture::GetUseMask(u32 mipLevel, u32 arrayLayer, GpuAccessFlags accessFlags) const

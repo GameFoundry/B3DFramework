@@ -83,7 +83,6 @@ namespace b3d
 			IGpuTransientHeapPool* GetTransientHeapPool(u32 memoryType) override;
 			IGpuPagePool* GetPagePool(u32 memoryType) override;
 			void MapVirtualMemory(TArrayView<const GpuPageMapping> mappings) override;
-			bool TryGetVirtualTextureLayout(const TextureCreateInformation& createInformation, GpuVirtualTextureLayout& outLayout) const override;
 			TShared<GpuQueryPool> CreateQueryPool(const GpuQueryPoolCreateInformation& createInformation) override;
 			TShared<EventQuery> CreateEventQuery() override;
 			TShared<GpuProgram> CreateGpuProgram(const GpuProgramCreateInformation& createInformation, GpuObjectCreateFlags flags = GpuObjectCreateFlag::None) override;
@@ -102,6 +101,12 @@ namespace b3d
 
 			/** Returns the manager that owns the native resources of the device's buffers and textures. */
 			NullResourceManager& GetResourceManager() { return mResourceManager; }
+
+			/**
+			 * Returns the page layout of a virtual texture described by @p properties, using the standard tile shapes, or false if the device
+			 * cannot create it as virtual.
+			 */
+			bool TryGetTextureLayout(const TextureProperties& properties, GpuVirtualTextureLayout& outLayout) const;
 
 			/**
 			 * @name IGpuSubmitThreadBackend implementation

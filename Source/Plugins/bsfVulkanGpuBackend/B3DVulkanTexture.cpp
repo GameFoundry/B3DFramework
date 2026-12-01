@@ -187,7 +187,7 @@ VulkanImageView VulkanImage::GetView(VkFormat format, const TextureSurface& surf
 			isPartOfFrameBuffer == entry.IsPartOfFramebuffer ||
 			(!mUsage.IsSet(TextureUsageFlag::DepthStencil) && (!mUsage.IsSet(TextureUsageFlag::RenderTarget) || mDepthSliceCount <= 1));
 
-		if(explicitSurface == entry.Surface && format == entry.Format && isFramebufferFieldMatching && entry.MinimumAllowedMipLevel == 0)
+		if(explicitSurface == entry.Surface && format == entry.Format && isFramebufferFieldMatching && entry.ResidentMipLevel == 0)
 			return entry.View;
 	}
 
@@ -207,27 +207,27 @@ VulkanImageView VulkanImage::GetView(VkFormat format, const TextureSurface& surf
 	return view;
 }
 
-VulkanImageView VulkanImage::GetClampedView(const TextureSurface& surface, u32 minimumAllowedMipLevel) const
+VulkanImageView VulkanImage::GetClampedView(const TextureSurface& surface, u32 residentMipLevel) const
 {
 	B3D_ASSERT(!mUsage.IsSet(TextureUsageFlag::DepthStencil) && "Views of depth-stencil images can't clamp their minimum level of detail.");
 
 	TextureSurface explicitSurface = surface;
 	CalculateExplicitSurface(explicitSurface, false);
 
-	if(minimumAllowedMipLevel <= explicitSurface.MipLevel)
+	if(residentMipLevel <= explicitSurface.MipLevel)
 		return GetView(explicitSurface, false);
 
 	Lock lock(mViewsMutex);
 	for(const ImageViewInformation& entry : mImageInfos)
 	{
-		if(explicitSurface == entry.Surface && mImageViewCI.format == entry.Format && !entry.IsPartOfFramebuffer && minimumAllowedMipLevel == entry.MinimumAllowedMipLevel)
+		if(explicitSurface == entry.Surface && mImageViewCI.format == entry.Format && !entry.IsPartOfFramebuffer && residentMipLevel == entry.ResidentMipLevel)
 			return entry.View;
 	}
 
-	return CreateView(explicitSurface, mImageViewCI.format, VK_IMAGE_ASPECT_COLOR_BIT, false, minimumAllowedMipLevel);
+	return CreateView(explicitSurface, mImageViewCI.format, VK_IMAGE_ASPECT_COLOR_BIT, false, residentMipLevel);
 }
 
-VulkanImageView VulkanImage::CreateView(const TextureSurface& surface, VkFormat format, VkImageAspectFlags aspectMask, bool isPartOfFramebuffer, u32 minimumAllowedMipLevel) const
+VulkanImageView VulkanImage::CreateView(const TextureSurface& surface, VkFormat format, VkImageAspectFlags aspectMask, bool isPartOfFramebuffer, u32 residentMipLevel) const
 {
 	TextureSurface explicitSurface = surface;
 	CalculateExplicitSurface(explicitSurface, isPartOfFramebuffer);
@@ -241,13 +241,13 @@ VulkanImageView VulkanImage::CreateView(const TextureSurface& surface, VkFormat 
 	viewCreateInfo.subresourceRange.layerCount = explicitSurface.FaceCount;
 	viewCreateInfo.format = format;
 
-	// The minimum level of detail counts from the image's first mip level, not the view's
+	// The minimum level of detail counts from the image's first mip level, not the view's, and can't be past the view's last mip level
 	VkImageViewMinLodCreateInfoEXT minLodCreateInfo{};
-	if(minimumAllowedMipLevel > 0)
+	if(residentMipLevel > 0)
 	{
 		minLodCreateInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_MIN_LOD_CREATE_INFO_EXT;
 		minLodCreateInfo.pNext = viewCreateInfo.pNext;
-		minLodCreateInfo.minLod = (float)minimumAllowedMipLevel;
+		minLodCreateInfo.minLod = (float)std::min(residentMipLevel, explicitSurface.MipLevel + explicitSurface.MipLevelCount - 1);
 
 		viewCreateInfo.pNext = &minLodCreateInfo;
 	}
@@ -263,7 +263,7 @@ VulkanImageView VulkanImage::CreateView(const TextureSurface& surface, VkFormat 
 	viewInformation.IsPartOfFramebuffer = isPartOfFramebuffer;
 	viewInformation.View = view;
 	viewInformation.Format = format;
-	viewInformation.MinimumAllowedMipLevel = minimumAllowedMipLevel;
+	viewInformation.ResidentMipLevel = residentMipLevel;
 
 	mImageInfos.push_back(viewInformation);
 
@@ -531,7 +531,9 @@ void VulkanTexture::Initialize()
 	mUsesGeneralLayout = description.UsesGeneralLayout;
 
 	mImage = CreateImage();
-	mMappedMemory = mImage->GetMappedMemory();
+	mMappedMemory = mImage != nullptr ? mImage->GetMappedMemory() : nullptr;
+	if(mImage != nullptr && mImage->IsSparse())
+		CreatePageTable(static_cast<VulkanSparseImage*>(mImage)->GetSparseLayout().PageLayout);
 
 	B3D_INCREMENT_RENDER_STATISTIC_CATEGORY(ResCreated, RenderStatObject_Texture);
 	Texture::Initialize();
@@ -588,6 +590,12 @@ VulkanImage* VulkanTexture::CreateImage()
 {
 	VulkanImageCreateInformation imageInfo = BuildImageCreateInformation();
 
+	// Only descriptions with a sparse image layout can be virtual. An unsupported one is a caller error, and would be invalid usage of
+	// vkCreateImage.
+	const bool isSparse = (imageInfo.CreateInfo.flags & VK_IMAGE_CREATE_SPARSE_BINDING_BIT) != 0;
+	if(!B3D_ENSURE_LOG(!isSparse || imageInfo.SparseLayout.has_value(), "Vulkan: The device cannot create texture '{0}' as a virtual texture.", mName))
+		return nullptr;
+
 	GpuAllocation allocation;
 	VulkanImage* const vulkanImage = mGpuDevice.CreateImage(imageInfo, mRequestedAllocation, allocation);
 	SetCurrentAllocation(allocation);
@@ -617,7 +625,7 @@ VulkanImageCreateInformation VulkanTexture::BuildImageCreateInformation() const
 	imageInfo.DebugName = mName;
 
 	VulkanSparseImageLayout sparseLayout;
-	if((mImageCreateInformation.flags & VK_IMAGE_CREATE_SPARSE_BINDING_BIT) != 0 && B3D_ENSURE(mGpuDevice.TryGetSparseImageLayout(mProperties, sparseLayout)))
+	if((mImageCreateInformation.flags & VK_IMAGE_CREATE_SPARSE_BINDING_BIT) != 0 && mGpuDevice.TryGetSparseImageLayout(mProperties, sparseLayout))
 		imageInfo.SparseLayout = sparseLayout;
 
 	return imageInfo;
@@ -629,7 +637,11 @@ VulkanImageView VulkanTexture::GetSampledView(const TextureSurface& surface) con
 		return mImage->GetView(surface, false);
 
 	const TextureSurface resolvedSurface = mProperties.ResolveSurface(surface, false);
-	return mImage->GetClampedView(resolvedSurface, ClampToResidentMipLevel(resolvedSurface));
+#if B3D_BUILD_TYPE_DEVELOPMENT
+	ValidateResidentMipLevel(resolvedSurface);
+#endif
+
+	return mImage->GetClampedView(resolvedSurface, GetResidentMipLevel());
 }
 
 void VulkanTexture::RecreateInternalTexture()

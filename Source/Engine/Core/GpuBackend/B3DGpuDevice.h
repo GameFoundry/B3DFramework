@@ -246,12 +246,6 @@ namespace b3d
 		virtual GpuMemoryRequirements GetMemoryRequirements(const GpuBufferCreateInformation& createInformation) const = 0;
 
 		/**
-		 * Returns the page layout of a virtual texture, or false if the device cannot create @p createInformation as virtual. Returns false
-		 * by default: backends with RSC_VIRTUAL_TEXTURES override it. Thread safe.
-		 */
-		virtual bool TryGetVirtualTextureLayout(const TextureCreateInformation& createInformation, GpuVirtualTextureLayout& outLayout) const;
-
-		/**
 		 * Creates an acceleration structure whose memory comes from the device's persistent allocator. Build it with
 		 * render::GpuCommandBuffer::BuildAccelerationStructures().
 		 *

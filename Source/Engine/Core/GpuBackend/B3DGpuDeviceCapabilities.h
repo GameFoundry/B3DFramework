@@ -84,7 +84,7 @@ namespace b3d
 		RSC_RESIZABLE_BAR = BS_CAPS_VALUE(CAPS_CATEGORY_COMMON, 19),
 		/** Creates buffers with GpuBufferFlag::Virtual, whose memory is mapped by page. See GpuDeviceCapabilities::VirtualMemory for the limits. */
 		RSC_VIRTUAL_BUFFERS = BS_CAPS_VALUE(CAPS_CATEGORY_COMMON, 20),
-		/** Creates textures with TextureUsageFlag::Virtual, whose memory is mapped by page. See GpuDevice::TryGetVirtualTextureLayout(). */
+		/** Creates textures with TextureUsageFlag::Virtual, whose memory is mapped by page. See GpuDeviceCapabilities::VirtualMemory for the limits. */
 		RSC_VIRTUAL_TEXTURES = BS_CAPS_VALUE(CAPS_CATEGORY_COMMON, 21),
 
 		/**

@@ -1862,16 +1862,6 @@ GpuMemoryRequirements VulkanGpuDevice::GetMemoryRequirements(const TextureCreate
 	return output;
 }
 
-bool VulkanGpuDevice::TryGetVirtualTextureLayout(const TextureCreateInformation& createInformation, GpuVirtualTextureLayout& outLayout) const
-{
-	VulkanSparseImageLayout sparseLayout;
-	if(!TryGetSparseImageLayout(TextureProperties(createInformation), sparseLayout))
-		return false;
-
-	outLayout = sparseLayout.PageLayout;
-	return true;
-}
-
 bool VulkanGpuDevice::TryGetSparseImageLayout(const TextureProperties& properties, VulkanSparseImageLayout& outLayout) const
 {
 	if(!mCapabilities.HasCapability(RSC_VIRTUAL_TEXTURES))

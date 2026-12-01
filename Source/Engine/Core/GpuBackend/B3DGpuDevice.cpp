@@ -87,11 +87,6 @@ IGpuPagePool* GpuDevice::GetPagePool(u32 /*memoryType*/)
 	return nullptr;
 }
 
-bool GpuDevice::TryGetVirtualTextureLayout(const TextureCreateInformation& /*createInformation*/, GpuVirtualTextureLayout& /*outLayout*/) const
-{
-	return false;
-}
-
 void GpuDevice::MapVirtualMemory(TArrayView<const GpuPageMapping> /*mappings*/)
 {
 	B3D_ENSURE_LOG(false, "The GPU device doesn't support immediate page mappings.");
@@ -310,8 +305,12 @@ namespace
 			return false;
 		}
 
-		GpuVirtualTextureLayout layout;
-		return B3D_ENSURE_LOG(device.TryGetVirtualTextureLayout(createInformation, layout), "The GPU device cannot create texture '{0}' as a virtual texture.", name);
+		// The rest of the description, such as whether the device supports the format for virtual textures, is up to the caller
+		const bool is2D = createInformation.Type == TEX_TYPE_2D || createInformation.Type == TEX_TYPE_CUBE_MAP;
+		if(!B3D_ENSURE_LOG(is2D, "Virtual texture '{0}' must be a 2D texture or a cubemap.", name))
+			return false;
+
+		return B3D_ENSURE_LOG(createInformation.SampleCount <= 1, "Virtual texture '{0}' cannot be multisampled.", name);
 	}
 
 	/** Checks that a texture described by @p createInformation can be created on @p device with @p flags, logging the reason if it can't. */
@@ -374,23 +373,19 @@ namespace
 
 TShared<render::Texture> GpuDevice::CreateTexture(const TextureCreateInformation& createInformation, GpuObjectCreateFlags flags)
 {
-	// Validated first, since a device may not be able to report the memory requirements of a virtual texture it can't create
-	const bool isVirtual = createInformation.Usage.IsSet(TextureUsageFlag::Virtual);
-	if(isVirtual && !ValidateTexture(*this, createInformation, flags))
-		return nullptr;
-
-	const GpuMemoryRequirements memoryRequirements = GetMemoryRequirements(createInformation);
-	if(memoryRequirements.MemoryType == GpuMemoryRequirements::kUnsupportedMemoryType)
-		return nullptr;
-
-	// A virtual texture is created without memory, and its pages are mapped later
-	if(isVirtual)
+	// A virtual texture is created without memory, and its pages are mapped later. Its native resource gives the page layout when the texture
+	// is initialized (see render::Texture::CreatePageTable()).
+	if(createInformation.Usage.IsSet(TextureUsageFlag::Virtual))
 	{
-		if(!B3D_ENSURE_LOG(GetPagePool(memoryRequirements.MemoryType) != nullptr, "The GPU device has no page pool for virtual texture '{0}'.", createInformation.Name))
+		if(!ValidateTexture(*this, createInformation, flags))
 			return nullptr;
 
 		return CreateTextureInternal(createInformation, GpuAllocation(), flags);
 	}
+
+	const GpuMemoryRequirements memoryRequirements = GetMemoryRequirements(createInformation);
+	if(memoryRequirements.MemoryType == GpuMemoryRequirements::kUnsupportedMemoryType)
+		return nullptr;
 
 	const GpuAllocation allocation = GpuAllocation::CreatePending(GetPersistentAllocator(memoryRequirements.MemoryType));
 	if(!ValidateResourceAllocation(allocation, memoryRequirements, flags))

@@ -192,7 +192,7 @@ void GpuSubmitThread::SubmitTakenTransfers(u64 lastBatch)
 
 void GpuSubmitThread::QueuePageMappings(GpuPageMappingBatch&& batch)
 {
-	auto fnCommand = [this, batch = std::move(batch)]()
+	auto fnCommand = [this, batch = std::move(batch)]() mutable
 	{
 		AssertIfNotSubmitThread();
 
@@ -209,7 +209,7 @@ void GpuSubmitThread::QueuePageMappings(GpuPageMappingBatch&& batch)
 		if(batch.ChangesBindlessResources)
 			mBindlessPageMappingFenceValue = fenceValue;
 
-		mGpuDevice.GetPageMappingQueue().NotifyBatchExecuted(batch);
+		mGpuDevice.GetPageMappingQueue().NotifyBatchSubmitted(std::move(batch), fenceValue);
 	};
 
 	RunSubmitThreadCommand(mCommandQueue, std::move(fnCommand), "Page mappings");
@@ -312,6 +312,8 @@ void GpuSubmitThread::QueueEndFrameAndWaitForPreviousFrame()
 			const u64 pageMappingFenceValue = previousMarker.PageMappingFenceValue;
 			auto fnWait = [this, pageMappingFenceValue] { mPageMappingFence->Wait(pageMappingFenceValue); };
 			gRenderEnableSubmitThread ? RunBlockingCallAsYieldable(fnWait) : fnWait();
+
+			mGpuDevice.GetPageMappingQueue().NotifyBatchesCompleted(mPageMappingFence->GetCompletedValue());
 		}
 
 		// TODO: This could be signalled earlier. In case the frame's work finishes earlier the submit thread could set the signal
@@ -346,6 +348,8 @@ void GpuSubmitThread::WaitUntilIdle(bool performCleanupForShutdown)
 			mBackend.RefreshCompletionState(queue, true);
 			RemoveFenceSignals(queue, ~0ull);
 		});
+
+		mGpuDevice.GetPageMappingQueue().NotifyBatchesCompleted(mLastPageMappingFenceValue);
 
 		if (performCleanupForShutdown)
 		{

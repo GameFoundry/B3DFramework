@@ -406,74 +406,6 @@ void GpuVirtualMemoryTestSuite::TestTextureLayout()
 	B3D_TEST_ASSERT(volumeLayout.GetTileCount(0) == Vector3I(2, 2, 4) && volumeLayout.GetTileCount(1) == Vector3I(1, 1, 2))
 	B3D_TEST_ASSERT(volumeLayout.PageCount == 1 + 2 + 16)
 	B3D_TEST_ASSERT(volumeLayout.GetPageIndex(0, 0, Vector3I(1, 0, 3)) == 3 + (3 * 2 + 0) * 2 + 1)
-
-	// The Null device uses the standard tile shapes, and packs the mip levels smaller than a tile in the tail
-	GpuBackend& backend = GpuBackend::Instance();
-	if(backend.GetDeviceCount() == 0)
-		return;
-
-	const TShared<GpuDevice> device = backend.GetDevice(0);
-	if(device->GetCapabilities().BackendName != "Null" || !device->GetCapabilities().HasCapability(RSC_VIRTUAL_TEXTURES))
-		return;
-
-	struct TileSizeCase
-	{
-		PixelFormat Format;
-		TextureType Type;
-		Vector3I TileSize;
-	};
-
-	const TileSizeCase tileSizeCases[] =
-	{
-		{ PF_R8, TEX_TYPE_2D, Vector3I(256, 256, 1) },
-		{ PF_RG8, TEX_TYPE_2D, Vector3I(256, 128, 1) },
-		{ PF_RGBA8, TEX_TYPE_2D, Vector3I(128, 128, 1) },
-		{ PF_RGBA16F, TEX_TYPE_2D, Vector3I(128, 64, 1) },
-		{ PF_RGBA32F, TEX_TYPE_2D, Vector3I(64, 64, 1) },
-		{ PF_BC1, TEX_TYPE_2D, Vector3I(512, 256, 1) },
-		{ PF_BC7, TEX_TYPE_2D, Vector3I(256, 256, 1) },
-		{ PF_R8, TEX_TYPE_3D, Vector3I(64, 32, 32) },
-		{ PF_RGBA8, TEX_TYPE_3D, Vector3I(32, 32, 16) },
-		{ PF_RGBA32F, TEX_TYPE_3D, Vector3I(16, 16, 16) },
-	};
-
-	for(const TileSizeCase& tileSizeCase : tileSizeCases)
-	{
-		TextureCreateInformation createInformation;
-		createInformation.Type = tileSizeCase.Type;
-		createInformation.Format = tileSizeCase.Format;
-		createInformation.Width = 256;
-		createInformation.Height = 256;
-		createInformation.Depth = tileSizeCase.Type == TEX_TYPE_3D ? 64 : 1;
-
-		GpuVirtualTextureLayout deviceLayout;
-		B3D_TEST_ASSERT(device->TryGetVirtualTextureLayout(createInformation, deviceLayout))
-		B3D_TEST_ASSERT(deviceLayout.TileSize == tileSizeCase.TileSize)
-	}
-
-	// 1024x1024 of 4 byte texels as above: the 64x64 mip level and smaller ones, 21844 bytes, share one tail page
-	TextureCreateInformation createInformation;
-	createInformation.Format = PF_RGBA8;
-	createInformation.Width = 1024;
-	createInformation.Height = 1024;
-	createInformation.MipMapCount = 10;
-	createInformation.ArraySliceCount = 2;
-
-	GpuVirtualTextureLayout deviceLayout;
-	B3D_TEST_ASSERT(device->TryGetVirtualTextureLayout(createInformation, deviceLayout))
-	B3D_TEST_ASSERT(deviceLayout.FirstTailMipLevel == 4 && deviceLayout.TailPageCount == 1 && !deviceLayout.HasSharedTail)
-	B3D_TEST_ASSERT(deviceLayout.PageCountPerLayer == 86 && deviceLayout.PageCount == 172)
-
-	// Without mip levels smaller than a tile, there is no tail
-	createInformation.MipMapCount = 2;
-	B3D_TEST_ASSERT(device->TryGetVirtualTextureLayout(createInformation, deviceLayout))
-	B3D_TEST_ASSERT(deviceLayout.FirstTailMipLevel == 3 && deviceLayout.TailPageCount == 0)
-	B3D_TEST_ASSERT(deviceLayout.PageCountPerLayer == 64 + 16 + 4)
-
-	// Multisampled textures have no layout
-	createInformation.MipMapCount = 0;
-	createInformation.SampleCount = 4;
-	B3D_TEST_ASSERT(!device->TryGetVirtualTextureLayout(createInformation, deviceLayout))
 }
 
 void GpuVirtualMemoryTestSuite::TestPageTable()
@@ -715,22 +647,12 @@ void GpuVirtualMemoryTestSuite::TestVirtualTexture()
 		texture->SetResidentMipLevel(1);
 		B3D_TEST_ASSERT(texture->GetResidentMipLevel() == 1)
 
-		const TextureSurface completeSurface = texture->GetProperties().ResolveSurface(TextureSurface::kComplete, false);
-		B3D_TEST_ASSERT(texture->ClampToResidentMipLevel(completeSurface) == 1)
-		B3D_TEST_ASSERT(texture->ClampToResidentMipLevel(TextureSurface(2, 3)) == 2)
-
 #if B3D_BUILD_TYPE_DEVELOPMENT
 		{
 			LoggingScope logs(*this);
 			logs.ExpectError("Cannot make mip level 0 of the virtual texture 'Virtual texture' resident, since some pages of it or of coarser mip levels have no memory.");
 			texture->SetResidentMipLevel(0);
 			B3D_TEST_ASSERT(texture->GetResidentMipLevel() == 1)
-		}
-
-		{
-			LoggingScope logs(*this);
-			logs.ExpectError("A view of mip levels [0, 0] of the virtual texture 'Virtual texture' samples mip levels without memory, since its resident mip level is 1.");
-			B3D_TEST_ASSERT(texture->ClampToResidentMipLevel(TextureSurface(0, 1)) == 0)
 		}
 
 		// Writes to mip levels without memory are skipped
@@ -778,49 +700,73 @@ void GpuVirtualMemoryTestSuite::TestVirtualTextureDeviceLayouts()
 		{ PF_BC7, Vector3I(256, 256, 1) },
 	};
 
-	for(const TileSizeCase& tileSizeCase : tileSizeCases)
+	// Arrays whose mip levels are smaller than a tile need SupportsMipmappedTextureArrays
+	const u32 arrayLayerCount = device->GetCapabilities().VirtualMemory.SupportsMipmappedTextureArrays ? 2 : 1;
+	GetRenderThread().PostCommand([this, &device, &tileSizeCases, arrayLayerCount]()
+	{
+		for(const TileSizeCase& tileSizeCase : tileSizeCases)
+		{
+			TextureCreateInformation createInformation;
+			createInformation.Name = "Virtual texture device layout";
+			createInformation.Format = tileSizeCase.Format;
+			createInformation.Width = 1024;
+			createInformation.Height = 1024;
+			createInformation.MipMapCount = 10;
+			createInformation.ArraySliceCount = arrayLayerCount;
+			createInformation.Usage = TextureUsageFlag::Default | TextureUsageFlag::Virtual;
+
+			const TShared<render::Texture> texture = device->CreateTexture(createInformation);
+			B3D_TEST_ASSERT_MSG(texture != nullptr && texture->GetPageTable() != nullptr, StringUtility::Format("Cannot create a virtual texture of format {0}.", (u32)tileSizeCase.Format))
+			if(texture == nullptr || texture->GetPageTable() == nullptr)
+				continue;
+
+			const GpuVirtualTextureLayout& layout = texture->GetPageTable()->GetTextureLayout();
+			B3D_TEST_ASSERT_MSG(layout.TileSize == tileSizeCase.TileSize, StringUtility::Format("Tiles of format {0} are {1}x{2}.", (u32)tileSizeCase.Format, layout.TileSize.X, layout.TileSize.Y))
+			B3D_TEST_ASSERT(layout.MipLevelCount == 11 && layout.FirstTailMipLevel <= layout.MipLevelCount)
+			B3D_TEST_ASSERT((layout.TailPageCount > 0) == (layout.FirstTailMipLevel < layout.MipLevelCount))
+
+			GpuVirtualTextureLayout recountedLayout = layout;
+			recountedLayout.UpdatePageCounts(arrayLayerCount);
+			B3D_TEST_ASSERT(recountedLayout.PageCountPerLayer == layout.PageCountPerLayer && recountedLayout.PageCount == layout.PageCount)
+		}
+
+		// Virtual textures can be written by the GPU
+		TextureCreateInformation storageInformation;
+		storageInformation.Name = "Virtual texture device layout storage";
+		storageInformation.Format = PF_RGBA8;
+		storageInformation.Width = 256;
+		storageInformation.Height = 256;
+		storageInformation.Usage = TextureUsageFlag::Default | TextureUsageFlag::AllowUnorderedAccessOnTheGPU | TextureUsageFlag::Virtual;
+		B3D_TEST_ASSERT(device->CreateTexture(storageInformation) != nullptr)
+	}, "GpuVirtualMemoryTestSuite::TestVirtualTextureDeviceLayouts", true);
+
+	// Only single sample 2D textures and cubemaps can be virtual
+	const auto fnCreate = [&device](TextureType type, u32 sampleCount)
 	{
 		TextureCreateInformation createInformation;
-		createInformation.Format = tileSizeCase.Format;
-		createInformation.Width = 1024;
-		createInformation.Height = 1024;
-		createInformation.MipMapCount = 10;
-		createInformation.ArraySliceCount = 2;
-
-		GpuVirtualTextureLayout layout;
-		B3D_TEST_ASSERT_MSG(device->TryGetVirtualTextureLayout(createInformation, layout), StringUtility::Format("No layout for format {0}.", (u32)tileSizeCase.Format))
-		B3D_TEST_ASSERT_MSG(layout.TileSize == tileSizeCase.TileSize, StringUtility::Format("Tiles of format {0} are {1}x{2}.", (u32)tileSizeCase.Format, layout.TileSize.X, layout.TileSize.Y))
-		B3D_TEST_ASSERT(layout.MipLevelCount == 11 && layout.FirstTailMipLevel <= layout.MipLevelCount)
-		B3D_TEST_ASSERT((layout.TailPageCount > 0) == (layout.FirstTailMipLevel < layout.MipLevelCount))
-
-		GpuVirtualTextureLayout recountedLayout = layout;
-		recountedLayout.UpdatePageCounts(2);
-		B3D_TEST_ASSERT(recountedLayout.PageCountPerLayer == layout.PageCountPerLayer && recountedLayout.PageCount == layout.PageCount)
-	}
-
-	// Textures that can't be virtual have no layout
-	const auto fnHasLayout = [&device](TextureType type, PixelFormat format, TextureUsageFlags usage, u32 sampleCount)
-	{
-		TextureCreateInformation createInformation;
+		createInformation.Name = "Invalid virtual texture";
 		createInformation.Type = type;
-		createInformation.Format = format;
+		createInformation.Format = PF_RGBA8;
 		createInformation.Width = 256;
 		createInformation.Height = type == TEX_TYPE_1D ? 1 : 256;
 		createInformation.Depth = type == TEX_TYPE_3D ? 64 : 1;
-		createInformation.Usage = usage;
 		createInformation.SampleCount = sampleCount;
-
-		GpuVirtualTextureLayout layout;
-		return device->TryGetVirtualTextureLayout(createInformation, layout);
+		createInformation.Usage = TextureUsageFlag::Default | TextureUsageFlag::Virtual;
+		return device->CreateTexture(createInformation);
 	};
 
-	B3D_TEST_ASSERT(fnHasLayout(TEX_TYPE_2D, PF_RGBA8, TextureUsageFlag::Default, 0))
-	B3D_TEST_ASSERT(fnHasLayout(TEX_TYPE_2D, PF_RGBA8, TextureUsageFlag::AllowUnorderedAccessOnTheGPU, 0))
-	B3D_TEST_ASSERT(!fnHasLayout(TEX_TYPE_1D, PF_RGBA8, TextureUsageFlag::Default, 0))
-	B3D_TEST_ASSERT(!fnHasLayout(TEX_TYPE_3D, PF_RGBA8, TextureUsageFlag::Default, 0))
-	B3D_TEST_ASSERT(!fnHasLayout(TEX_TYPE_2D, PF_RGBA8, TextureUsageFlag::Default, 4))
-	B3D_TEST_ASSERT(!fnHasLayout(TEX_TYPE_2D, PF_RGBA8, TextureUsageFlag::RenderTarget, 0))
-	B3D_TEST_ASSERT(!fnHasLayout(TEX_TYPE_2D, PF_D32, TextureUsageFlag::DepthStencil, 0))
+	for(TextureType type : { TEX_TYPE_1D, TEX_TYPE_3D })
+	{
+		LoggingScope logs(*this);
+		logs.ExpectError("Virtual texture 'Invalid virtual texture' must be a 2D texture or a cubemap.");
+		B3D_TEST_ASSERT(fnCreate(type, 0) == nullptr)
+	}
+
+	{
+		LoggingScope logs(*this);
+		logs.ExpectError("Virtual texture 'Invalid virtual texture' cannot be multisampled.");
+		B3D_TEST_ASSERT(fnCreate(TEX_TYPE_2D, 4) == nullptr)
+	}
 }
 
 void GpuVirtualMemoryTestSuite::TestVirtualTextureContents()
@@ -1040,6 +986,17 @@ void GpuVirtualMemoryTestSuite::TestVirtualTextureResidentMipLevel()
 		// The clamp counts from the texture's first mip level, not from the view's
 		parameterSet->SetSampledTexture("InputTexture", texture, TextureSurface(1, 0));
 		fnCheckSamples("view from mip level 1", 0.0f, 30, 30, 30);
+
+		// A view whose mip levels are all finer than the resident mip level samples its last mip level, and development builds log an error
+		{
+#if B3D_BUILD_TYPE_DEVELOPMENT
+			LoggingScope logs(*this);
+			logs.ExpectError("A view of mip levels [0, 1] of the virtual texture 'Virtual texture resident mip level' samples mip levels without memory, since its resident mip level is 2.");
+#endif
+			parameterSet->SetSampledTexture("InputTexture", texture, TextureSurface(0, 2));
+			fnCheckSamples("view of mip levels finer than the resident one", 4.0f, 20, 20, 30);
+		}
+
 		parameterSet->SetSampledTexture("InputTexture", texture);
 
 		texture->SetResidentMipLevel(0);

@@ -536,21 +536,14 @@ void Texture::SetResidentMipLevel(u32 mipLevel)
 	NotifyResidentMipLevelChanged();
 }
 
-u32 Texture::ClampToResidentMipLevel(const TextureSurface& surface) const
-{
-	if(mResidentMipLevel <= surface.MipLevel)
-		return surface.MipLevel;
-
-	const u32 lastMipLevel = surface.MipLevel + surface.MipLevelCount - 1;
 #if B3D_BUILD_TYPE_DEVELOPMENT
+void Texture::ValidateResidentMipLevel(const TextureSurface& surface) const
+{
+	const u32 lastMipLevel = surface.MipLevel + surface.MipLevelCount - 1;
 	if(mResidentMipLevel > lastMipLevel)
 		B3D_LOG(Error, LogTexture, "A view of mip levels [{0}, {1}] of the virtual texture '{2}' samples mip levels without memory, since its resident mip level is {3}.", surface.MipLevel, lastMipLevel, mName, mResidentMipLevel);
-#endif
-
-	return std::min(mResidentMipLevel, lastMipLevel);
 }
 
-#if B3D_BUILD_TYPE_DEVELOPMENT
 bool Texture::ValidateCommitted(u32 mipLevel, u32 firstArrayLayer, u32 arrayLayerCount, const PixelVolume& volume) const
 {
 	if(mPageTable == nullptr)
@@ -609,23 +602,24 @@ bool Texture::StartsAtRest() const
 	return !mIsAliased && mFrameGraphResourceIndex == ~0u;
 }
 
+void Texture::CreatePageTable(const GpuVirtualTextureLayout& layout)
+{
+	B3D_ASSERT(mProperties.Usage.IsSet(TextureUsageFlag::Virtual) && mPageTable == nullptr && GetGpuResource() != nullptr);
+
+	GpuDevice& device = GetDevice();
+	IGpuPagePool* pagePool = device.GetPagePool(device.GetMemoryRequirements(TextureCreateInformation(mProperties)).MemoryType);
+	if(!B3D_ENSURE_LOG(pagePool != nullptr, "The GPU device has no page pool for virtual texture '{0}'.", mName))
+		return;
+
+	const GpuPageTableFlags pageTableFlags = mProperties.Usage.IsSet(TextureUsageFlag::Bindless) ? GpuPageTableFlag::Bindless : GpuPageTableFlag::None;
+	mPageTable = B3DMakeUnique<GpuPageTable>(device, *GetGpuResource(), layout, *pagePool, pageTableFlags);
+	mResidentMipLevel = mProperties.MipMapCount;
+}
+
 void Texture::Initialize()
 {
-	// Before the bindless slots, since shaders may read the texture through them as soon as they exist
-	if(mProperties.Usage.IsSet(TextureUsageFlag::Virtual) && B3D_ENSURE(GetGpuResource() != nullptr))
-	{
-		GpuDevice& device = GetDevice();
-		const TextureCreateInformation createInformation(mProperties);
-		IGpuPagePool* pagePool = device.GetPagePool(device.GetMemoryRequirements(createInformation).MemoryType);
-		GpuVirtualTextureLayout layout;
-		if(B3D_ENSURE(pagePool != nullptr) && B3D_ENSURE(device.TryGetVirtualTextureLayout(createInformation, layout)))
-		{
-			const GpuPageTableFlags pageTableFlags = mProperties.Usage.IsSet(TextureUsageFlag::Bindless) ? GpuPageTableFlag::Bindless : GpuPageTableFlag::None;
-			mPageTable = B3DMakeUnique<GpuPageTable>(device, *GetGpuResource(), layout, *pagePool, pageTableFlags);
-			mResidentMipLevel = mProperties.MipMapCount;
-		}
-	}
-
+	// The page table of a virtual texture already exists (see CreatePageTable()), since shaders may read the texture through its bindless
+	// slots as soon as they exist
 	if(mProperties.Usage.IsSet(TextureUsageFlag::Bindless) && B3D_ENSURE(GetGpuResource() != nullptr))
 		mBindlessSlots.Register(GetDevice(), *GetGpuResource(), GpuBindlessResourceView(*this, TextureSurface::kComplete));
 

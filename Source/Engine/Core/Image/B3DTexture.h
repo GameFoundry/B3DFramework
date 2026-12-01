@@ -72,8 +72,8 @@ namespace b3d
 		/**
 		 * The texture is created without memory and only reserves its address range. Memory is committed by page through
 		 * render::Texture::GetPageTable(), laid out as GpuPageTable::GetTextureLayout() describes. Contents of newly committed pages are
-		 * undefined. Requires RSC_VIRTUAL_TEXTURES and a description GpuDevice::TryGetVirtualTextureLayout() accepts, and no initial data.
-		 * The texture cannot be transient.
+		 * undefined. Requires RSC_VIRTUAL_TEXTURES, a single sample 2D texture or cubemap in a format the device supports for virtual
+		 * textures, and no initial data. The texture cannot be transient.
 		 */
 		Virtual B3D_SCRIPT_EXPORT(Exclude(true)) = 1 << 16,
 
@@ -712,13 +712,6 @@ namespace b3d
 			 */
 			void Relocate(Texture& target);
 
-			/**
-			 * Returns the first mip level of @p surface, raised to the resident mip level (see SetResidentMipLevel()) but no higher than the
-			 * last mip level of @p surface. Backends set it as the minimum level of detail of a sampled view of @p surface, which must be
-			 * resolved (see TextureProperties::ResolveSurface()). Development builds log an error if no mip level of @p surface is resident.
-			 */
-			u32 ClampToResidentMipLevel(const TextureSurface& surface) const;
-
 #if B3D_BUILD_TYPE_DEVELOPMENT
 			/**
 			 * Marks the texture as unplaced: a transient resource allocator returned it without memory for its next use. Accessing a marked texture
@@ -797,6 +790,13 @@ namespace b3d
 			 */
 			virtual void NotifyResidentMipLevelChanged() { }
 
+			/**
+			 * Creates the page table of a virtual texture, whose native resource has its pages in @p layout. Its pages come from the page pool
+			 * of the texture's memory type. Backends call it once they create the native resource, before Initialize(). Logs an error if the
+			 * device has no page pool for the texture.
+			 */
+			void CreatePageTable(const GpuVirtualTextureLayout& layout);
+
 #if B3D_BUILD_TYPE_DEVELOPMENT
 			/**
 			 * Returns true if the texels of @p volume, in mip level @p mipLevel of @p arrayLayerCount array layers from @p firstArrayLayer,
@@ -806,6 +806,13 @@ namespace b3d
 
 			/** Same as ValidateCommitted(u32, u32, u32, const PixelVolume&), for the whole mip level @p mipLevel of array layer @p arrayLayer. */
 			bool ValidateCommitted(u32 mipLevel, u32 arrayLayer) const;
+
+			/**
+			 * Logs an error if no mip level of @p surface is resident (see SetResidentMipLevel()), so its sampled views read mip levels without
+			 * memory. Backends call it when they resolve a sampled view. @p surface must be resolved (see TextureProperties::ResolveSurface()).
+			 * Development builds only.
+			 */
+			void ValidateResidentMipLevel(const TextureSurface& surface) const;
 #endif
 
 			/************************************************************************/

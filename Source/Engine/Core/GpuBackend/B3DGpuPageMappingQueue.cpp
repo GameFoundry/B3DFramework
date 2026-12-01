@@ -14,7 +14,7 @@ GpuPageMappingQueue::GpuPageMappingQueue(GpuDevice& device, const IGpuCompletion
 
 GpuPageMappingQueue::~GpuPageMappingQueue()
 {
-	B3D_ASSERT(mQueuedBatch.Mappings.Empty() && "The backend must clear the page mapping queue before its resource manager.");
+	B3D_ASSERT(mQueuedBatch.Mappings.Empty() && mSubmittedBatches.Empty() && "The backend must clear the page mapping queue before its resource manager.");
 	B3D_ASSERT(mTablesWithPendingRemovals.Empty() && "Page tables must be destroyed before their device.");
 }
 
@@ -104,26 +104,64 @@ void GpuPageMappingQueue::QueueCompletedRemovals()
 	}
 }
 
-void GpuPageMappingQueue::NotifyBatchExecuted(const GpuPageMappingBatch& batch)
+void GpuPageMappingQueue::NotifyBatchSubmitted(GpuPageMappingBatch&& batch, u64 fenceValue)
 {
-	// Not under the lock, since the submit thread may run a batch inline, on a thread that holds it in Flush(). Dequeued before the unpin,
-	// which may destroy the resource.
+	// Doesn't lock mMutex, since the submit thread may run a batch inline, on a thread that holds it in Flush()
 	for(const GpuPageMapping& mapping : batch.Mappings)
-	{
 		mapping.Resource->NotifyPageMappingDequeued(mapping);
-		mapping.Resource->NotifyUnpinned();
+
+	Lock lock(mSubmittedBatchMutex);
+	B3D_ASSERT(mSubmittedBatches.Empty() || mSubmittedBatches.Back().FenceValue < fenceValue);
+	mSubmittedBatches.Add(SubmittedBatch(std::move(batch), fenceValue));
+}
+
+void GpuPageMappingQueue::NotifyBatchesCompleted(u64 completedFenceValue)
+{
+	TArray<SubmittedBatch> completedBatches;
+	{
+		Lock lock(mSubmittedBatchMutex);
+
+		u32 completedBatchCount = 0;
+		while(completedBatchCount < (u32)mSubmittedBatches.Size() && mSubmittedBatches[completedBatchCount].FenceValue <= completedFenceValue)
+		{
+			completedBatches.Add(std::move(mSubmittedBatches[completedBatchCount]));
+			completedBatchCount++;
+		}
+
+		mSubmittedBatches.Erase(mSubmittedBatches.Begin(), mSubmittedBatches.Begin() + completedBatchCount);
 	}
+
+	for(const SubmittedBatch& submittedBatch : completedBatches)
+		Unpin(submittedBatch.Batch);
 }
 
 void GpuPageMappingQueue::Clear()
 {
-	GpuPageMappingBatch batch;
+	GpuPageMappingBatch queuedBatch;
 	{
 		Lock lock(mMutex);
-		batch = std::move(mQueuedBatch);
+		queuedBatch = std::move(mQueuedBatch);
 		mQueuedBatch = GpuPageMappingBatch();
 	}
 
-	// Unpinning may destroy the resources, so it runs without the lock held
-	NotifyBatchExecuted(batch);
+	TArray<SubmittedBatch> submittedBatches;
+	{
+		Lock lock(mSubmittedBatchMutex);
+		submittedBatches = std::move(mSubmittedBatches);
+		mSubmittedBatches = TArray<SubmittedBatch>();
+	}
+
+	for(const GpuPageMapping& mapping : queuedBatch.Mappings)
+		mapping.Resource->NotifyPageMappingDequeued(mapping);
+
+	Unpin(queuedBatch);
+
+	for(const SubmittedBatch& submittedBatch : submittedBatches)
+		Unpin(submittedBatch.Batch);
+}
+
+void GpuPageMappingQueue::Unpin(const GpuPageMappingBatch& batch)
+{
+	for(const GpuPageMapping& mapping : batch.Mappings)
+		mapping.Resource->NotifyUnpinned();
 }

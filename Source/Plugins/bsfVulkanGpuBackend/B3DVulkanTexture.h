@@ -109,11 +109,11 @@ namespace b3d
 			VulkanImageView GetView(VkFormat format, const TextureSurface& surface, bool isPartOfFrameBuffer) const;
 
 			/**
-			 * Returns a sampled view of @p surface that samples mip level @p minimumAllowedMipLevel and coarser ones only. The level counts from the
-			 * image's first mip level, not the view's. Levels at or below the first mip level of @p surface don't clamp, and return GetView(). Needs
-			 * VK_EXT_image_view_min_lod.
+			 * Returns a sampled view of @p surface that samples resident mip level @p residentMipLevel and coarser ones only, or only the last mip
+			 * level of @p surface if @p residentMipLevel is past it. The level counts from the image's first mip level, not the view's. Levels at
+			 * or below the first mip level of @p surface don't clamp, and return GetView(). Needs VK_EXT_image_view_min_lod.
 			 */
-			VulkanImageView GetClampedView(const TextureSurface& surface, u32 minimumAllowedMipLevel) const;
+			VulkanImageView GetClampedView(const TextureSurface& surface, u32 residentMipLevel) const;
 
 			/** Get aspect flags that represent the contents of this image. */
 			VkImageAspectFlags GetAspectFlags() const;
@@ -168,10 +168,10 @@ namespace b3d
 
 		private:
 			/**
-			 * Creates a new view of the provided part (or entirety) of surface, and adds it to the view cache. A non-zero
-			 * @p minimumAllowedMipLevel clamps its minimum level of detail, see GetClampedView().
+			 * Creates a new view of the provided part (or entirety) of surface, and adds it to the view cache. A non-zero @p residentMipLevel
+			 * clamps its minimum level of detail, see GetClampedView().
 			 */
-			VulkanImageView CreateView(const TextureSurface& surface, VkFormat format, VkImageAspectFlags aspectMask, bool isPartOfFramebuffer, u32 minimumAllowedMipLevel) const;
+			VulkanImageView CreateView(const TextureSurface& surface, VkFormat format, VkImageAspectFlags aspectMask, bool isPartOfFramebuffer, u32 residentMipLevel) const;
 
 			/**
 			 * Resolves @p surface in place (see TextureProperties::ResolveSurface()), as a sampled view. Framebuffer attachments, if
@@ -186,7 +186,7 @@ namespace b3d
 				bool IsPartOfFramebuffer = false;
 				VulkanImageView View;
 				VkFormat Format = VK_FORMAT_UNDEFINED;
-				u32 MinimumAllowedMipLevel = 0; /**< Zero unless GetClampedView() created the view. */
+				u32 ResidentMipLevel = 0; /**< Zero unless GetClampedView() created the view. */
 			};
 
 			VkImage mImage;
@@ -205,9 +205,7 @@ namespace b3d
 
 			mutable VkImageViewCreateInfo mImageViewCI;
 
-			// TODO: Clamped views of resident mip levels the texture has left stay until the image is destroyed, so a texture streamed through all
-			// its levels keeps one view per level. Destroying them needs to wait for the frames that use them, and parameter sets compare view
-			// handles to decide whether to rewrite a descriptor, so a later view reusing a destroyed one's handle would leave a stale descriptor in place.
+			// TODO: Consider cleaning this up, especially for virtual textures each resident mip adds a new view
 			mutable Vector<ImageViewInformation> mImageInfos;
 
 			mutable VkDeviceSize mMappedOffset = 0;
@@ -262,7 +260,7 @@ namespace b3d
 
 			/**
 			 * Returns the view shaders sample @p surface through. Views of a virtual texture clamp their minimum level of detail to the resident
-			 * mip level, see ClampToResidentMipLevel().
+			 * mip level, see GetResidentMipLevel().
 			 */
 			VulkanImageView GetSampledView(const TextureSurface& surface) const;
 

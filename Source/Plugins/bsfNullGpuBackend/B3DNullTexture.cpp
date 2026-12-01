@@ -54,6 +54,16 @@ namespace b3d
 			std::swap(mImage, otherTexture.mImage);
 		}
 
+		void NullTexture::Initialize()
+		{
+			// Pages of a virtual texture are laid out as the device decides, since there is no native resource to ask
+			GpuVirtualTextureLayout layout;
+			if(mProperties.Usage.IsSet(TextureUsageFlag::Virtual) && B3D_ENSURE(mGpuDevice.TryGetTextureLayout(mProperties, layout)))
+				CreatePageTable(layout);
+
+			Texture::Initialize();
+		}
+
 		NullImageResource* NullTexture::CreateImageResource()
 		{
 			return mGpuDevice.GetResourceManager().Create<NullImageResource>(GetName(), mProperties.GetFaceCount(), mProperties.MipMapCount + 1,

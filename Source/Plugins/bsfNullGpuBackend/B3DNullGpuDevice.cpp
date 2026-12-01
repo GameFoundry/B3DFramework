@@ -165,7 +165,7 @@ namespace b3d
 
 			// Page tables work as on other devices, without memory behind the pages
 			// TODO - Temporary, so the virtual memory core can be tested before other backends support it. Remove once GpuVirtualMemoryTestSuite
-			// runs on Vulkan and D3D12 with virtual buffers and textures (end of phase 3 of the virtual memory plan): these capabilities, the page pool, GetPagePool(), MapVirtualMemory(), TryGetVirtualTextureLayout(), the size 0 resources of
+			// runs on Vulkan and D3D12 with virtual buffers and textures (end of phase 3 of the virtual memory plan): these capabilities, the page pool, GetPagePool(), MapVirtualMemory(), TryGetTextureLayout(), the size 0 resources of
 			// virtual buffers and the copy skip in NullGpuCommandBuffer.
 			if(gGpuVirtualMemory)
 			{
@@ -297,12 +297,11 @@ namespace b3d
 			return memoryType == 0 ? mPagePool : nullptr;
 		}
 
-		bool NullGpuDevice::TryGetVirtualTextureLayout(const TextureCreateInformation& createInformation, GpuVirtualTextureLayout& outLayout) const
+		bool NullGpuDevice::TryGetTextureLayout(const TextureProperties& properties, GpuVirtualTextureLayout& outLayout) const
 		{
 			if(!mCapabilities.HasCapability(RSC_VIRTUAL_TEXTURES))
 				return false;
 
-			const TextureProperties properties(createInformation);
 			const u32 blockSize = PixelUtility::GetBlockSize(properties.Format);
 			if(properties.SampleCount > 1 || properties.Type == TEX_TYPE_1D || blockSize == 0 || blockSize > 16 || !Bitwise::IsPow2(blockSize))
 				return false;

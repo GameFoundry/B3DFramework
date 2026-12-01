@@ -6,6 +6,7 @@
 #include "B3DD3D12TextureLayout.h"
 #include "Image/B3DTexture.h"
 #include "GpuBackend/B3DGpuCommandBuffer.h"
+#include "GpuBackend/B3DGpuVirtualMemory.h"
 #include "B3DD3D12Resource.h"
 
 namespace b3d
@@ -54,6 +55,9 @@ namespace b3d
 			/** Returns whether this image is owned by a presentation swap chain. */
 			bool IsPresentable() const { return mIsPresentable; }
 
+			/** Returns true if the image is a D3D12ReservedImage, the reserved resource of a virtual texture. */
+			bool IsReserved() const { return mIsReserved; }
+
 			/**
 			 * Returns the native layout for @p layout on queues of @p queueType, including resource-specific presentation constraints.
 			 * @p queues are the queues that access the image in the layout (see GpuAccessState::Queues).
@@ -63,12 +67,29 @@ namespace b3d
 			/** Returns the D3D12 subresource index (mip-major, as used by native transition barriers) for a face/mip pair. */
 			u32 GetNativeSubresourceIndex(u32 face, u32 mipLevel) const { return face * mMipLevelCount + mipLevel; }
 
+		protected:
+			bool mIsReserved = false;
+
 		private:
 			ComPtr<ID3D12Resource> mResource;
 			GpuAllocation mAllocation;
 			DXGI_FORMAT mViewFormat = DXGI_FORMAT_UNKNOWN;
 			bool mAllowConcurrentQueueReads = false;
 			bool mIsPresentable = false;
+		};
+
+		/** Reserved resource of a virtual texture. It has no memory of its own, and page mappings map memory to its tiles. */
+		class D3D12ReservedImage final : public D3D12Image
+		{
+		public:
+			/** See D3D12Image::D3D12Image(). @p pageLayout is the layout D3D12GpuDevice::TryGetReservedTextureLayout() reads from the resource. */
+			D3D12ReservedImage(D3D12ResourceManager* owner, const D3D12ImageCreateInformation& createInformation, const GpuVirtualTextureLayout& pageLayout);
+
+			/** Returns how pages map to the image's tiles. */
+			const GpuVirtualTextureLayout& GetPageLayout() const { return mPageLayout; }
+
+		private:
+			GpuVirtualTextureLayout mPageLayout;
 		};
 
 		/** DirectX 12 implementation of a texture. */
@@ -103,8 +124,9 @@ namespace b3d
 			GpuDevice& GetDevice() const override { return mGpuDevice; }
 
 			/**
-			 * Returns a number that changes whenever the native resource is created or recreated. Recreation releases the views of the
-			 * previous native resource, so view handles obtained before the number changed are no longer valid.
+			 * Returns a number that changes whenever the native resource is created or recreated, or the resident mip level changes (see
+			 * SetResidentMipLevel()). Recreation releases the views of the previous native resource, so view handles obtained before the number
+			 * changed may no longer be valid.
 			 */
 			u32 GetResourceGeneration() const { return mResourceGeneration; }
 
@@ -117,7 +139,8 @@ namespace b3d
 
 			/**
 			 * Returns a CPU descriptor handle for a shader resource view (SRV) covering the specified surface. Views are
-			 * cached and reused for identical surface requests. Returns a zeroed handle if the view could not be created.
+			 * cached and reused for identical surface requests. Returns a zeroed handle if the view could not be created. Views of a virtual
+			 * texture clamp their minimum level of detail to the resident mip level, see GetResidentMipLevel().
 			 */
 			D3D12_CPU_DESCRIPTOR_HANDLE GetSRVHandle(const TextureSurface& surface);
 
@@ -145,12 +168,13 @@ namespace b3d
 			struct ViewEntry
 			{
 				/** Creates a cached view for @p surface and @p type using @p handle. */
-				ViewEntry(const TextureSurface& surface, ViewType type, D3D12_CPU_DESCRIPTOR_HANDLE handle)
-					: Surface(surface), Type(type), Handle(handle)
+				ViewEntry(const TextureSurface& surface, ViewType type, u32 residentMipLevel, D3D12_CPU_DESCRIPTOR_HANDLE handle)
+					: Surface(surface), Type(type), ResidentMipLevel(residentMipLevel), Handle(handle)
 				{ }
 
 				TextureSurface Surface; /**< Texture surface covered by the view. */
 				ViewType Type;          /**< Native descriptor type. */
+				u32 ResidentMipLevel; /**< Resident mip level a shader resource view clamps its minimum level of detail to, or zero. */
 				D3D12_CPU_DESCRIPTOR_HANDLE Handle; /**< CPU descriptor allocated for the view. */
 			};
 
@@ -163,13 +187,18 @@ namespace b3d
 			/** Frees all cached view descriptors. */
 			void ReleaseViews();
 
-			/** Creates (or returns cached) descriptor of the requested type/surface. */
-			D3D12_CPU_DESCRIPTOR_HANDLE GetOrCreateView(const TextureSurface& surface, ViewType type);
+			/** Creates (or returns cached) descriptor of the requested type/surface. See CreateView() for @p residentMipLevel. */
+			D3D12_CPU_DESCRIPTOR_HANDLE GetOrCreateView(const TextureSurface& surface, ViewType type, u32 residentMipLevel);
 
-			/** Creates an uncached descriptor of the requested type/surface. */
-			D3D12_CPU_DESCRIPTOR_HANDLE CreateView(const TextureSurface& surface, ViewType type);
+			/**
+			 * Creates an uncached descriptor of the requested type/surface. A shader resource view samples resident mip level
+			 * @p residentMipLevel and coarser ones only, or only its last mip level if @p residentMipLevel is past it. The level counts from the
+			 * texture's first mip level.
+			 */
+			D3D12_CPU_DESCRIPTOR_HANDLE CreateView(const TextureSurface& surface, ViewType type, u32 residentMipLevel);
 
 			void SwapInternalTexture(Texture& other) override;
+			void NotifyResidentMipLevelChanged() override;
 
 			/** Returns whether this texture uses an eagerly created complete-surface SRV. */
 			bool UsesDefaultSRV() const;
@@ -179,6 +208,8 @@ namespace b3d
 			DXGI_FORMAT mViewFormat = DXGI_FORMAT_UNKNOWN;
 
 			D3D12_CPU_DESCRIPTOR_HANDLE mDefaultSRV{};
+
+			// TODO: Consider cleaning this up, especially for virtual textures each resident mip adds a new view
 			TInlineArray<ViewEntry, 1> mViews;
 			Mutex mViewMutex;
 			u32 mResourceGeneration = 0;

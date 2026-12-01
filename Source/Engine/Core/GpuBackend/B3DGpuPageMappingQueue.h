@@ -23,7 +23,7 @@ namespace b3d
 	 */
 	struct GpuPageMappingBatch
 	{
-		TArray<GpuPageMapping> Mappings; /**< In the order they were made. Each resource is pinned until the batch executes. */
+		TArray<GpuPageMapping> Mappings; /**< In the order they were made. Each resource is pinned until the GPU finishes the batch. */
 		bool ChangesBindlessResources = false; /**< True if a mapping changes a resource with a bindless slot. */
 	};
 
@@ -31,7 +31,8 @@ namespace b3d
 	 * Page mappings of one device's virtual buffers and textures that haven't executed yet. Adds, which map memory to unmapped pages, are
 	 * queued immediately. Removals, which unmap pages, stay pending in their GpuPageTable until the frame they were made in completes, since
 	 * earlier work may still use the old memory, and are queued then. Flush() hands the queued mappings to the submit thread as one batch,
-	 * which executes before the next command, so every command buffer submitted after a mapping was queued sees it.
+	 * which executes before the next command, so every command buffer submitted after a mapping was queued sees it. Batches the submit thread
+	 * submitted are kept, with their resources pinned, until the GPU finishes them.
 	 *
 	 * @note	Thread safe.
 	 */
@@ -69,13 +70,36 @@ namespace b3d
 		 */
 		void QueueCompletedRemovals();
 
-		/** Releases the pins of a batch the submit thread executed, see GpuPageMappingBatch. */
-		void NotifyBatchExecuted(const GpuPageMappingBatch& batch);
+		/**
+		 * Notifies the queue that the submit thread submitted @p batch to the GPU, so its mappings no longer count as queued. The queue keeps
+		 * the batch, and its resources pinned, until NotifyBatchesCompleted() reports @p fenceValue complete.
+		 *
+		 * @param	batch		Batch the submit thread submitted.
+		 * @param	fenceValue	Value of the submit thread's page mapping fence that the batch signals. Increases with every batch.
+		 */
+		void NotifyBatchSubmitted(GpuPageMappingBatch&& batch, u64 fenceValue);
 
-		/** Drops the queued mappings and releases their pins. The GPU must be idle. */
+		/** Releases the pins of the submitted batches whose fence value is @p completedFenceValue or less, see NotifyBatchSubmitted(). */
+		void NotifyBatchesCompleted(u64 completedFenceValue);
+
+		/** Drops the queued and submitted batches and releases their pins. The GPU must be idle. */
 		void Clear();
 
 	private:
+		/** Batch the submit thread submitted, and the value of its page mapping fence that the batch signals. */
+		struct SubmittedBatch
+		{
+			SubmittedBatch(GpuPageMappingBatch&& batch, u64 fenceValue)
+				: Batch(std::move(batch)), FenceValue(fenceValue)
+			{ }
+
+			GpuPageMappingBatch Batch;
+			u64 FenceValue = 0;
+		};
+
+		/** Releases the pins of the resources of @p batch. Must be called with no lock held, since unpinning may destroy a resource. */
+		static void Unpin(const GpuPageMappingBatch& batch);
+
 		/** Appends @p mappings to the queued batch, and pins their resources and counts the mappings in them. Must be called with mMutex locked. */
 		void AddToQueuedBatch(TArrayView<const GpuPageMapping> mappings, GpuPageTableFlags flags);
 
@@ -84,6 +108,9 @@ namespace b3d
 
 		GpuPageMappingBatch mQueuedBatch;
 		mutable Mutex mMutex;
+
+		TArray<SubmittedBatch> mSubmittedBatches; /**< Oldest first. */
+		Mutex mSubmittedBatchMutex; /**< Guards mSubmittedBatches. Locked after mMutex, since a batch can be submitted inline from Flush(). */
 
 		TArray<GpuPageTable*> mTablesWithPendingRemovals;
 		Mutex mTableMutex; /**< Guards mTablesWithPendingRemovals. Locked before any table, which is locked before mMutex. */
