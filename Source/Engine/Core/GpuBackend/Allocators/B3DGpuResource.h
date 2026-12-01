@@ -11,6 +11,8 @@ namespace b3d
 {
 	class GpuResourceManager;
 	class IGpuResource;
+	class IGpuBufferResource;
+	class IGpuImageResource;
 	struct GpuAllocation;
 	struct GpuAllocationMove;
 	namespace render { class GpuCommandBuffer; class GpuBuffer; class Texture; }
@@ -287,6 +289,12 @@ namespace b3d
 		IGpuResource(GpuResourceManager* owner, const StringView& name);
 
 		virtual ~IGpuResource();
+
+		/** Returns the resource as a buffer, or null if it isn't one. */
+		virtual IGpuBufferResource* AsBuffer() { return nullptr; }
+
+		/** Returns the resource as an image, or null if it isn't one. */
+		virtual IGpuImageResource* AsImage() { return nullptr; }
 
 	protected:
 		/**
@@ -577,6 +585,8 @@ namespace b3d
 			: IGpuResource(owner, name)
 		{}
 
+		IGpuBufferResource* AsBuffer() override { return this; }
+
 #if B3D_BUILD_TYPE_DEVELOPMENT
 		/**
 		 * Initializes suballocation tracking for the specified count. Called during buffer creation. Only needs
@@ -654,6 +664,8 @@ namespace b3d
 		IGpuImageResource(GpuResourceManager* owner, const StringView& name, u32 faceCount, u32 mipLevelCount, GpuTextureAspectFlags aspectMask);
 
 		~IGpuImageResource() override;
+
+		IGpuImageResource* AsImage() override { return this; }
 
 		/** Retrieves a subresource range covering all the sub-resources of the image. */
 		const GpuTextureSubresourceRange& GetRange() const { return mFullRange; }

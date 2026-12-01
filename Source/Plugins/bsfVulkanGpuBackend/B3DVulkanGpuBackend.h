@@ -75,6 +75,7 @@ namespace b3d
 
 	extern PFN_vkGetDeviceBufferMemoryRequirements vkGetDeviceBufferMemoryRequirements;
 	extern PFN_vkGetDeviceImageMemoryRequirements vkGetDeviceImageMemoryRequirements;
+	extern PFN_vkGetDeviceImageSparseMemoryRequirements vkGetDeviceImageSparseMemoryRequirements;
 
 	extern PFN_vkCmdSetEvent2 vkCmdSetEvent2;
 	extern PFN_vkCmdWaitEvents2 vkCmdWaitEvents2;

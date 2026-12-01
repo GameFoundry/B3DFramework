@@ -374,16 +374,18 @@ namespace
 
 TShared<render::Texture> GpuDevice::CreateTexture(const TextureCreateInformation& createInformation, GpuObjectCreateFlags flags)
 {
+	// Validated first, since a device may not be able to report the memory requirements of a virtual texture it can't create
+	const bool isVirtual = createInformation.Usage.IsSet(TextureUsageFlag::Virtual);
+	if(isVirtual && !ValidateTexture(*this, createInformation, flags))
+		return nullptr;
+
 	const GpuMemoryRequirements memoryRequirements = GetMemoryRequirements(createInformation);
 	if(memoryRequirements.MemoryType == GpuMemoryRequirements::kUnsupportedMemoryType)
 		return nullptr;
 
 	// A virtual texture is created without memory, and its pages are mapped later
-	if(createInformation.Usage.IsSet(TextureUsageFlag::Virtual))
+	if(isVirtual)
 	{
-		if(!ValidateTexture(*this, createInformation, flags))
-			return nullptr;
-
 		if(!B3D_ENSURE_LOG(GetPagePool(memoryRequirements.MemoryType) != nullptr, "The GPU device has no page pool for virtual texture '{0}'.", createInformation.Name))
 			return nullptr;
 

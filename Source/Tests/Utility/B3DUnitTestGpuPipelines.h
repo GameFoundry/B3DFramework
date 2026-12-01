@@ -54,6 +54,14 @@ namespace b3d
 	TShared<GpuComputePipelineState> CreateTestBindlessHeapAccessPipeline(GpuDevice& device);
 
 	/**
+	 * Creates a compute pipeline whose single-thread dispatch samples the center of the RGBA8 texture InputTexture with the point clamp global
+	 * sampler, and writes the red channel as a byte into the storage buffer Output: element 0 sampled at level of detail 0, element 1 at the
+	 * level of detail in the push constant ExplicitLod, and element 2 at level of detail 0 through the texture at the resource heap index in
+	 * the push constant TextureIndex. Returns null if the shader cannot be resolved for the active backend.
+	 */
+	TShared<GpuComputePipelineState> CreateTestVirtualTextureSamplePipeline(GpuDevice& device);
+
+	/**
 	 * Creates a compute pipeline whose dispatch of four threads accesses the byte address buffers Input and Output. Each thread writes input word
 	 * N plus one into output word N and adds one to output word 4, and output word 8 receives the maximum of N + 10 across threads. Thread 0
 	 * also copies input words 1 and 2 into output words 5 and 6, and writes the size of the input in bytes into output word 7. Returns null if

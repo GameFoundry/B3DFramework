@@ -79,7 +79,7 @@ void VulkanBindlessHeaps::WriteResourceDescriptor(u32 slotIndex, const GpuBindle
 		auto* texture = static_cast<VulkanTexture*>(view.Texture.Object);
 
 		imageInfo.sampler = VK_NULL_HANDLE;
-		imageInfo.imageView = texture->GetVulkanResource()->GetView(view.Texture.Surface, false).Handle;
+		imageInfo.imageView = texture->GetSampledView(view.Texture.Surface).Handle;
 		imageInfo.imageLayout = texture->UsesGeneralLayout() ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 
 		writeInfo.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;

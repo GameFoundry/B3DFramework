@@ -1,8 +1,19 @@
 //************************************* B3D Framework - Copyright 2026 Marko Pintera *************************************//
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "B3DGpuVirtualMemoryTestSuite.h"
+#include "Utility/B3DGpuBarrierTestUtility.h"
+#include "Utility/B3DUnitTestGpuPipelines.h"
 #include "CoreObject/B3DRenderThread.h"
 #include "GpuBackend/B3DGpuBackend.h"
+#include "GpuBackend/B3DGpuBackendUtility.h"
+#include "GpuBackend/B3DGpuBarriers.h"
+#include "GpuBackend/B3DGpuBindlessHeap.h"
+#include "GpuBackend/B3DGpuCommandBuffer.h"
+#include "GpuBackend/B3DGpuParameterSet.h"
+#include "GpuBackend/B3DGpuParameterSetPool.h"
+#include "GpuBackend/B3DGpuPipelineParameterLayout.h"
+#include "GpuBackend/B3DGpuPipelineState.h"
+#include "GpuBackend/B3DGpuWorkContext.h"
 #include "GpuBackend/B3DGpuBuffer.h"
 #include "GpuBackend/B3DGpuCompletionTracker.h"
 #include "GpuBackend/B3DGpuDevice.h"
@@ -16,6 +27,7 @@
 #include "Renderer/B3DRenderer.h"
 
 using namespace b3d;
+using namespace b3d::render;
 
 GpuVirtualMemoryTestSuite::GpuVirtualMemoryTestSuite()
 	: TestSuite("GpuVirtualMemoryTestSuite")
@@ -24,6 +36,10 @@ GpuVirtualMemoryTestSuite::GpuVirtualMemoryTestSuite()
 	B3D_ADD_TEST(GpuVirtualMemoryTestSuite::TestTextureLayout)
 	B3D_ADD_TEST(GpuVirtualMemoryTestSuite::TestPageTable)
 	B3D_ADD_TEST(GpuVirtualMemoryTestSuite::TestVirtualTexture)
+	B3D_ADD_TEST(GpuVirtualMemoryTestSuite::TestVirtualTextureDeviceLayouts)
+	B3D_ADD_TEST(GpuVirtualMemoryTestSuite::TestVirtualTextureContents)
+	B3D_ADD_TEST(GpuVirtualMemoryTestSuite::TestVirtualTextureResidentMipLevel)
+	B3D_ADD_TEST(GpuVirtualMemoryTestSuite::TestVirtualTextureStorageWrites)
 	B3D_ADD_TEST(GpuVirtualMemoryTestSuite::TestVirtualBufferContents)
 }
 
@@ -162,6 +178,42 @@ namespace
 		}
 
 		device.WaitUntilIdle();
+	}
+
+	/** Returns the device the virtual texture tests run on, or null if there is none, it doesn't support virtual textures or it is the Null device. */
+	TShared<GpuDevice> GetVirtualTextureDevice()
+	{
+		GpuBackend& backend = GpuBackend::Instance();
+		if(backend.GetDeviceCount() == 0)
+			return nullptr;
+
+		const TShared<GpuDevice> device = backend.GetDevice(0);
+		const GpuDeviceCapabilities& capabilities = device->GetCapabilities();
+		if(!capabilities.HasCapability(RSC_VIRTUAL_TEXTURES) || capabilities.BackendName == "Null")
+			return nullptr;
+
+		return device;
+	}
+
+	/** Returns the RGBA8 texel the contents tests write at (@p x, @p y) of a mip level and array layer. */
+	u32 GetTestTexel(u32 arrayLayer, u32 mipLevel, u32 x, u32 y)
+	{
+		return 0xA0000000u | (arrayLayer << 20) | (mipLevel << 16) | ((y & 0xFF) << 8) | (x & 0xFF);
+	}
+
+	/** Returns RGBA8 pixel data of a mip level with @p width by @p height texels, each with the value @p fnGetTexel returns for its coordinates. */
+	template<class GetTexelFunction>
+	TShared<PixelData> CreateTestPixelData(u32 width, u32 height, GetTexelFunction fnGetTexel)
+	{
+		const TShared<PixelData> pixelData = PixelData::Create(width, height, 1, PF_RGBA8);
+		for(u32 y = 0; y < height; y++)
+		{
+			u32* row = reinterpret_cast<u32*>(pixelData->GetData() + y * pixelData->GetRowPitch());
+			for(u32 x = 0; x < width; x++)
+				row[x] = fnGetTexel(x, y);
+		}
+
+		return pixelData;
 	}
 }
 
@@ -703,6 +755,376 @@ void GpuVirtualMemoryTestSuite::TestVirtualTexture()
 		cpuInformation.Usage |= TextureUsageFlag::StoreOnCPUWithGPUAccess;
 		B3D_TEST_ASSERT(device->CreateTexture(cpuInformation) == nullptr)
 	}
+}
+
+void GpuVirtualMemoryTestSuite::TestVirtualTextureDeviceLayouts()
+{
+	const TShared<GpuDevice> device = GetVirtualTextureDevice();
+	if(device == nullptr)
+		return;
+
+	struct TileSizeCase
+	{
+		PixelFormat Format;
+		Vector3I TileSize;
+	};
+
+	// The standard sparse block shapes of single-sample 2D textures
+	const TileSizeCase tileSizeCases[] =
+	{
+		{ PF_RGBA8, Vector3I(128, 128, 1) },
+		{ PF_RG8, Vector3I(256, 128, 1) },
+		{ PF_BC1, Vector3I(512, 256, 1) },
+		{ PF_BC7, Vector3I(256, 256, 1) },
+	};
+
+	for(const TileSizeCase& tileSizeCase : tileSizeCases)
+	{
+		TextureCreateInformation createInformation;
+		createInformation.Format = tileSizeCase.Format;
+		createInformation.Width = 1024;
+		createInformation.Height = 1024;
+		createInformation.MipMapCount = 10;
+		createInformation.ArraySliceCount = 2;
+
+		GpuVirtualTextureLayout layout;
+		B3D_TEST_ASSERT_MSG(device->TryGetVirtualTextureLayout(createInformation, layout), StringUtility::Format("No layout for format {0}.", (u32)tileSizeCase.Format))
+		B3D_TEST_ASSERT_MSG(layout.TileSize == tileSizeCase.TileSize, StringUtility::Format("Tiles of format {0} are {1}x{2}.", (u32)tileSizeCase.Format, layout.TileSize.X, layout.TileSize.Y))
+		B3D_TEST_ASSERT(layout.MipLevelCount == 11 && layout.FirstTailMipLevel <= layout.MipLevelCount)
+		B3D_TEST_ASSERT((layout.TailPageCount > 0) == (layout.FirstTailMipLevel < layout.MipLevelCount))
+
+		GpuVirtualTextureLayout recountedLayout = layout;
+		recountedLayout.UpdatePageCounts(2);
+		B3D_TEST_ASSERT(recountedLayout.PageCountPerLayer == layout.PageCountPerLayer && recountedLayout.PageCount == layout.PageCount)
+	}
+
+	// Textures that can't be virtual have no layout
+	const auto fnHasLayout = [&device](TextureType type, PixelFormat format, TextureUsageFlags usage, u32 sampleCount)
+	{
+		TextureCreateInformation createInformation;
+		createInformation.Type = type;
+		createInformation.Format = format;
+		createInformation.Width = 256;
+		createInformation.Height = type == TEX_TYPE_1D ? 1 : 256;
+		createInformation.Depth = type == TEX_TYPE_3D ? 64 : 1;
+		createInformation.Usage = usage;
+		createInformation.SampleCount = sampleCount;
+
+		GpuVirtualTextureLayout layout;
+		return device->TryGetVirtualTextureLayout(createInformation, layout);
+	};
+
+	B3D_TEST_ASSERT(fnHasLayout(TEX_TYPE_2D, PF_RGBA8, TextureUsageFlag::Default, 0))
+	B3D_TEST_ASSERT(fnHasLayout(TEX_TYPE_2D, PF_RGBA8, TextureUsageFlag::AllowUnorderedAccessOnTheGPU, 0))
+	B3D_TEST_ASSERT(!fnHasLayout(TEX_TYPE_1D, PF_RGBA8, TextureUsageFlag::Default, 0))
+	B3D_TEST_ASSERT(!fnHasLayout(TEX_TYPE_3D, PF_RGBA8, TextureUsageFlag::Default, 0))
+	B3D_TEST_ASSERT(!fnHasLayout(TEX_TYPE_2D, PF_RGBA8, TextureUsageFlag::Default, 4))
+	B3D_TEST_ASSERT(!fnHasLayout(TEX_TYPE_2D, PF_RGBA8, TextureUsageFlag::RenderTarget, 0))
+	B3D_TEST_ASSERT(!fnHasLayout(TEX_TYPE_2D, PF_D32, TextureUsageFlag::DepthStencil, 0))
+}
+
+void GpuVirtualMemoryTestSuite::TestVirtualTextureContents()
+{
+	const TShared<GpuDevice> device = GetVirtualTextureDevice();
+	if(device == nullptr)
+		return;
+
+	struct ContentsCase
+	{
+		const char* Name;
+		TextureType Type;
+		u32 Size;
+		u32 MipMapCount;
+		u32 ArraySliceCount;
+	};
+
+	// The array without mip levels smaller than a tile has no tail
+	const ContentsCase contentsCases[] =
+	{
+		{ "2D", TEX_TYPE_2D, 1024, 10, 1 },
+		{ "array", TEX_TYPE_2D, 512, 9, 3 },
+		{ "array without a tail", TEX_TYPE_2D, 256, 1, 2 },
+		{ "cubemap", TEX_TYPE_CUBE_MAP, 256, 8, 1 },
+	};
+
+	const bool supportsArrays = device->GetCapabilities().VirtualMemory.SupportsMipmappedTextureArrays;
+	GetRenderThread().PostCommand([this, &device, &contentsCases, supportsArrays]()
+	{
+		for(const ContentsCase& contentsCase : contentsCases)
+		{
+			const bool isArray = contentsCase.Type == TEX_TYPE_CUBE_MAP || contentsCase.ArraySliceCount > 1;
+			if(isArray && !supportsArrays && contentsCase.MipMapCount > 1)
+				continue;
+
+			TextureCreateInformation createInformation;
+			createInformation.Name = String("Virtual texture contents ") + contentsCase.Name;
+			createInformation.Type = contentsCase.Type;
+			createInformation.Format = PF_RGBA8;
+			createInformation.Width = contentsCase.Size;
+			createInformation.Height = contentsCase.Size;
+			createInformation.MipMapCount = contentsCase.MipMapCount;
+			createInformation.ArraySliceCount = contentsCase.ArraySliceCount;
+			createInformation.Usage = TextureUsageFlag::Default | TextureUsageFlag::Virtual;
+
+			TShared<render::Texture> texture = device->CreateTexture(createInformation);
+			B3D_TEST_ASSERT_MSG(texture != nullptr && texture->GetPageTable() != nullptr, StringUtility::Format("Cannot create the virtual {0}.", contentsCase.Name))
+			if(texture == nullptr || texture->GetPageTable() == nullptr)
+				continue;
+
+			GpuPageTable& pageTable = *texture->GetPageTable();
+			const GpuVirtualTextureLayout& layout = pageTable.GetTextureLayout();
+			B3D_TEST_ASSERT(pageTable.TryCommit(GpuPageRange(0, layout.PageCount)))
+
+			const u32 arrayLayerCount = texture->GetProperties().GetFaceCount();
+			const u32 mipLevelCount = contentsCase.MipMapCount + 1;
+			for(u32 arrayLayer = 0; arrayLayer < arrayLayerCount; arrayLayer++)
+			{
+				for(u32 mipLevel = 0; mipLevel < mipLevelCount; mipLevel++)
+				{
+					const u32 mipSize = std::max(contentsCase.Size >> mipLevel, 1u);
+					const TShared<PixelData> pixelData = CreateTestPixelData(mipSize, mipSize, [arrayLayer, mipLevel](u32 x, u32 y) { return GetTestTexel(arrayLayer, mipLevel, x, y); });
+					render::TextureUtility::Write(texture, *pixelData, mipLevel, arrayLayer);
+				}
+			}
+
+			// Returns true if every texel of the mip level of the array layer holds what was written to it
+			const auto fnHasTestTexels = [&texture, &contentsCase](u32 arrayLayer, u32 mipLevel)
+			{
+				const u32 mipSize = std::max(contentsCase.Size >> mipLevel, 1u);
+				const TShared<PixelData> pixelData = PixelData::Create(mipSize, mipSize, 1, PF_RGBA8);
+				render::TextureUtility::Read(texture, *pixelData, mipLevel, arrayLayer);
+
+				for(u32 y = 0; y < mipSize; y++)
+				{
+					const u32* row = reinterpret_cast<const u32*>(pixelData->GetData() + y * pixelData->GetRowPitch());
+					for(u32 x = 0; x < mipSize; x++)
+					{
+						if(row[x] != GetTestTexel(arrayLayer, mipLevel, x, y))
+							return false;
+					}
+				}
+
+				return true;
+			};
+
+			for(u32 arrayLayer = 0; arrayLayer < arrayLayerCount; arrayLayer++)
+			{
+				for(u32 mipLevel = 0; mipLevel < mipLevelCount; mipLevel++)
+				{
+					B3D_TEST_ASSERT_MSG(fnHasTestTexels(arrayLayer, mipLevel), StringUtility::Format("Mip level {0} of array layer {1} of the virtual {2} doesn't hold what was uploaded.",
+						mipLevel, arrayLayer, contentsCase.Name))
+				}
+			}
+
+			// Committing pages again in the frame that decommits them gives them their old memory back
+			const GpuPageRange firstMipLevelPages = layout.GetMipLevelPages(arrayLayerCount - 1, 0);
+			pageTable.Decommit(firstMipLevelPages);
+			B3D_TEST_ASSERT(pageTable.TryCommit(firstMipLevelPages))
+			B3D_TEST_ASSERT_MSG(fnHasTestTexels(arrayLayerCount - 1, 0), StringUtility::Format("The virtual {0} lost mip level 0 when committed again in the frame of its decommit.",
+				contentsCase.Name))
+
+			texture = nullptr;
+			CompleteFrames(*device);
+		}
+	}, "GpuVirtualMemoryTestSuite::TestVirtualTextureContents", true);
+}
+
+void GpuVirtualMemoryTestSuite::TestVirtualTextureResidentMipLevel()
+{
+	const TShared<GpuDevice> device = GetVirtualTextureDevice();
+	if(device == nullptr || device->GetBindlessHeaps() == nullptr)
+		return;
+
+	// Shaders are resources, which are created outside of the render thread
+	const TShared<GpuComputePipelineState> pipeline = CreateTestVirtualTextureSamplePipeline(*device);
+	B3D_TEST_ASSERT(pipeline != nullptr)
+	if(pipeline == nullptr)
+		return;
+
+	GetRenderThread().PostCommand([this, &device, &pipeline]()
+	{
+		// Tiles of RGBA8 are 128x128, so mip levels 0 and 1 have their own pages, and the rest share the tail
+		static constexpr u32 kSize = 256;
+		static constexpr u32 kMipMapCount = 8;
+
+		TextureCreateInformation createInformation;
+		createInformation.Name = "Virtual texture resident mip level";
+		createInformation.Format = PF_RGBA8;
+		createInformation.Width = kSize;
+		createInformation.Height = kSize;
+		createInformation.MipMapCount = kMipMapCount;
+		createInformation.Usage = TextureUsageFlag::Default | TextureUsageFlag::Virtual | TextureUsageFlag::Bindless;
+
+		TShared<render::Texture> texture = device->CreateTexture(createInformation);
+		B3D_TEST_ASSERT(texture != nullptr && texture->GetPageTable() != nullptr)
+		if(texture == nullptr || texture->GetPageTable() == nullptr)
+			return;
+
+		// Every texel of mip level N has the red channel (N + 1) * 10
+		GpuPageTable& pageTable = *texture->GetPageTable();
+		const GpuVirtualTextureLayout& layout = pageTable.GetTextureLayout();
+		B3D_TEST_ASSERT(pageTable.TryCommit(GpuPageRange(0, layout.PageCount)))
+		for(u32 mipLevel = 0; mipLevel <= kMipMapCount; mipLevel++)
+		{
+			const u32 mipSize = std::max(kSize >> mipLevel, 1u);
+			const TShared<PixelData> pixelData = CreateTestPixelData(mipSize, mipSize, [mipLevel](u32, u32) { return (mipLevel + 1) * 10; });
+			render::TextureUtility::Write(texture, *pixelData, mipLevel, 0);
+		}
+
+		GpuBindlessHeaps& heaps = *device->GetBindlessHeaps();
+		heaps.ApplyPendingChanges();
+
+		static constexpr u32 kOutputCount = 3;
+		const TShared<GpuWorkContext> context = GpuWorkContext::Create(*device);
+		const TShared<render::GpuBuffer> output = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), kOutputCount, GpuBufferFlag::GpuWrite));
+		const TShared<render::GpuBuffer> readback = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStagingRead(kOutputCount * sizeof(u32)));
+		const TShared<GpuCommandBufferPool> pool = GpuBarrierTestUtility::CreateCommandBufferPool(*device);
+
+		const TShared<render::GpuParameterSet> parameterSet = context->GetParameterSetPool().Create(pipeline->GetParameterLayout()->GetSet(0), 0);
+		parameterSet->SetStorageBuffer("Output", output);
+		parameterSet->SetSampledTexture("InputTexture", texture);
+
+		const GpuAccessState computeWrite(GpuStageFlag::ComputeShaderNonUniform, GpuAccessFlag::Write);
+		const GpuAccessState transferWrite(GpuStageFlag::Transfer, GpuAccessFlag::Write);
+		const GpuAccessState transferRead(GpuStageFlag::Transfer, GpuAccessFlag::Read);
+		const GpuAccessState hostRead(GpuStageFlag::Host, GpuAccessFlag::Read);
+
+		// Samples the texture through the parameter set and the bindless slot, and checks the red channels read at level of detail 0 through
+		// both, and at explicitLod through the parameter set
+		const auto fnCheckSamples = [&](const char* name, float explicitLod, u32 expectedSetValue, u32 expectedExplicitValue, u32 expectedBindlessValue)
+		{
+			const struct
+			{
+				u32 TextureIndex;
+				float ExplicitLod;
+			} pushConstants = { texture->GetBindlessIndex(), explicitLod };
+
+			const TShared<GpuCommandBuffer> commands = pool->Create(GpuCommandBufferCreateInformation::Create("Virtual texture sampling"));
+			commands->IssueBarriers(GpuBufferBarrier(output, GpuAccessState(), computeWrite));
+			commands->SetGpuComputePipelineState(pipeline);
+			commands->SetGpuParameterSet(parameterSet);
+			commands->SetPushConstants(0, sizeof(pushConstants), &pushConstants);
+			commands->DispatchCompute(1);
+
+			const GpuBufferBarrier copyBarriers[] = { GpuBufferBarrier(output, computeWrite, transferRead), GpuBufferBarrier(readback, GpuAccessState(), transferWrite) };
+			commands->IssueBarriers(GpuBarriers(TArrayView<const GpuBufferBarrier>(copyBarriers, 2)));
+			commands->CopyBufferToBuffer(output, readback, 0, 0, kOutputCount * sizeof(u32));
+			commands->IssueBarriers(GpuBufferBarrier(readback, transferWrite, hostRead));
+			context->SubmitCommandBuffer(commands);
+			device->WaitUntilIdle();
+
+			const render::GpuBufferMappedScope mapping = readback->Map(GpuMapOption::Read);
+			B3D_TEST_ASSERT(mapping.IsValid())
+			if(!mapping.IsValid())
+				return;
+
+			const u32* actual = static_cast<const u32*>(mapping.GetMappedMemory());
+			const u32 expected[kOutputCount] = { expectedSetValue, expectedExplicitValue, expectedBindlessValue };
+			const char* outputNames[kOutputCount] = { "parameter set", "parameter set at an explicit level of detail", "bindless slot" };
+			for(u32 outputIndex = 0; outputIndex < kOutputCount; outputIndex++)
+			{
+				B3D_TEST_ASSERT_MSG(actual[outputIndex] == expected[outputIndex], StringUtility::Format("{0}: sampled {1} through the {2}, expected {3}.",
+					name, actual[outputIndex], outputNames[outputIndex], expected[outputIndex]))
+			}
+		};
+
+		// The texture starts out sampling only its coarsest mip level
+		fnCheckSamples("initial", 0.0f, 90, 90, 90);
+
+		// The parameter set sees a new level at its next bind, the bindless slot once the frame ends. Explicit levels of detail are clamped too.
+		texture->SetResidentMipLevel(2);
+		fnCheckSamples("level 2", 1.0f, 30, 30, 90);
+		heaps.ApplyPendingChanges();
+		fnCheckSamples("level 2 after the frame", 4.0f, 30, 50, 30);
+
+		// The clamp counts from the texture's first mip level, not from the view's
+		parameterSet->SetSampledTexture("InputTexture", texture, TextureSurface(1, 0));
+		fnCheckSamples("view from mip level 1", 0.0f, 30, 30, 30);
+		parameterSet->SetSampledTexture("InputTexture", texture);
+
+		texture->SetResidentMipLevel(0);
+		heaps.ApplyPendingChanges();
+		fnCheckSamples("level 0", 0.0f, 10, 10, 10);
+
+		// Work of the frame that decommits a mip level may still sample it, so lowering the level and decommitting in one frame is safe
+		texture->SetResidentMipLevel(1);
+		pageTable.Decommit(layout.GetMipLevelPages(0, 0));
+		fnCheckSamples("level 1 after the decommit", 0.0f, 20, 20, 10);
+		heaps.ApplyPendingChanges();
+
+		texture = nullptr;
+		CompleteFrames(*device);
+	}, "GpuVirtualMemoryTestSuite::TestVirtualTextureResidentMipLevel", true);
+}
+
+void GpuVirtualMemoryTestSuite::TestVirtualTextureStorageWrites()
+{
+	const TShared<GpuDevice> device = GetVirtualTextureDevice();
+	if(device == nullptr)
+		return;
+
+	const TShared<GpuComputePipelineState> pipeline = CreateTestDispatchPipeline(*device);
+	B3D_TEST_ASSERT(pipeline != nullptr)
+	if(pipeline == nullptr)
+		return;
+
+	GetRenderThread().PostCommand([this, &device, &pipeline]()
+	{
+		// The dispatch writes the first 16x16 texels, in the first of four tiles
+		static constexpr u32 kSize = 256;
+		static constexpr u32 kDispatchSize = 16;
+
+		TextureCreateInformation createInformation;
+		createInformation.Name = "Virtual texture storage writes";
+		createInformation.Format = PF_R32U;
+		createInformation.Width = kSize;
+		createInformation.Height = kSize;
+		createInformation.Usage = TextureUsageFlag::Default | TextureUsageFlag::Virtual | TextureUsageFlag::AllowUnorderedAccessOnTheGPU;
+
+		TShared<render::Texture> texture = device->CreateTexture(createInformation);
+		B3D_TEST_ASSERT(texture != nullptr && texture->GetPageTable() != nullptr)
+		if(texture == nullptr || texture->GetPageTable() == nullptr)
+			return;
+
+		GpuPageTable& pageTable = *texture->GetPageTable();
+		B3D_TEST_ASSERT(pageTable.TryCommit(GpuPageRange(0, pageTable.GetPageCount())))
+
+		const TShared<GpuWorkContext> context = GpuWorkContext::Create(*device);
+		const TShared<render::GpuBuffer> outputBuffer = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), kDispatchSize * kDispatchSize, GpuBufferFlag::GpuWrite));
+		const TShared<GpuCommandBufferPool> pool = GpuBarrierTestUtility::CreateCommandBufferPool(*device);
+
+		const TShared<render::GpuParameterSet> parameterSet = context->GetParameterSetPool().Create(pipeline->GetParameterLayout()->GetSet(0), 0);
+		parameterSet->SetStorageBuffer("OutputBuffer", outputBuffer);
+		parameterSet->SetStorageTexture("OutputTexture", texture, TextureSurface(0, 1));
+
+		const GpuAccessState computeWrite(GpuStageFlag::ComputeShaderNonUniform, GpuAccessFlag::Write);
+		const GpuAccessState textureComputeWrite(GpuStageFlag::ComputeShaderNonUniform, GpuAccessFlag::Write, GpuImageLayout::General);
+
+		const TShared<GpuCommandBuffer> commands = pool->Create(GpuCommandBufferCreateInformation::Create("Virtual texture storage writes"));
+		commands->IssueBarriers(GpuBufferBarrier(outputBuffer, GpuAccessState(), computeWrite));
+		commands->IssueBarriers(GpuTextureBarrier(texture, GpuBarrierTestUtility::GetDiscardedRestingState(*texture), textureComputeWrite));
+		commands->SetGpuComputePipelineState(pipeline);
+		commands->SetGpuParameterSet(parameterSet);
+		commands->DispatchCompute(1);
+		commands->IssueBarriers(GpuTextureBarrier(texture, textureComputeWrite, GpuBackendUtility::GetRestingState(*texture, GQT_GRAPHICS)));
+		context->SubmitCommandBuffer(commands);
+
+		const TShared<PixelData> pixelData = PixelData::Create(kSize, kSize, 1, PF_R32U);
+		render::TextureUtility::Read(texture, *pixelData, 0, 0);
+
+		bool hasDispatchValues = true;
+		for(u32 y = 0; y < kDispatchSize; y++)
+		{
+			const u32* row = reinterpret_cast<const u32*>(pixelData->GetData() + y * pixelData->GetRowPitch());
+			for(u32 x = 0; x < kDispatchSize; x++)
+				hasDispatchValues &= row[x] == (0x5A000000u | (y * kDispatchSize + x));
+		}
+
+		B3D_TEST_ASSERT_MSG(hasDispatchValues, "The virtual texture doesn't hold what the compute program wrote through its storage view.")
+
+		texture = nullptr;
+		CompleteFrames(*device);
+	}, "GpuVirtualMemoryTestSuite::TestVirtualTextureStorageWrites", true);
 }
 
 void GpuVirtualMemoryTestSuite::TestVirtualBufferContents()

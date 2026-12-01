@@ -52,6 +52,99 @@ using namespace b3d::render;
 namespace
 {
 	/**
+	 * Adds the binds of @p mapping to a sparse image whose page order @p sparseLayout gives. Pages of mip tails become binds of the image's
+	 * opaque mip tail range in @p outOpaqueBinds. Pages of other mip levels become one bind each in @p outImageBinds, since the order in which
+	 * a bind of several sparse blocks assigns its memory to them is implementation-dependent.
+	 */
+	void AddSparseImageBinds(const GpuPageMapping& mapping, const VulkanSparseImageLayout& sparseLayout, FrameVector<VkSparseMemoryBind>& outOpaqueBinds,
+		FrameVector<VkSparseImageMemoryBind>& outImageBinds)
+	{
+		const GpuVirtualTextureLayout& layout = sparseLayout.PageLayout;
+		const VkDeviceMemory memory = mapping.Heap != nullptr ? ToVulkanGpuHeap(mapping.Heap).Memory : VK_NULL_HANDLE;
+		const auto fnGetMemoryOffset = [&mapping](u32 pageIndex)
+		{
+			return mapping.Heap != nullptr ? (VkDeviceSize)(mapping.FirstHeapPageIndex + pageIndex - mapping.Pages.FirstPageIndex) * kGpuPageSize : 0;
+		};
+
+		const u32 sharedTailPageCount = layout.HasSharedTail ? layout.TailPageCount : 0;
+		const u32 layerTailPageCount = layout.HasSharedTail ? 0 : layout.TailPageCount;
+		const u32 endPageIndex = mapping.Pages.GetEndPageIndex();
+
+		u32 pageIndex = mapping.Pages.FirstPageIndex;
+		while(pageIndex < endPageIndex)
+		{
+			// Pages of a mip tail are consecutive in the opaque range of the image's mip tails
+			VkDeviceSize tailOffset = 0;
+			u32 tailEndPageIndex = 0;
+			if(pageIndex < sharedTailPageCount)
+			{
+				tailOffset = sparseLayout.MipTailOffset + (VkDeviceSize)pageIndex * kGpuPageSize;
+				tailEndPageIndex = sharedTailPageCount;
+			}
+			else
+			{
+				const u32 arrayLayer = (pageIndex - sharedTailPageCount) / layout.PageCountPerLayer;
+				const u32 firstLayerPageIndex = sharedTailPageCount + arrayLayer * layout.PageCountPerLayer;
+				const u32 layerPageIndex = pageIndex - firstLayerPageIndex;
+				if(layerPageIndex < layerTailPageCount)
+				{
+					tailOffset = sparseLayout.MipTailOffset + arrayLayer * sparseLayout.MipTailStride + (VkDeviceSize)layerPageIndex * kGpuPageSize;
+					tailEndPageIndex = firstLayerPageIndex + layerTailPageCount;
+				}
+				else
+				{
+					// Mip levels follow the tail, from the smallest to the largest
+					u32 mipLevel = layout.FirstTailMipLevel - 1;
+					u32 firstMipPageIndex = firstLayerPageIndex + layerTailPageCount;
+					Vector3I tileCount = layout.GetTileCount(mipLevel);
+					while(pageIndex >= firstMipPageIndex + (u32)(tileCount.X * tileCount.Y))
+					{
+						firstMipPageIndex += (u32)(tileCount.X * tileCount.Y);
+						mipLevel--;
+						tileCount = layout.GetTileCount(mipLevel);
+					}
+
+					const u32 mipEndPageIndex = std::min(firstMipPageIndex + (u32)(tileCount.X * tileCount.Y), endPageIndex);
+					const u32 mipWidth = std::max((u32)layout.Size.X >> mipLevel, 1u);
+					const u32 mipHeight = std::max((u32)layout.Size.Y >> mipLevel, 1u);
+					for(; pageIndex < mipEndPageIndex; pageIndex++)
+					{
+						// Tiles are in raster order. Tiles at the right and bottom edges end with the mip level.
+						const u32 tileIndex = pageIndex - firstMipPageIndex;
+						const u32 tileX = (tileIndex % (u32)tileCount.X) * (u32)layout.TileSize.X;
+						const u32 tileY = (tileIndex / (u32)tileCount.X) * (u32)layout.TileSize.Y;
+
+						VkSparseImageMemoryBind bind;
+						bind.subresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+						bind.subresource.mipLevel = mipLevel;
+						bind.subresource.arrayLayer = arrayLayer;
+						bind.offset = { (i32)tileX, (i32)tileY, 0 };
+						bind.extent = { std::min((u32)layout.TileSize.X, mipWidth - tileX), std::min((u32)layout.TileSize.Y, mipHeight - tileY), 1 };
+						bind.memory = memory;
+						bind.memoryOffset = fnGetMemoryOffset(pageIndex);
+						bind.flags = 0;
+						outImageBinds.push_back(bind);
+					}
+
+					continue;
+				}
+			}
+
+			const u32 tailBindEndPageIndex = std::min(tailEndPageIndex, endPageIndex);
+
+			VkSparseMemoryBind bind;
+			bind.resourceOffset = tailOffset;
+			bind.size = (VkDeviceSize)(tailBindEndPageIndex - pageIndex) * kGpuPageSize;
+			bind.memory = memory;
+			bind.memoryOffset = fnGetMemoryOffset(pageIndex);
+			bind.flags = 0;
+			outOpaqueBinds.push_back(bind);
+
+			pageIndex = tailBindEndPageIndex;
+		}
+	}
+
+	/**
 	 * Builds a VkMappedMemoryRange for @p [offset, offset+size) within @p allocation, expanding
 	 * the range outward so the resulting offset and size satisfy
 	 * - offset must be a multiple of nonCoherentAtomSize
@@ -273,6 +366,7 @@ VulkanGpuDevice::VulkanGpuDevice(VkPhysicalDevice device)
 	bool supportsDeferredHostOperationsExtension = false;
 	bool supportsRayQueryExtension = false;
 	bool supportsRayTracingPipelineExtension = false;
+	bool supportsImageViewMinLodExtension = false;
 
 	// Enumerate supported extensions
 	uint32_t availableExtensionCount = 0;
@@ -300,6 +394,8 @@ VulkanGpuDevice::VulkanGpuDevice(VkPhysicalDevice device)
 					supportsRayQueryExtension = true;
 				else if(strcmp(entry.extensionName, VK_KHR_RAY_TRACING_PIPELINE_EXTENSION_NAME) == 0)
 					supportsRayTracingPipelineExtension = true;
+				else if(strcmp(entry.extensionName, VK_EXT_IMAGE_VIEW_MIN_LOD_EXTENSION_NAME) == 0)
+					supportsImageViewMinLodExtension = true;
 #if B3D_BUILD_TYPE_DEVELOPMENT
 				else if(strcmp(entry.extensionName, VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME) == 0)
 				{
@@ -369,6 +465,17 @@ VulkanGpuDevice::VulkanGpuDevice(VkPhysicalDevice device)
 		}
 	}
 
+	// Virtual textures clamp the minimum level of detail of their views to the resident mip level
+	const bool probesImageViewMinLod = supportsImageViewMinLodExtension && gGpuVirtualMemory.Get() && mDeviceFeatures.sparseResidencyImage2D == VK_TRUE;
+
+	VkPhysicalDeviceImageViewMinLodFeaturesEXT imageViewMinLodFeatureProbe = {};
+	imageViewMinLodFeatureProbe.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_VIEW_MIN_LOD_FEATURES_EXT;
+	if(probesImageViewMinLod)
+	{
+		imageViewMinLodFeatureProbe.pNext = descriptorIndexingFeatureProbe.pNext;
+		descriptorIndexingFeatureProbe.pNext = &imageViewMinLodFeatureProbe;
+	}
+
 	VkPhysicalDeviceFeatures2 features2 = {};
 	features2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
 	features2.pNext = &timelineFeatureProbe;
@@ -431,6 +538,10 @@ VulkanGpuDevice::VulkanGpuDevice(VkPhysicalDevice device)
 
 	if(mSupportsRayTracingPipeline)
 		extensions[extensionCount++] = VK_KHR_RAY_TRACING_PIPELINE_EXTENSION_NAME;
+
+	mSupportsImageViewMinLod = probesImageViewMinLod && imageViewMinLodFeatureProbe.minLod == VK_TRUE;
+	if(mSupportsImageViewMinLod)
+		extensions[extensionCount++] = VK_EXT_IMAGE_VIEW_MIN_LOD_EXTENSION_NAME;
 
 	// Build the enabled-feature pNext chain
 	void* featureChain = nullptr;
@@ -539,6 +650,15 @@ VulkanGpuDevice::VulkanGpuDevice(VkPhysicalDevice device)
 		featureChain = &rayTracingPipelineFeatures;
 	}
 
+	VkPhysicalDeviceImageViewMinLodFeaturesEXT imageViewMinLodFeatures = {};
+	if(mSupportsImageViewMinLod)
+	{
+		imageViewMinLodFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_VIEW_MIN_LOD_FEATURES_EXT;
+		imageViewMinLodFeatures.pNext = featureChain;
+		imageViewMinLodFeatures.minLod = VK_TRUE;
+		featureChain = &imageViewMinLodFeatures;
+	}
+
 	VkDeviceCreateInfo deviceInfo;
 	deviceInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
 	deviceInfo.pNext = featureChain;
@@ -559,6 +679,7 @@ VulkanGpuDevice::VulkanGpuDevice(VkPhysicalDevice device)
 
 	GET_DEVICE_PROC_ADDR(mLogicalDevice, GetDeviceBufferMemoryRequirements)
 	GET_DEVICE_PROC_ADDR(mLogicalDevice, GetDeviceImageMemoryRequirements)
+	GET_DEVICE_PROC_ADDR(mLogicalDevice, GetDeviceImageSparseMemoryRequirements)
 
 	GET_DEVICE_PROC_ADDR(mLogicalDevice, CmdSetEvent2)
 	GET_DEVICE_PROC_ADDR(mLogicalDevice, CmdWaitEvents2)
@@ -1188,7 +1309,7 @@ void VulkanGpuDevice::ExecutePageMappings(TArrayView<const GpuPageMapping> mappi
 
 	FrameAllocatorScope frameScope;
 
-	// Binds of one VkBindSparseInfo execute in no particular order, so a mapping that overlaps an earlier mapping of the same buffer starts
+	// Binds of one VkBindSparseInfo execute in no particular order, so a mapping that overlaps an earlier mapping of the same resource starts
 	// the next one. Each VkBindSparseInfo binds the mappings from its first mapping index to the next one's. There is always at least one,
 	// so the fence is signalled even without mappings.
 	const u32 mappingCount = (u32)mappings.size();
@@ -1209,17 +1330,29 @@ void VulkanGpuDevice::ExecutePageMappings(TArrayView<const GpuPageMapping> mappi
 	const u32 bindSparseCount = (u32)firstMappingIndices.size();
 	firstMappingIndices.push_back(mappingCount);
 
-	// Within one VkBindSparseInfo, the mappings of a buffer share one buffer bind. Sorting them by buffer makes the memory binds of each
-	// buffer consecutive. Only buffers are virtual, as the device doesn't report RSC_VIRTUAL_TEXTURES.
+	// Within one VkBindSparseInfo, the mappings of a resource share its bind infos. Sorting them by resource makes the binds of each resource
+	// consecutive.
 	FrameVector<const GpuPageMapping*> sortedMappings(mappingCount);
 	for(u32 mappingIndex = 0; mappingIndex < mappingCount; mappingIndex++)
 		sortedMappings[mappingIndex] = &mappings[mappingIndex];
 
-	FrameVector<VkSparseMemoryBind> memoryBinds(mappingCount);
-	FrameVector<VkSparseBufferMemoryBindInfo> bufferBinds;
-	bufferBinds.reserve(mappingCount);
+	// Bind infos point to their binds only once all binds exist, since adding binds may move them. Until then, each bind info's pBinds holds
+	// nothing, and its first bind index is in the matching array of first bind indices.
+	FrameVector<VkSparseMemoryBind> memoryBinds; // Of buffers and of mip tails
+	FrameVector<VkSparseImageMemoryBind> imageMemoryBinds;
+	memoryBinds.reserve(mappingCount);
 
-	FrameVector<u32> firstBufferBindIndices(bindSparseCount + 1); // Of each VkBindSparseInfo, then the total
+	FrameVector<VkSparseBufferMemoryBindInfo> bufferBinds;
+	FrameVector<VkSparseImageOpaqueMemoryBindInfo> imageOpaqueBinds;
+	FrameVector<VkSparseImageMemoryBindInfo> imageBinds;
+	FrameVector<u32> bufferBindFirstMemoryBindIndices;
+	FrameVector<u32> imageOpaqueBindFirstMemoryBindIndices;
+	FrameVector<u32> imageBindFirstImageMemoryBindIndices;
+
+	// Index of the first bind info of each VkBindSparseInfo, then the total
+	FrameVector<u32> firstBufferBindIndices(bindSparseCount + 1);
+	FrameVector<u32> firstImageOpaqueBindIndices(bindSparseCount + 1);
+	FrameVector<u32> firstImageBindIndices(bindSparseCount + 1);
 	for(u32 bindSparseIndex = 0; bindSparseIndex < bindSparseCount; bindSparseIndex++)
 	{
 		const u32 firstMappingIndex = firstMappingIndices[bindSparseIndex];
@@ -1227,33 +1360,95 @@ void VulkanGpuDevice::ExecutePageMappings(TArrayView<const GpuPageMapping> mappi
 		std::sort(sortedMappings.begin() + firstMappingIndex, sortedMappings.begin() + endMappingIndex, [](const GpuPageMapping* a, const GpuPageMapping* b) { return a->Resource < b->Resource; });
 
 		firstBufferBindIndices[bindSparseIndex] = (u32)bufferBinds.size();
-		for(u32 mappingIndex = firstMappingIndex; mappingIndex < endMappingIndex; mappingIndex++)
+		firstImageOpaqueBindIndices[bindSparseIndex] = (u32)imageOpaqueBinds.size();
+		firstImageBindIndices[bindSparseIndex] = (u32)imageBinds.size();
+
+		u32 resourceFirstMappingIndex = firstMappingIndex;
+		while(resourceFirstMappingIndex < endMappingIndex)
 		{
-			const GpuPageMapping& mapping = *sortedMappings[mappingIndex];
+			IGpuResource* resource = sortedMappings[resourceFirstMappingIndex]->Resource;
+			u32 resourceEndMappingIndex = resourceFirstMappingIndex + 1;
+			while(resourceEndMappingIndex < endMappingIndex && sortedMappings[resourceEndMappingIndex]->Resource == resource)
+				resourceEndMappingIndex++;
 
-			// Virtual buffers have a whole number of pages, so every bind covers whole pages. A mapping without a heap unbinds its pages.
-			VkSparseMemoryBind& memoryBind = memoryBinds[mappingIndex];
-			memoryBind.resourceOffset = (VkDeviceSize)mapping.Pages.FirstPageIndex * kGpuPageSize;
-			memoryBind.size = (VkDeviceSize)mapping.Pages.PageCount * kGpuPageSize;
-			memoryBind.memory = mapping.Heap != nullptr ? ToVulkanGpuHeap(mapping.Heap).Memory : VK_NULL_HANDLE;
-			memoryBind.memoryOffset = mapping.Heap != nullptr ? (VkDeviceSize)mapping.FirstHeapPageIndex * kGpuPageSize : 0;
-			memoryBind.flags = 0;
+			const u32 firstMemoryBindIndex = (u32)memoryBinds.size();
+			const u32 firstImageMemoryBindIndex = (u32)imageMemoryBinds.size();
 
-			const bool startsBuffer = mappingIndex == firstMappingIndex || sortedMappings[mappingIndex - 1]->Resource != mapping.Resource;
-			if(startsBuffer)
+			IGpuImageResource* imageResource = resource->AsImage();
+			IGpuBufferResource* bufferResource = resource->AsBuffer();
+			if(imageResource != nullptr)
 			{
+				const VulkanImage& image = static_cast<const VulkanImage&>(*imageResource);
+				if(B3D_ENSURE(image.IsSparse()))
+				{
+					const VulkanSparseImageLayout& sparseLayout = static_cast<const VulkanSparseImage&>(image).GetSparseLayout();
+					for(u32 mappingIndex = resourceFirstMappingIndex; mappingIndex < resourceEndMappingIndex; mappingIndex++)
+						AddSparseImageBinds(*sortedMappings[mappingIndex], sparseLayout, memoryBinds, imageMemoryBinds);
+				}
+
+				if(memoryBinds.size() > firstMemoryBindIndex)
+				{
+					VkSparseImageOpaqueMemoryBindInfo imageOpaqueBind;
+					imageOpaqueBind.image = image.GetVulkanHandle();
+					imageOpaqueBind.bindCount = (u32)memoryBinds.size() - firstMemoryBindIndex;
+					imageOpaqueBind.pBinds = nullptr;
+					imageOpaqueBinds.push_back(imageOpaqueBind);
+
+					imageOpaqueBindFirstMemoryBindIndices.push_back(firstMemoryBindIndex);
+				}
+
+				if(imageMemoryBinds.size() > firstImageMemoryBindIndex)
+				{
+					VkSparseImageMemoryBindInfo imageBind;
+					imageBind.image = image.GetVulkanHandle();
+					imageBind.bindCount = (u32)imageMemoryBinds.size() - firstImageMemoryBindIndex;
+					imageBind.pBinds = nullptr;
+					imageBinds.push_back(imageBind);
+
+					imageBindFirstImageMemoryBindIndices.push_back(firstImageMemoryBindIndex);
+				}
+			}
+			else if(B3D_ENSURE(bufferResource != nullptr))
+			{
+				// Virtual buffers have a whole number of pages, so every bind covers whole pages. A mapping without a heap unbinds its pages.
+				for(u32 mappingIndex = resourceFirstMappingIndex; mappingIndex < resourceEndMappingIndex; mappingIndex++)
+				{
+					const GpuPageMapping& mapping = *sortedMappings[mappingIndex];
+
+					VkSparseMemoryBind memoryBind;
+					memoryBind.resourceOffset = (VkDeviceSize)mapping.Pages.FirstPageIndex * kGpuPageSize;
+					memoryBind.size = (VkDeviceSize)mapping.Pages.PageCount * kGpuPageSize;
+					memoryBind.memory = mapping.Heap != nullptr ? ToVulkanGpuHeap(mapping.Heap).Memory : VK_NULL_HANDLE;
+					memoryBind.memoryOffset = mapping.Heap != nullptr ? (VkDeviceSize)mapping.FirstHeapPageIndex * kGpuPageSize : 0;
+					memoryBind.flags = 0;
+
+					memoryBinds.push_back(memoryBind);
+				}
+
 				VkSparseBufferMemoryBindInfo bufferBind;
-				bufferBind.buffer = static_cast<VulkanBuffer*>(mapping.Resource)->GetVulkanHandle();
-				bufferBind.bindCount = 0;
-				bufferBind.pBinds = &memoryBind;
+				bufferBind.buffer = static_cast<VulkanBuffer&>(*bufferResource).GetVulkanHandle();
+				bufferBind.bindCount = resourceEndMappingIndex - resourceFirstMappingIndex;
+				bufferBind.pBinds = nullptr;
 				bufferBinds.push_back(bufferBind);
+				bufferBindFirstMemoryBindIndices.push_back(firstMemoryBindIndex);
 			}
 
-			bufferBinds.back().bindCount++;
+			resourceFirstMappingIndex = resourceEndMappingIndex;
 		}
 	}
 
 	firstBufferBindIndices[bindSparseCount] = (u32)bufferBinds.size();
+	firstImageOpaqueBindIndices[bindSparseCount] = (u32)imageOpaqueBinds.size();
+	firstImageBindIndices[bindSparseCount] = (u32)imageBinds.size();
+
+	for(u32 bindIndex = 0; bindIndex < (u32)bufferBinds.size(); bindIndex++)
+		bufferBinds[bindIndex].pBinds = &memoryBinds[bufferBindFirstMemoryBindIndices[bindIndex]];
+
+	for(u32 bindIndex = 0; bindIndex < (u32)imageOpaqueBinds.size(); bindIndex++)
+		imageOpaqueBinds[bindIndex].pBinds = &memoryBinds[imageOpaqueBindFirstMemoryBindIndices[bindIndex]];
+
+	for(u32 bindIndex = 0; bindIndex < (u32)imageBinds.size(); bindIndex++)
+		imageBinds[bindIndex].pBinds = &imageMemoryBinds[imageBindFirstImageMemoryBindIndices[bindIndex]];
 
 	// Sparse binds may complete out of order, even on one queue, so each waits for the one before, through mSparseBindingTimeline. The last
 	// one also signals the page mapping fence.
@@ -1275,6 +1470,10 @@ void VulkanGpuDevice::ExecutePageMappings(TArrayView<const GpuPageMapping> mappi
 		const bool isLast = bindSparseIndex == bindSparseCount - 1;
 		const u32 firstBufferBindIndex = firstBufferBindIndices[bindSparseIndex];
 		const u32 bufferBindCount = firstBufferBindIndices[bindSparseIndex + 1] - firstBufferBindIndex;
+		const u32 firstImageOpaqueBindIndex = firstImageOpaqueBindIndices[bindSparseIndex];
+		const u32 imageOpaqueBindCount = firstImageOpaqueBindIndices[bindSparseIndex + 1] - firstImageOpaqueBindIndex;
+		const u32 firstImageBindIndex = firstImageBindIndices[bindSparseIndex];
+		const u32 imageBindCount = firstImageBindIndices[bindSparseIndex + 1] - firstImageBindIndex;
 
 		VkTimelineSemaphoreSubmitInfo& timelineSubmitInformation = timelineSubmitInformations[bindSparseIndex];
 		timelineSubmitInformation.sType = VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO;
@@ -1291,10 +1490,10 @@ void VulkanGpuDevice::ExecutePageMappings(TArrayView<const GpuPageMapping> mappi
 		bindSparseInformation.pWaitSemaphores = &timelineSemaphore;
 		bindSparseInformation.bufferBindCount = bufferBindCount;
 		bindSparseInformation.pBufferBinds = bufferBindCount > 0 ? &bufferBinds[firstBufferBindIndex] : nullptr;
-		bindSparseInformation.imageOpaqueBindCount = 0;
-		bindSparseInformation.pImageOpaqueBinds = nullptr;
-		bindSparseInformation.imageBindCount = 0;
-		bindSparseInformation.pImageBinds = nullptr;
+		bindSparseInformation.imageOpaqueBindCount = imageOpaqueBindCount;
+		bindSparseInformation.pImageOpaqueBinds = imageOpaqueBindCount > 0 ? &imageOpaqueBinds[firstImageOpaqueBindIndex] : nullptr;
+		bindSparseInformation.imageBindCount = imageBindCount;
+		bindSparseInformation.pImageBinds = imageBindCount > 0 ? &imageBinds[firstImageBindIndex] : nullptr;
 		bindSparseInformation.signalSemaphoreCount = isLast ? 2 : 1;
 		bindSparseInformation.pSignalSemaphores = isLast ? lastSignalSemaphores : &timelineSemaphore;
 	}
@@ -1585,6 +1784,16 @@ VulkanImage* VulkanGpuDevice::CreateImage(const VulkanImageCreateInformation& cr
 	B3D_ASSERT(createResult == VK_SUCCESS);
 	(void)createResult;
 
+	// Sparse images have no memory of their own. Page mappings bind memory to their pages.
+	if((createInformation.CreateInfo.flags & VK_IMAGE_CREATE_SPARSE_BINDING_BIT) != 0)
+	{
+		B3D_ASSERT(!requestedAllocation.HasMemory() && !requestedAllocation.IsPending() && "A sparse image cannot be created at an allocation.");
+		B3D_ASSERT(createInformation.SparseLayout.has_value() && "A sparse image needs its page layout.");
+
+		outAllocation = GpuAllocation();
+		return mResourceManager->Create<VulkanSparseImage>(createInformation, image);
+	}
+
 	VkMemoryRequirements requirements = {};
 	vkGetImageMemoryRequirements(mLogicalDevice, image, &requirements);
 
@@ -1632,7 +1841,7 @@ VulkanAllocationResult VulkanGpuDevice::ResolveAllocation(const GpuAllocation& r
 GpuMemoryRequirements VulkanGpuDevice::GetMemoryRequirements(const TextureCreateInformation& createInformation) const
 {
 	VulkanTextureDescription description;
-	VulkanTexture::BuildDescription(*this, TextureProperties(createInformation), description);
+	VulkanTexture::BuildVulkanDescription(*this, TextureProperties(createInformation), description);
 
 	VkDeviceImageMemoryRequirements query{};
 	query.sType = VK_STRUCTURE_TYPE_DEVICE_IMAGE_MEMORY_REQUIREMENTS;
@@ -1651,6 +1860,119 @@ GpuMemoryRequirements VulkanGpuDevice::GetMemoryRequirements(const TextureCreate
 	output.Size = requirements.memoryRequirements.size;
 	output.Alignment = requirements.memoryRequirements.alignment;
 	return output;
+}
+
+bool VulkanGpuDevice::TryGetVirtualTextureLayout(const TextureCreateInformation& createInformation, GpuVirtualTextureLayout& outLayout) const
+{
+	VulkanSparseImageLayout sparseLayout;
+	if(!TryGetSparseImageLayout(TextureProperties(createInformation), sparseLayout))
+		return false;
+
+	outLayout = sparseLayout.PageLayout;
+	return true;
+}
+
+bool VulkanGpuDevice::TryGetSparseImageLayout(const TextureProperties& properties, VulkanSparseImageLayout& outLayout) const
+{
+	if(!mCapabilities.HasCapability(RSC_VIRTUAL_TEXTURES))
+		return false;
+
+	// 2D textures, arrays and cubemaps only. Volume textures need residencyStandard3DBlockShape and aren't supported yet.
+	const bool is2D = properties.Type == TEX_TYPE_2D || properties.Type == TEX_TYPE_CUBE_MAP;
+	if(!is2D || properties.SampleCount > 1 || properties.Usage.IsSetAny(TextureUsageFlag::RenderTarget | TextureUsageFlag::DepthStencil))
+		return false;
+
+	TextureProperties virtualProperties = properties;
+	virtualProperties.Usage |= TextureUsageFlag::Virtual;
+
+	VulkanTextureDescription description;
+	VulkanTexture::BuildVulkanDescription(*this, virtualProperties, description);
+
+	const VkImageCreateInfo& createInfo = description.CreateInfo;
+	if(createInfo.tiling != VK_IMAGE_TILING_OPTIMAL)
+		return false;
+
+	VkImageFormatProperties imageFormatProperties;
+	const VkResult imageFormatResult = vkGetPhysicalDeviceImageFormatProperties(mPhysicalDevice, createInfo.format, createInfo.imageType, createInfo.tiling, createInfo.usage, createInfo.flags,
+		&imageFormatProperties);
+	if(imageFormatResult != VK_SUCCESS || createInfo.mipLevels > imageFormatProperties.maxMipLevels || createInfo.arrayLayers > imageFormatProperties.maxArrayLayers ||
+		createInfo.extent.width > imageFormatProperties.maxExtent.width || createInfo.extent.height > imageFormatProperties.maxExtent.height)
+	{
+		return false;
+	}
+
+	// Formats with non-standard blocks or metadata can't be virtual, since pages map to standard blocks only
+	TInlineArray<VkSparseImageFormatProperties, 4> sparseFormatProperties;
+	u32 sparseFormatPropertyCount = 0;
+	vkGetPhysicalDeviceSparseImageFormatProperties(mPhysicalDevice, createInfo.format, createInfo.imageType, createInfo.samples, createInfo.usage, createInfo.tiling, &sparseFormatPropertyCount, nullptr);
+	
+	sparseFormatProperties.Resize(sparseFormatPropertyCount);
+	vkGetPhysicalDeviceSparseImageFormatProperties(mPhysicalDevice, createInfo.format, createInfo.imageType, createInfo.samples, createInfo.usage, createInfo.tiling, &sparseFormatPropertyCount, sparseFormatProperties.Data());
+
+	if(sparseFormatPropertyCount == 0)
+		return false;
+
+	for(const VkSparseImageFormatProperties& entry : sparseFormatProperties)
+	{
+		if((entry.aspectMask & VK_IMAGE_ASPECT_METADATA_BIT) != 0 || (entry.flags & VK_SPARSE_IMAGE_FORMAT_NONSTANDARD_BLOCK_SIZE_BIT) != 0)
+			return false;
+	}
+
+	VkDeviceImageMemoryRequirements query{};
+	query.sType = VK_STRUCTURE_TYPE_DEVICE_IMAGE_MEMORY_REQUIREMENTS;
+	query.pCreateInfo = &createInfo;
+	query.planeAspect = VK_IMAGE_ASPECT_COLOR_BIT;
+
+	VkMemoryRequirements2 memoryRequirements{};
+	memoryRequirements.sType = VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2;
+	vkGetDeviceImageMemoryRequirements(mLogicalDevice, &query, &memoryRequirements);
+
+	// Textures take pages from the pool of their memory type, and a page must be one sparse block
+	const u32 memoryTypeIndex = PickMemoryTypeIndex(memoryRequirements.memoryRequirements.memoryTypeBits, description.MemoryFlags);
+	if(memoryTypeIndex == VK_MAX_MEMORY_TYPES || mPagePools[memoryTypeIndex] == nullptr || memoryRequirements.memoryRequirements.alignment != kGpuPageSize)
+		return false;
+
+	TInlineArray<VkSparseImageMemoryRequirements2, 4> sparseRequirements;
+	u32 sparseRequirementCount = 0;
+	vkGetDeviceImageSparseMemoryRequirements(mLogicalDevice, &query, &sparseRequirementCount, nullptr);
+
+	VkSparseImageMemoryRequirements2 emptyRequirements{};
+	emptyRequirements.sType = VK_STRUCTURE_TYPE_SPARSE_IMAGE_MEMORY_REQUIREMENTS_2;
+	sparseRequirements.Resize(sparseRequirementCount, emptyRequirements);
+	vkGetDeviceImageSparseMemoryRequirements(mLogicalDevice, &query, &sparseRequirementCount, sparseRequirements.Data());
+
+	const VkSparseImageMemoryRequirements* colorRequirements = nullptr;
+	for(const VkSparseImageMemoryRequirements2& entry : sparseRequirements)
+	{
+		if((entry.memoryRequirements.formatProperties.aspectMask & VK_IMAGE_ASPECT_COLOR_BIT) != 0)
+			colorRequirements = &entry.memoryRequirements;
+	}
+
+	if(colorRequirements == nullptr)
+		return false;
+
+	// The granularity is in texels, also for compressed formats, and covers one page
+	const VkExtent3D& granularity = colorRequirements->formatProperties.imageGranularity;
+	const Vector2I blockDimensions = PixelUtility::GetBlockDimensions(description.InternalFormat);
+	const u64 blockCount = (u64)(granularity.width / blockDimensions.X) * (granularity.height / blockDimensions.Y) * granularity.depth;
+	if(blockCount * PixelUtility::GetBlockSize(description.InternalFormat) != kGpuPageSize || colorRequirements->imageMipTailSize % kGpuPageSize != 0)
+		return false;
+
+	GpuVirtualTextureLayout& layout = outLayout.PageLayout;
+	layout = GpuVirtualTextureLayout();
+	layout.Size = Vector3I((i32)createInfo.extent.width, (i32)createInfo.extent.height, 1);
+	layout.MipLevelCount = createInfo.mipLevels;
+	layout.TileSize = Vector3I((i32)granularity.width, (i32)granularity.height, 1);
+	layout.FirstTailMipLevel = std::min(colorRequirements->imageMipTailFirstLod, createInfo.mipLevels);
+
+	const bool hasTail = layout.FirstTailMipLevel < layout.MipLevelCount;
+	layout.TailPageCount = hasTail ? GetGpuPageCount(colorRequirements->imageMipTailSize) : 0;
+	layout.HasSharedTail = hasTail && (colorRequirements->formatProperties.flags & VK_SPARSE_IMAGE_FORMAT_SINGLE_MIPTAIL_BIT) != 0;
+	layout.UpdatePageCounts(createInfo.arrayLayers);
+
+	outLayout.MipTailOffset = colorRequirements->imageMipTailOffset;
+	outLayout.MipTailStride = colorRequirements->imageMipTailStride;
+	return true;
 }
 
 GpuMemoryRequirements VulkanGpuDevice::GetMemoryRequirements(const GpuBufferCreateInformation& createInformation) const
@@ -2076,6 +2398,17 @@ void VulkanGpuDevice::InitializeCapabilities()
 			B3D_LOG(Warning, LogRenderBackend, "Vulkan: Virtual buffers are unsupported, as the device's sparse block size of {0} bytes doesn't divide the {1} byte page size.",
 				(u64)sparseBlockSize, kGpuPageSize);
 			virtualMemory = GpuVirtualMemoryCapabilities();
+		}
+
+		// Pages of 2D images are standard 64 KiB sparse image blocks, and views of virtual textures clamp their minimum level of detail. Buffers
+		// and images share page pools, so a buffer page next to an image page in one heap must be at least the buffer-image granularity away.
+		const bool supportsVirtualTextures = mCapabilities.HasCapability(RSC_VIRTUAL_BUFFERS) && deviceFeatures.sparseResidencyImage2D == VK_TRUE &&
+			deviceProperties.sparseProperties.residencyStandard2DBlockShape == VK_TRUE && mSupportsImageViewMinLod &&
+			deviceProperties.limits.bufferImageGranularity <= kGpuPageSize;
+		if(supportsVirtualTextures)
+		{
+			virtualMemory.SupportsMipmappedTextureArrays = true;
+			mCapabilities.SetCapability(RSC_VIRTUAL_TEXTURES);
 		}
 	}
 

@@ -64,6 +64,7 @@ PFN_vkWaitSemaphores vkWaitSemaphores = nullptr;
 
 PFN_vkGetDeviceBufferMemoryRequirements vkGetDeviceBufferMemoryRequirements = nullptr;
 PFN_vkGetDeviceImageMemoryRequirements vkGetDeviceImageMemoryRequirements = nullptr;
+PFN_vkGetDeviceImageSparseMemoryRequirements vkGetDeviceImageSparseMemoryRequirements = nullptr;
 
 PFN_vkCmdSetEvent2 vkCmdSetEvent2 = nullptr;
 PFN_vkCmdWaitEvents2 vkCmdWaitEvents2 = nullptr;

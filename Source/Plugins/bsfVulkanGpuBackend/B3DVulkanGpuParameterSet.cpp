@@ -418,7 +418,7 @@ bool VulkanGpuParameterSet::SetSampledTexture(u32 slot, const TShared<Texture>& 
 	VkImage vkImage = VK_NULL_HANDLE;
 	if(vulkanImage != nullptr)
 	{
-		imageView = vulkanImage->GetView(surface, false);
+		imageView = vulkanTexture->GetSampledView(surface);
 		vkImage = vulkanImage->GetVulkanHandle();
 
 		if(!EnsureImageViewValidForShader(imageView, objectType))
@@ -995,11 +995,11 @@ bool VulkanGpuParameterSet::UpdateDescriptors(TArrayView<const GpuRenderPassAtta
 			const u32 sequentialResourceIndex = pipelineParameterInformationSet.GetSequentialResourceIndex(slot, arrayIndex);
 			const u32 usedResourceSequentialIndex = pipelineParameterInformationSet.GetUsedResourceSequentialIndex(slot, arrayIndex);
 
+			VulkanTexture* element = static_cast<VulkanTexture*>(mSampledTextureData[sequentialResourceIndex].Texture.get());
 			VulkanImage* vulkanImage = nullptr;
 			GpuImageLayout gpuLayout = GpuImageLayout::ShaderReadOnly;
-			if(mSampledTextureData[sequentialResourceIndex].Texture != nullptr)
+			if(element != nullptr)
 			{
-				VulkanTexture* element = static_cast<VulkanTexture*>(mSampledTextureData[sequentialResourceIndex].Texture.get());
 				vulkanImage = element->GetVulkanResource();
 				gpuLayout = element->UsesGeneralLayout() ? GpuImageLayout::General : GpuImageLayout::ShaderReadOnly;
 			}
@@ -1011,7 +1011,7 @@ bool VulkanGpuParameterSet::UpdateDescriptors(TArrayView<const GpuRenderPassAtta
 			VulkanImageView imageView;
 			if(vulkanImage != nullptr)
 			{
-				imageView = vulkanImage->GetView(surface, false);
+				imageView = element->GetSampledView(surface);
 
 				if(!EnsureImageViewValidForShader(imageView, objectType))
 					vulkanImage = nullptr;
@@ -1044,9 +1044,10 @@ bool VulkanGpuParameterSet::UpdateDescriptors(TArrayView<const GpuRenderPassAtta
 
 			VkDescriptorImageInfo& imageInfo = mSetInformation.ImageWriteInfos[usedResourceSequentialIndex];
 
+			// The view changes without the image when the resident mip level of a virtual texture changes
 			VkImage vkImage = vulkanImage->GetVulkanHandle();
 			const VkImageLayout vkImageLayout = VulkanUtility::ToVkImageLayout(resolvedLayout);
-			if(mSampledImages[sequentialResourceIndex] != vkImage || imageInfo.imageLayout != vkImageLayout)
+			if(mSampledImages[sequentialResourceIndex] != vkImage || imageInfo.imageView != imageView.Handle || imageInfo.imageLayout != vkImageLayout)
 			{
 				if(!canWrite)
 					return true;

@@ -11,6 +11,7 @@
 #include "GpuBackend/B3DGpuDevice.h"
 #include "GpuBackend/B3DGpuDeviceCapabilities.h"
 #include "GpuBackend/B3DGpuBackend.h"
+#include "GpuBackend/B3DGpuVirtualMemory.h"
 #include "B3DVulkanResource.h"
 #include "GpuBackend/Allocators/B3DGpuAllocator.h"
 #include "GpuBackend/Allocators/B3DGpuTlsfAllocator.h"
@@ -97,6 +98,14 @@ namespace b3d
 			static_assert(VK_MAX_MEMORY_TYPES <= kIndexMask + 1 && VK_MAX_MEMORY_TYPES <= kFallbackIndexMask, "Memory type indices don't fit the encoding.");
 		};
 
+		/** How the pages of a virtual texture map to its sparse image. */
+		struct VulkanSparseImageLayout
+		{
+			GpuVirtualTextureLayout PageLayout; /**< Order of the pages, see GpuVirtualTextureLayout. */
+			VkDeviceSize MipTailOffset = 0; /**< Opaque offset of the mip tail of the first array layer, or of the shared mip tail. */
+			VkDeviceSize MipTailStride = 0; /**< Opaque offset between the mip tails of consecutive array layers. Unused with a shared mip tail. */
+		};
+
 		/** Represents a single GPU device usable by Vulkan. */
 		class VulkanGpuDevice : public GpuDevice, private IGpuSubmitThreadBackend
 		{
@@ -127,6 +136,7 @@ namespace b3d
 			TShared<GpuCommandBufferPool> CreateGpuCommandBufferPool(const GpuCommandBufferPoolCreateInformation& createInformation) override;
 			GpuMemoryRequirements GetMemoryRequirements(const TextureCreateInformation& createInformation) const override;
 			GpuMemoryRequirements GetMemoryRequirements(const GpuBufferCreateInformation& createInformation) const override;
+			bool TryGetVirtualTextureLayout(const TextureCreateInformation& createInformation, GpuVirtualTextureLayout& outLayout) const override;
 			bool GetAccelerationStructureSizes(const GpuAccelerationStructureInputs& inputs, GpuAccelerationStructureSizes& outSizes) const override;
 			bool WriteRayTracingInstances(TArrayView<const GpuRayTracingInstance> instances, void* destination) const override;
 			bool WriteAccelerationStructureReferences(TArrayView<const render::GpuAccelerationStructure* const> bottomLevels, void* destination) const override;
@@ -152,6 +162,12 @@ namespace b3d
 			float ConvertTimestampToMilliseconds(u64 timestamp) override;
 
 			/** @} */
+
+			/**
+			 * Returns how the pages of a virtual texture with @p properties map to its sparse image, or false if the device can't create the
+			 * texture as virtual. Thread safe.
+			 */
+			bool TryGetSparseImageLayout(const TextureProperties& properties, VulkanSparseImageLayout& outLayout) const;
 
 			/** Returns an object describing the physical properties of the device. */
 			VkPhysicalDevice GetPhysical() const { return mPhysicalDevice; }
@@ -388,6 +404,7 @@ namespace b3d
 			bool mSupportsAccelerationStructures = false; /**< True if the accelerationStructure feature is enabled. */
 			bool mSupportsRayQuery = false; /**< True if the rayQuery feature is enabled. */
 			bool mSupportsRayTracingPipeline = false; /**< True if the rayTracingPipeline feature is enabled. */
+			bool mSupportsImageViewMinLod = false; /**< True if the minLod feature of VK_EXT_image_view_min_lod is enabled. Virtual textures need it. */
 
 			VulkanDescriptorLayout* mBindlessHeapLayout = nullptr;
 			TInlineArray<VkDescriptorType, 4> mBindlessResourceTypes; /**< See GetBindlessResourceTypes(). */
@@ -422,8 +439,8 @@ namespace b3d
 			IGpuTransientHeapPool* mTransientHeapPools[VK_MAX_MEMORY_TYPES];
 
 			/**
-			 * Page pool of each Vulkan memory type virtual buffers can be in, owned by GpuDevice. Null for other memory types, and for all of them
-			 * if the device doesn't support virtual buffers.
+			 * Page pool of each Vulkan memory type virtual buffers and textures can be in, owned by GpuDevice. Null for other memory types, and for
+			 * all of them if the device doesn't support virtual buffers.
 			 */
 			IGpuPagePool* mPagePools[VK_MAX_MEMORY_TYPES] = {};
 

@@ -29,6 +29,7 @@ namespace b3d
 			TextureUsageFlags Usage; /** Determines how will the image be used. */
 			bool OwnsImage = true; /**< If true, the wrapper releases the image and its memory on destruction. */
 			bool IsShaderReadAllowed = true; /**< True if the image is allowed to be read in the shader. */
+			TOptional<VulkanSparseImageLayout> SparseLayout; /**< How pages map to the image. Set only for sparse images. */
 		};
 
 		/** Wrapper around VkImageView. */
@@ -68,6 +69,9 @@ namespace b3d
 			/** Returns true if the image stays in the general layout for all shader and transfer accesses, see VulkanTexture::UsesGeneralLayout(). */
 			bool UsesGeneralLayout() const { return mUsesGeneralLayout; }
 
+			/** Returns true if the image is a VulkanSparseImage, the sparse image of a virtual texture. */
+			bool IsSparse() const { return mIsSparse; }
+
 			/**
 			 * Returns an image view that covers all faces and mip maps of the texture.
 			 *
@@ -103,6 +107,13 @@ namespace b3d
 			 *							attachment flags are set on the view.
 			 */
 			VulkanImageView GetView(VkFormat format, const TextureSurface& surface, bool isPartOfFrameBuffer) const;
+
+			/**
+			 * Returns a sampled view of @p surface that samples mip level @p minimumAllowedMipLevel and coarser ones only. The level counts from the
+			 * image's first mip level, not the view's. Levels at or below the first mip level of @p surface don't clamp, and return GetView(). Needs
+			 * VK_EXT_image_view_min_lod.
+			 */
+			VulkanImageView GetClampedView(const TextureSurface& surface, u32 minimumAllowedMipLevel) const;
 
 			/** Get aspect flags that represent the contents of this image. */
 			VkImageAspectFlags GetAspectFlags() const;
@@ -156,8 +167,11 @@ namespace b3d
 			static void ApplyRowAndSlicePitch(const VkSubresourceLayout& layout, PixelData& pixelData);
 
 		private:
-			/** Creates a new view of the provided part (or entirety) of surface. */
-			VulkanImageView CreateView(const TextureSurface& surface, VkFormat format, VkImageAspectFlags aspectMask, bool isPartOfFramebuffer) const;
+			/**
+			 * Creates a new view of the provided part (or entirety) of surface, and adds it to the view cache. A non-zero
+			 * @p minimumAllowedMipLevel clamps its minimum level of detail, see GetClampedView().
+			 */
+			VulkanImageView CreateView(const TextureSurface& surface, VkFormat format, VkImageAspectFlags aspectMask, bool isPartOfFramebuffer, u32 minimumAllowedMipLevel) const;
 
 			/**
 			 * Resolves @p surface in place (see TextureProperties::ResolveSurface()), as a sampled view. Framebuffer attachments, if
@@ -172,6 +186,7 @@ namespace b3d
 				bool IsPartOfFramebuffer = false;
 				VulkanImageView View;
 				VkFormat Format = VK_FORMAT_UNDEFINED;
+				u32 MinimumAllowedMipLevel = 0; /**< Zero unless GetClampedView() created the view. */
 			};
 
 			VkImage mImage;
@@ -183,16 +198,35 @@ namespace b3d
 			void* mMappedMemory = nullptr;
 			bool mOwnsImage;
 			bool mIsShaderReadAllowed = true;
+			bool mIsSparse = false;
 
 			u32 mDepthSliceCount;
 			TextureType mTextureType;
 
 			mutable VkImageViewCreateInfo mImageViewCI;
+
+			// TODO: Clamped views of resident mip levels the texture has left stay until the image is destroyed, so a texture streamed through all
+			// its levels keeps one view per level. Destroying them needs to wait for the frames that use them, and parameter sets compare view
+			// handles to decide whether to rewrite a descriptor, so a later view reusing a destroyed one's handle would leave a stale descriptor in place.
 			mutable Vector<ImageViewInformation> mImageInfos;
 
 			mutable VkDeviceSize mMappedOffset = 0;
 			mutable VkDeviceSize mMappedSize = 0;
 			mutable Mutex mViewsMutex;
+		};
+
+		/** Sparse image of a virtual texture. It has no memory of its own, and page mappings bind memory to its pages. */
+		class VulkanSparseImage final : public VulkanImage
+		{
+		public:
+			/** See VulkanImage::VulkanImage(). @p createInformation must have a SparseLayout. */
+			VulkanSparseImage(VulkanResourceManager* owner, const VulkanImageCreateInformation& createInformation, VkImage image);
+
+			/** Returns how pages map to the image. */
+			const VulkanSparseImageLayout& GetSparseLayout() const { return mSparseLayout; }
+
+		private:
+			VulkanSparseImageLayout mSparseLayout;
 		};
 
 		/** Native image description derived from a texture's properties. */
@@ -226,6 +260,12 @@ namespace b3d
 			/** Returns true if the image stays in the general layout for all shader and transfer accesses, rather than transitioning between access-specific layouts. */
 			bool UsesGeneralLayout() const { return mUsesGeneralLayout; }
 
+			/**
+			 * Returns the view shaders sample @p surface through. Views of a virtual texture clamp their minimum level of detail to the resident
+			 * mip level, see ClampToResidentMipLevel().
+			 */
+			VulkanImageView GetSampledView(const TextureSurface& surface) const;
+
 			void SetName(const StringView& name) override;
 			PixelFormat GetSupportedFormat() const override { return mInternalFormat; }
 			GpuTextureMappedScope Map(u32 mipLevel, u32 arrayLayer, GpuMapOptions options) override;
@@ -240,7 +280,7 @@ namespace b3d
 			void SwapInternalTexture(Texture& other) override;
 
 			/** Builds the native image description of a texture with properties @p properties, on device @p device. */
-			static void BuildDescription(const VulkanGpuDevice& device, const TextureProperties& properties, VulkanTextureDescription& outDescription);
+			static void BuildVulkanDescription(const VulkanGpuDevice& device, const TextureProperties& properties, VulkanTextureDescription& outDescription);
 
 			/**
 			 * Returns the format of the native image of a texture with properties @p properties, on device @p device. Differs from the
