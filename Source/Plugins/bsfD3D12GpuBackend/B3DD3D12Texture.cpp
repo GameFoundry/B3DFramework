@@ -69,7 +69,7 @@ namespace b3d
 		D3D12Image::~D3D12Image()
 		{
 			mResource.Reset();
-			GetDevice().FreeMemory(mAllocation);
+			GetDevice().GetMemoryManager().FreeMemory(mAllocation);
 		}
 
 		D3D12TextureLayout D3D12Image::GetTextureLayout(GpuImageLayout layout, GpuQueueType queueType, GpuQueueMask queues) const
@@ -258,7 +258,7 @@ namespace b3d
 			if(isVirtual)
 				hr = device.GetD3D12Device10()->CreateReservedResource2(&resourceDesc, initialLayout.GetLayout(GpuTextureAspectFlag::Color), nullptr, nullptr, 0, nullptr, IID_PPV_ARGS(&resource));
 			else
-				hr = device.CreateResource(resourceDesc, mRequestedAllocation, initialLayout.GetLayout(GpuTextureAspectFlag::Color), optimizedClearValue, resource, allocation);
+				hr = device.GetMemoryManager().CreateResource(resourceDesc, mRequestedAllocation, initialLayout.GetLayout(GpuTextureAspectFlag::Color), optimizedClearValue, resource, allocation);
 
 			if (FAILED(hr))
 			{

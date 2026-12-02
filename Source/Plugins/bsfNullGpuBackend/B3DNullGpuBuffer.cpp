@@ -12,7 +12,7 @@ namespace b3d
 		{
 			if(allocation.IsPending())
 			{
-				const GpuMemoryRequirements requirements = device.GetMemoryRequirements(createInformation);
+				const GpuMemoryRequirements requirements = device.GetMemoryManager().GetMemoryRequirements(createInformation);
 
 				const bool ok = allocation.Allocator->TryAllocate(requirements.Size, (u32)requirements.Alignment, mAllocation);
 				B3D_ASSERT(ok && "Allocator failed to satisfy the allocation request.");

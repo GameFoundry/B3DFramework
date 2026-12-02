@@ -84,7 +84,7 @@ void GpuMemoryDefragmenter::Run()
 		return;
 
 	TArray<IGpuAllocator*> allocators;
-	mDevice.GetPersistentAllocators(allocators);
+	mDevice.GetMemoryManager().GetPersistentAllocators(allocators);
 	if(allocators.Empty())
 		return;
 

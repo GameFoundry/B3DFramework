@@ -607,7 +607,8 @@ void Texture::CreatePageTable(const GpuVirtualTextureLayout& layout)
 	B3D_ASSERT(mProperties.Usage.IsSet(TextureUsageFlag::Virtual) && mPageTable == nullptr && GetGpuResource() != nullptr);
 
 	GpuDevice& device = GetDevice();
-	IGpuPagePool* pagePool = device.GetPagePool(device.GetMemoryRequirements(TextureCreateInformation(mProperties)).MemoryType);
+	GpuMemoryManager& memoryManager = device.GetMemoryManager();
+	IGpuPagePool* pagePool = memoryManager.GetPagePool(memoryManager.GetMemoryRequirements(TextureCreateInformation(mProperties)).MemoryType);
 	if(!B3D_ENSURE_LOG(pagePool != nullptr, "The GPU device has no page pool for virtual texture '{0}'.", mName))
 		return;
 

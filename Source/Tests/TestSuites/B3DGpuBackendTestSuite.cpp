@@ -352,17 +352,18 @@ void GpuBackendTestSuite::TestResourceLocations()
 		return;
 
 	const TShared<GpuDevice> device = backend.GetDevice(0);
+	GpuMemoryManager& memoryManager = device->GetMemoryManager();
 
 	constexpr u32 kElementCount = 64;
 	const GpuBufferCreateInformation bufferInformation = GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), kElementCount);
-	const GpuMemoryRequirements bufferRequirements = device->GetMemoryRequirements(bufferInformation);
-	B3D_TEST_ASSERT(bufferRequirements.MemoryType != GpuMemoryRequirements::kUnsupportedMemoryType)
+	const GpuMemoryRequirements bufferRequirements = memoryManager.GetMemoryRequirements(bufferInformation);
+	B3D_TEST_ASSERT(bufferRequirements.MemoryType.IsSupported())
 	B3D_TEST_ASSERT(bufferRequirements.Size >= kElementCount * sizeof(u32))
 	B3D_TEST_ASSERT(bufferRequirements.Alignment > 0)
-	if(bufferRequirements.MemoryType == GpuMemoryRequirements::kUnsupportedMemoryType)
+	if(!bufferRequirements.MemoryType.IsSupported())
 		return;
 
-	IGpuAllocator& bufferAllocator = device->GetPersistentAllocator(bufferRequirements.MemoryType);
+	IGpuAllocator& bufferAllocator = memoryManager.GetPersistentAllocator(bufferRequirements.MemoryType);
 
 	// Pending allocation: memory is allocated from the allocator, and the buffer stays relocatable
 	const TShared<render::GpuBuffer> pendingBuffer = device->CreateGpuBuffer(bufferInformation, GpuAllocation::CreatePending(bufferAllocator));
@@ -449,13 +450,13 @@ void GpuBackendTestSuite::TestResourceLocations()
 	textureInformation.Format = PF_RGBA8;
 	textureInformation.Usage = TextureUsageFlag::Default;
 
-	const GpuMemoryRequirements textureRequirements = device->GetMemoryRequirements(textureInformation);
-	B3D_TEST_ASSERT(textureRequirements.MemoryType != GpuMemoryRequirements::kUnsupportedMemoryType)
+	const GpuMemoryRequirements textureRequirements = memoryManager.GetMemoryRequirements(textureInformation);
+	B3D_TEST_ASSERT(textureRequirements.MemoryType.IsSupported())
 	B3D_TEST_ASSERT(textureRequirements.Size >= 64 * 64 * 4)
-	if(textureRequirements.MemoryType == GpuMemoryRequirements::kUnsupportedMemoryType)
+	if(!textureRequirements.MemoryType.IsSupported())
 		return;
 
-	IGpuAllocator& textureAllocator = device->GetPersistentAllocator(textureRequirements.MemoryType);
+	IGpuAllocator& textureAllocator = memoryManager.GetPersistentAllocator(textureRequirements.MemoryType);
 
 	GpuAllocation textureAllocation;
 	B3D_TEST_ASSERT(textureAllocator.TryAllocate(textureRequirements.Size, (u32)textureRequirements.Alignment, textureAllocation))
@@ -463,8 +464,8 @@ void GpuBackendTestSuite::TestResourceLocations()
 	TextureCreateInformation cpuTextureInformation = textureInformation;
 	cpuTextureInformation.Usage = TextureUsageFlag::StoreOnCPUWithGPUAccess;
 
-	const GpuMemoryRequirements cpuTextureRequirements = device->GetMemoryRequirements(cpuTextureInformation);
-	IGpuAllocator& cpuTextureAllocator = device->GetPersistentAllocator(cpuTextureRequirements.MemoryType);
+	const GpuMemoryRequirements cpuTextureRequirements = memoryManager.GetMemoryRequirements(cpuTextureInformation);
+	IGpuAllocator& cpuTextureAllocator = memoryManager.GetPersistentAllocator(cpuTextureRequirements.MemoryType);
 
 	GpuAllocation cpuTextureAllocation;
 	B3D_TEST_ASSERT(cpuTextureAllocator.TryAllocate(cpuTextureRequirements.Size, (u32)cpuTextureRequirements.Alignment, cpuTextureAllocation))
@@ -505,8 +506,8 @@ void GpuBackendTestSuite::TestResourceLocations()
 	// CPU accessible and suballocated buffers can be created at a fixed location
 	{
 		const GpuBufferCreateInformation uniformInformation = GpuBufferCreateInformation::CreateUniform(16, GpuBufferMemory::Mapped, 4);
-		const GpuMemoryRequirements uniformRequirements = device->GetMemoryRequirements(uniformInformation);
-		IGpuAllocator& uniformAllocator = device->GetPersistentAllocator(uniformRequirements.MemoryType);
+		const GpuMemoryRequirements uniformRequirements = memoryManager.GetMemoryRequirements(uniformInformation);
+		IGpuAllocator& uniformAllocator = memoryManager.GetPersistentAllocator(uniformRequirements.MemoryType);
 
 		GpuAllocation uniformAllocation;
 		B3D_TEST_ASSERT(uniformAllocator.TryAllocate(uniformRequirements.Size, (u32)uniformRequirements.Alignment, uniformAllocation))
@@ -3605,7 +3606,7 @@ namespace
 	GpuTransientHeapPoolStatistics GetTransientHeapStatistics(const GpuDevice& device)
 	{
 		GpuTransientHeapPoolStatistics output;
-		for(const IGpuTransientHeapPool* pool : device.GetTransientHeapPools())
+		for(const IGpuTransientHeapPool* pool : device.GetMemoryManager().GetTransientHeapPools())
 		{
 			const GpuTransientHeapPoolStatistics statistics = pool->GetStatistics();
 			output.HeapCount += statistics.HeapCount;
@@ -3708,8 +3709,9 @@ void GpuBackendTestSuite::TestTransientResourceAllocator()
 		B3D_TEST_ASSERT(cachedTextures[0] != cachedTextures[1])
 
 		// Textures are placed in transient memory whenever the device has a pool for their memory type
-		const u32 textureMemoryType = device->GetMemoryRequirements(textureInformation).MemoryType;
-		B3D_TEST_ASSERT(isAliased == (device->GetTransientHeapPool(textureMemoryType) != nullptr))
+		GpuMemoryManager& memoryManager = device->GetMemoryManager();
+		const GpuMemoryType textureMemoryType = memoryManager.GetMemoryRequirements(textureInformation).MemoryType;
+		B3D_TEST_ASSERT(isAliased == (memoryManager.GetTransientHeapPool(textureMemoryType) != nullptr))
 
 		if(isAliased)
 		{
@@ -4054,8 +4056,9 @@ void GpuBackendTestSuite::TestTransientResourceExecution()
 			}
 
 			// The allocator adds flags to the description, so the memory type comes from the buffer's own information
-			IGpuTransientHeapPool* bufferPool = device->GetTransientHeapPool(device->GetMemoryRequirements(GpuBufferCreateInformation(first.Buffer->GetInformation())).MemoryType);
-			IGpuTransientHeapPool* texturePool = device->GetTransientHeapPool(device->GetMemoryRequirements(textureInformation).MemoryType);
+			GpuMemoryManager& memoryManager = device->GetMemoryManager();
+			IGpuTransientHeapPool* bufferPool = memoryManager.GetTransientHeapPool(memoryManager.GetMemoryRequirements(GpuBufferCreateInformation(first.Buffer->GetInformation())).MemoryType);
+			IGpuTransientHeapPool* texturePool = memoryManager.GetTransientHeapPool(memoryManager.GetMemoryRequirements(textureInformation).MemoryType);
 
 			const bool isBufferAliased = first.Buffer->HasFixedLocation();
 			B3D_TEST_ASSERT(isBufferAliased == (bufferPool != nullptr))
@@ -4147,7 +4150,8 @@ void GpuBackendTestSuite::TestTransientResourcePlacement()
 		textureInformation.Usage = TextureUsageFlag::RenderTarget;
 
 		const TArrayView<const GpuTransientLastUse> noUses;
-		const bool isAliased = device->GetTransientHeapPool(device->GetMemoryRequirements(textureInformation).MemoryType) != nullptr;
+		GpuMemoryManager& memoryManager = device->GetMemoryManager();
+		const bool isAliased = memoryManager.GetTransientHeapPool(memoryManager.GetMemoryRequirements(textureInformation).MemoryType) != nullptr;
 
 		// Unplaced textures have no memory. Placement creates the native resource of a new texture.
 		TShared<render::Texture> textures[2];
@@ -4316,8 +4320,8 @@ void GpuBackendTestSuite::TestTransientResourcePlacement()
 			B3D_TEST_ASSERT(!detached->IsUnplaced())
 #endif
 
-			const u32 memoryType = device->GetMemoryRequirements(textureInformation).MemoryType;
-			detached->SetAllocation(GpuAllocation::CreatePending(device->GetPersistentAllocator(memoryType)), GpuObjectCreateFlag::None);
+			const GpuMemoryType memoryType = memoryManager.GetMemoryRequirements(textureInformation).MemoryType;
+			detached->SetAllocation(GpuAllocation::CreatePending(memoryManager.GetPersistentAllocator(memoryType)), GpuObjectCreateFlag::None);
 			B3D_TEST_ASSERT(!detached->HasFixedLocation())
 
 			const TShared<render::Texture> next = allocator.GetOrCreateTexture(textureInformation);
@@ -4407,7 +4411,8 @@ void GpuBackendTestSuite::TestBarrierResourceValidation()
 
 		// A cached texture returned again keeps its native resource, but has no memory until it is placed
 		TShared<render::Texture> unplaced;
-		if(device->GetTransientHeapPool(device->GetMemoryRequirements(textureInformation).MemoryType) != nullptr)
+		GpuMemoryManager& memoryManager = device->GetMemoryManager();
+		if(memoryManager.GetTransientHeapPool(memoryManager.GetMemoryRequirements(textureInformation).MemoryType) != nullptr)
 		{
 			TextureCreateInformation unplacedInformation = textureInformation;
 			unplacedInformation.Name = "Unplaced";

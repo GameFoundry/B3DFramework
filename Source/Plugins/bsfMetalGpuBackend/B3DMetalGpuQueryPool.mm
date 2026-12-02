@@ -3,7 +3,7 @@
 #include "B3DMetalGpuQueryPool.h"
 #include "B3DMetalGpuDevice.h"
 #include "B3DMetalGpuQueue.h"
-#include "B3DMetalHeapAllocator.h"
+#include "B3DMetalGpuMemoryManager.h"
 #include "Debug/B3DLog.h"
 
 namespace b3d
@@ -44,11 +44,11 @@ namespace b3d
 			{
 				if (createInformation.PoolSize > 0 && gpuDevice.GetCapabilities().HasCapability(RSC_ACCELERATION_STRUCTURES))
 				{
-					MetalHeapAllocator& heapAllocator = gpuDevice.GetHeapAllocator();
+					MetalGpuMemoryManager& memoryManager = gpuDevice.GetMemoryManager();
 					const u64 size = (u64)createInformation.PoolSize * sizeof(u64);
-					const GpuAllocation requestedAllocation = GpuAllocation::CreatePending(heapAllocator.GetGpuMemoryAllocator(MetalMemoryType::Shared));
+					const GpuAllocation requestedAllocation = GpuAllocation::CreatePending(memoryManager.GetPersistentAllocator(ToGpuMemoryType(MetalMemoryType::Shared)));
 
-					mAccelerationStructureResultBuffer = heapAllocator.AllocateBuffer(size, MetalMemoryType::Shared, requestedAllocation, mAccelerationStructureResultAllocation);
+					mAccelerationStructureResultBuffer = memoryManager.CreateBuffer(size, MetalMemoryType::Shared, requestedAllocation, mAccelerationStructureResultAllocation);
 					if (mAccelerationStructureResultBuffer != nil)
 						std::memset([mAccelerationStructureResultBuffer contents], 0, (size_t)size);
 				}
@@ -69,7 +69,7 @@ namespace b3d
 				mGpuDevice.FreeCounterHeapSlots(mCounterHeap, mFirstCounterHeapSlot, mPoolSize);
 
 			if (mAccelerationStructureResultBuffer != nil)
-				mGpuDevice.GetHeapAllocator().Free(mAccelerationStructureResultBuffer, mAccelerationStructureResultAllocation);
+				mGpuDevice.GetMemoryManager().FreeMemory(mAccelerationStructureResultBuffer, mAccelerationStructureResultAllocation);
 		}
 
 		MTL4BufferRange MetalGpuQueryPool::GetAccelerationStructureResultRange(GpuQueryId queryId) const

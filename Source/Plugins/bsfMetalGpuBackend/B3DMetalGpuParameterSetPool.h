@@ -26,7 +26,7 @@ namespace b3d
 		 * @c MTLBuffer object per set. The engine guarantees no in-flight command buffer still references the sets
 		 * before @c Reset.
 		 *
-		 * Persistent pools hand out sets that place their own argument buffers through the device's heap allocator,
+		 * Persistent pools hand out sets that place their own argument buffers through the device's memory manager,
 		 * since individual sets go out of scope independently. The pool holds no memory for them.
 		 *
 		 * Requests larger than @c kLargeSliceThreshold bypass the ring even in transient pools, so a single large
@@ -80,7 +80,7 @@ namespace b3d
 			Block* GrowByBlock(u64 minimumSize);
 
 			/**
-			 * Allocates a shared-storage buffer of @p size bytes through the heap allocator, outputting its memory in
+			 * Allocates a shared-storage buffer of @p size bytes through the memory manager, outputting its memory in
 			 * @p outAllocation. Returns nil on failure.
 			 */
 			id<MTLBuffer> AllocateBuffer(u64 size, GpuAllocation& outAllocation);

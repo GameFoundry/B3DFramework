@@ -37,7 +37,7 @@ VulkanGpuShaderBindingTable::VulkanGpuShaderBindingTable(VulkanGpuDevice& device
 	VulkanGpuBuffer::GetMemoryFlags(device, bufferCreateInformation.Type, GpuBufferMemory::Mapped, bufferCreateInformation.Flags, memoryFlags,
 		fallbackMemoryFlags);
 
-	mBuffer = device.CreateBuffer(bufferCreateInformation, memoryFlags, fallbackMemoryFlags);
+	mBuffer = device.GetMemoryManager().CreateBuffer(bufferCreateInformation, memoryFlags, fallbackMemoryFlags);
 
 	// The host writes are visible to the GPU once a command buffer that uses the table is submitted
 	mLayout.WriteRecords(mInformation, mBuffer->Map(0, mLayout.GetSize()),

@@ -2,7 +2,7 @@
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "B3DMetalGpuAccelerationStructure.h"
 #include "B3DMetalGpuDevice.h"
-#include "B3DMetalHeapAllocator.h"
+#include "B3DMetalGpuMemoryManager.h"
 #include "B3DMetalResourceManager.h"
 
 namespace b3d
@@ -22,7 +22,7 @@ namespace b3d
 
 		MetalAccelerationStructure::~MetalAccelerationStructure()
 		{
-			GetDevice().GetHeapAllocator().Free(mAccelerationStructure, mAllocation);
+			GetDevice().GetMemoryManager().FreeMemory(mAccelerationStructure, mAllocation);
 			mAccelerationStructure = nil;
 		}
 

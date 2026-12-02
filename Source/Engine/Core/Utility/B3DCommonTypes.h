@@ -710,6 +710,27 @@ namespace b3d
 	B3D_FLAGS_OPERATORS(GpuObjectCreateFlag)
 
 	/**
+	 * Backend-defined type of memory a resource must be placed in, reported in GpuMemoryRequirements. Core code only compares and
+	 * hashes it and passes it back to the memory manager; each backend decides what Value means.
+	 */
+	struct GpuMemoryType
+	{
+		constexpr GpuMemoryType() = default;
+		constexpr explicit GpuMemoryType(u32 value) : Value(value) { }
+
+		/** Returns the memory type reported for a resource the device cannot create. */
+		static constexpr GpuMemoryType Unsupported() { return GpuMemoryType(~0u); }
+
+		/** Returns false for Unsupported(). */
+		constexpr bool IsSupported() const { return Value != ~0u; }
+
+		constexpr bool operator==(const GpuMemoryType& other) const { return Value == other.Value; }
+		constexpr bool operator!=(const GpuMemoryType& other) const { return Value != other.Value; }
+
+		u32 Value = 0;
+	};
+
+	/**
 	 * Bits that map to a specific surface of a render target. Combine the bits to generate a mask that references
 	 * only specific render target surfaces.
 	 */
@@ -1033,6 +1054,16 @@ struct hash<b3d::TextureSurface>
 		b3d::B3DCombineHash(hash, value.FaceCount);
 
 		return hash;
+	}
+};
+
+/** Hash value generator for b3d::GpuMemoryType. */
+template <>
+struct hash<b3d::GpuMemoryType>
+{
+	size_t operator()(const b3d::GpuMemoryType& value) const
+	{
+		return std::hash<b3d::u32>()(value.Value);
 	}
 };
 } // namespace std

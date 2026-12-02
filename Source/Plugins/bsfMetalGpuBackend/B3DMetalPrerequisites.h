@@ -27,11 +27,17 @@ namespace b3d::render
 	class MetalGpuCommandBuffer;
 	class MetalResidencySet;
 
-	/** What a GpuMemoryRequirements::MemoryType reported by MetalGpuDevice stands for: the storage mode of the heaps resources are placed in. */
+	/** What a GpuMemoryRequirements::MemoryType reported by MetalGpuMemoryManager stands for: the storage mode of the heaps resources are placed in. */
 	enum class MetalMemoryType : u32
 	{
 		Private, /**< MTLStorageModePrivate, for GPU-only resources. */
 		Shared, /**< MTLStorageModeShared, for CPU-visible resources. */
 		Count /**< Number of memory types. */
 	};
+
+	/** Returns the GpuMemoryRequirements::MemoryType reported for resources placed in heaps of @p memoryType. */
+	inline GpuMemoryType ToGpuMemoryType(MetalMemoryType memoryType) { return GpuMemoryType((u32)memoryType); }
+
+	/** Returns the Metal memory type @p memoryType stands for, a GpuMemoryRequirements::MemoryType reported by MetalGpuMemoryManager. */
+	inline MetalMemoryType ToMetalMemoryType(GpuMemoryType memoryType) { return (MetalMemoryType)memoryType.Value; }
 } // namespace b3d::render

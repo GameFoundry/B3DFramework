@@ -73,7 +73,7 @@ D3D12Buffer::~D3D12Buffer()
 
 	mMappedData = nullptr;
 	mResource.Reset();
-	GetDevice().FreeMemory(mAllocation);
+	GetDevice().GetMemoryManager().FreeMemory(mAllocation);
 }
 
 D3D12GpuBuffer::D3D12GpuBuffer(const GpuBufferCreateInformation& createInformation, GpuDevice& device, const GpuAllocation& allocation)
@@ -176,6 +176,7 @@ void D3D12GpuBuffer::RecreateInternalBuffer()
 	mResourceGeneration++;
 
 	D3D12GpuDevice& device = static_cast<D3D12GpuDevice&>(mDevice);
+	D3D12GpuMemoryManager& memoryManager = device.GetMemoryManager();
 	const GpuBufferInformation& information = GetInformation();
 
 	// A virtual buffer is created at an empty allocation, since its pages get memory through the page table
@@ -188,7 +189,7 @@ void D3D12GpuBuffer::RecreateInternalBuffer()
 		allocation = mRequestedAllocation;
 	else
 	{
-		const GpuMemoryRequirements memoryRequirements = device.GetMemoryRequirements(information);
+		const GpuMemoryRequirements memoryRequirements = memoryManager.GetMemoryRequirements(information);
 		if(!mRequestedAllocation.Allocator->TryAllocate(memoryRequirements.Size, (u32)memoryRequirements.Alignment, allocation))
 		{
 			B3D_LOG(Error, LogRenderBackend, "D3D12: Failed to allocate a buffer (size={0}, alignment={1}, type={2}, memory={3}, flags={4}).",
@@ -200,7 +201,7 @@ void D3D12GpuBuffer::RecreateInternalBuffer()
 	// Reserved resources can't use tight alignment
 	const u32 resourceSize = GetResourceSize(information, mTotalSize);
 	const D3D12_RESOURCE_DESC resourceDescription = GetResourceDescription(resourceSize, D3D12Utility::GetBufferResourceFlags(information.Flags),
-		device.IsTightAlignmentSupported() && !isVirtual);
+		memoryManager.IsTightAlignmentSupported() && !isVirtual);
 
 	ComPtr<ID3D12Resource> resource;
 	void* mappedData = nullptr;
@@ -213,7 +214,7 @@ void D3D12GpuBuffer::RecreateInternalBuffer()
 	else
 	{
 		GpuAllocation placedAllocation;
-		result = device.CreateResource(resourceDescription, allocation, D3D12_BARRIER_LAYOUT_UNDEFINED, nullptr, resource, placedAllocation);
+		result = memoryManager.CreateResource(resourceDescription, allocation, D3D12_BARRIER_LAYOUT_UNDEFINED, nullptr, resource, placedAllocation);
 
 		// The memory can be the fallback of the requested one (see D3D12HeapBackend::CreateHeap())
 		const D3D12HeapMemory& memory = ToD3D12GpuHeap(allocation.Heap).Memory;

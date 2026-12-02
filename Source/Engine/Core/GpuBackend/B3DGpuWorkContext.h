@@ -109,11 +109,11 @@ namespace b3d
 
 		/**
 		 * Returns this context's scratch (linear/bump) allocator for memory type @p memoryType, lazily
-		 * manufacturing it via GpuDevice::CreateScratchAllocator on first use. The allocator draws pages
+		 * manufacturing it via GpuMemoryManager::CreateScratchAllocator on first use. The allocator draws pages
 		 * from the device's shared per-type page pool and retires them against this context's completion
 		 * tracker.
 		 */
-		IGpuAllocator& GetOrCreateScratchAllocator(u32 memoryType);
+		IGpuAllocator& GetOrCreateScratchAllocator(GpuMemoryType memoryType);
 
 		/**
 		 * Creates a buffer whose backing memory comes from this context's scratch (linear/bump) allocator
@@ -209,7 +209,7 @@ namespace b3d
 		 * Same as GetOrCreateScratchAllocator, but returns null when the backend does not support
 		 * context scratch allocation, instead of asserting.
 		 */
-		IGpuAllocator* TryGetOrCreateScratchAllocator(u32 memoryType);
+		IGpuAllocator* TryGetOrCreateScratchAllocator(GpuMemoryType memoryType);
 
 #if B3D_DEBUG
 		/**
@@ -230,7 +230,7 @@ namespace b3d
 		 * GetOrCreateScratchAllocator; each draws from the device's shared page pool for its type. Owned
 		 * through IGpuAllocator (whose destructor is virtual), and destroyed with the context.
 		 */
-		Map<u32, TUnique<IGpuAllocator>> mScratchAllocators;
+		UnorderedMap<GpuMemoryType, TUnique<IGpuAllocator>> mScratchAllocators;
 
 		/** Pool for GPU parameter sets allocated through this context. */
 		TUnique<GpuParameterSetPool> mParameterSetPool;

@@ -24,10 +24,7 @@ namespace b3d
 	/** Memory a texture or a buffer needs, as reported by the GPU device before the resource is created. */
 	struct GpuMemoryRequirements
 	{
-		/** Memory type reported for a resource the device cannot create. */
-		static constexpr u32 kUnsupportedMemoryType = ~0u;
-
-		u32 MemoryType = 0; /**< Backend-defined index of the memory pool the resource must be placed in. */
+		GpuMemoryType MemoryType; /**< Memory the resource must be placed in. GpuMemoryType::Unsupported() if the device cannot create the resource. */
 		u64 Size = 0; /**< Minimum size of the memory range, in bytes. */
 		u64 Alignment = 1; /**< Required alignment of the memory range's offset, in bytes. */
 	};

@@ -2,7 +2,7 @@
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "B3DMetalGpuBuffer.h"
 #include "B3DMetalGpuDevice.h"
-#include "B3DMetalHeapAllocator.h"
+#include "B3DMetalGpuMemoryManager.h"
 #include "B3DMetalResourceManager.h"
 #include "B3DMetalUtility.h"
 #include "Debug/B3DLog.h"
@@ -24,7 +24,7 @@ namespace b3d
 				mTextureBufferViews.clear();
 			}
 
-			GetDevice().GetHeapAllocator().Free(mBuffer, mAllocation);
+			GetDevice().GetMemoryManager().FreeMemory(mBuffer, mAllocation);
 			mBuffer = nullptr;
 			mMappedMemory = nullptr;
 		}
@@ -39,7 +39,7 @@ namespace b3d
 		}
 
 		MetalGpuBuffer::MetalGpuBuffer(MetalGpuDevice& device, const GpuBufferCreateInformation& createInformation, const GpuAllocation& allocation)
-			: GpuBuffer(device, createInformation, b3d::GpuBuffer::CalculateSuballocatedBufferSize(createInformation, device), allocation), mGpuDevice(device), mMemoryType(MetalHeapAllocator::GetBufferMemoryType(createInformation)), mDirectlyMappable(MetalUtility::GetBufferStorageMode(createInformation) == MTLStorageModeShared)
+			: GpuBuffer(device, createInformation, b3d::GpuBuffer::CalculateSuballocatedBufferSize(createInformation, device), allocation), mGpuDevice(device), mMemoryType(MetalGpuMemoryManager::GetBufferMemoryType(createInformation)), mDirectlyMappable(MetalUtility::GetBufferStorageMode(createInformation) == MTLStorageModeShared)
 		{ }
 
 		MetalGpuBuffer::~MetalGpuBuffer()
@@ -61,21 +61,22 @@ namespace b3d
 			if (size == 0)
 				size = 64;
 
+			MetalGpuMemoryManager& memoryManager = mGpuDevice.GetMemoryManager();
 			GpuAllocation allocation;
 			id<MTLBuffer> handle = nil;
 			if (mInformation.Flags.IsSet(GpuBufferFlag::Virtual))
 			{
 				// Created without memory, which page mappings assign from the page heaps a page at a time. Its size is a whole number of
-				// sparse tiles, which the device reports as one page each (see RSC_VIRTUAL_BUFFERS). The empty allocation makes Free()
+				// sparse tiles, which the device reports as one page each (see RSC_VIRTUAL_BUFFERS). The empty allocation makes FreeMemory()
 				// remove the buffer from the residency set.
 				const u64 pageCount = GetGpuPageCount(size);
 				const MTLResourceOptions options = MetalUtility::GetResourceOptions(MTLStorageModePrivate);
 				handle = [mGpuDevice.GetMetalDevice() newBufferWithLength:(NSUInteger)(pageCount * kGpuPageSize) options:options placementSparsePageSize:MTLSparsePageSize64];
 				if (handle != nil)
-					mGpuDevice.GetHeapAllocator().GetResidencySet().Add(handle);
+					memoryManager.GetResidencySet().Add(handle);
 			}
 			else
-				handle = mGpuDevice.GetHeapAllocator().AllocateBuffer(size, mMemoryType, mRequestedAllocation, allocation);
+				handle = memoryManager.CreateBuffer(size, mMemoryType, mRequestedAllocation, allocation);
 
 			SetCurrentAllocation(allocation);
 

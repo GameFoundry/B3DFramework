@@ -2,7 +2,7 @@
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "B3DMetalTexture.h"
 #include "B3DMetalGpuDevice.h"
-#include "B3DMetalHeapAllocator.h"
+#include "B3DMetalGpuMemoryManager.h"
 #include "B3DMetalResourceManager.h"
 #include "B3DMetalUtility.h"
 #include "Image/B3DPixelUtility.h"
@@ -86,7 +86,7 @@ namespace b3d
 				mSubresourceViews.clear();
 			}
 
-			GetDevice().GetHeapAllocator().Free(mTexture, mAllocation);
+			GetDevice().GetMemoryManager().FreeMemory(mTexture, mAllocation);
 			mTexture = nullptr;
 		}
 
@@ -440,7 +440,7 @@ namespace b3d
 			if (descriptor == nil)
 				return nullptr;
 
-			MetalHeapAllocator& heapAllocator = mGpuDevice.GetHeapAllocator();
+			MetalGpuMemoryManager& memoryManager = mGpuDevice.GetMemoryManager();
 			const bool isVirtual = mProperties.Usage.IsSet(TextureUsageFlag::Virtual);
 
 			GpuAllocation allocation;
@@ -450,10 +450,10 @@ namespace b3d
 				handle = [device newTextureWithDescriptor:descriptor];
 
 				if (handle != nil)
-					heapAllocator.GetResidencySet().Add(handle);
+					memoryManager.GetResidencySet().Add(handle);
 			}
 			else
-				handle = heapAllocator.AllocateTexture(descriptor, mRequestedAllocation, allocation);
+				handle = memoryManager.CreateTexture(descriptor, mRequestedAllocation, allocation);
 
 			SetCurrentAllocation(allocation);
 
@@ -468,7 +468,7 @@ namespace b3d
 			if (isVirtual && !TryGetSparseTextureLayout(mGpuDevice.GetMetalDevice(), handle, pageLayout))
 			{
 				B3D_LOG(Error, LogRenderBackend, "The tiles of virtual texture '{0}' don't fit the page order of virtual textures.", GetName());
-				heapAllocator.Free(handle, allocation);
+				memoryManager.FreeMemory(handle, allocation);
 
 				return nullptr;
 			}

@@ -68,7 +68,11 @@ namespace b3d
 		using HeapHandle = IGpuHeap*;
 		using HeapCreateInformation = VulkanHeapCreateInformation;
 
-		explicit VulkanHeapBackend(render::VulkanGpuDevice& device);
+		/**
+		 * @param	device				Device the heaps are allocated on.
+		 * @param	memoryProperties	Memory properties of the device. Must outlive the backend.
+		 */
+		VulkanHeapBackend(render::VulkanGpuDevice& device, const VkPhysicalDeviceMemoryProperties& memoryProperties);
 		~VulkanHeapBackend();
 
 		VulkanHeapBackend(const VulkanHeapBackend&) = delete;
@@ -92,6 +96,7 @@ namespace b3d
 
 	private:
 		render::VulkanGpuDevice* mDevice = nullptr;
+		const VkPhysicalDeviceMemoryProperties& mMemoryProperties;
 		VkDevice mLogicalDevice = VK_NULL_HANDLE;
 
 		/** Pool of heap objects with stable addresses. Guarded by mHeapPoolMutex — CreateHeap/DestroyHeap are called concurrently from per-memory-type allocators. */

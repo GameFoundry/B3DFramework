@@ -4,7 +4,7 @@
 #include "B3DMetalGpuDevice.h"
 #include "B3DMetalGpuBuffer.h"
 #include "B3DMetalGpuTimelineFence.h"
-#include "B3DMetalHeapAllocator.h"
+#include "B3DMetalGpuMemoryManager.h"
 #include "B3DMetalTexture.h"
 #include "Allocators/B3DFrameAllocator.h"
 #include "Debug/B3DLog.h"
@@ -110,7 +110,7 @@ namespace b3d
 					error ? String([[error localizedDescription] UTF8String]) : String("No error details were provided."));
 			}
 
-			[mCommandQueue addResidencySet:device.GetHeapAllocator().GetResidencySet().GetMetalResidencySet()];
+			[mCommandQueue addResidencySet:device.GetMemoryManager().GetResidencySet().GetMetalResidencySet()];
 
 			if (capabilities.HasCapability(RSC_VIRTUAL_TEXTURES))
 			{
@@ -137,7 +137,7 @@ namespace b3d
 			textureOperations.reserve(mappings.size());
 
 			// Commits the residency of page heaps created since the last submission, before the mappings refer to them
-			static_cast<MetalGpuDevice&>(GetDevice()).GetHeapAllocator().GetResidencySet().Commit([this, mappings, signalEvent, &signalFence, &bufferOperations, &textureOperations]()
+			static_cast<MetalGpuDevice&>(GetDevice()).GetMemoryManager().GetResidencySet().Commit([this, mappings, signalEvent, &signalFence, &bufferOperations, &textureOperations]()
 			{
 				// Consecutive mappings of one resource to one heap are one update. Mappings are only grouped while consecutive, so they execute
 				// in the order they were made.

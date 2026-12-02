@@ -284,8 +284,9 @@ namespace b3d::render
 		// Before the bindless slots, since shaders may read the buffer through them as soon as they exist
 		if(mInformation.Flags.IsSet(GpuBufferFlag::Virtual) && B3D_ENSURE(GetGpuResource() != nullptr))
 		{
-			const GpuMemoryRequirements memoryRequirements = mDevice.GetMemoryRequirements(GpuBufferCreateInformation(mInformation));
-			IGpuPagePool* pagePool = mDevice.GetPagePool(memoryRequirements.MemoryType);
+			GpuMemoryManager& memoryManager = mDevice.GetMemoryManager();
+			const GpuMemoryRequirements memoryRequirements = memoryManager.GetMemoryRequirements(GpuBufferCreateInformation(mInformation));
+			IGpuPagePool* pagePool = memoryManager.GetPagePool(memoryRequirements.MemoryType);
 			if(B3D_ENSURE(pagePool != nullptr))
 			{
 				const u32 pageCount = GetGpuPageCount(mTotalSize);

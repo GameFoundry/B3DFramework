@@ -7,7 +7,7 @@
 #include "B3DMetalGpuCommandBufferPool.h"
 #include "B3DMetalGpuBuffer.h"
 #include "B3DMetalTexture.h"
-#include "B3DMetalHeapAllocator.h"
+#include "B3DMetalGpuMemoryManager.h"
 #include "B3DMetalResourceManager.h"
 #include "B3DMetalClearPipeline.h"
 #include "B3DMetalGpuProgram.h"
@@ -41,7 +41,6 @@
 #include "GpuBackend/B3DGpuSubmitThread.h"
 #include "GpuBackend/B3DGpuPageMappingQueue.h"
 #include "GpuBackend/B3DGpuVirtualMemory.h"
-#include "GpuBackend/Allocators/B3DGpuPagePool.h"
 #include "Allocators/B3DFrameAllocator.h"
 #include "B3DMetalVertexInput.h"
 #include "B3DMetalUtility.h"
@@ -79,15 +78,13 @@ namespace b3d
 			mVertexInputManager = nullptr;
 			mResourceManager.reset();
 
-			// The pools create their heaps through the heap allocator's backend
-			DestroyTransientHeapPools();
-			DestroyPagePools();
-			if (mHeapAllocator != nullptr)
+			if (mMemoryManager != nullptr)
 			{
-				mHeapAllocator->Free(mNullVertexBuffer, mNullVertexBufferAllocation);
-				mHeapAllocator->Free(mDummyArgumentBuffer, mDummyArgumentBufferAllocation);
-				mHeapAllocator->Free(mVisibilityResultBuffer, mVisibilityResultBufferAllocation);
-				mHeapAllocator.reset();
+				MetalGpuMemoryManager& memoryManager = GetMemoryManager();
+				memoryManager.FreeMemory(mNullVertexBuffer, mNullVertexBufferAllocation);
+				memoryManager.FreeMemory(mDummyArgumentBuffer, mDummyArgumentBufferAllocation);
+				memoryManager.FreeMemory(mVisibilityResultBuffer, mVisibilityResultBufferAllocation);
+				mMemoryManager = nullptr;
 			}
 
 			mCounterHeaps.Clear();
@@ -161,7 +158,10 @@ namespace b3d
 			if (mCompletionListener == nil)
 				B3D_LOG(Fatal, LogRenderBackend, "Failed to create the Metal submission completion listener.");
 
-			mHeapAllocator = B3DMakeUnique<MetalHeapAllocator>(*this);
+			InitializeCapabilities();
+
+			mMemoryManager = B3DMakeUnique<MetalGpuMemoryManager>(*this, mFrameCompletionTracker);
+			MetalGpuMemoryManager& memoryManager = GetMemoryManager();
 
 			// Create one command queue per GpuQueueType. Metal exposes a single unified queue family
 			// (every queue accepts graphics, compute, and blit work), so the per-type split mirrors
@@ -179,7 +179,7 @@ namespace b3d
 						error ? String([[error localizedDescription] UTF8String]) : String("No error details were provided."));
 				}
 
-				[commandQueue addResidencySet:mHeapAllocator->GetResidencySet().GetMetalResidencySet()];
+				[commandQueue addResidencySet:memoryManager.GetResidencySet().GetMetalResidencySet()];
 
 				id<MTLSharedEvent> queueEvent = [mMetalDevice newSharedEvent];
 				if (queueEvent == nil)
@@ -189,21 +189,14 @@ namespace b3d
 				mQueueInfos[queueTypeIndex].Queues.Add(B3DMakeShared<MetalGpuQueue>(*this, (GpuQueueType)queueTypeIndex, 0, commandQueue, queueEvent));
 			}
 
-			InitializeCapabilities();
-
-			mTransientHeapPool = AddTransientHeapPool(mHeapAllocator->CreateTransientHeapPool(mFrameCompletionTracker));
-
-			if (mCapabilities.HasCapability(RSC_VIRTUAL_BUFFERS))
-				mPagePool = AddPagePool(mHeapAllocator->CreatePagePool(mFrameCompletionTracker));
-
 			mPageMappingQueue = B3DMakeUnique<MetalGpuPageMappingQueue>(*this, mFrameCompletionTracker);
 
 			mResourceManager = B3DMakeUnique<MetalResourceManager>(*this);
 
 			mClearPipeline = B3DMakeUnique<MetalClearPipeline>(*this);
 
-			const GpuAllocation sharedAllocation = GpuAllocation::CreatePending(mHeapAllocator->GetGpuMemoryAllocator(MetalMemoryType::Shared));
-			mNullVertexBuffer = mHeapAllocator->AllocateBuffer(kMetalNullVertexStreamStride, MetalMemoryType::Shared, sharedAllocation, mNullVertexBufferAllocation);
+			const GpuAllocation sharedAllocation = GpuAllocation::CreatePending(memoryManager.GetPersistentAllocator(ToGpuMemoryType(MetalMemoryType::Shared)));
+			mNullVertexBuffer = memoryManager.CreateBuffer(kMetalNullVertexStreamStride, MetalMemoryType::Shared, sharedAllocation, mNullVertexBufferAllocation);
 			if (mNullVertexBuffer == nil)
 				B3D_LOG(Fatal, LogRenderBackend, "Failed to create the shared null vertex buffer.");
 
@@ -211,14 +204,14 @@ namespace b3d
 
 			// Pools reset their slots before their first use, so the initial contents only matter to queries that were never reset
 			const u64 visibilityResultBufferSize = (u64)kVisibilityResultSlotCount * sizeof(u64);
-			mVisibilityResultBuffer = mHeapAllocator->AllocateBuffer(visibilityResultBufferSize, MetalMemoryType::Shared, sharedAllocation, mVisibilityResultBufferAllocation);
+			mVisibilityResultBuffer = memoryManager.CreateBuffer(visibilityResultBufferSize, MetalMemoryType::Shared, sharedAllocation, mVisibilityResultBufferAllocation);
 			if (mVisibilityResultBuffer == nil)
 				B3D_LOG(Fatal, LogRenderBackend, "Failed to create the visibility result buffer.");
 
 			std::memset([mVisibilityResultBuffer contents], 0, (size_t)visibilityResultBufferSize);
 
 			constexpr u32 kDummyArgumentBufferSize = 65536;
-			mDummyArgumentBuffer = mHeapAllocator->AllocateBuffer(kDummyArgumentBufferSize, MetalMemoryType::Shared, sharedAllocation, mDummyArgumentBufferAllocation);
+			mDummyArgumentBuffer = memoryManager.CreateBuffer(kDummyArgumentBufferSize, MetalMemoryType::Shared, sharedAllocation, mDummyArgumentBufferAllocation);
 			if (mDummyArgumentBuffer == nil)
 				B3D_LOG(Fatal, LogRenderBackend, "Failed to create the shared dummy argument buffer.");
 
@@ -500,7 +493,7 @@ namespace b3d
 		TShared<GpuAccelerationStructure> MetalGpuDevice::CreateGpuAccelerationStructureInternal(const GpuAccelerationStructureCreateInformation& createInformation)
 		{
 			GpuAllocation allocation;
-			id<MTLAccelerationStructure> nativeAccelerationStructure = mHeapAllocator->AllocateAccelerationStructure(createInformation.Size, allocation);
+			id<MTLAccelerationStructure> nativeAccelerationStructure = GetMemoryManager().CreateAccelerationStructure(createInformation.Size, allocation);
 			if (nativeAccelerationStructure == nil)
 			{
 				B3D_LOG(Error, LogRenderBackend, "Failed to create Metal acceleration structure '{0}' of {1} bytes.", createInformation.Name, createInformation.Size);
@@ -527,48 +520,6 @@ namespace b3d
 		TShared<render::GpuCommandBufferPool> MetalGpuDevice::CreateGpuCommandBufferPool(const render::GpuCommandBufferPoolCreateInformation& createInformation)
 		{
 			return B3DMakeSharedFromExisting(new(B3DAllocate<MetalGpuCommandBufferPool>()) MetalGpuCommandBufferPool(*this, createInformation));
-		}
-
-		GpuMemoryRequirements MetalGpuDevice::GetMemoryRequirements(const TextureCreateInformation& createInformation) const
-		{
-			MTLTextureDescriptor* descriptor = MetalTexture::CreateDescriptor(GetMetalDevice(), TextureProperties(createInformation));
-			if (descriptor == nil)
-			{
-				GpuMemoryRequirements output;
-				output.MemoryType = GpuMemoryRequirements::kUnsupportedMemoryType;
-				return output;
-			}
-
-			if (createInformation.Usage.IsSet(TextureUsageFlag::Virtual))
-			{
-				GpuMemoryRequirements output;
-				output.MemoryType = (u32)MetalMemoryType::Private;
-				return output;
-			}
-
-			const GpuMemoryRequirements output = mHeapAllocator->GetTextureMemoryRequirements(descriptor);
-			return output;
-		}
-
-		GpuMemoryRequirements MetalGpuDevice::GetMemoryRequirements(const GpuBufferCreateInformation& createInformation) const
-		{
-			// Metal disallows zero-length buffers; clamp to a small minimum
-			u64 size = b3d::GpuBuffer::CalculateTotalBufferSize(createInformation, *this);
-			if (size == 0)
-				size = 64;
-
-			return mHeapAllocator->GetBufferMemoryRequirements(size, MetalHeapAllocator::GetBufferMemoryType(createInformation));
-		}
-
-		IGpuAllocator& MetalGpuDevice::GetPersistentAllocator(u32 memoryType)
-		{
-			return mHeapAllocator->GetGpuMemoryAllocator((MetalMemoryType)memoryType);
-		}
-
-		void MetalGpuDevice::GetPersistentAllocators(TArray<IGpuAllocator*>& outAllocators)
-		{
-			for (u32 memoryTypeIndex = 0; memoryTypeIndex < (u32)MetalMemoryType::Count; memoryTypeIndex++)
-				outAllocators.Add(&mHeapAllocator->GetGpuMemoryAllocator((MetalMemoryType)memoryTypeIndex));
 		}
 
 		TShared<Texture> MetalGpuDevice::CreateTextureInternal(const TextureCreateInformation& createInformation, const GpuAllocation& allocation, GpuObjectCreateFlags flags)
@@ -633,25 +584,6 @@ namespace b3d
 			}
 
 			return GetResourceManager().Create<MetalVertexInput>(id, layout);
-		}
-
-		TUnique<IGpuAllocator> MetalGpuDevice::CreateScratchAllocator(u32 memoryType,
-			IGpuCompletionTracker& completionTracker, GpuScratchAllocatorFlags flags)
-		{
-			if (mHeapAllocator == nullptr || memoryType >= (u32)MetalMemoryType::Count)
-				return nullptr;
-
-			return mHeapAllocator->CreateScratchAllocator((MetalMemoryType)memoryType, completionTracker, flags);
-		}
-
-		IGpuTransientHeapPool* MetalGpuDevice::GetTransientHeapPool(u32 memoryType)
-		{
-			return memoryType == (u32)MetalMemoryType::Private ? mTransientHeapPool : nullptr;
-		}
-
-		IGpuPagePool* MetalGpuDevice::GetPagePool(u32 memoryType)
-		{
-			return memoryType == (u32)MetalMemoryType::Private ? mPagePool : nullptr;
 		}
 
 		TShared<GpuQueryPool> MetalGpuDevice::CreateQueryPool(const GpuQueryPoolCreateInformation& createInformation)

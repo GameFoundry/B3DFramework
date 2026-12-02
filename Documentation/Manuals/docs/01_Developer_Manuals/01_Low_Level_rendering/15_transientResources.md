@@ -12,7 +12,7 @@ The usual way to use transients is through @b3d::render::FrameGraph::CreateTextu
 Three objects are involved, from the highest level to the lowest:
  - @b3d::GpuTransientResourceAllocator creates and caches the resources, and places them in memory. Each @b3d::GpuWorkContext has one, returned by @b3d::GpuWorkContext::GetTransientResourceAllocator.
  - @b3d::GpuAliasingAllocator decides where in the heaps a resource goes, and only deals with memory ranges. The transient resource allocator uses one internally.
- - @b3d::IGpuTransientHeapPool owns the heaps. The device has the pools, shared by all allocators, and @b3d::GpuDevice::GetTransientHeapPool returns the one for a memory type. Memory types that cannot be aliased have no pool, and resources of those types go in persistent memory instead.
+ - @b3d::IGpuTransientHeapPool owns the heaps. The device's memory manager has the pools, shared by all allocators, and @b3d::GpuMemoryManager::GetTransientHeapPool returns the one for a memory type. Memory types that cannot be aliased have no pool, and resources of those types go in persistent memory instead.
 
 Placement happens within a scope, opened with @b3d::GpuTransientResourceAllocator::BeginScope. A frame graph opens one scope per execution. Every scope starts with all heap memory free, so scopes share memory with each other, including scopes of different allocators.
 

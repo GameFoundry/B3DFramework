@@ -17,6 +17,7 @@
 #include "B3DGpuSplitBarrier.h"
 #include "B3DGpuBindlessHeap.h"
 #include "B3DGpuMemoryDefragmenter.h"
+#include "B3DGpuMemoryManager.h"
 
 namespace b3d::render
 {
@@ -32,9 +33,6 @@ namespace b3d
 	class GpuCommandCapture;
 	class GpuTransferQueue;
 	class GpuPageMappingQueue;
-	class IGpuAllocator;
-	class IGpuPagePool;
-	class IGpuTransientHeapPool;
 	struct GpuPageMapping;
 	struct GpuVirtualTextureLayout;
 	struct GpuMemoryRequirements;
@@ -73,16 +71,6 @@ namespace b3d
 	/** @addtogroup GpuBackend
 	 *  @{
 	 */
-
-	/** Flags that control how GpuDevice::CreateScratchAllocator() creates an allocator. */
-	enum class GpuScratchAllocatorFlag
-	{
-		None = 0,
-		ThreadSafe = 1 << 0 /**< The allocator may be used from multiple threads at once. */
-	};
-
-	using GpuScratchAllocatorFlags = Flags<GpuScratchAllocatorFlag>;
-	B3D_FLAGS_OPERATORS(GpuScratchAllocatorFlag)
 
 	/**
 	 * Provides access to a particular GPU device.
@@ -168,7 +156,7 @@ namespace b3d
 		/**
 		 * Notifies the device the rendering for the current frame has ended, see BeginFrame(). Queues the pending removals of virtual buffer
 		 * and texture pages whose frame has completed (see GpuPageTable), submits the uploads queued on the transfer queue, blocks until the previous frame's resources are safe to
-		 * reuse, then reclaims unused memory of every transient heap pool and page pool (see GetPagePool()), and advances the frame index. Render thread only.
+		 * reuse, then reclaims unused memory of every transient heap pool and page pool (see GpuMemoryManager::ReclaimUnusedMemory()), and advances the frame index. Render thread only.
 		 */
 		void EndFrame();
 
@@ -183,6 +171,9 @@ namespace b3d
 
 		/** Returns the subsystem that moves textures and buffers in persistent GPU memory. */
 		GpuMemoryDefragmenter& GetMemoryDefragmenter() { return mMemoryDefragmenter; }
+
+		/** Returns the manager that owns the device's GPU memory and decides which memory type each resource is placed in. Thread safe. */
+		GpuMemoryManager& GetMemoryManager() const { return *mMemoryManager; }
 
 		/************************************************************************/
 		/* 								CREATION METHODS                   		*/
@@ -209,7 +200,7 @@ namespace b3d
 		 * Creates a new GPU texture at the provided allocation.
 		 *
 		 * A pending allocation allocates from its allocator, including whenever the texture recreates its native resource.
-		 * An allocation with memory fixes the texture to that memory, which must satisfy GetMemoryRequirements() for
+		 * An allocation with memory fixes the texture to that memory, which must satisfy GpuMemoryManager::GetMemoryRequirements() for
 		 * @p createInformation.
 		 *
 		 * @param	createInformation	Object describing the texture to create.
@@ -238,12 +229,6 @@ namespace b3d
 		 * @return						Created buffer, or null if @p allocation is not valid for @p createInformation.
 		 */
 		TShared<render::GpuBuffer> CreateGpuBuffer(const GpuBufferCreateInformation& createInformation, const GpuAllocation& allocation, GpuObjectCreateFlags flags = GpuObjectCreateFlag::None);
-
-		/** Returns the memory a texture described by @p createInformation needs. Thread safe. */
-		virtual GpuMemoryRequirements GetMemoryRequirements(const TextureCreateInformation& createInformation) const = 0;
-
-		/** Returns the memory a buffer described by @p createInformation needs. Thread safe. */
-		virtual GpuMemoryRequirements GetMemoryRequirements(const GpuBufferCreateInformation& createInformation) const = 0;
 
 		/**
 		 * Creates an acceleration structure whose memory comes from the device's persistent allocator. Build it with
@@ -299,15 +284,6 @@ namespace b3d
 		 *							not a bottom level structure. Nothing is written then.
 		 */
 		virtual bool WriteAccelerationStructureReferences(TArrayView<const render::GpuAccelerationStructure* const> bottomLevels, void* destination) const;
-
-		/**
-		 * Returns the device-owned persistent allocator for memory type @p memoryType, as reported by
-		 * GetMemoryRequirements(). Thread safe.
-		 */
-		virtual IGpuAllocator& GetPersistentAllocator(u32 memoryType) = 0;
-
-		/** Appends every persistent allocator of the device created so far to @p outAllocators. Thread safe. */
-		virtual void GetPersistentAllocators(TArray<IGpuAllocator*>& outAllocators) = 0;
 
 		/**
 		 * Creates a new sampler state, or returns an existing one if one with the same create information was already created.
@@ -436,34 +412,6 @@ namespace b3d
 		 *							empty, the halves are recorded for one queue of any type, which is the common case.
 		 */
 		virtual TShared<render::GpuSplitBarrier> CreateSplitBarrier(TOptional<GpuQueueType> releaseQueue = {}, TOptional<GpuQueueType> acquireQueue = {});
-
-		/**
-		 * Backend factory for a context-owned scratch (linear/bump) allocator. Manufactures an
-		 * allocator for memory type @p memoryType, drawing pages from the device's shared per-type page
-		 * pool and retiring them against @p completionTracker. Ownership transfers to the caller. Without
-		 * GpuScratchAllocatorFlag::ThreadSafe in @p flags the allocator must only be used by one thread at a time.
-		 *
-		 * The base implementation returns nullptr (context scratch allocation unsupported); backends
-		 * that support it override this.
-		 */
-		virtual TUnique<IGpuAllocator> CreateScratchAllocator(u32 memoryType, IGpuCompletionTracker& completionTracker, GpuScratchAllocatorFlags flags = GpuScratchAllocatorFlag::None);
-
-		/**
-		 * Returns the transient heap pool that resources of memory type @p memoryType, as reported by GetMemoryRequirements(),
-		 * are placed in by GpuTransientResourceAllocator. Several memory types may share one pool. Returns null if the memory
-		 * type cannot be aliased. Thread safe.
-		 */
-		virtual IGpuTransientHeapPool* GetTransientHeapPool(u32 memoryType);
-
-		/** Returns every transient heap pool of the device. Thread safe. */
-		TArrayView<IGpuTransientHeapPool* const> GetTransientHeapPools() const;
-
-		/**
-		 * Returns the page pool for @p memoryType, as reported by GetMemoryRequirements() for a virtual resource. A page pool owns the heaps
-		 * whose memory GpuPageTable commits to the pages of virtual buffers and textures. Null if there is none, which is the default: backends
-		 * with RSC_VIRTUAL_BUFFERS or RSC_VIRTUAL_TEXTURES override it. Thread safe.
-		 */
-		virtual IGpuPagePool* GetPagePool(u32 memoryType);
 
 		/** Returns the index of the current frame, as advanced by EndFrame(). Thread safe. */
 		u64 GetFrameIndex() const { return mFrameCompletionTracker.GetCurrentMarker(); }
@@ -600,30 +548,6 @@ namespace b3d
 		virtual render::GpuVertexInput* CreateVertexInput(u32 id, const render::GpuVertexInputLayout& layout) = 0;
 
 		/**
-		 * Registers a transient heap pool created by the backend, takes ownership of it, and returns it. Must only be called during
-		 * device initialization.
-		 */
-		IGpuTransientHeapPool* AddTransientHeapPool(TUnique<IGpuTransientHeapPool> pool);
-
-		/**
-		 * Destroys every transient heap pool. Backends call this during destruction, once the GPU is idle and every resource
-		 * placed in the pools is destroyed, and before the heap backends the pools create heaps with are destroyed.
-		 */
-		void DestroyTransientHeapPools();
-
-		/**
-		 * Registers a page pool created by the backend, takes ownership of it, and returns it. Every pool reclaims its unused memory at the
-		 * end of each frame. Must only be called during device initialization.
-		 */
-		IGpuPagePool* AddPagePool(TUnique<IGpuPagePool> pool);
-
-		/**
-		 * Destroys every page pool. Backends call this during destruction, once the GPU is idle and every virtual resource is destroyed, and
-		 * before the heap backends the pools create heaps with are destroyed.
-		 */
-		void DestroyPagePools();
-
-		/**
 		 * Takes ownership of the backend's bindless heaps and initializes them, creating the first native resource heap and the global
 		 * samplers. Must be called once during device initialization, after the device can create sampler states. Returns false and
 		 * destroys the heaps if initialization fails.
@@ -660,6 +584,12 @@ namespace b3d
 		TUnique<GpuPageMappingQueue> mPageMappingQueue;
 
 		/**
+		 * See GetMemoryManager(). Backends create their implementation during construction, before any resource is created. They destroy it
+		 * once the GPU is idle and every resource placed in its memory is destroyed, after their resource manager and bindless heaps.
+		 */
+		TUnique<GpuMemoryManager> mMemoryManager;
+
+		/**
 		 * Completion tracker whose marker is the frame index, advanced by EndFrame(). Transient heap pools defer the destruction
 		 * of released heaps against it.
 		 */
@@ -684,8 +614,6 @@ namespace b3d
 			IGpuResource* Resource = nullptr;
 		};
 
-		TArray<IGpuTransientHeapPool*> mTransientHeapPools; /**< Owned. */
-		TArray<IGpuPagePool*> mPagePools; /**< Owned. */
 		GpuMemoryDefragmenter mMemoryDefragmenter;
 		TArray<PendingUnpin> mPendingUnpins; /**< In release order, so frame indices ascend. */
 		Mutex mPendingUnpinMutex;

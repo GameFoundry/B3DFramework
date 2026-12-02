@@ -83,7 +83,7 @@ D3D12GpuQueryPool::~D3D12GpuQueryPool()
 
 	mQueryHeap.Reset();
 	mReadbackBuffer.Reset();
-	mDevice.FreeMemory(mReadbackAllocation);
+	mDevice.GetMemoryManager().FreeMemory(mReadbackAllocation);
 }
 
 void D3D12GpuQueryPool::CreateQueryResources()
@@ -121,9 +121,11 @@ void D3D12GpuQueryPool::CreateQueryResources()
 	resourceDesc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
 	resourceDesc.Flags = HasQueryHeap() ? D3D12_RESOURCE_FLAG_NONE : D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS; // Without a heap, the GPU writes postbuild information into the readback buffer as unordered access. The readback memory is a custom heap, which allows it.
 
+	D3D12GpuMemoryManager& memoryManager = mDevice.GetMemoryManager();
+
 	// Staging buffers ignore the memory type
-	const D3D12HeapClass heapClass = mDevice.GetBufferHeapClass(GpuBufferType::StagingRead, GpuBufferMemory::MappedCached, GpuBufferFlag::None);
-	hr = mDevice.CreateResource(resourceDesc, heapClass, D3D12_BARRIER_LAYOUT_UNDEFINED, nullptr, mReadbackBuffer, mReadbackAllocation);
+	const D3D12HeapClass heapClass = memoryManager.GetBufferHeapClass(GpuBufferType::StagingRead, GpuBufferMemory::MappedCached, GpuBufferFlag::None);
+	hr = memoryManager.CreateResource(resourceDesc, heapClass, D3D12_BARRIER_LAYOUT_UNDEFINED, nullptr, mReadbackBuffer, mReadbackAllocation);
 	if (FAILED(hr))
 		B3D_LOG(Error, LogRenderBackend, "Failed to create query readback buffer");
 }

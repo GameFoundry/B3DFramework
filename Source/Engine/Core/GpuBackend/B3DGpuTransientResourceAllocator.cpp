@@ -52,9 +52,9 @@ GpuTransientTexture GpuTransientScope::AllocateTexture(const TextureCreateInform
 
 	GpuMemoryRequirements memoryRequirements;
 	if(!GpuTransientResourceAllocator::FindCachedMemoryRequirements(allocator.mCachedTextures, fnIsSame, memoryRequirements))
-		memoryRequirements = allocator.mDevice.GetMemoryRequirements(createInformation);
+		memoryRequirements = allocator.mDevice.GetMemoryManager().GetMemoryRequirements(createInformation);
 
-	if(memoryRequirements.MemoryType == GpuMemoryRequirements::kUnsupportedMemoryType)
+	if(!memoryRequirements.MemoryType.IsSupported())
 		return output;
 
 	auto fnCreate = [&allocator, &createInformation](GpuTransientResourceAllocator::Resource& resource, const GpuAllocation* location)
@@ -92,9 +92,9 @@ GpuTransientBuffer GpuTransientScope::AllocateBuffer(const GpuBufferCreateInform
 
 	GpuMemoryRequirements memoryRequirements;
 	if(!GpuTransientResourceAllocator::FindCachedMemoryRequirements(allocator.mCachedBuffers, fnIsSame, memoryRequirements))
-		memoryRequirements = allocator.mDevice.GetMemoryRequirements(createInformation);
+		memoryRequirements = allocator.mDevice.GetMemoryManager().GetMemoryRequirements(createInformation);
 
-	if(memoryRequirements.MemoryType == GpuMemoryRequirements::kUnsupportedMemoryType)
+	if(!memoryRequirements.MemoryType.IsSupported())
 		return output;
 
 	auto fnCreate = [&allocator, &createInformation](GpuTransientResourceAllocator::Resource& resource, const GpuAllocation* location)
@@ -178,9 +178,9 @@ TShared<render::Texture> GpuTransientResourceAllocator::GetOrCreateTexture(const
 
 	GpuMemoryRequirements memoryRequirements;
 	if(!FindCachedMemoryRequirements(mCachedTextures, fnIsSame, memoryRequirements))
-		memoryRequirements = mDevice.GetMemoryRequirements(createInformation);
+		memoryRequirements = mDevice.GetMemoryManager().GetMemoryRequirements(createInformation);
 
-	if(memoryRequirements.MemoryType == GpuMemoryRequirements::kUnsupportedMemoryType)
+	if(!memoryRequirements.MemoryType.IsSupported())
 		return nullptr;
 
 	auto fnCreate = [this, &createInformation](Resource& resource)
@@ -216,9 +216,9 @@ TShared<render::GpuBuffer> GpuTransientResourceAllocator::GetOrCreateBuffer(cons
 
 	GpuMemoryRequirements memoryRequirements;
 	if(!FindCachedMemoryRequirements(mCachedBuffers, fnIsSame, memoryRequirements))
-		memoryRequirements = mDevice.GetMemoryRequirements(createInformation);
+		memoryRequirements = mDevice.GetMemoryManager().GetMemoryRequirements(createInformation);
 
-	if(memoryRequirements.MemoryType == GpuMemoryRequirements::kUnsupportedMemoryType)
+	if(!memoryRequirements.MemoryType.IsSupported())
 		return nullptr;
 
 	auto fnCreate = [this, &createInformation](Resource& resource)
@@ -372,7 +372,7 @@ GpuTransientResourceAllocator::Resource* GpuTransientResourceAllocator::Allocate
 	mPlacementCount++;
 
 	// Memory types the device cannot alias use persistent memory instead
-	IGpuTransientHeapPool* pool = gGpuTransientResources ? mDevice.GetTransientHeapPool(memoryRequirements.MemoryType) : nullptr;
+	IGpuTransientHeapPool* pool = gGpuTransientResources ? mDevice.GetMemoryManager().GetTransientHeapPool(memoryRequirements.MemoryType) : nullptr;
 
 	// A cached resource is reused if the memory it was created at is free in the scope. Held resources are excluded, so every
 	// placement of a scope is a separate resource.
@@ -397,7 +397,7 @@ GpuTransientResourceAllocator::Resource* GpuTransientResourceAllocator::Allocate
 
 		if(resource == nullptr && !mAliasingAllocator.TryAllocate(*pool, memoryRequirements.Size, memoryRequirements.Alignment, firstSubmission, allocation, outAcquire, &outLatestPredecessorPassIndex))
 		{
-			B3D_LOG(Error, LogRenderBackend, "Failed to allocate {0} bytes of transient memory of type {1}. Using persistent memory instead.", memoryRequirements.Size, memoryRequirements.MemoryType);
+			B3D_LOG(Error, LogRenderBackend, "Failed to allocate {0} bytes of transient memory of type {1}. Using persistent memory instead.", memoryRequirements.Size, memoryRequirements.MemoryType.Value);
 			pool = nullptr;
 		}
 	}
@@ -491,8 +491,10 @@ GpuTransientPlacement GpuTransientResourceAllocator::PlaceResource(TArray<Resour
 			resource.Buffer->SetAllocation(allocation, flags);
 	};
 
+	GpuMemoryManager& memoryManager = mDevice.GetMemoryManager();
+
 	// Memory types the device cannot alias use persistent memory instead
-	IGpuTransientHeapPool* const pool = gGpuTransientResources ? mDevice.GetTransientHeapPool(memoryRequirements.MemoryType) : nullptr;
+	IGpuTransientHeapPool* const pool = gGpuTransientResources ? memoryManager.GetTransientHeapPool(memoryRequirements.MemoryType) : nullptr;
 
 	// A cached resource keeps its native resource if the memory it was created at is free in the scope. The caller already uses
 	// the resource, so another cached resource at free memory cannot replace it.
@@ -506,7 +508,7 @@ GpuTransientPlacement GpuTransientResourceAllocator::PlaceResource(TArray<Resour
 		hasMemory = isAtCachedMemory || mAliasingAllocator.TryAllocate(*pool, memoryRequirements.Size, memoryRequirements.Alignment, firstSubmission, allocation, output.Acquire, &output.LatestPredecessorPassIndex);
 
 		if(!hasMemory)
-			B3D_LOG(Error, LogRenderBackend, "Failed to allocate {0} bytes of transient memory of type {1}. Using persistent memory instead.", memoryRequirements.Size, memoryRequirements.MemoryType);
+			B3D_LOG(Error, LogRenderBackend, "Failed to allocate {0} bytes of transient memory of type {1}. Using persistent memory instead.", memoryRequirements.Size, memoryRequirements.MemoryType.Value);
 	}
 
 	if(isAtCachedMemory)
@@ -535,7 +537,7 @@ GpuTransientPlacement GpuTransientResourceAllocator::PlaceResource(TArray<Resour
 		resource.Pool->ReleaseHeap(resource.Allocation.Heap);
 		resource.Pool = nullptr;
 
-		fnSetAllocation(GpuAllocation::CreatePending(mDevice.GetPersistentAllocator(memoryRequirements.MemoryType)), GpuObjectCreateFlag::None);
+		fnSetAllocation(GpuAllocation::CreatePending(memoryManager.GetPersistentAllocator(memoryRequirements.MemoryType)), GpuObjectCreateFlag::None);
 	}
 
 	output.Recreated = isCached && !isAtCachedMemory;

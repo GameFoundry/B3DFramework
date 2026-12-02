@@ -87,7 +87,7 @@ namespace b3d::render
 
 	protected:
 		/**
-		 * Creates a private 2D image of the surface through the device's heap allocator. Returns null on failure. Release
+		 * Creates a private 2D image of the surface through the device's memory manager. Returns null on failure. Release
 		 * the image through IGpuResource::Destroy(), which defers the release until no command buffer uses it.
 		 */
 		static MetalImage* CreateSurfaceImage(MetalGpuDevice& device, MTLPixelFormat format, PixelFormat engineFormat, TextureUsageFlags usage,

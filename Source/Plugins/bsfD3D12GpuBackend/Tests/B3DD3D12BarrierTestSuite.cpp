@@ -913,7 +913,7 @@ void D3D12BarrierTestSuite::TestCpuWrittenBufferPlacement()
 	D3D12_HEAP_FLAGS heapFlags = D3D12_HEAP_FLAG_NONE;
 	B3D_TEST_ASSERT(SUCCEEDED(resource->GetHeapProperties(&heapProperties, &heapFlags)))
 
-	const D3D12_HEAP_TYPE equivalentHeapType = gpuDevice->HasFullSpeedMappableGpuMemory() ? D3D12_HEAP_TYPE_GPU_UPLOAD : D3D12_HEAP_TYPE_UPLOAD;
+	const D3D12_HEAP_TYPE equivalentHeapType = gpuDevice->GetMemoryManager().HasFullSpeedMappableGpuMemory() ? D3D12_HEAP_TYPE_GPU_UPLOAD : D3D12_HEAP_TYPE_UPLOAD;
 	const D3D12_HEAP_PROPERTIES expectedHeapProperties = gpuDevice->GetD3D12Device()->GetCustomHeapProperties(0, equivalentHeapType);
 	B3D_TEST_ASSERT(heapProperties.Type == D3D12_HEAP_TYPE_CUSTOM)
 	B3D_TEST_ASSERT(heapProperties.CPUPageProperty == expectedHeapProperties.CPUPageProperty)
@@ -927,7 +927,7 @@ void D3D12BarrierTestSuite::TestGpuReadBufferPlacement()
 		return;
 
 	const GpuDeviceCapabilities& capabilities = device->GetCapabilities();
-	const bool hasFullSpeedMappableMemory = device->HasFullSpeedMappableGpuMemory();
+	const bool hasFullSpeedMappableMemory = device->GetMemoryManager().HasFullSpeedMappableGpuMemory();
 	const bool isUnified = capabilities.HasCapability(RSC_UNIFIED_MEMORY);
 	B3D_TEST_ASSERT(!hasFullSpeedMappableMemory || isUnified || capabilities.HasCapability(RSC_RESIZABLE_BAR))
 
@@ -993,8 +993,10 @@ void D3D12BarrierTestSuite::TestGpuReadBufferPlacement()
 	// heaps rather than system memory
 	if(hasFullSpeedMappableMemory && !isUnified)
 	{
-		const u32 deviceMemoryType = device->GetMemoryRequirements(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), 64)).MemoryType;
-		const u32 mappedMemoryType = device->GetMemoryRequirements(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), 64, GpuBufferFlag::None,
+		// The test plugin doesn't link the backend, so it calls the manager's virtual methods through the base class
+		GpuMemoryManager& memoryManager = device->GpuDevice::GetMemoryManager();
+		const GpuMemoryType deviceMemoryType = memoryManager.GetMemoryRequirements(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), 64)).MemoryType;
+		const GpuMemoryType mappedMemoryType = memoryManager.GetMemoryRequirements(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), 64, GpuBufferFlag::None,
 			GpuBufferMemory::Mapped)).MemoryType;
 		B3D_TEST_ASSERT(deviceMemoryType != mappedMemoryType)
 	}

@@ -18,7 +18,7 @@
 #include "B3DMetalFramebuffer.h"
 #include "B3DMetalRenderWindowSurface.h"
 #include "B3DMetalClearPipeline.h"
-#include "B3DMetalHeapAllocator.h"
+#include "B3DMetalGpuMemoryManager.h"
 #include "B3DMetalShaderABI.h"
 #include "B3DMetalUtility.h"
 #include "B3DMetalGpuAccelerationStructure.h"
@@ -233,9 +233,9 @@ namespace b3d
 			if (mIsNativeRecording)
 				[mCommandBuffer endCommandBuffer];
 
-			MetalHeapAllocator& heapAllocator = mGpuDevice.GetHeapAllocator();
+			MetalGpuMemoryManager& memoryManager = mGpuDevice.GetMemoryManager();
 			for (UploadChunk& chunk : mUploadChunks)
-				heapAllocator.Free(chunk.Buffer, chunk.Allocation);
+				memoryManager.FreeMemory(chunk.Buffer, chunk.Allocation);
 		}
 
 		bool MetalGpuCommandBuffer::BeginNativeCommandBuffer()
@@ -554,11 +554,11 @@ namespace b3d
 			if (mUploadChunkIndex == (u32)mUploadChunks.size())
 			{
 				const u64 chunkSize = std::max(kUploadChunkSize, alignedSize);
-				MetalHeapAllocator& heapAllocator = mGpuDevice.GetHeapAllocator();
-				const GpuAllocation requestedAllocation = GpuAllocation::CreatePending(heapAllocator.GetGpuMemoryAllocator(MetalMemoryType::Shared));
+				MetalGpuMemoryManager& memoryManager = mGpuDevice.GetMemoryManager();
+				const GpuAllocation requestedAllocation = GpuAllocation::CreatePending(memoryManager.GetPersistentAllocator(ToGpuMemoryType(MetalMemoryType::Shared)));
 
 				UploadChunk chunk;
-				id<MTLBuffer> buffer = heapAllocator.AllocateBuffer(chunkSize, MetalMemoryType::Shared, requestedAllocation, chunk.Allocation);
+				id<MTLBuffer> buffer = memoryManager.CreateBuffer(chunkSize, MetalMemoryType::Shared, requestedAllocation, chunk.Allocation);
 				if (buffer == nil)
 				{
 					B3D_LOG(Error, LogRenderBackend, "Failed to allocate a {0}-byte Metal upload buffer.", chunkSize);
@@ -712,7 +712,7 @@ namespace b3d
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
 				// Validation cannot detect missing residency, the GPU reads garbage or faults instead
-				const MetalResidencySet& residencySet = mGpuDevice.GetHeapAllocator().GetResidencySet();
+				const MetalResidencySet& residencySet = mGpuDevice.GetMemoryManager().GetResidencySet();
 				B3D_ASSERT(residencySet.IsResident(argumentBuffer));
 				for (const MetalArgumentBufferBinding& binding : layout->GetBindings())
 				{
@@ -761,7 +761,7 @@ namespace b3d
 			if (!B3D_ENSURE_LOG(heaps != nullptr, "Pipeline accesses the bindless heaps, but the device doesn't support bindless resources."))
 				return;
 
-			// The heaps are resident through the heap allocator's residency set, and only read at rest, so they need no tracking. The native
+			// The heaps are resident through the memory manager's residency set, and only read at rest, so they need no tracking. The native
 			// resource heap never switches.
 			const auto fnBindHeap = [this, isGraphics, features, heaps](GpuProgramFeatureFlag feature, GpuBindlessHeapType heap, u32 bufferIndex)
 			{
@@ -2512,7 +2512,7 @@ namespace b3d
 			if (mHasNativeCommands)
 				commandBuffers[commandBufferCount++] = mCommandBuffer;
 
-			mGpuDevice.GetHeapAllocator().GetResidencySet().Commit([&submitQueue, &commandBuffers, commandBufferCount]()
+			mGpuDevice.GetMemoryManager().GetResidencySet().Commit([&submitQueue, &commandBuffers, commandBufferCount]()
 			{
 				submitQueue.Commit(commandBuffers, commandBufferCount);
 			});

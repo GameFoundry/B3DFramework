@@ -29,6 +29,7 @@ void VulkanHeadlessRenderWindowSurface::CreateSwapChainImages()
 	TShared<VulkanGpuDevice> presentDevice = GetVulkanGpuBackend().GetPresentDevice();
 	VulkanResourceManager* resourceManager = &presentDevice->GetResourceManager();
 	VkDevice device = presentDevice->GetLogical();
+	VulkanGpuMemoryManager& memoryManager = presentDevice->GetMemoryManager();
 
 	// Determine color format
 	VkFormat colorFormat = mUseHardwareSRGB ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM;
@@ -63,7 +64,7 @@ void VulkanHeadlessRenderWindowSurface::CreateSwapChainImages()
 		imageCreateInformation.IsShaderReadAllowed = false;
 
 		// Purposefully not setting parent so these images don't participate in defragmentation
-		mColorImages[imageIndex] = presentDevice->CreateImage(imageCreateInformation, VulkanMemoryFlags(VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 0));
+		mColorImages[imageIndex] = memoryManager.CreateImage(imageCreateInformation, VulkanMemoryFlags(VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 0));
 		if(mColorImages[imageIndex] != nullptr)
 		{
 			mColorImages[imageIndex]->SetName("HeadlessSwapChainColor" + ToString(imageIndex));
@@ -87,7 +88,7 @@ void VulkanHeadlessRenderWindowSurface::CreateSwapChainImages()
 		imageCreateInformation.IsShaderReadAllowed = false;
 
 		// Purposefully not setting parent so these images don't participate in defragmentation
-		mDepthImage = presentDevice->CreateImage(imageCreateInformation, VulkanMemoryFlags(VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 0));
+		mDepthImage = memoryManager.CreateImage(imageCreateInformation, VulkanMemoryFlags(VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 0));
 		if(mDepthImage != nullptr)
 		{
 			mDepthImage->SetName("HeadlessSwapChainDepth");

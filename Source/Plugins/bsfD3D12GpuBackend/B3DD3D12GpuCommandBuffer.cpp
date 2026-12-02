@@ -701,7 +701,7 @@ bool D3D12GpuCommandBuffer::BuildAccelerationStructures(TArrayView<const GpuAcce
 			buildDescription.SourceAccelerationStructureData = source->GetGPUVirtualAddress();
 		}
 
-		// Scratch-capable buffers are aligned by D3D12GpuDevice::GetMemoryRequirements()
+		// Scratch-capable buffers are aligned by D3D12GpuMemoryManager::GetMemoryRequirements()
 		B3D_ASSERT(buildDescription.ScratchAccelerationStructureData % GetD3D12GpuDevice().GetCapabilities().RayTracing.ScratchOffsetAlignment == 0);
 
 		mResourceTracker.TrackResourceUsage(destination, source == destination ? GpuAccessFlag::Read | GpuAccessFlag::Write : GpuAccessFlags(GpuAccessFlag::Write));

@@ -30,8 +30,8 @@ namespace
 	}
 }
 
-VulkanHeapBackend::VulkanHeapBackend(VulkanGpuDevice& device)
-	: mDevice(&device) , mLogicalDevice(device.GetLogical())
+VulkanHeapBackend::VulkanHeapBackend(VulkanGpuDevice& device, const VkPhysicalDeviceMemoryProperties& memoryProperties)
+	: mDevice(&device), mMemoryProperties(memoryProperties), mLogicalDevice(device.GetLogical())
 {
 }
 
@@ -39,7 +39,7 @@ VulkanHeapBackend::~VulkanHeapBackend() = default;
 
 IGpuHeap* VulkanHeapBackend::CreateHeap(u64 sizeInBytes, const VulkanHeapCreateInformation& createInformation)
 {
-	const VkPhysicalDeviceMemoryProperties& memProps = mDevice->GetMemoryProperties();
+	const VkPhysicalDeviceMemoryProperties& memProps = mMemoryProperties;
 
 	u32 memoryTypeIndex = ChooseMemoryType(memProps, createInformation.MemoryTypeBits, createInformation.PropertyFlags);
 	B3D_ASSERT(memoryTypeIndex != VK_MAX_MEMORY_TYPES && "No memory type satisfies the requested MemoryTypeBits + PropertyFlags.");
@@ -125,7 +125,7 @@ void VulkanHeapBackend::DestroyHeap(IGpuHeap* handle)
 	}
 
 	Lock lock(mHeapPoolMutex);
-	mMemoryHeapUsage[mDevice->GetMemoryProperties().memoryTypes[heap->MemoryTypeIndex].heapIndex] -= heap->Size;
+	mMemoryHeapUsage[mMemoryProperties.memoryTypes[heap->MemoryTypeIndex].heapIndex] -= heap->Size;
 	mHeapPool.Release(heap);
 }
 

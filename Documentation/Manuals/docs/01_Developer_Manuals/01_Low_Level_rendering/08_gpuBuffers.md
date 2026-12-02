@@ -109,7 +109,7 @@ TShared<render::GpuBuffer> scratchBuffer = gpuContext.CreateScratchGpuBuffer(Gpu
 ## Memory allocations
 By default a buffer allocates its memory from the device's persistent allocator. You can instead choose where the memory comes from, by passing a @b3d::GpuAllocation to @b3d::GpuDevice::CreateGpuBuffer. Textures accept an allocation through @b3d::GpuDevice::CreateTexture in the same way.
 
-Call @b3d::GpuDevice::GetMemoryRequirements first. The returned @b3d::GpuMemoryRequirements holds the memory type, size and alignment the resource needs. A memory type of @b3d::GpuMemoryRequirements::kUnsupportedMemoryType means the device cannot create the resource. @b3d::GpuDevice::GetPersistentAllocator returns the persistent allocator that serves a memory type.
+The device's @b3d::GpuMemoryManager, returned by @b3d::GpuDevice::GetMemoryManager, owns its memory. Call @b3d::GpuMemoryManager::GetMemoryRequirements first. The returned @b3d::GpuMemoryRequirements holds the memory type (a @b3d::GpuMemoryType), size and alignment the resource needs. Each GPU backend decides what a memory type stands for. A memory type for which @b3d::GpuMemoryType::IsSupported returns false means the device cannot create the resource. @b3d::GpuMemoryManager::GetPersistentAllocator returns the persistent allocator that serves a memory type.
 
 An allocation is in one of four states:
  - Pending - only the allocator is set. The resource allocates its memory from that allocator every time it creates its native resource. Create it with @b3d::GpuAllocation::CreatePending. The allocator must serve the resource's memory type.
@@ -119,8 +119,9 @@ An allocation is in one of four states:
 
 ~~~~~~~~~~~~~{.cpp}
 GpuBufferCreateInformation createInformation = GpuBufferCreateInformation::CreateStructuredStorage(sizeof(MyData), 32);
-GpuMemoryRequirements requirements = gpuDevice->GetMemoryRequirements(createInformation);
-IGpuAllocator& allocator = gpuDevice->GetPersistentAllocator(requirements.MemoryType);
+GpuMemoryManager& memoryManager = gpuDevice->GetMemoryManager();
+GpuMemoryRequirements requirements = memoryManager.GetMemoryRequirements(createInformation);
+IGpuAllocator& allocator = memoryManager.GetPersistentAllocator(requirements.MemoryType);
 
 // Pending: the buffer allocates from the allocator
 TShared<render::GpuBuffer> pendingBuffer = gpuDevice->CreateGpuBuffer(createInformation, GpuAllocation::CreatePending(allocator));
@@ -176,10 +177,11 @@ pageTable.Decommit(GpuPageRange(usedPageCount, pageTable.GetPageCount() - usedPa
 ~~~~~~~~~~~~~
 
 ### Explicit memory
-@b3d::GpuPageTable::TryCommit also accepts memory you allocate, as a @b3d::GpuPageAllocation, for example to share memory between virtual resources. Allocate it from the page pool that @b3d::GpuDevice::GetPagePool returns for the buffer's memory type, with @b3d::IGpuPagePool::TryAllocate, which can return several runs of pages. The page table doesn't own the memory. Pages that already have memory, or whose memory removal is still pending, can't be given explicit memory. After decommitting the pages, keep the memory alive until the GPU finishes the frame of the decommit, then return it with @b3d::IGpuPagePool::Free.
+@b3d::GpuPageTable::TryCommit also accepts memory you allocate, as a @b3d::GpuPageAllocation, for example to share memory between virtual resources. Allocate it from the page pool that @b3d::GpuMemoryManager::GetPagePool returns for the buffer's memory type, with @b3d::IGpuPagePool::TryAllocate, which can return several runs of pages. The page table doesn't own the memory. Pages that already have memory, or whose memory removal is still pending, can't be given explicit memory. After decommitting the pages, keep the memory alive until the GPU finishes the frame of the decommit, then return it with @b3d::IGpuPagePool::Free.
 
 ~~~~~~~~~~~~~{.cpp}
-IGpuPagePool& pagePool = *gpuDevice->GetPagePool(gpuDevice->GetMemoryRequirements(createInformation).MemoryType);
+GpuMemoryManager& memoryManager = gpuDevice->GetMemoryManager();
+IGpuPagePool& pagePool = *memoryManager.GetPagePool(memoryManager.GetMemoryRequirements(createInformation).MemoryType);
 
 TArray<GpuPageAllocation> allocations;
 if(pagePool.TryAllocate(pageCount, allocations))

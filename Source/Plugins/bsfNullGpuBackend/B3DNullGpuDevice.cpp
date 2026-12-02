@@ -21,8 +21,6 @@
 #include "GpuBackend/B3DGpuTimelineFence.h"
 #include "Math/B3DMatrix4.h"
 #include "Image/B3DPixelUtility.h"
-#include "GpuBackend/Allocators/B3DGpuTransientHeapPool.h"
-#include "GpuBackend/Allocators/B3DGpuPagePool.h"
 #include "GpuBackend/B3DGpuVirtualMemory.h"
 #include "B3DNullGpuPageMappingQueue.h"
 #include "Utility/B3DBitwise.h"
@@ -49,26 +47,7 @@ namespace b3d
 			: mResourceManager(*this)
 		{
 			mVideoModeInfo = B3DMakeShared<VideoModeInfo>();
-
-			TGpuTlsfAllocator<NullHeapBackend>::Configuration configuration;
-			configuration.InitialHeapSize = 64ull * 1024 * 1024;
-			configuration.MaxHeapSize = 256ull * 1024 * 1024;
-			configuration.GrowthFactor = 2;
-			configuration.MaxEmptyHeapCount = 1;
-			configuration.MinAllocationSize = 16;
-			configuration.DeferralMode = GpuAllocatorFreeDeferralMode::ResourceLifecycle;
-
-			mPersistentAllocator = B3DMakeUnique<TGpuTlsfAllocator<NullHeapBackend>>(&mHeapBackend, nullptr, configuration);
-
-			TGpuTransientHeapPool<NullHeapBackend>::Configuration transientConfiguration;
-			transientConfiguration.CompletionTracker = &mFrameCompletionTracker;
-			mTransientHeapPool = AddTransientHeapPool(B3DMakeUnique<TGpuTransientHeapPool<NullHeapBackend>>(&mHeapBackend, transientConfiguration));
-
-			TGpuPagePool<NullHeapBackend>::Configuration pageConfiguration;
-			pageConfiguration.CompletionTracker = &mFrameCompletionTracker;
-			pageConfiguration.MaxEmptyHeapCount = 1;
-			mPagePool = AddPagePool(B3DMakeUnique<TGpuPagePool<NullHeapBackend>>(&mHeapBackend, pageConfiguration));
-
+			mMemoryManager = B3DMakeUnique<NullGpuMemoryManager>(*this, mFrameCompletionTracker);
 			mPageMappingQueue = B3DMakeUnique<NullGpuPageMappingQueue>(*this, mFrameCompletionTracker);
 		}
 
@@ -84,8 +63,7 @@ namespace b3d
 			}
 
 			mVertexInputManager = nullptr;
-			DestroyTransientHeapPools();
-			DestroyPagePools();
+			mMemoryManager = nullptr;
 			mPageMappingQueue = nullptr;
 		}
 
@@ -228,66 +206,6 @@ namespace b3d
 		TShared<render::GpuCommandBufferPool> NullGpuDevice::CreateGpuCommandBufferPool(const render::GpuCommandBufferPoolCreateInformation& createInformation)
 		{
 			return B3DMakeSharedFromExisting(new(B3DAllocate<NullGpuCommandBufferPool>()) NullGpuCommandBufferPool(*this, createInformation));
-		}
-
-		IGpuHeap* NullHeapBackend::CreateHeap(u64 sizeInBytes, const HeapCreateInformation& createInformation)
-		{
-			NullGpuHeap* heap = B3DNew<NullGpuHeap>();
-			heap->Size = sizeInBytes;
-
-			return heap;
-		}
-
-		void NullHeapBackend::DestroyHeap(HeapHandle handle)
-		{
-			B3DDelete(static_cast<NullGpuHeap*>(handle));
-		}
-
-		GpuMemoryRequirements NullGpuDevice::GetMemoryRequirements(const TextureCreateInformation& createInformation) const
-		{
-			const TextureProperties properties(createInformation);
-
-			u64 size = 0;
-			for(u32 mipLevel = 0; mipLevel <= properties.MipMapCount; mipLevel++)
-			{
-				const u32 mipWidth = std::max(1u, properties.Width >> mipLevel);
-				const u32 mipHeight = std::max(1u, properties.Height >> mipLevel);
-				const u32 mipDepth = std::max(1u, properties.Depth >> mipLevel);
-
-				size += (u64)PixelUtility::GetMemorySize(mipWidth, mipHeight, mipDepth, properties.Format) * properties.GetFaceCount();
-			}
-
-			GpuMemoryRequirements output;
-			output.Size = std::max(size, (u64)1) * std::max(properties.SampleCount, 1u);
-			output.Alignment = 256;
-
-			return output;
-		}
-
-		GpuMemoryRequirements NullGpuDevice::GetMemoryRequirements(const GpuBufferCreateInformation& createInformation) const
-		{
-			GpuMemoryRequirements output;
-			output.Size = std::max(b3d::GpuBuffer::CalculateTotalBufferSize(createInformation, *this), 1u);
-			output.Alignment = 16;
-
-			return output;
-		}
-
-		IGpuAllocator& NullGpuDevice::GetPersistentAllocator(u32 memoryType)
-		{
-			B3D_ASSERT(memoryType == 0);
-
-			return *mPersistentAllocator;
-		}
-
-		IGpuTransientHeapPool* NullGpuDevice::GetTransientHeapPool(u32 memoryType)
-		{
-			return memoryType == 0 ? mTransientHeapPool : nullptr;
-		}
-
-		IGpuPagePool* NullGpuDevice::GetPagePool(u32 memoryType)
-		{
-			return memoryType == 0 ? mPagePool : nullptr;
 		}
 
 		bool NullGpuDevice::TryGetTextureLayout(const TextureProperties& properties, GpuVirtualTextureLayout& outLayout) const

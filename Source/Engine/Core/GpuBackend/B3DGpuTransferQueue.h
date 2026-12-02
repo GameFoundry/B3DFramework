@@ -425,7 +425,7 @@ namespace b3d
 		TShared<GpuTimelineFence> mBatchFence; /**< See GetBatchFence(). */
 
 		/** Thread-safe staging allocators per memory type. Null for memory types the backend has no scratch allocator for. */
-		UnorderedMap<u32, TUnique<IGpuAllocator>> mStagingAllocators;
+		UnorderedMap<GpuMemoryType, TUnique<IGpuAllocator>> mStagingAllocators;
 
 		/** Epochs from mFirstIncompleteEpoch to mCurrentEpoch, the last one being the current epoch. */
 		Deque<StagingEpoch> mEpochs;

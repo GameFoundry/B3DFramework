@@ -62,16 +62,16 @@ TShared<GpuWorkContext> GpuWorkContext::Create(GpuDevice& device, IGpuCompletion
 	return B3DMakeShared<GpuWorkContext>(PrivatelyConstruct(), device, tracker);
 }
 
-IGpuAllocator* GpuWorkContext::TryGetOrCreateScratchAllocator(u32 memoryType)
+IGpuAllocator* GpuWorkContext::TryGetOrCreateScratchAllocator(GpuMemoryType memoryType)
 {
 	TUnique<IGpuAllocator>& slot = mScratchAllocators[memoryType];
 	if (slot == nullptr)
-		slot = mDevice.CreateScratchAllocator(memoryType, *mTracker);
+		slot = mDevice.GetMemoryManager().CreateScratchAllocator(memoryType, *mTracker);
 
 	return slot.get();
 }
 
-IGpuAllocator& GpuWorkContext::GetOrCreateScratchAllocator(u32 memoryType)
+IGpuAllocator& GpuWorkContext::GetOrCreateScratchAllocator(GpuMemoryType memoryType)
 {
 	IGpuAllocator* allocator = TryGetOrCreateScratchAllocator(memoryType);
 
@@ -106,8 +106,8 @@ GpuTransientResourceAllocator& GpuWorkContext::GetTransientResourceAllocator()
 
 TShared<render::GpuBuffer> GpuWorkContext::CreateScratchGpuBuffer(const GpuBufferCreateInformation& createInformation)
 {
-	const GpuMemoryRequirements memoryRequirements = mDevice.GetMemoryRequirements(createInformation);
-	if (memoryRequirements.MemoryType == GpuMemoryRequirements::kUnsupportedMemoryType)
+	const GpuMemoryRequirements memoryRequirements = mDevice.GetMemoryManager().GetMemoryRequirements(createInformation);
+	if (!memoryRequirements.MemoryType.IsSupported())
 		return nullptr;
 
 	IGpuAllocator* allocator = TryGetOrCreateScratchAllocator(memoryRequirements.MemoryType);

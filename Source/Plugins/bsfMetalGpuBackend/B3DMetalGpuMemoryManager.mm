@@ -1,9 +1,12 @@
 //************************************* B3D Framework - Copyright 2026 Marko Pintera *************************************//
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
-#include "B3DMetalHeapAllocator.h"
+#include "B3DMetalGpuMemoryManager.h"
 #include "B3DMetalGpuDevice.h"
+#include "B3DMetalTexture.h"
 #include "B3DMetalUtility.h"
 #include "GpuBackend/B3DGpuBuffer.h"
+#include "GpuBackend/Allocators/B3DGpuPagePool.h"
+#include "GpuBackend/Allocators/B3DGpuTransientHeapPool.h"
 #include "Debug/B3DLog.h"
 
 namespace b3d
@@ -12,19 +15,6 @@ namespace b3d
 	{
 		namespace
 		{
-			/** Returns the storage mode backing @p memoryType. */
-			MTLStorageMode GetMemoryTypeStorageMode(MetalMemoryType memoryType)
-			{
-				switch (memoryType)
-				{
-				case MetalMemoryType::Shared:
-					return MTLStorageModeShared;
-				case MetalMemoryType::Private:
-				default:
-					return MTLStorageModePrivate;
-				}
-			}
-
 			/** Returns the memory type backing @p storageMode, or MetalMemoryType::Count if heaps cannot back it. */
 			MetalMemoryType GetStorageModeMemoryType(MTLStorageMode storageMode)
 			{
@@ -46,90 +36,13 @@ namespace b3d
 			}
 		} // namespace
 
-		MetalHeapBackend::MetalHeapBackend(MetalGpuDevice& device, MetalResidencySet& residencySet)
-			: mDevice(device), mResidencySet(residencySet)
-		{ }
-
-		MetalHeapBackend::HeapHandle MetalHeapBackend::CreateHeap(u64 sizeInBytes, const HeapCreateInformation& createInformation)
-		{
-			id<MTLDevice> device = mDevice.GetMetalDevice();
-			if (device == nil)
-				return nullptr;
-
-			if (createInformation.MemoryType >= MetalMemoryType::Count)
-			{
-				B3D_LOG(Error, LogRenderBackend, "MetalHeapBackend: invalid memory type {0}.", (u32)createInformation.MemoryType);
-				return nullptr;
-			}
-
-			MTLHeapDescriptor* heapDescriptor = [[MTLHeapDescriptor alloc] init];
-			heapDescriptor.size = sizeInBytes;
-			heapDescriptor.storageMode = GetMemoryTypeStorageMode(createInformation.MemoryType);
-			heapDescriptor.cpuCacheMode = MTLCPUCacheModeDefaultCache;
-			heapDescriptor.type = MTLHeapTypePlacement;
-			heapDescriptor.hazardTrackingMode = MTLHazardTrackingModeUntracked;
-
-			const bool hasSparsePages = createInformation.Flags.IsSet(MetalHeapFlag::SparsePages);
-			if (hasSparsePages)
-			{
-				static_assert(kGpuPageSize == 64 * 1024, "Heap pages must match MTLSparsePageSize64.");
-				heapDescriptor.maxCompatiblePlacementSparsePageSize = MTLSparsePageSize64;
-			}
-
-			id<MTLHeap> heap = [device newHeapWithDescriptor:heapDescriptor];
-
-			if (heap == nil)
-			{
-				B3D_LOG(Error, LogRenderBackend, "MetalHeapBackend: newHeapWithDescriptor failed for {0} bytes, memory type {1}.", sizeInBytes, (u32)createInformation.MemoryType);
-				return nullptr;
-			}
-
-			if (hasSparsePages)
-				heap.label = @"Banshee page heap";
-			else if (createInformation.MemoryType == MetalMemoryType::Shared)
-				heap.label = @"Banshee shared placement heap";
-			else
-				heap.label = @"Banshee private placement heap";
-
-			// Covers every resource placed in the heap
-			mResidencySet.Add(heap);
-
-			MetalGpuHeap* heapWrapper = nullptr;
-			{
-				Lock lock(mHeapPoolMutex);
-				heapWrapper = mHeapPool.Allocate();
-			}
-
-			heapWrapper->Heap = heap;
-			heapWrapper->Size = sizeInBytes;
-			heapWrapper->MemoryType = createInformation.MemoryType;
-
-			return heapWrapper;
-		}
-
-		void MetalHeapBackend::DestroyHeap(HeapHandle handle)
-		{
-			if (handle == nullptr)
-				return;
-
-			MetalGpuHeap& heap = ToMetalGpuHeap(handle);
-			mResidencySet.Remove(heap.Heap);
-
-			heap.Heap = nullptr;
-			heap.Size = 0;
-			heap.MemoryType = MetalMemoryType::Private;
-
-			Lock lock(mHeapPoolMutex);
-			mHeapPool.Release(&heap);
-		}
-
-		MetalHeapAllocator::MetalHeapAllocator(MetalGpuDevice& device)
-			: mDevice(device), mResidencySet(device.GetMetalDevice()), mBackend(device, mResidencySet)
+		MetalGpuMemoryManager::MetalGpuMemoryManager(MetalGpuDevice& device, IGpuCompletionTracker& frameCompletionTracker)
+			: mDevice(device), mResidencySet(device.GetMetalDevice()), mHeapBackend(device, mResidencySet)
 		{
 			for (u32 memoryTypeIndex = 0; memoryTypeIndex < (u32)MetalMemoryType::Count; memoryTypeIndex++)
 			{
 				const MetalMemoryType memoryType = (MetalMemoryType)memoryTypeIndex;
-				MemoryAllocator::Configuration configuration;
+				GpuMemoryAllocator::Configuration configuration;
 
 				// Resources free their memory only once they retire, so it can be reclaimed immediately
 				configuration.DeferralMode = GpuAllocatorFreeDeferralMode::ResourceLifecycle;
@@ -150,35 +63,135 @@ namespace b3d
 				configuration.MaxEmptyHeapCount = 1;
 				configuration.HeapCreateInfo.MemoryType = memoryType;
 
-				mAllocators[(u32)memoryType] = B3DMakeUnique<MemoryAllocator>(&mBackend, nullptr, configuration);
+				mGpuMemoryAllocators[(u32)memoryType] = B3DMakeUnique<GpuMemoryAllocator>(&mHeapBackend, nullptr, configuration);
+			}
+
+			TGpuTransientHeapPool<MetalHeapBackend>::Configuration transientConfiguration;
+			transientConfiguration.HeapCreateInformation.MemoryType = MetalMemoryType::Private;
+			transientConfiguration.CompletionTracker = &frameCompletionTracker;
+			mTransientHeapPool = AddTransientHeapPool(B3DMakeUnique<TGpuTransientHeapPool<MetalHeapBackend>>(&mHeapBackend, transientConfiguration));
+
+			// Page pool heaps can be mapped to the pages of placement sparse resources with a sparse page size of kGpuPageSize
+			if (device.GetCapabilities().HasCapability(RSC_VIRTUAL_BUFFERS))
+			{
+				TGpuPagePool<MetalHeapBackend>::Configuration pageConfiguration;
+				pageConfiguration.HeapCreateInformation.MemoryType = MetalMemoryType::Private;
+				pageConfiguration.HeapCreateInformation.Flags = MetalHeapFlag::SparsePages;
+				pageConfiguration.CompletionTracker = &frameCompletionTracker;
+				pageConfiguration.MaxEmptyHeapCount = 1;
+				mPagePool = AddPagePool(B3DMakeUnique<TGpuPagePool<MetalHeapBackend>>(&mHeapBackend, pageConfiguration));
 			}
 		}
 
-		MetalHeapAllocator::~MetalHeapAllocator()
+		MetalGpuMemoryManager::~MetalGpuMemoryManager()
 		{
-			for (TUnique<MemoryAllocator>& allocator : mAllocators)
-				allocator.reset();
+			// Transient resources are destroyed with the GpuWorkContexts that cache them, before the device
+			DestroyPools();
+
+			// Allocators and scratch page pools own the native heaps, so destroy them before their heap backend, a member that outlives
+			// them
+			for (TUnique<GpuMemoryAllocator>& allocator : mGpuMemoryAllocators)
+			{
+				if (allocator != nullptr)
+				{
+					allocator->ReclaimUnused(true);
+					allocator.reset();
+				}
+			}
 
 			for (TUnique<LinearPagePool>& pagePool : mLinearPagePools)
 				pagePool.reset();
 		}
 
-		MetalMemoryType MetalHeapAllocator::GetBufferMemoryType(const GpuBufferInformation& information)
+		MetalMemoryType MetalGpuMemoryManager::GetBufferMemoryType(const GpuBufferInformation& information)
 		{
 			return MetalUtility::GetBufferStorageMode(information) == MTLStorageModeShared
 				? MetalMemoryType::Shared
 				: MetalMemoryType::Private;
 		}
 
-		IGpuAllocator& MetalHeapAllocator::GetGpuMemoryAllocator(MetalMemoryType memoryType)
+		GpuMemoryRequirements MetalGpuMemoryManager::GetMemoryRequirements(const TextureCreateInformation& createInformation) const
 		{
-			B3D_ASSERT(memoryType < MetalMemoryType::Count);
-			B3D_ASSERT(mAllocators[(u32)memoryType] != nullptr);
+			id<MTLDevice> device = mDevice.GetMetalDevice();
+			MTLTextureDescriptor* descriptor = MetalTexture::CreateDescriptor(device, TextureProperties(createInformation));
+			if (descriptor == nil)
+			{
+				GpuMemoryRequirements output;
+				output.MemoryType = GpuMemoryType::Unsupported();
+				return output;
+			}
 
-			return *mAllocators[(u32)memoryType];
+			if (createInformation.Usage.IsSet(TextureUsageFlag::Virtual))
+			{
+				GpuMemoryRequirements output;
+				output.MemoryType = ToGpuMemoryType(MetalMemoryType::Private);
+				return output;
+			}
+
+			GpuMemoryRequirements output;
+
+			const MetalMemoryType memoryType = GetStorageModeMemoryType(descriptor.storageMode);
+			if (device == nil || memoryType >= MetalMemoryType::Count)
+			{
+				output.MemoryType = GpuMemoryType::Unsupported();
+				return output;
+			}
+
+			const MTLSizeAndAlign sizeAndAlign = [device heapTextureSizeAndAlignWithDescriptor:descriptor];
+			output.MemoryType = ToGpuMemoryType(memoryType);
+			output.Size = sizeAndAlign.size;
+			output.Alignment = sizeAndAlign.align;
+
+			return output;
 		}
 
-		MetalHeapAllocator::LinearPagePool& MetalHeapAllocator::GetOrCreateLinearPagePool(MetalMemoryType memoryType)
+		GpuMemoryRequirements MetalGpuMemoryManager::GetMemoryRequirements(const GpuBufferCreateInformation& createInformation) const
+		{
+			// Metal disallows zero-length buffers; clamp to a small minimum
+			u64 size = b3d::GpuBuffer::CalculateTotalBufferSize(createInformation, mDevice);
+			if (size == 0)
+				size = 64;
+
+			const MetalMemoryType memoryType = GetBufferMemoryType(createInformation);
+
+			GpuMemoryRequirements output;
+			output.MemoryType = ToGpuMemoryType(memoryType);
+
+			id<MTLDevice> device = mDevice.GetMetalDevice();
+			if (device == nil)
+			{
+				output.MemoryType = GpuMemoryType::Unsupported();
+				return output;
+			}
+
+			const MTLResourceOptions options = MetalUtility::GetResourceOptions(GetMemoryTypeStorageMode(memoryType));
+			const MTLSizeAndAlign sizeAndAlign = [device heapBufferSizeAndAlignWithLength:size options:options];
+			output.Size = sizeAndAlign.size;
+			output.Alignment = sizeAndAlign.align;
+
+			return output;
+		}
+
+		IGpuAllocator& MetalGpuMemoryManager::GetPersistentAllocator(GpuMemoryType memoryType)
+		{
+			return GetGpuMemoryAllocator(ToMetalMemoryType(memoryType));
+		}
+
+		void MetalGpuMemoryManager::GetPersistentAllocators(TArray<IGpuAllocator*>& outAllocators)
+		{
+			for (u32 memoryTypeIndex = 0; memoryTypeIndex < (u32)MetalMemoryType::Count; memoryTypeIndex++)
+				outAllocators.Add(&GetGpuMemoryAllocator((MetalMemoryType)memoryTypeIndex));
+		}
+
+		IGpuAllocator& MetalGpuMemoryManager::GetGpuMemoryAllocator(MetalMemoryType memoryType)
+		{
+			B3D_ASSERT(memoryType < MetalMemoryType::Count);
+			B3D_ASSERT(mGpuMemoryAllocators[(u32)memoryType] != nullptr);
+
+			return *mGpuMemoryAllocators[(u32)memoryType];
+		}
+
+		MetalGpuMemoryManager::LinearPagePool& MetalGpuMemoryManager::GetOrCreateLinearPagePool(MetalMemoryType memoryType)
 		{
 			B3D_ASSERT(memoryType < MetalMemoryType::Count);
 
@@ -192,88 +205,39 @@ namespace b3d
 			configuration.MaxRetainedPages = 4;
 			configuration.HeapCreateInfo.MemoryType = memoryType;
 
-			pagePool = B3DMakeUnique<LinearPagePool>(&mBackend, configuration);
+			pagePool = B3DMakeUnique<LinearPagePool>(&mHeapBackend, configuration);
 			return *pagePool;
 		}
 
-		TUnique<IGpuAllocator> MetalHeapAllocator::CreateScratchAllocator(MetalMemoryType memoryType, IGpuCompletionTracker& completionTracker, GpuScratchAllocatorFlags flags)
+		TUnique<IGpuAllocator> MetalGpuMemoryManager::CreateScratchAllocator(GpuMemoryType memoryType, IGpuCompletionTracker& completionTracker, GpuScratchAllocatorFlags flags)
 		{
-			if (memoryType >= MetalMemoryType::Count)
+			const MetalMemoryType metalMemoryType = ToMetalMemoryType(memoryType);
+			if (metalMemoryType >= MetalMemoryType::Count)
 				return nullptr;
 
-			LinearPagePool& pagePool = GetOrCreateLinearPagePool(memoryType);
+			LinearPagePool& pagePool = GetOrCreateLinearPagePool(metalMemoryType);
 
 			ScratchAllocator::Configuration configuration;
 			configuration.PageSize = pagePool.GetPageSize();
-			configuration.HeapCreateInfo.MemoryType = memoryType;
+			configuration.HeapCreateInfo.MemoryType = metalMemoryType;
 
 			if (flags.IsSet(GpuScratchAllocatorFlag::ThreadSafe))
-				return B3DMakeUnique<ThreadSafeScratchAllocator>(&mBackend, &completionTracker, configuration, &pagePool);
+				return B3DMakeUnique<ThreadSafeScratchAllocator>(&mHeapBackend, &completionTracker, configuration, &pagePool);
 
-			return B3DMakeUnique<ScratchAllocator>(&mBackend, &completionTracker, configuration, &pagePool);
+			return B3DMakeUnique<ScratchAllocator>(&mHeapBackend, &completionTracker, configuration, &pagePool);
 		}
 
-		TUnique<IGpuTransientHeapPool> MetalHeapAllocator::CreateTransientHeapPool(IGpuCompletionTracker& completionTracker)
+		IGpuTransientHeapPool* MetalGpuMemoryManager::GetTransientHeapPool(GpuMemoryType memoryType)
 		{
-			TGpuTransientHeapPool<MetalHeapBackend>::Configuration configuration;
-			configuration.HeapCreateInformation.MemoryType = MetalMemoryType::Private;
-			configuration.CompletionTracker = &completionTracker;
-
-			return B3DMakeUnique<TGpuTransientHeapPool<MetalHeapBackend>>(&mBackend, configuration);
+			return ToMetalMemoryType(memoryType) == MetalMemoryType::Private ? mTransientHeapPool : nullptr;
 		}
 
-		TUnique<IGpuPagePool> MetalHeapAllocator::CreatePagePool(IGpuCompletionTracker& completionTracker)
+		IGpuPagePool* MetalGpuMemoryManager::GetPagePool(GpuMemoryType memoryType)
 		{
-			TGpuPagePool<MetalHeapBackend>::Configuration configuration;
-			configuration.HeapCreateInformation.MemoryType = MetalMemoryType::Private;
-			configuration.HeapCreateInformation.Flags = MetalHeapFlag::SparsePages;
-			configuration.CompletionTracker = &completionTracker;
-			configuration.MaxEmptyHeapCount = 1;
-
-			return B3DMakeUnique<TGpuPagePool<MetalHeapBackend>>(&mBackend, configuration);
+			return ToMetalMemoryType(memoryType) == MetalMemoryType::Private ? mPagePool : nullptr;
 		}
 
-		GpuMemoryRequirements MetalHeapAllocator::GetBufferMemoryRequirements(u64 length, MetalMemoryType memoryType) const
-		{
-			GpuMemoryRequirements output;
-			output.MemoryType = (u32)memoryType;
-
-			id<MTLDevice> device = mDevice.GetMetalDevice();
-			if (device == nil || memoryType >= MetalMemoryType::Count)
-			{
-				output.MemoryType = GpuMemoryRequirements::kUnsupportedMemoryType;
-				return output;
-			}
-
-			const MTLResourceOptions options = MetalUtility::GetResourceOptions(GetMemoryTypeStorageMode(memoryType));
-			const MTLSizeAndAlign sizeAndAlign = [device heapBufferSizeAndAlignWithLength:length options:options];
-			output.Size = sizeAndAlign.size;
-			output.Alignment = sizeAndAlign.align;
-
-			return output;
-		}
-
-		GpuMemoryRequirements MetalHeapAllocator::GetTextureMemoryRequirements(MTLTextureDescriptor* descriptor) const
-		{
-			GpuMemoryRequirements output;
-
-			id<MTLDevice> device = mDevice.GetMetalDevice();
-			const MetalMemoryType memoryType = descriptor != nil ? GetStorageModeMemoryType(descriptor.storageMode) : MetalMemoryType::Count;
-			if (device == nil || memoryType >= MetalMemoryType::Count)
-			{
-				output.MemoryType = GpuMemoryRequirements::kUnsupportedMemoryType;
-				return output;
-			}
-
-			const MTLSizeAndAlign sizeAndAlign = [device heapTextureSizeAndAlignWithDescriptor:descriptor];
-			output.MemoryType = (u32)memoryType;
-			output.Size = sizeAndAlign.size;
-			output.Alignment = sizeAndAlign.align;
-
-			return output;
-		}
-
-		id<MTLBuffer> MetalHeapAllocator::AllocateBuffer(u64 length, MetalMemoryType memoryType, const GpuAllocation& requestedAllocation, GpuAllocation& outAllocation)
+		id<MTLBuffer> MetalGpuMemoryManager::CreateBuffer(u64 length, MetalMemoryType memoryType, const GpuAllocation& requestedAllocation, GpuAllocation& outAllocation)
 		{
 			outAllocation.Reset();
 
@@ -322,7 +286,7 @@ namespace b3d
 				allocator.FreeAndReclaim(allocation);
 			}
 
-			if (&allocator != mAllocators[(u32)memoryType].get())
+			if (&allocator != mGpuMemoryAllocators[(u32)memoryType].get())
 				return nil;
 
 			id<MTLBuffer> buffer = [device newBufferWithLength:length options:options];
@@ -331,7 +295,7 @@ namespace b3d
 			return buffer;
 		}
 
-		id<MTLTexture> MetalHeapAllocator::AllocateTexture(MTLTextureDescriptor* descriptor, const GpuAllocation& requestedAllocation, GpuAllocation& outAllocation)
+		id<MTLTexture> MetalGpuMemoryManager::CreateTexture(MTLTextureDescriptor* descriptor, const GpuAllocation& requestedAllocation, GpuAllocation& outAllocation)
 		{
 			outAllocation.Reset();
 
@@ -385,16 +349,16 @@ namespace b3d
 				allocator.FreeAndReclaim(allocation);
 			}
 
-			if (&allocator != mAllocators[(u32)memoryType].get())
+			if (&allocator != mGpuMemoryAllocators[(u32)memoryType].get())
 				return nil;
 
 			id<MTLTexture> texture = [device newTextureWithDescriptor:descriptor];
 			mResidencySet.Add(texture);
-			
+
 			return texture;
 		}
 
-		id<MTLAccelerationStructure> MetalHeapAllocator::AllocateAccelerationStructure(u64 size, GpuAllocation& outAllocation)
+		id<MTLAccelerationStructure> MetalGpuMemoryManager::CreateAccelerationStructure(u64 size, GpuAllocation& outAllocation)
 		{
 			outAllocation.Reset();
 
@@ -402,7 +366,7 @@ namespace b3d
 			if (device == nil || size == 0)
 				return nil;
 
-			IGpuAllocator& allocator = *mAllocators[(u32)MetalMemoryType::Private];
+			IGpuAllocator& allocator = *mGpuMemoryAllocators[(u32)MetalMemoryType::Private];
 			const MTLSizeAndAlign sizeAndAlign = [device heapAccelerationStructureSizeAndAlignWithSize:size];
 
 			GpuAllocation allocation;
@@ -426,7 +390,7 @@ namespace b3d
 			return accelerationStructure;
 		}
 
-		void MetalHeapAllocator::Free(id<MTLResource> resource, GpuAllocation& allocation)
+		void MetalGpuMemoryManager::FreeMemory(id<MTLResource> resource, GpuAllocation& allocation)
 		{
 			if (!allocation.HasMemory())
 			{
@@ -441,7 +405,7 @@ namespace b3d
 				allocation.Allocator->Free(allocation);
 		}
 
-		void MetalHeapAllocator::AddHeapAttachmentResidency(id<MTLTexture> texture)
+		void MetalGpuMemoryManager::AddHeapAttachmentResidency(id<MTLTexture> texture)
 		{
 			// The heap's residency covers the texture, but the validation layer warns about attachments that are not resident
 			// themselves

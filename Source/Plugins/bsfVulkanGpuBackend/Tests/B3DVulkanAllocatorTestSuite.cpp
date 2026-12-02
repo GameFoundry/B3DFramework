@@ -28,7 +28,7 @@ namespace
 	/**
 	 * Builds a configuration matching the device's per-memory-type allocator default — initial heap
 	 * size depends on whether the type is purely DEVICE_LOCAL or also HOST_VISIBLE, with the same
-	 * sizes used in VulkanGpuDevice::GetOrCreateGpuMemoryAllocator. Tests build their own allocator
+	 * sizes used in VulkanGpuMemoryManager::GetOrCreateGpuMemoryAllocator. Tests build their own allocator
 	 * (rather than invoking the device's lazy slot) so they can run without depending on the
 	 * device's internal symbol exports.
 	 */
@@ -88,7 +88,7 @@ void VulkanAllocatorTestSuite::TestHostVisibleHeapCreateAndDestroy()
 	if (device == nullptr)
 		return;
 
-	VulkanHeapBackend& backend = device->GetHeapBackend();
+	VulkanHeapBackend& backend = device->GetMemoryManager().GetHeapBackend();
 
 	constexpr u64 kHeapSize = 1ull << 20;
 
@@ -121,7 +121,7 @@ void VulkanAllocatorTestSuite::TestDeviceLocalHeapCreateAndDestroy()
 	if (device == nullptr)
 		return;
 
-	VulkanHeapBackend& backend = device->GetHeapBackend();
+	VulkanHeapBackend& backend = device->GetMemoryManager().GetHeapBackend();
 
 	constexpr u64 kHeapSize = 1ull << 20;
 
@@ -147,7 +147,8 @@ void VulkanAllocatorTestSuite::TestAllocateAndFreeHostVisibleBuffer()
 	if (device == nullptr)
 		return;
 
-	const VkPhysicalDeviceMemoryProperties& memProps = device->GetMemoryProperties();
+	VulkanGpuMemoryManager& memoryManager = device->GetMemoryManager();
+	const VkPhysicalDeviceMemoryProperties& memProps = memoryManager.GetMemoryProperties();
 
 	// Create a transient buffer; 4 KiB, host-visible, transfer-src.
 	constexpr VkDeviceSize kSize = 4096;
@@ -168,7 +169,7 @@ void VulkanAllocatorTestSuite::TestAllocateAndFreeHostVisibleBuffer()
 	B3D_TEST_ASSERT(memoryTypeIndex != VK_MAX_MEMORY_TYPES)
 
 	auto config = BuildAllocatorConfig(memProps, memoryTypeIndex);
-	TGpuTlsfAllocator<VulkanHeapBackend> allocator(&device->GetHeapBackend(), &render::GetRenderer()->GetFrameCompletionTracker(), config);
+	TGpuTlsfAllocator<VulkanHeapBackend> allocator(&memoryManager.GetHeapBackend(), &render::GetRenderer()->GetFrameCompletionTracker(), config);
 
 	GpuAllocation allocation;
 	const bool ok = allocator.TryAllocate(requirements.size, (u32)requirements.alignment, allocation);
@@ -197,7 +198,8 @@ void VulkanAllocatorTestSuite::TestAllocateAndFreeDeviceLocalImage()
 	if (device == nullptr)
 		return;
 
-	const VkPhysicalDeviceMemoryProperties& memProps = device->GetMemoryProperties();
+	VulkanGpuMemoryManager& memoryManager = device->GetMemoryManager();
+	const VkPhysicalDeviceMemoryProperties& memProps = memoryManager.GetMemoryProperties();
 
 	VkImageCreateInfo imageCI = {};
 	imageCI.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
@@ -223,7 +225,7 @@ void VulkanAllocatorTestSuite::TestAllocateAndFreeDeviceLocalImage()
 	B3D_TEST_ASSERT(memoryTypeIndex != VK_MAX_MEMORY_TYPES)
 
 	auto config = BuildAllocatorConfig(memProps, memoryTypeIndex);
-	TGpuTlsfAllocator<VulkanHeapBackend> allocator(&device->GetHeapBackend(), &render::GetRenderer()->GetFrameCompletionTracker(), config);
+	TGpuTlsfAllocator<VulkanHeapBackend> allocator(&memoryManager.GetHeapBackend(), &render::GetRenderer()->GetFrameCompletionTracker(), config);
 
 	GpuAllocation allocation;
 	const bool ok = allocator.TryAllocate(requirements.size, (u32)requirements.alignment, allocation);
@@ -245,7 +247,8 @@ void VulkanAllocatorTestSuite::TestBufferHeapGrowth()
 	if (device == nullptr)
 		return;
 
-	const VkPhysicalDeviceMemoryProperties& memProps = device->GetMemoryProperties();
+	VulkanGpuMemoryManager& memoryManager = device->GetMemoryManager();
+	const VkPhysicalDeviceMemoryProperties& memProps = memoryManager.GetMemoryProperties();
 
 	// Probe a representative buffer to discover an acceptable memory type.
 	VkBufferCreateInfo probeCI = {};
@@ -271,7 +274,7 @@ void VulkanAllocatorTestSuite::TestBufferHeapGrowth()
 	config.InitialHeapSize = 4ull * 1024 * 1024;
 	config.MaxHeapSize = 16ull * 1024 * 1024;
 
-	TGpuTlsfAllocator<VulkanHeapBackend> allocator(&device->GetHeapBackend(), &render::GetRenderer()->GetFrameCompletionTracker(), config);
+	TGpuTlsfAllocator<VulkanHeapBackend> allocator(&memoryManager.GetHeapBackend(), &render::GetRenderer()->GetFrameCompletionTracker(), config);
 
 	// Allocate enough 1 MiB chunks to exceed the 4 MiB initial heap and force a second heap.
 	constexpr u32 kAllocCount = 6;
@@ -296,7 +299,7 @@ void VulkanAllocatorTestSuite::TestDepthStencilUsesDeviceLocal()
 	if (device == nullptr)
 		return;
 
-	const VkPhysicalDeviceMemoryProperties& memProps = device->GetMemoryProperties();
+	const VkPhysicalDeviceMemoryProperties& memProps = device->GetMemoryManager().GetMemoryProperties();
 
 	VkImageCreateInfo imageCI = {};
 	imageCI.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
@@ -340,12 +343,13 @@ void VulkanAllocatorTestSuite::TestBuffersAndOptimalImagesUseSeparatePersistentH
 	textureInformation.Format = PF_RGBA8;
 	textureInformation.Usage = TextureUsageFlag::Default;
 
-	const GpuMemoryRequirements bufferRequirements = device->GetMemoryRequirements(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), 64));
-	const GpuMemoryRequirements textureRequirements = device->GetMemoryRequirements(textureInformation);
+	VulkanGpuMemoryManager& memoryManager = device->GetMemoryManager();
+	const GpuMemoryRequirements bufferRequirements = memoryManager.GetMemoryRequirements(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), 64));
+	const GpuMemoryRequirements textureRequirements = memoryManager.GetMemoryRequirements(textureInformation);
 	B3D_TEST_ASSERT(bufferRequirements.MemoryType != textureRequirements.MemoryType)
 
-	IGpuAllocator& bufferAllocator = device->GetPersistentAllocator(bufferRequirements.MemoryType);
-	IGpuAllocator& textureAllocator = device->GetPersistentAllocator(textureRequirements.MemoryType);
+	IGpuAllocator& bufferAllocator = memoryManager.GetPersistentAllocator(bufferRequirements.MemoryType);
+	IGpuAllocator& textureAllocator = memoryManager.GetPersistentAllocator(textureRequirements.MemoryType);
 	B3D_TEST_ASSERT(&bufferAllocator != &textureAllocator)
 
 	GpuAllocation bufferAllocation;
@@ -365,19 +369,20 @@ void VulkanAllocatorTestSuite::TestCpuWrittenBufferPlacement()
 		return;
 
 	const GpuDeviceCapabilities& capabilities = device->GetCapabilities();
-	const VkPhysicalDeviceMemoryProperties& memoryProperties = device->GetMemoryProperties();
+	VulkanGpuMemoryManager& memoryManager = device->GetMemoryManager();
+	const VkPhysicalDeviceMemoryProperties& memoryProperties = memoryManager.GetMemoryProperties();
 
-	const GpuMemoryRequirements requirements = device->GetMemoryRequirements(GpuBufferCreateInformation::CreateUniform(256));
+	const GpuMemoryRequirements requirements = memoryManager.GetMemoryRequirements(GpuBufferCreateInformation::CreateUniform(256));
 	const VkMemoryType& memoryType = memoryProperties.memoryTypes[VulkanMemoryType::Decode(requirements.MemoryType).Index];
 	B3D_TEST_ASSERT((memoryType.propertyFlags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) != 0)
 
 	const bool isDeviceLocal = (memoryType.propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) != 0;
 	const bool isUnified = capabilities.HasCapability(RSC_UNIFIED_MEMORY);
-	B3D_TEST_ASSERT(isDeviceLocal == (device->HasFullSpeedMappableGpuMemory() || isUnified))
+	B3D_TEST_ASSERT(isDeviceLocal == (memoryManager.HasFullSpeedMappableGpuMemory() || isUnified))
 
 	// Mappable GPU memory of a discrete GPU is Resizable BAR, which covers all of it. Integrated GPUs can keep their device-local,
 	// host-visible memory in a heap smaller than the largest one.
-	B3D_TEST_ASSERT(isUnified || device->HasFullSpeedMappableGpuMemory() == capabilities.HasCapability(RSC_RESIZABLE_BAR))
+	B3D_TEST_ASSERT(isUnified || memoryManager.HasFullSpeedMappableGpuMemory() == capabilities.HasCapability(RSC_RESIZABLE_BAR))
 	if (capabilities.HasCapability(RSC_RESIZABLE_BAR))
 	{
 		u64 largestLocalHeapSize = 0;
@@ -398,13 +403,14 @@ void VulkanAllocatorTestSuite::TestGpuReadBufferPlacement()
 		return;
 
 	const GpuDeviceCapabilities& capabilities = device->GetCapabilities();
-	const bool hasFullSpeedMappableMemory = device->HasFullSpeedMappableGpuMemory();
+	VulkanGpuMemoryManager& memoryManager = device->GetMemoryManager();
+	const bool hasFullSpeedMappableMemory = memoryManager.HasFullSpeedMappableGpuMemory();
 	B3D_TEST_ASSERT(!hasFullSpeedMappableMemory || capabilities.HasCapability(RSC_UNIFIED_MEMORY) || capabilities.HasCapability(RSC_RESIZABLE_BAR))
 
-	const VkPhysicalDeviceMemoryProperties& memoryProperties = device->GetMemoryProperties();
-	const auto fnGetMemoryType = [device](GpuBufferMemory memory, GpuBufferFlags flags)
+	const VkPhysicalDeviceMemoryProperties& memoryProperties = memoryManager.GetMemoryProperties();
+	const auto fnGetMemoryType = [&memoryManager](GpuBufferMemory memory, GpuBufferFlags flags)
 	{
-		return VulkanMemoryType::Decode(device->GetMemoryRequirements(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), 64, flags, memory)).MemoryType);
+		return VulkanMemoryType::Decode(memoryManager.GetMemoryRequirements(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), 64, flags, memory)).MemoryType);
 	};
 
 	const auto fnGetMemoryTypeFlags = [&memoryProperties](const VulkanMemoryType& memoryType)

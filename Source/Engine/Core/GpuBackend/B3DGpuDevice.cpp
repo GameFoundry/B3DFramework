@@ -17,8 +17,6 @@
 #include "GpuBackend/B3DGpuTransferQueue.h"
 #include "GpuBackend/B3DGpuVertexInputManager.h"
 #include "GpuBackend/Allocators/B3DGpuResource.h"
-#include "GpuBackend/Allocators/B3DGpuPagePool.h"
-#include "GpuBackend/Allocators/B3DGpuTransientHeapPool.h"
 #include "Material/B3DShaderCompiler.h"
 #include "CoreObject/B3DRenderThread.h"
 
@@ -33,8 +31,7 @@ GpuDevice::GpuDevice()
 GpuDevice::~GpuDevice()
 {
 	B3D_ASSERT(mPageMappingQueue == nullptr && "The backend must destroy its page mapping queue before its native device.");
-	B3D_ASSERT(mTransientHeapPools.Empty() && "The backend must destroy its transient heap pools before its heap backends.");
-	B3D_ASSERT(mPagePools.Empty() && "The backend must destroy its page pools before its heap backends.");
+	B3D_ASSERT(mMemoryManager == nullptr && "The backend must destroy its memory manager before its native device.");
 	B3D_ASSERT(mVertexInputManager == nullptr && "The backend must destroy its vertex input manager before its resource manager.");
 	B3D_ASSERT(mBindlessHeaps == nullptr && "The backend must destroy the bindless heaps before its native heaps.");
 	B3D_ASSERT(mPendingUnpins.Empty() && "The backend must release the unpinned resources before its resource manager.");
@@ -64,28 +61,6 @@ TShared<GpuProgramBytecode> GpuDevice::CompileGpuProgramBytecode(const GpuProgra
 	return bytecodeCompiler->CompileBytecode(createInformation);
 }
 
-TUnique<IGpuAllocator> GpuDevice::CreateScratchAllocator(u32 /*memoryType*/, IGpuCompletionTracker& /*completionTracker*/, GpuScratchAllocatorFlags /*flags*/)
-{
-	// Default: context-owned scratch allocation is unsupported. Backends that support it override this.
-	return nullptr;
-}
-
-IGpuTransientHeapPool* GpuDevice::GetTransientHeapPool(u32 /*memoryType*/)
-{
-	// Default: transient resources use persistent memory. Backends that support aliasing override this.
-	return nullptr;
-}
-
-TArrayView<IGpuTransientHeapPool* const> GpuDevice::GetTransientHeapPools() const
-{
-	return TArrayView<IGpuTransientHeapPool* const>(mTransientHeapPools.Data(), mTransientHeapPools.Size());
-}
-
-IGpuPagePool* GpuDevice::GetPagePool(u32 /*memoryType*/)
-{
-	return nullptr;
-}
-
 void GpuDevice::FlushPageMappings()
 {
 	mPageMappingQueue->Flush();
@@ -108,11 +83,7 @@ void GpuDevice::EndFrame()
 	// Signal end-of-frame to the submit thread. This blocks until the previous frame's resources are safe to reuse.
 	mSubmitThread->QueueEndFrameAndWaitForPreviousFrame();
 
-	for(IGpuTransientHeapPool* pool : mTransientHeapPools)
-		pool->ReclaimUnused();
-
-	for(IGpuPagePool* pool : mPagePools)
-		pool->ReclaimUnused();
+	mMemoryManager->ReclaimUnusedMemory();
 
 	mFrameCompletionTracker.AdvanceFrame();
 
@@ -205,38 +176,6 @@ u32 GpuDevice::EvictUnusedSamplerStates()
 	return (u32)evictedSamplerStates.Size();
 }
 
-IGpuTransientHeapPool* GpuDevice::AddTransientHeapPool(TUnique<IGpuTransientHeapPool> pool)
-{
-	B3D_ASSERT(pool != nullptr);
-
-	mTransientHeapPools.Add(pool.release());
-	return mTransientHeapPools.Back();
-}
-
-void GpuDevice::DestroyTransientHeapPools()
-{
-	for(IGpuTransientHeapPool* pool : mTransientHeapPools)
-		B3DDelete(pool);
-
-	mTransientHeapPools.Clear();
-}
-
-IGpuPagePool* GpuDevice::AddPagePool(TUnique<IGpuPagePool> pool)
-{
-	B3D_ASSERT(pool != nullptr);
-
-	mPagePools.Add(pool.release());
-	return mPagePools.Back();
-}
-
-void GpuDevice::DestroyPagePools()
-{
-	for(IGpuPagePool* pool : mPagePools)
-		B3DDelete(pool);
-
-	mPagePools.Clear();
-}
-
 TShared<render::GpuSplitBarrier> GpuDevice::CreateSplitBarrier(TOptional<GpuQueueType> releaseQueue, TOptional<GpuQueueType> acquireQueue)
 {
 	return B3DMakeShared<render::GpuSplitBarrier>(releaseQueue, acquireQueue);
@@ -256,7 +195,7 @@ namespace
 		if(!B3D_ENSURE_LOG(!flags.IsSet(GpuObjectCreateFlag::Aliased) || allocation.HasMemory(), "Only a GPU resource created at a fixed memory location can be aliased."))
 			return false;
 
-		if(memoryRequirements.MemoryType == GpuMemoryRequirements::kUnsupportedMemoryType)
+		if(!memoryRequirements.MemoryType.IsSupported())
 			return false;
 
 		if(!allocation.HasMemory())
@@ -377,11 +316,11 @@ TShared<render::Texture> GpuDevice::CreateTexture(const TextureCreateInformation
 		return CreateTextureInternal(createInformation, GpuAllocation(), flags);
 	}
 
-	const GpuMemoryRequirements memoryRequirements = GetMemoryRequirements(createInformation);
-	if(memoryRequirements.MemoryType == GpuMemoryRequirements::kUnsupportedMemoryType)
+	const GpuMemoryRequirements memoryRequirements = mMemoryManager->GetMemoryRequirements(createInformation);
+	if(!memoryRequirements.MemoryType.IsSupported())
 		return nullptr;
 
-	const GpuAllocation allocation = GpuAllocation::CreatePending(GetPersistentAllocator(memoryRequirements.MemoryType));
+	const GpuAllocation allocation = GpuAllocation::CreatePending(mMemoryManager->GetPersistentAllocator(memoryRequirements.MemoryType));
 	if(!ValidateResourceAllocation(allocation, memoryRequirements, flags))
 		return nullptr;
 
@@ -396,7 +335,7 @@ TShared<render::Texture> GpuDevice::CreateTexture(const TextureCreateInformation
 	if(!B3D_ENSURE_LOG(!createInformation.Usage.IsSet(TextureUsageFlag::Virtual), "Cannot create virtual texture '{0}' at an allocation. Its memory is mapped by page.", createInformation.Name))
 		return nullptr;
 
-	if(!ValidateResourceAllocation(allocation, GetMemoryRequirements(createInformation), flags))
+	if(!ValidateResourceAllocation(allocation, mMemoryManager->GetMemoryRequirements(createInformation), flags))
 		return nullptr;
 
 	if(!ValidateTexture(*this, createInformation, flags))
@@ -411,20 +350,20 @@ TShared<render::GpuBuffer> GpuDevice::CreateGpuBuffer(const GpuBufferCreateInfor
 	if(!ValidateGpuBuffer(*this, createInformation, flags))
 		return nullptr;
 
-	const GpuMemoryRequirements memoryRequirements = GetMemoryRequirements(createInformation);
-	if(memoryRequirements.MemoryType == GpuMemoryRequirements::kUnsupportedMemoryType)
+	const GpuMemoryRequirements memoryRequirements = mMemoryManager->GetMemoryRequirements(createInformation);
+	if(!memoryRequirements.MemoryType.IsSupported())
 		return nullptr;
 
 	// A virtual buffer is created without memory, and its pages are mapped later
 	if(createInformation.Flags.IsSet(GpuBufferFlag::Virtual))
 	{
-		if(!B3D_ENSURE_LOG(GetPagePool(memoryRequirements.MemoryType) != nullptr, "The GPU device has no page pool for virtual buffers."))
+		if(!B3D_ENSURE_LOG(mMemoryManager->GetPagePool(memoryRequirements.MemoryType) != nullptr, "The GPU device has no page pool for virtual buffers."))
 			return nullptr;
 
 		return CreateGpuBufferInternal(createInformation, GpuAllocation(), flags);
 	}
 
-	const GpuAllocation allocation = GpuAllocation::CreatePending(GetPersistentAllocator(memoryRequirements.MemoryType));
+	const GpuAllocation allocation = GpuAllocation::CreatePending(mMemoryManager->GetPersistentAllocator(memoryRequirements.MemoryType));
 	if(!ValidateResourceAllocation(allocation, memoryRequirements, flags))
 		return nullptr;
 
@@ -440,7 +379,7 @@ TShared<render::GpuBuffer> GpuDevice::CreateGpuBuffer(const GpuBufferCreateInfor
 	if(!ValidateGpuBuffer(*this, createInformation, flags))
 		return nullptr;
 
-	if(!ValidateResourceAllocation(allocation, GetMemoryRequirements(createInformation), flags))
+	if(!ValidateResourceAllocation(allocation, mMemoryManager->GetMemoryRequirements(createInformation), flags))
 		return nullptr;
 
 	return CreateGpuBufferInternal(createInformation, allocation, flags);

@@ -50,7 +50,7 @@ VulkanBuffer::~VulkanBuffer()
 
 	vkDestroyBuffer(device.GetLogical(), mBuffer, gVulkanAllocator);
 
-	device.FreeMemory(mAllocation);
+	device.GetMemoryManager().FreeMemory(mAllocation);
 }
 
 void VulkanBuffer::SetName(const StringView& name)
@@ -70,37 +70,37 @@ void VulkanBuffer::SetName(const StringView& name)
 
 u8* VulkanBuffer::Map(VkDeviceSize offset, VkDeviceSize size, bool isInvalidateRequired) const
 {
-	VulkanGpuDevice& device = mOwner->GetDevice();
+	VulkanGpuMemoryManager& memoryManager = mOwner->GetDevice().GetMemoryManager();
 
 	if(isInvalidateRequired)
-		device.InvalidateMemory(mAllocation, offset, size);
+		memoryManager.InvalidateMemory(mAllocation, offset, size);
 
 	mMappedOffset = offset;
 	mMappedSize = size;
 
-	return device.MapMemory(mAllocation, offset);
+	return memoryManager.MapMemory(mAllocation, offset);
 }
 
 void VulkanBuffer::Unmap(bool isFlushRequired)
 {
-	VulkanGpuDevice& device = mOwner->GetDevice();
+	VulkanGpuMemoryManager& memoryManager = mOwner->GetDevice().GetMemoryManager();
 
-	device.UnmapMemory(mAllocation);
+	memoryManager.UnmapMemory(mAllocation);
 
 	if(isFlushRequired)
-		device.FlushMemory(mAllocation, mMappedOffset, mMappedSize);
+		memoryManager.FlushMemory(mAllocation, mMappedOffset, mMappedSize);
 }
 
 void VulkanBuffer::Flush(VkDeviceSize offset, VkDeviceSize size)
 {
 	VulkanGpuDevice& device = mOwner->GetDevice();
-	device.FlushMemory(mAllocation, offset, size);
+	device.GetMemoryManager().FlushMemory(mAllocation, offset, size);
 }
 
 void VulkanBuffer::Invalidate(VkDeviceSize offset, VkDeviceSize size)
 {
 	VulkanGpuDevice& device = mOwner->GetDevice();
-	device.InvalidateMemory(mAllocation, offset, size);
+	device.GetMemoryManager().InvalidateMemory(mAllocation, offset, size);
 }
 
 VkBufferView VulkanBuffer::GetOrCreateView(VkFormat format)
@@ -278,10 +278,10 @@ void VulkanGpuBuffer::GetMemoryFlags(const VulkanGpuDevice& device, GpuBufferTyp
 		const VulkanMemoryFlags systemMemoryFlags(VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
 			VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | kUnusableFlags);
 
-		switch(GpuBackendUtility::GetBufferPlacement(memory, flags, device.HasFullSpeedMappableGpuMemory()))
+		switch(GpuBackendUtility::GetBufferPlacement(memory, flags, device.GetMemoryManager().HasFullSpeedMappableGpuMemory()))
 		{
 		case GpuBufferPlacement::MappedGpuOrUnmapped:
-			// VulkanGpuDevice::InitializeCapabilities() checks the type these flags pick is mappable at full GPU speed. Near the budget the
+			// VulkanGpuMemoryManager::VulkanGpuMemoryManager() checks the type these flags pick is mappable at full GPU speed. Near the budget the
 			// buffers are better unmapped than read by the GPU from system memory.
 			outMemoryFlags = VulkanMemoryFlags(VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
 			outFallbackMemoryFlags = VulkanMemoryFlags(VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 0, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | kUnusableFlags);
@@ -353,7 +353,7 @@ VulkanBuffer* VulkanGpuBuffer::CreateBuffer(VulkanGpuDevice& device, u32 size, b
 	}
 
 	GpuAllocation allocation;
-	VulkanBuffer* const vulkanBuffer = device.CreateBuffer(info, requestedAllocation, allocation);
+	VulkanBuffer* const vulkanBuffer = device.GetMemoryManager().CreateBuffer(info, requestedAllocation, allocation);
 	SetCurrentAllocation(allocation);
 
 	if(vulkanBuffer != nullptr)

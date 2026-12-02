@@ -1533,6 +1533,7 @@ namespace b3d::render
 		// share memory.
 		mScope = &mAllocator.BeginScope(mTimeline);
 
+		GpuMemoryManager& memoryManager = mDevice.GetMemoryManager();
 		for(Resource& resource : mResources)
 		{
 			if(resource.Type != ResourceType::Transient || !resource.IsExtracted)
@@ -1542,8 +1543,8 @@ namespace b3d::render
 			{
 				mAllocator.Detach(*resource.Texture);
 
-				const GpuMemoryRequirements memoryRequirements = mDevice.GetMemoryRequirements(resource.TextureInformation);
-				resource.Texture->SetAllocation(GpuAllocation::CreatePending(mDevice.GetPersistentAllocator(memoryRequirements.MemoryType)), GpuObjectCreateFlag::None);
+				const GpuMemoryRequirements memoryRequirements = memoryManager.GetMemoryRequirements(resource.TextureInformation);
+				resource.Texture->SetAllocation(GpuAllocation::CreatePending(memoryManager.GetPersistentAllocator(memoryRequirements.MemoryType)), GpuObjectCreateFlag::None);
 				if(!resource.Texture->IsInitialized())
 					resource.Texture->Initialize();
 			}
@@ -1551,8 +1552,8 @@ namespace b3d::render
 			{
 				mAllocator.Detach(*resource.Buffer);
 
-				const GpuMemoryRequirements memoryRequirements = mDevice.GetMemoryRequirements(resource.BufferInformation);
-				resource.Buffer->SetAllocation(GpuAllocation::CreatePending(mDevice.GetPersistentAllocator(memoryRequirements.MemoryType)), GpuObjectCreateFlag::None);
+				const GpuMemoryRequirements memoryRequirements = memoryManager.GetMemoryRequirements(resource.BufferInformation);
+				resource.Buffer->SetAllocation(GpuAllocation::CreatePending(memoryManager.GetPersistentAllocator(memoryRequirements.MemoryType)), GpuObjectCreateFlag::None);
 				if(!resource.Buffer->IsInitialized())
 					resource.Buffer->Initialize();
 			}

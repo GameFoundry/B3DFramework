@@ -9,13 +9,13 @@
 #include "GpuBackend/B3DGpuBackend.h"
 #include "GpuBackend/B3DGpuTimelineFence.h"
 #include "Allocators/B3DRangeAllocator.h"
+#include "B3DMetalGpuMemoryManager.h"
 
 namespace b3d
 {
 	namespace render
 	{
 		class MetalGpuQueue;
-		class MetalHeapAllocator;
 		class MetalResourceManager;
 		class MetalClearPipeline;
 
@@ -72,10 +72,10 @@ namespace b3d
 			MTLSharedEventListener* GetCompletionListener() const { return mCompletionListener; }
 
 			/**
-			 * Returns the heap allocator that every buffer and texture the GPU accesses must be allocated through. Its residency
+			 * Returns the memory manager that every buffer and texture the GPU accesses must be created through. Its residency
 			 * set, attached to every queue of the device, is what makes their memory resident.
 			 */
-			MetalHeapAllocator& GetHeapAllocator() const { return *mHeapAllocator; }
+			MetalGpuMemoryManager& GetMemoryManager() const { return static_cast<MetalGpuMemoryManager&>(*mMemoryManager); }
 
 			/**
 			 * Returns the device-owned resource manager that mints and tracks the lifetime of the
@@ -141,10 +141,6 @@ namespace b3d
 			void BeginFrame() override;
 
 			TShared<render::GpuCommandBufferPool> CreateGpuCommandBufferPool(const render::GpuCommandBufferPoolCreateInformation& createInformation) override;
-			GpuMemoryRequirements GetMemoryRequirements(const TextureCreateInformation& createInformation) const override;
-			GpuMemoryRequirements GetMemoryRequirements(const GpuBufferCreateInformation& createInformation) const override;
-			IGpuAllocator& GetPersistentAllocator(u32 memoryType) override;
-			void GetPersistentAllocators(TArray<IGpuAllocator*>& outAllocators) override;
 			TShared<GpuQueryPool> CreateQueryPool(const GpuQueryPoolCreateInformation& createInformation) override;
 			TShared<EventQuery> CreateEventQuery() override;
 			TShared<GpuProgram> CreateGpuProgram(const GpuProgramCreateInformation& createInformation, GpuObjectCreateFlags flags = GpuObjectCreateFlag::None) override;
@@ -154,9 +150,6 @@ namespace b3d
 			TShared<GpuPipelineParameterSetLayout> CreateGpuPipelineParameterSetLayout(const GpuProgramParameterDescription& parameterDescription, const TShared<GpuResourceTableLayout>& resourceTableLayout, u32 tableIndex) override;
 			TUnique<GpuParameterSetPool> CreateParameterSetPool(const GpuParameterSetPoolCreateInformation& createInformation) override;
 			TShared<GpuTimelineFence> CreateTimelineFence() override;
-			TUnique<IGpuAllocator> CreateScratchAllocator(u32 memoryType, IGpuCompletionTracker& completionTracker, GpuScratchAllocatorFlags flags) override;
-			IGpuTransientHeapPool* GetTransientHeapPool(u32 memoryType) override;
-			IGpuPagePool* GetPagePool(u32 memoryType) override;
 			bool GetAccelerationStructureSizes(const GpuAccelerationStructureInputs& inputs, GpuAccelerationStructureSizes& outSizes) const override;
 			bool WriteRayTracingInstances(TArrayView<const GpuRayTracingInstance> instances, void* destination) const override;
 			bool WriteAccelerationStructureReferences(TArrayView<const render::GpuAccelerationStructure* const> bottomLevels, void* destination) const override;
@@ -230,14 +223,6 @@ namespace b3d
 
 			/** Frequency of GPU timestamps, in ticks per second. */
 			u64 mTimestampFrequency = 0;
-
-			TUnique<MetalHeapAllocator> mHeapAllocator;
-
-			/** Transient heap pool of the private memory type, owned by GpuDevice. */
-			IGpuTransientHeapPool* mTransientHeapPool = nullptr;
-
-			/** Page pool of the private memory type, owned by GpuDevice. Null without RSC_VIRTUAL_BUFFERS. */
-			IGpuPagePool* mPagePool = nullptr;
 
 			TUnique<MetalResourceManager> mResourceManager;
 			TUnique<MetalClearPipeline> mClearPipeline;

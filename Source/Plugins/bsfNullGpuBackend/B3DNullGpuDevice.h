@@ -8,7 +8,7 @@
 #include "GpuBackend/B3DGpuBackend.h"
 #include "GpuBackend/B3DGpuSubmitThread.h"
 #include "B3DNullResourceManager.h"
-#include "GpuBackend/Allocators/B3DGpuTlsfAllocator.h"
+#include "B3DNullGpuMemoryManager.h"
 
 namespace b3d
 {
@@ -17,29 +17,6 @@ namespace b3d
 		/** @addtogroup NullGpuBackend
 		 *  @{
 		 */
-
-		/** Heap created by NullHeapBackend. It has no backing memory. */
-		struct NullGpuHeap : IGpuHeap
-		{
-			u64 Size = 0; /**< Size of the heap in bytes. */
-		};
-
-		/** Heap backend for the null device. Heaps only exist to give GPU allocations an identity. */
-		class NullHeapBackend
-		{
-		public:
-			using HeapHandle = IGpuHeap*;
-
-			/** Initializer struct for CreateHeap(). The null backend has no heap properties. */
-			struct HeapCreateInformation
-			{ };
-
-			/** Creates a heap of @p sizeInBytes bytes. */
-			HeapHandle CreateHeap(u64 sizeInBytes, const HeapCreateInformation& createInformation);
-
-			/** Destroys a heap previously created with CreateHeap(). */
-			void DestroyHeap(HeapHandle handle);
-		};
 
 		/**
 		 * Represents a single null GPU device.
@@ -76,12 +53,6 @@ namespace b3d
 			void BeginFrame() override {}
 
 			TShared<render::GpuCommandBufferPool> CreateGpuCommandBufferPool(const render::GpuCommandBufferPoolCreateInformation& createInformation) override;
-			GpuMemoryRequirements GetMemoryRequirements(const TextureCreateInformation& createInformation) const override;
-			GpuMemoryRequirements GetMemoryRequirements(const GpuBufferCreateInformation& createInformation) const override;
-			IGpuAllocator& GetPersistentAllocator(u32 memoryType) override;
-			void GetPersistentAllocators(TArray<IGpuAllocator*>& outAllocators) override { outAllocators.Add(mPersistentAllocator.get()); }
-			IGpuTransientHeapPool* GetTransientHeapPool(u32 memoryType) override;
-			IGpuPagePool* GetPagePool(u32 memoryType) override;
 			TShared<GpuQueryPool> CreateQueryPool(const GpuQueryPoolCreateInformation& createInformation) override;
 			TShared<EventQuery> CreateEventQuery() override;
 			TShared<GpuProgram> CreateGpuProgram(const GpuProgramCreateInformation& createInformation, GpuObjectCreateFlags flags = GpuObjectCreateFlag::None) override;
@@ -100,6 +71,9 @@ namespace b3d
 
 			/** Returns the manager that owns the native resources of the device's buffers and textures. */
 			NullResourceManager& GetResourceManager() { return mResourceManager; }
+
+			/** Returns the manager that owns the device's GPU memory. */
+			NullGpuMemoryManager& GetMemoryManager() const { return static_cast<NullGpuMemoryManager&>(*mMemoryManager); }
 
 			/**
 			 * Returns the page layout of a virtual texture described by @p properties, using the standard tile shapes, or false if the device
@@ -144,15 +118,8 @@ namespace b3d
 			QueueInfo mQueueInfos[GQT_COUNT];
 			GpuDeviceCapabilities mCapabilities;
 			TShared<VideoModeInfo> mVideoModeInfo;
-
-			NullHeapBackend mHeapBackend;
-			TUnique<TGpuTlsfAllocator<NullHeapBackend>> mPersistentAllocator; /**< Allocator for the device's only memory type. */
-			IGpuTransientHeapPool* mTransientHeapPool = nullptr; /**< Transient heap pool of the device's only memory type, owned by GpuDevice. */
-			IGpuPagePool* mPagePool = nullptr; /**< Page pool of the device's only memory type, owned by GpuDevice. */
 		};
 
 		/** @} */
 	} // namespace render
 } // namespace b3d
-
-B3D_STATIC_ASSERT_HEAP_BACKEND_IS_VALID(b3d::render::NullHeapBackend);

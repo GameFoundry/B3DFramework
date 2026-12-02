@@ -72,7 +72,7 @@ namespace b3d
 
 	/**
 	 * Class of native heaps that resources are placed in. Each class has its own persistent allocator, and buffer classes their own scratch
-	 * page pool. GpuMemoryRequirements::MemoryType reported by render::D3D12GpuDevice is the class.
+	 * page pool. GpuMemoryRequirements::MemoryType reported by render::D3D12GpuMemoryManager stands for the class, see ToGpuMemoryType().
 	 */
 	enum class D3D12HeapClass : u32
 	{
@@ -85,9 +85,15 @@ namespace b3d
 		GpuUploadOrDefaultBuffer,       /**< CPU-writable buffers in GPU memory, or unmapped in default memory once GPU memory is close to its budget. */
 		CustomWriteBackBuffer,          /**< Mapped and staging buffers in system memory the CPU caches. */
 		CustomWriteCombineBuffer,       /**< Mapped and staging buffers in write-combined system memory. */
-		AccelerationStructure,          /**< Acceleration structures, in default heaps (see render::D3D12GpuDevice::GetHeapCreateInformation()). */
+		AccelerationStructure,          /**< Acceleration structures, in default heaps (see render::D3D12GpuMemoryManager::GetHeapCreateInformation()). */
 		Count                           /**< Number of heap classes. */
 	};
+
+	/** Returns the GpuMemoryRequirements::MemoryType reported for resources placed in heaps of @p heapClass. */
+	inline GpuMemoryType ToGpuMemoryType(D3D12HeapClass heapClass) { return GpuMemoryType((u32)heapClass); }
+
+	/** Returns the heap class @p memoryType stands for, a GpuMemoryRequirements::MemoryType reported by render::D3D12GpuMemoryManager. */
+	inline D3D12HeapClass ToD3D12HeapClass(GpuMemoryType memoryType) { return (D3D12HeapClass)memoryType.Value; }
 
 	/** D3D12 implementation of the GpuHeapBackend trait. */
 	class D3D12HeapBackend

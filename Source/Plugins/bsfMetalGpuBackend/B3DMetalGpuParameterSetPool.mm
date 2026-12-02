@@ -2,7 +2,7 @@
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "B3DMetalGpuParameterSetPool.h"
 #include "B3DMetalGpuDevice.h"
-#include "B3DMetalHeapAllocator.h"
+#include "B3DMetalGpuMemoryManager.h"
 #include "B3DMetalGpuParameterSet.h"
 #include "B3DMetalGpuPipelineParameterLayout.h"
 #include "B3DMetalShaderABI.h"
@@ -21,12 +21,12 @@ namespace b3d
 		MetalGpuParameterSetPool::~MetalGpuParameterSetPool()
 		{
 			// The owning work context drains its GPU work before tearing down the pool, so nothing can still read these.
-			MetalHeapAllocator& heapAllocator = mDevice.GetHeapAllocator();
+			MetalGpuMemoryManager& memoryManager = mDevice.GetMemoryManager();
 			for (Block& block : mBlocks)
-				heapAllocator.Free(block.Buffer, block.Allocation);
+				memoryManager.FreeMemory(block.Buffer, block.Allocation);
 
 			for (DirectBuffer& buffer : mDirectBuffers)
-				heapAllocator.Free(buffer.Buffer, buffer.Allocation);
+				memoryManager.FreeMemory(buffer.Buffer, buffer.Allocation);
 
 			mBlocks.clear();
 			mDirectBuffers.clear();
@@ -80,9 +80,9 @@ namespace b3d
 				block.Cursor = 0;
 
 			// Dedicated buffers are not part of the ring. Reset invalidates every set the pool handed out, so they can go.
-			MetalHeapAllocator& heapAllocator = mDevice.GetHeapAllocator();
+			MetalGpuMemoryManager& memoryManager = mDevice.GetMemoryManager();
 			for (DirectBuffer& buffer : mDirectBuffers)
-				heapAllocator.Free(buffer.Buffer, buffer.Allocation);
+				memoryManager.FreeMemory(buffer.Buffer, buffer.Allocation);
 
 			mDirectBuffers.clear();
 		}
@@ -149,10 +149,10 @@ namespace b3d
 
 		id<MTLBuffer> MetalGpuParameterSetPool::AllocateBuffer(u64 size, GpuAllocation& outAllocation)
 		{
-			MetalHeapAllocator& heapAllocator = mDevice.GetHeapAllocator();
+			MetalGpuMemoryManager& memoryManager = mDevice.GetMemoryManager();
 			const MetalMemoryType memoryType = MetalMemoryType::Shared;
 
-			return heapAllocator.AllocateBuffer(size, memoryType, GpuAllocation::CreatePending(heapAllocator.GetGpuMemoryAllocator(memoryType)), outAllocation);
+			return memoryManager.CreateBuffer(size, memoryType, GpuAllocation::CreatePending(memoryManager.GetPersistentAllocator(ToGpuMemoryType(memoryType))), outAllocation);
 		}
 	} // namespace render
 } // namespace b3d

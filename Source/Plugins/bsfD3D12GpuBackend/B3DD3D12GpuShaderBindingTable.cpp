@@ -15,17 +15,18 @@ D3D12GpuShaderBindingTable::D3D12GpuShaderBindingTable(D3D12GpuDevice& device, c
 	: GpuShaderBindingTable(createInformation), mLayout(createInformation, device.GetCapabilities().RayTracing)
 {
 	const D3D12GpuRayTracingPipelineState& pipeline = static_cast<const D3D12GpuRayTracingPipelineState&>(*mInformation.Pipeline);
+	D3D12GpuMemoryManager& memoryManager = device.GetMemoryManager();
 
 	// The CPU writes the table once, through a mapping, into the GPU's local memory if it can. Tables start at a multiple of 64.
-	const D3D12_RESOURCE_DESC resourceDescription = D3D12GpuBuffer::GetResourceDescription(mLayout.GetSize(), D3D12_RESOURCE_FLAG_NONE, device.IsTightAlignmentSupported());
+	const D3D12_RESOURCE_DESC resourceDescription = D3D12GpuBuffer::GetResourceDescription(mLayout.GetSize(), D3D12_RESOURCE_FLAG_NONE, memoryManager.IsTightAlignmentSupported());
 	const D3D12_RESOURCE_ALLOCATION_INFO allocationInfo = device.GetD3D12Device()->GetResourceAllocationInfo(0, 1, &resourceDescription);
 	if(!B3D_ENSURE_LOG(allocationInfo.SizeInBytes != UINT64_MAX && allocationInfo.Alignment <= UINT32_MAX, "D3D12: Unsupported shader binding table of {0} bytes.", mLayout.GetSize()))
 		return;
 
 	const u32 alignment = (u32)std::max(allocationInfo.Alignment, (u64)device.GetCapabilities().RayTracing.ShaderTableAlignment);
-	const D3D12HeapClass heapClass = device.GetBufferHeapClass(GpuBufferType::StructuredStorage, GpuBufferMemory::Mapped, GpuBufferFlag::None);
+	const D3D12HeapClass heapClass = memoryManager.GetBufferHeapClass(GpuBufferType::StructuredStorage, GpuBufferMemory::Mapped, GpuBufferFlag::None);
 
-	IGpuAllocator& allocator = device.GetPersistentAllocator((u32)heapClass);
+	IGpuAllocator& allocator = memoryManager.GetPersistentAllocator(ToGpuMemoryType(heapClass));
 	GpuAllocation allocation;
 	if(!allocator.TryAllocate(allocationInfo.SizeInBytes, alignment, allocation))
 	{
@@ -35,7 +36,7 @@ D3D12GpuShaderBindingTable::D3D12GpuShaderBindingTable(D3D12GpuDevice& device, c
 
 	ComPtr<ID3D12Resource> resource;
 	GpuAllocation placedAllocation;
-	HRESULT result = device.CreateResource(resourceDescription, allocation, D3D12_BARRIER_LAYOUT_UNDEFINED, nullptr, resource, placedAllocation);
+	HRESULT result = memoryManager.CreateResource(resourceDescription, allocation, D3D12_BARRIER_LAYOUT_UNDEFINED, nullptr, resource, placedAllocation);
 
 	// The CPU only writes the table
 	void* mappedData = nullptr;

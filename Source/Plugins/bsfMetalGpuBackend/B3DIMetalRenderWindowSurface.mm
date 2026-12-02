@@ -2,7 +2,7 @@
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "B3DIMetalRenderWindowSurface.h"
 #include "B3DMetalGpuDevice.h"
-#include "B3DMetalHeapAllocator.h"
+#include "B3DMetalGpuMemoryManager.h"
 #include "B3DMetalResourceManager.h"
 #include "B3DMetalTexture.h"
 #include "B3DMetalUtility.h"
@@ -18,11 +18,11 @@ namespace b3d::render
 		descriptor.storageMode = MTLStorageModePrivate;
 		descriptor.hazardTrackingMode = MTLHazardTrackingModeUntracked;
 
-		MetalHeapAllocator& heapAllocator = device.GetHeapAllocator();
-		const GpuAllocation requestedAllocation = GpuAllocation::CreatePending(heapAllocator.GetGpuMemoryAllocator(MetalMemoryType::Private));
+		MetalGpuMemoryManager& memoryManager = device.GetMemoryManager();
+		const GpuAllocation requestedAllocation = GpuAllocation::CreatePending(memoryManager.GetPersistentAllocator(ToGpuMemoryType(MetalMemoryType::Private)));
 
 		GpuAllocation allocation;
-		id<MTLTexture> texture = heapAllocator.AllocateTexture(descriptor, requestedAllocation, allocation);
+		id<MTLTexture> texture = memoryManager.CreateTexture(descriptor, requestedAllocation, allocation);
 		if (texture == nil)
 		{
 			B3D_LOG(Error, LogRenderBackend, "Failed to create the render window surface image '{0}' ({1}x{2}).", name, width, height);

@@ -158,7 +158,8 @@ namespace
 	IGpuPagePool& GetBufferPagePool(GpuDevice& device)
 	{
 		const GpuBufferCreateInformation createInformation = GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), kElementCount, GpuBufferFlag::Virtual);
-		return *device.GetPagePool(device.GetMemoryRequirements(createInformation).MemoryType);
+		GpuMemoryManager& memoryManager = device.GetMemoryManager();
+		return *memoryManager.GetPagePool(memoryManager.GetMemoryRequirements(createInformation).MemoryType);
 	}
 
 	/** Returns the pages allocated from the page pool the virtual buffers of the tests take their memory from. */

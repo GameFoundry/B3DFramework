@@ -5,7 +5,7 @@
 #include "B3DMetalGpuPipelineParameterLayout.h"
 #include "B3DMetalGpuParameterSetPool.h"
 #include "B3DMetalGpuBuffer.h"
-#include "B3DMetalHeapAllocator.h"
+#include "B3DMetalGpuMemoryManager.h"
 #include "B3DMetalResourceManager.h"
 #include "GpuBackend/B3DGpuResourceTracker.h"
 #include "B3DMetalTexture.h"
@@ -25,23 +25,23 @@ namespace b3d
 
 		MetalArgumentBuffer::~MetalArgumentBuffer()
 		{
-			GetDevice().GetHeapAllocator().Free(mBuffer, mAllocation);
+			GetDevice().GetMemoryManager().FreeMemory(mBuffer, mAllocation);
 			mBuffer = nullptr;
 		}
 
 		namespace
 		{
 			/**
-			 * Places a @p size-byte shared-storage argument buffer through the device's persistent heap allocator and
+			 * Places a @p size-byte shared-storage argument buffer through the device's persistent shared memory allocator and
 			 * wraps it in a tracked resource. Returns null on failure.
 			 */
 			MetalArgumentBuffer* CreateArgumentBuffer(MetalGpuDevice& device, u64 size)
 			{
-				MetalHeapAllocator& heapAllocator = device.GetHeapAllocator();
+				MetalGpuMemoryManager& memoryManager = device.GetMemoryManager();
 				const MetalMemoryType memoryType = MetalMemoryType::Shared;
 
 				GpuAllocation allocation;
-				id<MTLBuffer> buffer = heapAllocator.AllocateBuffer(size, memoryType, GpuAllocation::CreatePending(heapAllocator.GetGpuMemoryAllocator(memoryType)), allocation);
+				id<MTLBuffer> buffer = memoryManager.CreateBuffer(size, memoryType, GpuAllocation::CreatePending(memoryManager.GetPersistentAllocator(ToGpuMemoryType(memoryType))), allocation);
 				if (buffer == nil)
 					return nullptr;
 
@@ -111,7 +111,7 @@ namespace b3d
 				if (bufferSize != 0)
 				{
 					// Transient sets sub-allocate a slice from their pool, which recycles it wholesale on Reset().
-					// Persistent sets place their own buffer through the heap allocator. Either way the storage
+					// Persistent sets place their own buffer through the memory manager. Either way the storage
 					// is shared, keeping the argument buffer CPU-writable without explicit synchronization.
 					if (mPool != nullptr)
 					{

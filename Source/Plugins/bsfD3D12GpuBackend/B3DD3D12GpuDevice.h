@@ -3,13 +3,11 @@
 #pragma once
 
 #include "B3DD3D12Prerequisites.h"
-#include "B3DD3D12HeapBackend.h"
+#include "B3DD3D12GpuMemoryManager.h"
 #include "GpuBackend/B3DGpuBuffer.h"
 #include "GpuBackend/B3DGpuDevice.h"
 #include "GpuBackend/B3DGpuDeviceCapabilities.h"
 #include "GpuBackend/B3DGpuBackend.h"
-#include "GpuBackend/Allocators/B3DGpuLinearAllocator.h"
-#include "GpuBackend/Allocators/B3DGpuTlsfAllocator.h"
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
 #include <atomic>
@@ -55,13 +53,6 @@ namespace b3d
 			void BeginFrame() override;
 
 			TShared<GpuCommandBufferPool> CreateGpuCommandBufferPool(const GpuCommandBufferPoolCreateInformation& createInformation) override;
-			GpuMemoryRequirements GetMemoryRequirements(const TextureCreateInformation& createInformation) const override;
-			GpuMemoryRequirements GetMemoryRequirements(const GpuBufferCreateInformation& createInformation) const override;
-			IGpuAllocator& GetPersistentAllocator(u32 memoryType) override;
-			void GetPersistentAllocators(TArray<IGpuAllocator*>& outAllocators) override;
-			TUnique<IGpuAllocator> CreateScratchAllocator(u32 memoryType, IGpuCompletionTracker& completionTracker, GpuScratchAllocatorFlags flags) override;
-			IGpuTransientHeapPool* GetTransientHeapPool(u32 memoryType) override;
-			IGpuPagePool* GetPagePool(u32 memoryType) override;
 			TShared<GpuQueryPool> CreateQueryPool(const GpuQueryPoolCreateInformation& createInformation) override;
 			TShared<EventQuery> CreateEventQuery() override;
 			TShared<GpuProgram> CreateGpuProgram(const GpuProgramCreateInformation& createInformation, GpuObjectCreateFlags flags = GpuObjectCreateFlag::None) override;
@@ -101,47 +92,8 @@ namespace b3d
 			/** Returns a manager that owns the lifetime of manager-allocated D3D12 GPU resources. */
 			D3D12ResourceManager& GetResourceManager() const { return *mResourceManager; }
 
-			/**
-			 * Returns true if buffers use tight alignment. Without it, every buffer is at least 64 KB in size and aligned to 64 KB, since each
-			 * buffer is a placed resource of its own.
-			 */
-			bool IsTightAlignmentSupported() const { return mIsTightAlignmentSupported; }
-
-			/**
-			 * Returns the class of heaps a buffer of @p type, @p memory and @p flags is placed in, following GpuBackendUtility::GetBufferPlacement().
-			 * Mapped GPU memory is the memory of a GPU upload heap: GPU memory with Resizable BAR, and system memory on unified memory. Mapped
-			 * system memory and staging buffers are in the memory of upload and readback heaps, which unlike those heaps GPU copies can both
-			 * read and write. Once GPU memory is close to its budget, mapped GPU memory holding GpuBufferMemory::Device buffers falls back to
-			 * default memory, and mapped GPU memory holding GpuBufferMemory::Mapped buffers to the memory of an upload heap (see
-			 * D3D12HeapBackend::CreateHeap()), so the memory of a buffer can differ. Virtual buffers (GpuBufferFlag::Virtual) are always in
-			 * D3D12HeapClass::DefaultBuffer, since the CPU never maps them.
-			 */
-			D3D12HeapClass GetBufferHeapClass(GpuBufferType type, GpuBufferMemory memory, GpuBufferFlags flags) const;
-
-			/** Returns the class of heaps a texture described by @p resourceDesc is placed in. */
-			static D3D12HeapClass GetTextureHeapClass(const D3D12_RESOURCE_DESC& resourceDesc);
-
-			/**
-			 * Returns true if the CPU can write the GPU's memory directly while the GPU still reads it at full speed: GPU upload heaps on
-			 * discrete GPUs (Resizable BAR), cache-coherent unified memory (or any unified memory, with gpu.ForceDirectGpuBufferWrites).
-			 */
-			bool HasFullSpeedMappableGpuMemory() const { return mHasFullSpeedMappableGpuMemory; }
-
-			/**
-			 * Creates a resource in a heap of @p heapClass. When valid, @p outAllocation owns the suballocation and must be released with
-			 * FreeMemory after the native resource is destroyed.
-			 */
-			HRESULT CreateResource(const D3D12_RESOURCE_DESC& resourceDesc, D3D12HeapClass heapClass, D3D12_BARRIER_LAYOUT initialLayout, const D3D12_CLEAR_VALUE* optimizedClearValue, ComPtr<ID3D12Resource>& outResource, GpuAllocation& outAllocation);
-
-			/**
-			 * Creates a resource placed at @p requestedAllocation. A pending allocation suballocates from its allocator, which must
-			 * serve the resource's heap pool. An allocation with memory is used as is. @p outAllocation receives the memory
-			 * the resource is placed at, and must be released with FreeMemory after the native resource is destroyed.
-			 */
-			HRESULT CreateResource(const D3D12_RESOURCE_DESC& resourceDesc, const GpuAllocation& requestedAllocation, D3D12_BARRIER_LAYOUT initialLayout, const D3D12_CLEAR_VALUE* optimizedClearValue, ComPtr<ID3D12Resource>& outResource, GpuAllocation& outAllocation);
-
-			/** Releases a suballocation if it is owned. The native resource using it must already have been destroyed. */
-			void FreeMemory(GpuAllocation& allocation);
+			/** Returns the manager that owns the device's GPU memory. */
+			D3D12GpuMemoryManager& GetMemoryManager() const { return static_cast<D3D12GpuMemoryManager&>(*mMemoryManager); }
 
 			/**
 			 * Drains any warnings/errors stored in the D3D12 debug layer's info queue into the engine log. No-op
@@ -191,47 +143,15 @@ namespace b3d
 			/** Marks the device as a primary device. */
 			void SetIsPrimary() { mIsPrimary = true; }
 
-			using GpuMemoryAllocator = TGpuTlsfAllocator<D3D12HeapBackend>;
-			using LinearPagePool = TGpuLinearPagePool<D3D12HeapBackend>;
-			using ScratchAllocator = TGpuLinearAllocator<D3D12HeapBackend>;
-			using ThreadSafeScratchAllocator = TGpuLinearAllocator<D3D12HeapBackend, ThreadSafe>;
-
-			/** Returns how heaps of @p heapClass are created. */
-			D3D12HeapCreateInformation GetHeapCreateInformation(D3D12HeapClass heapClass) const;
-
-			/** Lazily creates and returns the allocator of heaps of @p heapClass. */
-			GpuMemoryAllocator& GetOrCreateGpuMemoryAllocator(D3D12HeapClass heapClass);
-
-			/** Lazily creates and returns the scratch page pool of heaps of @p heapClass, which must be a buffer class. */
-			LinearPagePool& GetOrCreateLinearPagePool(D3D12HeapClass heapClass);
-
 			ComPtr<ID3D12Device> mDevice;
 			ComPtr<ID3D12Device10> mEnhancedDevice;
 			ComPtr<IDXGIAdapter4> mAdapter;
 			bool mIsPrimary = false;
-			bool mIsTightAlignmentSupported = false;
 			bool mSupportsBindlessResources = false;
-			bool mHasFullSpeedMappableGpuMemory = false;
 			D3D12_TILED_RESOURCES_TIER mTiledResourcesTier = D3D12_TILED_RESOURCES_TIER_NOT_SUPPORTED;
-			D3D12HeapMemory mDefaultHeapMemory; /**< Memory of a default heap. */
-			D3D12HeapMemory mGpuUploadHeapMemory; /**< Memory of a GPU upload heap: GPU memory the CPU writes, or system memory on unified memory. */
-			D3D12HeapMemory mUploadHeapMemory; /**< Memory of an upload heap. */
-			D3D12HeapMemory mReadbackHeapMemory; /**< Memory of a readback heap. */
 
 			D3D12DescriptorManager* mDescriptorManager = nullptr;
 			D3D12ResourceManager* mResourceManager = nullptr;
-			TUnique<D3D12HeapBackend> mHeapBackend;
-			TUnique<GpuMemoryAllocator> mGpuMemoryAllocators[(u32)D3D12HeapClass::Count];
-			TUnique<LinearPagePool> mLinearPagePools[(u32)D3D12HeapClass::Count];
-
-			/** Guards lazy creation of persistent allocators and scratch page pools. */
-			Mutex mGpuMemoryAllocatorMutex;
-
-			/** Transient heap pool of every GPU-only buffer and texture memory type, owned by GpuDevice. */
-			IGpuTransientHeapPool* mTransientHeapPool = nullptr;
-
-			/** Page pool of virtual buffers and textures, owned by GpuDevice. Null without RSC_VIRTUAL_BUFFERS. */
-			IGpuPagePool* mPagePool = nullptr;
 
 			/** Copy queue that executes page mappings (see D3D12GpuPageMappingQueue), outside the engine's queues. Null without RSC_VIRTUAL_BUFFERS. */
 			ComPtr<ID3D12CommandQueue> mPageMappingCommandQueue;

@@ -156,8 +156,9 @@ GpuStagingBuffer GpuTransferQueue::CreateStagingReadBuffer(u32 size)
 
 GpuStagingBuffer GpuTransferQueue::CreateStagingBuffer(const GpuBufferCreateInformation& createInformation)
 {
-	const GpuMemoryRequirements memoryRequirements = mDevice.GetMemoryRequirements(createInformation);
-	if(memoryRequirements.MemoryType == GpuMemoryRequirements::kUnsupportedMemoryType)
+	GpuMemoryManager& memoryManager = mDevice.GetMemoryManager();
+	const GpuMemoryRequirements memoryRequirements = memoryManager.GetMemoryRequirements(createInformation);
+	if(!memoryRequirements.MemoryType.IsSupported())
 		return {};
 
 	// The buffer joins the current epoch before it is allocated. Its memory then lies in a page that retires with that epoch or a later
@@ -176,7 +177,7 @@ GpuStagingBuffer GpuTransferQueue::CreateStagingBuffer(const GpuBufferCreateInfo
 
 		const auto [iterAllocator, inserted] = mStagingAllocators.try_emplace(memoryRequirements.MemoryType);
 		if(inserted)
-			iterAllocator->second = mDevice.CreateScratchAllocator(memoryRequirements.MemoryType, mEpochTracker, GpuScratchAllocatorFlag::ThreadSafe);
+			iterAllocator->second = memoryManager.CreateScratchAllocator(memoryRequirements.MemoryType, mEpochTracker, GpuScratchAllocatorFlag::ThreadSafe);
 
 		allocator = iterAllocator->second.get();
 	}

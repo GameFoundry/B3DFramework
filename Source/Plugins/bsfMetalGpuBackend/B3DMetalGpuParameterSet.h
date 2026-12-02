@@ -24,7 +24,7 @@ namespace b3d
 
 		/**
 		 * Heap-placed argument buffer owned by a single MetalGpuParameters. Wrapped in a tracked resource so that its
-		 * release, and the return of its span to the heap allocator, is deferred until every command buffer that encoded
+		 * release, and the return of its span to its allocator, is deferred until every command buffer that encoded
 		 * it has retired. 
 		 */
 		class MetalArgumentBuffer : public MetalResource
@@ -68,7 +68,7 @@ namespace b3d
 			 * @param setIndex				Engine-side set index. Also the Metal buffer index the set's argument buffer binds to,
 			 *								declared as @c [[buffer(setIndex)]] in the generated MSL.
 			 * @param pool					Transient pool to sub-allocate the argument buffer from. When @c nullptr
-			 *								the set allocates its own argument buffer through the device's heap allocator.
+			 *								the set allocates its own argument buffer through the device's memory manager.
 			 */
 			MetalGpuParameters(MetalGpuDevice& gpuDevice, const TShared<GpuPipelineParameterSetLayout>& parameterSetLayout, u32 setIndex, MetalGpuParameterSetPool* pool = nullptr);
 			~MetalGpuParameters() override;

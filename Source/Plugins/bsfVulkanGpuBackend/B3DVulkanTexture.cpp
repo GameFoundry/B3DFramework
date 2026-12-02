@@ -123,9 +123,11 @@ namespace
 		memoryRequirements.sType = VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2;
 		b3d::vkGetDeviceImageMemoryRequirements(device.GetLogical(), &query, &memoryRequirements);
 
+		VulkanGpuMemoryManager& memoryManager = device.GetMemoryManager();
+
 		// Textures take pages from the pool of their memory type, and a page must be one sparse block
-		const u32 memoryTypeIndex = device.PickMemoryTypeIndex(memoryRequirements.memoryRequirements.memoryTypeBits, description.MemoryFlags);
-		if(memoryTypeIndex == VK_MAX_MEMORY_TYPES || device.GetPagePoolFromVulkanMemoryIndex(memoryTypeIndex) == nullptr || memoryRequirements.memoryRequirements.alignment != kGpuPageSize)
+		const u32 memoryTypeIndex = memoryManager.PickMemoryTypeIndex(memoryRequirements.memoryRequirements.memoryTypeBits, description.MemoryFlags);
+		if(memoryTypeIndex == VK_MAX_MEMORY_TYPES || memoryManager.GetPagePool(memoryTypeIndex) == nullptr || memoryRequirements.memoryRequirements.alignment != kGpuPageSize)
 			return false;
 
 		TInlineArray<VkSparseImageMemoryRequirements2, 4> sparseRequirements;
@@ -223,7 +225,7 @@ VulkanImage::~VulkanImage()
 	if(mOwnsImage)
 	{
 		vkDestroyImage(vkDevice, mImage, gVulkanAllocator);
-		device.FreeMemory(mAllocation);
+		device.GetMemoryManager().FreeMemory(mAllocation);
 	}
 }
 
@@ -445,37 +447,37 @@ void VulkanImage::Map(u32 mipLevel, u32 arrayLayer, PixelData& output, bool isIn
 
 u8* VulkanImage::Map(VkDeviceSize offset, VkDeviceSize size, bool isInvalidateRequired) const
 {
-	VulkanGpuDevice& device = mOwner->GetDevice();
+	VulkanGpuMemoryManager& memoryManager = mOwner->GetDevice().GetMemoryManager();
 
 	if(isInvalidateRequired)
-		device.InvalidateMemory(mAllocation, offset, size);
+		memoryManager.InvalidateMemory(mAllocation, offset, size);
 
 	mMappedOffset = offset;
 	mMappedSize = size;
 
-	return device.MapMemory(mAllocation, offset);
+	return memoryManager.MapMemory(mAllocation, offset);
 }
 
 void VulkanImage::Unmap(bool isFlushRequired)
 {
-	VulkanGpuDevice& device = mOwner->GetDevice();
+	VulkanGpuMemoryManager& memoryManager = mOwner->GetDevice().GetMemoryManager();
 
-	device.UnmapMemory(mAllocation);
+	memoryManager.UnmapMemory(mAllocation);
 
 	if(isFlushRequired)
-		device.FlushMemory(mAllocation, mMappedOffset, mMappedSize);
+		memoryManager.FlushMemory(mAllocation, mMappedOffset, mMappedSize);
 }
 
 void VulkanImage::Flush(VkDeviceSize offset, VkDeviceSize size)
 {
 	VulkanGpuDevice& device = mOwner->GetDevice();
-	device.FlushMemory(mAllocation, offset, size);
+	device.GetMemoryManager().FlushMemory(mAllocation, offset, size);
 }
 
 void VulkanImage::Invalidate(VkDeviceSize offset, VkDeviceSize size)
 {
 	VulkanGpuDevice& device = mOwner->GetDevice();
-	device.InvalidateMemory(mAllocation, offset, size);
+	device.GetMemoryManager().InvalidateMemory(mAllocation, offset, size);
 }
 
 VulkanTexture::VulkanTexture(VulkanGpuDevice& gpuDevice, const TextureCreateInformation& createInformation, const GpuAllocation& allocation, GpuObjectCreateFlags flags)
@@ -704,7 +706,7 @@ VulkanImage* VulkanTexture::CreateImage()
 		return nullptr;
 
 	GpuAllocation allocation;
-	VulkanImage* const vulkanImage = mGpuDevice.CreateImage(imageInfo, mRequestedAllocation, allocation);
+	VulkanImage* const vulkanImage = mGpuDevice.GetMemoryManager().CreateImage(imageInfo, mRequestedAllocation, allocation);
 	SetCurrentAllocation(allocation);
 
 	if (vulkanImage != nullptr)
