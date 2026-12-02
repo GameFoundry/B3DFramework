@@ -83,7 +83,7 @@ namespace b3d
 			switch (view.Type)
 			{
 			case GpuBindlessResourceType::Texture:
-				return MetalUtility::GetArgumentValue(static_cast<MetalTexture*>(view.Texture.Object)->GetSubresourceView(view.Texture.Surface, false).gpuResourceID);
+				return MetalUtility::GetArgumentValue(static_cast<MetalTexture*>(view.Texture.Object)->GetSampledView(view.Texture.Surface).gpuResourceID);
 			case GpuBindlessResourceType::Buffer:
 			{
 				// Structured storage buffers and raw views, including those of vertex and index buffers, are read through a pointer

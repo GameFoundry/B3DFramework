@@ -116,6 +116,12 @@ namespace b3d
 			void FreeCounterHeapSlots(id<MTL4CounterHeap> counterHeap, u32 firstSlot, u32 count);
 
 			/**
+			 * Builds the layout of the pages of @p texture, a placement sparse texture, from its sparse tiles. Its tail is the tail of each
+			 * array layer. Returns false if the tiles don't fit the page order of GpuVirtualTextureLayout.
+			 */
+			bool TryGetSparseTextureLayout(id<MTLTexture> texture, GpuVirtualTextureLayout& outLayout) const;
+
+			/**
 			 * Returns true while the device's GpuSubmitThread is alive (from the end of Initialize()
 			 * to the start of destruction). Used by MetalGpuQueue::WaitUntilIdle to fall back to the
 			 * native wait during construction / teardown windows.
@@ -237,6 +243,19 @@ namespace b3d
 			/** Transient heap pool of the private memory type, owned by GpuDevice. */
 			IGpuTransientHeapPool* mTransientHeapPool = nullptr;
 
+			/** Command allocator of a resource state barrier on the page mapping queue, reusable once its fence value is signalled. */
+			struct PageMappingBarrierAllocator
+			{
+				id<MTL4CommandAllocator> Allocator = nil;
+				u64 FenceValue = 0; /**< Value of the page mapping fence signalled after the barrier. */
+			};
+
+			/**
+			 * Encodes a barrier on the page mapping queue that makes work after it wait for the texture mappings executed before it, which Metal
+			 * requires for texture mappings. Submit thread only.
+			 */
+			void EncodePageMappingBarrier(const GpuTimelineFenceAndValue& signalFence);
+
 			/** Page pool of the private memory type, owned by GpuDevice. Null without RSC_VIRTUAL_BUFFERS. */
 			IGpuPagePool* mPagePool = nullptr;
 
@@ -244,10 +263,14 @@ namespace b3d
 			 * Queue that executes page mappings. It is none of the engine's queues, so mappings never wait for work submitted to them. Nil
 			 * without RSC_VIRTUAL_BUFFERS.
 			 */
-			id<MTL4CommandQueue> mPageMappingQueue = nil;
+			id<MTL4CommandQueue> mPageMappingCommandQueue = nil;
 
 			/** Fence and value signalled by the latest page mapping batch, or no fence if none executed. Submit thread only. */
 			GpuTimelineFenceAndValue mLastPageMappingSignal;
+
+			/** Command buffer of the barriers of EncodePageMappingBarrier(), and the allocators of its recordings. Submit thread only. */
+			id<MTL4CommandBuffer> mPageMappingBarrierCommandBuffer = nil;
+			TArray<PageMappingBarrierAllocator> mPageMappingBarrierAllocators;
 
 			TUnique<MetalResourceManager> mResourceManager;
 			TUnique<MetalClearPipeline> mClearPipeline;

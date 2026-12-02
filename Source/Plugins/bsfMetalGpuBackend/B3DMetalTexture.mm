@@ -36,6 +36,12 @@ namespace b3d
 			: TMetalResource<IGpuImageResource>(owner, createInformation.DebugName, createInformation.FaceCount, createInformation.MipLevelCount, GetFullAspectFlags(createInformation.Usage, createInformation.Format)), mTexture(texture), mAllocation(allocation)
 		{ }
 
+		MetalSparseImage::MetalSparseImage(MetalResourceManager* owner, const MetalImageCreateInformation& createInformation, id<MTLTexture> texture, const GpuVirtualTextureLayout& pageLayout)
+			: MetalImage(owner, createInformation, texture, GpuAllocation()), mPageLayout(pageLayout)
+		{
+			mIsSparse = true;
+		}
+
 		MetalImage::~MetalImage()
 		{
 			{
@@ -100,7 +106,7 @@ namespace b3d
 			return view;
 		}
 
-		id<MTLTexture> MetalImage::GetSubresourceView(const TextureSurface& surface)
+		id<MTLTexture> MetalImage::GetSubresourceView(const TextureSurface& surface, u32 residentMipLevel)
 		{
 			if (mTexture == nil)
 				return nil;
@@ -144,18 +150,43 @@ namespace b3d
 				break;
 			}
 
+			// Views whose first mip level is resident don't clamp, and are cached with zero
+			const u32 clampedMipLevel = residentMipLevel > firstMip ? residentMipLevel : 0;
+
 			const bool coversWholeResource = firstMip == 0 && mipCount == mipLevelCount && firstSlice == 0 && viewSliceCount == sliceCount;
-			if (coversWholeResource && viewType == parentType)
+			if (coversWholeResource && viewType == parentType && clampedMipLevel == 0)
 				return mTexture;
 
 			Lock lock(mViewCacheMutex);
 
-			const u64 key = ((u64)surface.ViewType << 60) | ((u64)firstMip << 52) | ((u64)mipCount << 44) | ((u64)firstSlice << 22) | (u64)viewSliceCount;
+			B3D_ASSERT(clampedMipLevel < 256 && firstSlice < (1u << 18) && viewSliceCount < (1u << 18));
+			const u64 key = ((u64)surface.ViewType << 60) | ((u64)firstMip << 52) | ((u64)mipCount << 44) | ((u64)clampedMipLevel << 36) | ((u64)firstSlice << 18) | (u64)viewSliceCount;
 			auto existing = mSubresourceViews.find(key);
 			if (existing != mSubresourceViews.end())
 				return existing->second;
 
-			id<MTLTexture> view = [mTexture newTextureViewWithPixelFormat:[mTexture pixelFormat] textureType:viewType levels:NSMakeRange(firstMip, mipCount) slices:NSMakeRange(firstSlice, viewSliceCount)];
+			id<MTLTexture> view = nil;
+			if (clampedMipLevel == 0)
+				view = [mTexture newTextureViewWithPixelFormat:[mTexture pixelFormat] textureType:viewType levels:NSMakeRange(firstMip, mipCount) slices:NSMakeRange(firstSlice, viewSliceCount)];
+			else
+			{
+#if defined(__MAC_27_0) && __MAC_OS_X_VERSION_MAX_ALLOWED >= __MAC_27_0
+				if (@available(macOS 27.0, *))
+				{
+					MTLTextureViewDescriptor* viewDescriptor = [[MTLTextureViewDescriptor alloc] init];
+					viewDescriptor.pixelFormat = [mTexture pixelFormat];
+					viewDescriptor.textureType = viewType;
+					viewDescriptor.levelRange = NSMakeRange(firstMip, mipCount);
+					viewDescriptor.sliceRange = NSMakeRange(firstSlice, viewSliceCount);
+
+					// The minimum level of detail counts from the texture's first mip level, not the view's, and can't be past the view's last
+					// mip level
+					viewDescriptor.minLOD = (float)std::min(clampedMipLevel, firstMip + mipCount - 1);
+					view = [mTexture newTextureViewWithDescriptor:viewDescriptor];
+				}
+#endif
+			}
+
 			if (view == nil)
 			{
 				B3D_LOG(Warning, LogRenderBackend, "Failed to create MTLTexture subresource view. Mips: [{0}, {1}), slices: [{2}, {3}).", firstMip, firstMip + mipCount, firstSlice, firstSlice + viewSliceCount);
@@ -191,6 +222,22 @@ namespace b3d
 			return mImage != nullptr ? mImage->GetSubresourceView(mProperties.ResolveSurface(surface, isStorage)) : nil;
 		}
 
+		id<MTLTexture> MetalTexture::GetSampledView(const TextureSurface& surface)
+		{
+			if (mImage == nullptr)
+				return nil;
+
+			const TextureSurface resolvedSurface = mProperties.ResolveSurface(surface, false);
+			if (GetPageTable() == nullptr)
+				return mImage->GetSubresourceView(resolvedSurface);
+
+#if B3D_BUILD_TYPE_DEVELOPMENT
+			ValidateResidentMipLevel(resolvedSurface);
+#endif
+
+			return mImage->GetSubresourceView(resolvedSurface, GetResidentMipLevel());
+		}
+
 		void MetalTexture::SetName(const StringView& name)
 		{
 			Texture::SetName(name);
@@ -208,6 +255,9 @@ namespace b3d
 				B3D_LOG(Error, LogRenderBackend, "MetalTexture allocation failed; skipping pixel upload for texture '{0}'. Texture is unusable.", GetName());
 				return;
 			}
+
+			if (mImage->IsSparse())
+				CreatePageTable(static_cast<MetalSparseImage*>(mImage)->GetPageLayout());
 
 			Texture::Initialize();
 		}
@@ -338,6 +388,9 @@ namespace b3d
 			descriptor.storageMode = MTLStorageModePrivate;
 			descriptor.hazardTrackingMode = MTLHazardTrackingModeUntracked;
 
+			if (properties.Usage.IsSet(TextureUsageFlag::Virtual))
+				descriptor.placementSparsePageSize = MTLSparsePageSize64;
+
 			return descriptor;
 		}
 
@@ -351,13 +404,36 @@ namespace b3d
 			if (descriptor == nil)
 				return nullptr;
 
+			MetalHeapAllocator& heapAllocator = mGpuDevice.GetHeapAllocator();
+			const bool isVirtual = mProperties.Usage.IsSet(TextureUsageFlag::Virtual);
+
 			GpuAllocation allocation;
-			id<MTLTexture> handle = mGpuDevice.GetHeapAllocator().AllocateTexture(descriptor, mRequestedAllocation, allocation);
+			id<MTLTexture> handle = nil;
+			if (isVirtual)
+			{
+				handle = [device newTextureWithDescriptor:descriptor];
+
+				if (handle != nil)
+					heapAllocator.GetResidencySet().Add(handle);
+			}
+			else
+				handle = heapAllocator.AllocateTexture(descriptor, mRequestedAllocation, allocation);
+
 			SetCurrentAllocation(allocation);
 
 			if (handle == nil)
 			{
 				B3D_LOG(Error, LogRenderBackend, "Failed to create MTLTexture (format {0}, {1}x{2}).", (u32)mProperties.Format, mProperties.Width, mProperties.Height);
+				return nullptr;
+			}
+
+			// The pages of a virtual texture are its sparse tiles
+			GpuVirtualTextureLayout pageLayout;
+			if (isVirtual && !mGpuDevice.TryGetSparseTextureLayout(handle, pageLayout))
+			{
+				B3D_LOG(Error, LogRenderBackend, "The tiles of virtual texture '{0}' don't fit the page order of virtual textures.", GetName());
+				heapAllocator.Free(handle, allocation);
+
 				return nullptr;
 			}
 
@@ -371,7 +447,11 @@ namespace b3d
 			imageCreateInformation.Usage = mProperties.Usage;
 			imageCreateInformation.DebugName = GetName();
 
-			MetalImage* image = mGpuDevice.GetResourceManager().Create<MetalImage>(imageCreateInformation, handle, allocation);
+			MetalImage* image;
+			if (isVirtual)
+				image = mGpuDevice.GetResourceManager().Create<MetalSparseImage>(imageCreateInformation, handle, pageLayout);
+			else
+				image = mGpuDevice.GetResourceManager().Create<MetalImage>(imageCreateInformation, handle, allocation);
 
 			if (!GetName().empty())
 				image->SetName(GetName());

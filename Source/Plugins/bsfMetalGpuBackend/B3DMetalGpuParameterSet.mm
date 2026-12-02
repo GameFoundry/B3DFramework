@@ -267,9 +267,13 @@ namespace b3d
 								nativeHandle = buffer->GetMetalBuffer();
 							break;
 						case GpuParameterType::SampledTexture:
-							if (auto* texture = static_cast<MetalTexture*>(mSampledTextureData[sequentialResourceIndex].Texture.get()))
-								nativeHandle = texture->GetMetalTexture();
+						{
+							// The view of a virtual texture also changes with its resident mip level
+							const TextureData& data = mSampledTextureData[sequentialResourceIndex];
+							if (auto* texture = static_cast<MetalTexture*>(data.Texture.get()))
+								nativeHandle = texture->GetPageTable() != nullptr ? texture->GetSampledView(data.Surface) : texture->GetMetalTexture();
 							break;
+						}
 						case GpuParameterType::StorageTexture:
 							if (auto* texture = static_cast<MetalTexture*>(mStorageTextureData[sequentialResourceIndex].Texture.get()))
 								nativeHandle = texture->GetMetalTexture();
@@ -401,9 +405,16 @@ namespace b3d
 					{
 						const TextureData& data = binding.Type == GpuParameterType::SampledTexture ? mSampledTextureData[sequentialResourceIndex] : mStorageTextureData[sequentialResourceIndex];
 						auto* texture = static_cast<MetalTexture*>(data.Texture.get());
-						nativeHandle = texture != nullptr ? texture->GetMetalTexture() : nil;
+						const bool isSampled = binding.Type == GpuParameterType::SampledTexture;
 
-						id<MTLTexture> view = texture != nullptr ? texture->GetSubresourceView(data.Surface, binding.Type == GpuParameterType::StorageTexture) : nil;
+						id<MTLTexture> view = nil;
+						if (texture != nullptr)
+						{
+							view = isSampled ? texture->GetSampledView(data.Surface) : texture->GetSubresourceView(data.Surface, true);
+
+							// The handle PrepareForBind() compares
+							nativeHandle = isSampled && texture->GetPageTable() != nullptr ? view : texture->GetMetalTexture();
+						}
 						value = view != nil ? MetalUtility::GetArgumentValue(view.gpuResourceID) : 0;
 						resolvedResource = view;
 						break;

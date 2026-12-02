@@ -6,6 +6,7 @@
 #include "B3DMetalGpuDevice.h"
 #include "B3DMetalResource.h"
 #include "GpuBackend/B3DGpuCommandBuffer.h"
+#include "GpuBackend/B3DGpuVirtualMemory.h"
 #include "Image/B3DTexture.h"
 #include "Threading/B3DThreading.h"
 
@@ -62,8 +63,18 @@ namespace b3d
 			 * Returns a lazily-created @c MTLTexture view of @p surface, which must be resolved (see TextureProperties::ResolveSurface()).
 			 * Returns the native texture itself when the view covers the entire resource with the resource's type. Views are cached for
 			 * the lifetime of the image and retire with it.
+			 *
+			 * A view samples resident mip level @p residentMipLevel and coarser ones only, or only the last mip level of @p surface if
+			 * @p residentMipLevel is past it. The level counts from the image's first mip level, not the view's. Levels at or below the first
+			 * mip level of @p surface don't clamp. Clamping views need macOS 27 (see RSC_VIRTUAL_TEXTURES).
 			 */
-			id<MTLTexture> GetSubresourceView(const TextureSurface& surface);
+			id<MTLTexture> GetSubresourceView(const TextureSurface& surface, u32 residentMipLevel = 0);
+
+			/** Returns true if the image is a MetalSparseImage, the placement sparse texture of a virtual texture. */
+			bool IsSparse() const { return mIsSparse; }
+
+		protected:
+			bool mIsSparse = false;
 
 		private:
 			id<MTLTexture> mTexture = nullptr;
@@ -72,7 +83,7 @@ namespace b3d
 			/** Lazily-created MTLPixelFormat -> view cache, used for depth-stencil / sRGB shader-read views. */
 			UnorderedMap<u32, id<MTLTexture>> mShaderReadViews;
 
-			/** Lazily-created subresource-range view cache, keyed by the packed explicit surface. */
+			/** Lazily-created subresource-range view cache, keyed by the packed explicit surface and resident mip level. */
 			UnorderedMap<u64, id<MTLTexture>> mSubresourceViews;
 
 			/**
@@ -82,6 +93,20 @@ namespace b3d
 			 * live views for the same key).
 			 */
 			mutable Mutex mViewCacheMutex;
+		};
+
+		/** Placement sparse texture of a virtual texture. It has no memory of its own, and page mappings map memory to its tiles. */
+		class MetalSparseImage final : public MetalImage
+		{
+		public:
+			/** See MetalImage::MetalImage(). @p pageLayout is the layout MetalGpuDevice::TryGetSparseTextureLayout() reads from @p texture. */
+			MetalSparseImage(MetalResourceManager* owner, const MetalImageCreateInformation& createInformation, id<MTLTexture> texture, const GpuVirtualTextureLayout& pageLayout);
+
+			/** Returns how pages map to the image's tiles. */
+			const GpuVirtualTextureLayout& GetPageLayout() const { return mPageLayout; }
+
+		private:
+			GpuVirtualTextureLayout mPageLayout;
 		};
 
 		/** Metal implementation of a texture. */
@@ -114,6 +139,12 @@ namespace b3d
 			 * is true, or nil when no image exists.
 			 */
 			id<MTLTexture> GetSubresourceView(const TextureSurface& surface, bool isStorage);
+
+			/**
+			 * Returns the view shaders sample @p surface through, or nil when no image exists. Views of a virtual texture clamp their minimum
+			 * level of detail to the resident mip level, see GetResidentMipLevel().
+			 */
+			id<MTLTexture> GetSampledView(const TextureSurface& surface);
 
 			/**
 			 * Creates the descriptor of a native texture with @p properties on @p device. Logs an error and returns nil if the
