@@ -16,6 +16,42 @@ namespace b3d
 	{
 		namespace
 		{
+			/**
+			 * Builds the layout of the pages of @p texture, a placement sparse texture of @p device, from its sparse tiles. Its tail is the tail
+			 * of each array layer. Returns false if the tiles don't fit the page order of GpuVirtualTextureLayout.
+			 */
+			bool TryGetSparseTextureLayout(id<MTLDevice> device, id<MTLTexture> texture, GpuVirtualTextureLayout& outLayout)
+			{
+				const MTLTextureType textureType = [texture textureType];
+				const bool isCube = textureType == MTLTextureTypeCube || textureType == MTLTextureTypeCubeArray;
+				if (textureType != MTLTextureType2D && textureType != MTLTextureType2DArray && !isCube)
+					return false;
+
+				// Sparse tiles are pages, see RSC_VIRTUAL_BUFFERS
+				const MTLSize tileSize = [device sparseTileSizeWithTextureType:textureType pixelFormat:[texture pixelFormat] sampleCount:[texture sampleCount] sparsePageSize:MTLSparsePageSize64];
+				if (tileSize.width == 0 || tileSize.height == 0 || tileSize.depth != 1)
+					return false;
+
+				GpuVirtualTextureLayout layout;
+				layout.Size = Vector3I((i32)[texture width], (i32)[texture height], 1);
+				layout.MipLevelCount = (u32)[texture mipmapLevelCount];
+				layout.TileSize = Vector3I((i32)tileSize.width, (i32)tileSize.height, 1);
+				layout.FirstTailMipLevel = std::min((u32)[texture firstMipmapInTail], layout.MipLevelCount);
+
+				if (layout.FirstTailMipLevel < layout.MipLevelCount)
+				{
+					const u64 tailSize = (u64)[texture tailSizeInBytes];
+					if (tailSize == 0)
+						return false;
+
+					layout.TailPageCount = GetGpuPageCount(tailSize);
+				}
+
+				layout.UpdatePageCounts((u32)[texture arrayLength] * (isCube ? 6 : 1));
+				outLayout = layout;
+				return true;
+			}
+
 			/** Determines the full aspect flags for a texture with the provided @p usage and @p format. */
 			GpuTextureAspectFlags GetFullAspectFlags(TextureUsageFlags usage, PixelFormat format)
 			{
@@ -429,7 +465,7 @@ namespace b3d
 
 			// The pages of a virtual texture are its sparse tiles
 			GpuVirtualTextureLayout pageLayout;
-			if (isVirtual && !mGpuDevice.TryGetSparseTextureLayout(handle, pageLayout))
+			if (isVirtual && !TryGetSparseTextureLayout(mGpuDevice.GetMetalDevice(), handle, pageLayout))
 			{
 				B3D_LOG(Error, LogRenderBackend, "The tiles of virtual texture '{0}' don't fit the page order of virtual textures.", GetName());
 				heapAllocator.Free(handle, allocation);

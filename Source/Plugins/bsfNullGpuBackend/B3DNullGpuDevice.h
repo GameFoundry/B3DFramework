@@ -82,7 +82,6 @@ namespace b3d
 			void GetPersistentAllocators(TArray<IGpuAllocator*>& outAllocators) override { outAllocators.Add(mPersistentAllocator.get()); }
 			IGpuTransientHeapPool* GetTransientHeapPool(u32 memoryType) override;
 			IGpuPagePool* GetPagePool(u32 memoryType) override;
-			void MapVirtualMemory(TArrayView<const GpuPageMapping> mappings) override;
 			TShared<GpuQueryPool> CreateQueryPool(const GpuQueryPoolCreateInformation& createInformation) override;
 			TShared<EventQuery> CreateEventQuery() override;
 			TShared<GpuProgram> CreateGpuProgram(const GpuProgramCreateInformation& createInformation, GpuObjectCreateFlags flags = GpuObjectCreateFlag::None) override;
@@ -116,7 +115,6 @@ namespace b3d
 
 			void ExecuteSubmit(GpuQueue& queue, const TShared<GpuCommandBuffer>& commandBuffer, const GpuQueueFenceValues& queueWaits,
 				TArrayView<const GpuTimelineFenceAndValue> waitFences, TArrayView<const GpuTimelineFenceAndValue> signalFences) override;
-			void ExecutePageMappings(TArrayView<const GpuPageMapping> mappings, const GpuTimelineFenceAndValue& signalFence) override;
 			void RefreshCompletionState(GpuQueue& queue, bool forceWait, u64 lastFenceValue = ~0ull) override {}
 			u64 GetLastSubmittedFenceValue(const GpuQueue& queue) const override { return 0; }
 			u64 GetNextSubmitFenceValue(const GpuQueue& queue) const override { return 0; }

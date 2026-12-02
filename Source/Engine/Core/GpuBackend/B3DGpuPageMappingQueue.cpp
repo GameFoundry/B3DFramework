@@ -4,6 +4,7 @@
 #include "GpuBackend/B3DGpuDevice.h"
 #include "GpuBackend/B3DGpuPageTable.h"
 #include "GpuBackend/B3DGpuSubmitThread.h"
+#include "GpuBackend/B3DGpuTimelineFence.h"
 #include "GpuBackend/Allocators/B3DGpuResource.h"
 
 using namespace b3d;
@@ -104,15 +105,33 @@ void GpuPageMappingQueue::QueueCompletedRemovals()
 	}
 }
 
-void GpuPageMappingQueue::NotifyBatchSubmitted(GpuPageMappingBatch&& batch, u64 fenceValue)
+void GpuPageMappingQueue::QueueMap(GpuPageMappingBatch&& batch, const GpuTimelineFenceAndValue& signalFence)
 {
+	QueueMapInternal(TArrayView<const GpuPageMapping>(batch.Mappings.Data(), batch.Mappings.Size()), signalFence);
+
+	for(const GpuPageMapping& mapping : batch.Mappings)
+		mapping.Resource->NotifyPageMappingsExecuted(signalFence.Value);
+
 	// Doesn't lock mMutex, since the submit thread may run a batch inline, on a thread that holds it in Flush()
 	for(const GpuPageMapping& mapping : batch.Mappings)
 		mapping.Resource->NotifyPageMappingDequeued(mapping);
 
 	Lock lock(mSubmittedBatchMutex);
-	B3D_ASSERT(mSubmittedBatches.Empty() || mSubmittedBatches.Back().FenceValue < fenceValue);
-	mSubmittedBatches.Add(SubmittedBatch(std::move(batch), fenceValue));
+	B3D_ASSERT(mSubmittedBatches.Empty() || mSubmittedBatches.Back().FenceValue < signalFence.Value);
+	mSubmittedBatches.Add(SubmittedBatch(std::move(batch), signalFence.Value));
+}
+
+void GpuPageMappingQueue::MapImmediately(TArrayView<const GpuPageMapping> mappings)
+{
+	if(mappings.IsEmpty())
+		return;
+
+	MapImmediatelyInternal(mappings);
+}
+
+void GpuPageMappingQueue::MapImmediatelyInternal(TArrayView<const GpuPageMapping> /*mappings*/)
+{
+	B3D_ENSURE_LOG(false, "The GPU device doesn't support immediate page mappings.");
 }
 
 void GpuPageMappingQueue::NotifyBatchesCompleted(u64 completedFenceValue)

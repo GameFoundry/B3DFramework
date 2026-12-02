@@ -28,12 +28,11 @@ using namespace b3d;
 
 GpuDevice::GpuDevice()
 	: mVertexInputManager(B3DMakeUnique<render::GpuVertexInputManager>(*this)), mMemoryDefragmenter(*this)
-{
-	mPageMappingQueue = B3DMakeUnique<GpuPageMappingQueue>(*this, mFrameCompletionTracker);
-}
+{ }
 
 GpuDevice::~GpuDevice()
 {
+	B3D_ASSERT(mPageMappingQueue == nullptr && "The backend must destroy its page mapping queue before its native device.");
 	B3D_ASSERT(mTransientHeapPools.Empty() && "The backend must destroy its transient heap pools before its heap backends.");
 	B3D_ASSERT(mPagePools.Empty() && "The backend must destroy its page pools before its heap backends.");
 	B3D_ASSERT(mVertexInputManager == nullptr && "The backend must destroy its vertex input manager before its resource manager.");
@@ -85,11 +84,6 @@ TArrayView<IGpuTransientHeapPool* const> GpuDevice::GetTransientHeapPools() cons
 IGpuPagePool* GpuDevice::GetPagePool(u32 /*memoryType*/)
 {
 	return nullptr;
-}
-
-void GpuDevice::MapVirtualMemory(TArrayView<const GpuPageMapping> /*mappings*/)
-{
-	B3D_ENSURE_LOG(false, "The GPU device doesn't support immediate page mappings.");
 }
 
 void GpuDevice::FlushPageMappings()

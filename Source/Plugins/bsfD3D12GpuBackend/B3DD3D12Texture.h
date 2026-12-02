@@ -82,7 +82,7 @@ namespace b3d
 		class D3D12ReservedImage final : public D3D12Image
 		{
 		public:
-			/** See D3D12Image::D3D12Image(). @p pageLayout is the layout D3D12GpuDevice::TryGetReservedTextureLayout() reads from the resource. */
+			/** See D3D12Image::D3D12Image(). @p pageLayout is the layout of the pages, read from the tiling of the resource. */
 			D3D12ReservedImage(D3D12ResourceManager* owner, const D3D12ImageCreateInformation& createInformation, const GpuVirtualTextureLayout& pageLayout);
 
 			/** Returns how pages map to the image's tiles. */

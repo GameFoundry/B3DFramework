@@ -99,7 +99,7 @@ namespace b3d
 		class MetalSparseImage final : public MetalImage
 		{
 		public:
-			/** See MetalImage::MetalImage(). @p pageLayout is the layout MetalGpuDevice::TryGetSparseTextureLayout() reads from @p texture. */
+			/** See MetalImage::MetalImage(). @p pageLayout is the layout of the pages, read from the sparse tiles of @p texture. */
 			MetalSparseImage(MetalResourceManager* owner, const MetalImageCreateInformation& createInformation, id<MTLTexture> texture, const GpuVirtualTextureLayout& pageLayout);
 
 			/** Returns how pages map to the image's tiles. */

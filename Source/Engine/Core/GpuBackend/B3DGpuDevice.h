@@ -542,14 +542,7 @@ namespace b3d
 		void ReleaseUnpinnedResources(bool isGpuIdle);
 
 		/**
-		 * Maps memory to unmapped pages of virtual buffers and textures immediately: the memory is mapped once this method returns. The
-		 * mappings aren't ordered against submitted GPU work, unlike IGpuSubmitThreadBackend::ExecutePageMappings(). Every mapping must
-		 * have memory. Only called on devices with GpuVirtualMemoryCapabilities::SupportsImmediateMapping. Thread safe.
-		 */
-		virtual void MapVirtualMemory(TArrayView<const GpuPageMapping> mappings);
-
-		/**
-		 * Returns the changes of the memory mapped to the pages of the device's virtual buffers and textures that are not executed yet. Thread
+		 * Returns the queue that executes the changes of the memory mapped to the pages of the device's virtual buffers and textures. Thread
 		 * safe.
 		 */
 		GpuPageMappingQueue& GetPageMappingQueue() const { return *mPageMappingQueue; }
@@ -660,7 +653,10 @@ namespace b3d
 		/** See GetTransferQueue(). Created and destroyed through CreateTransferQueue() and DestroyTransferQueue(). */
 		TUnique<GpuTransferQueue> mTransferQueue;
 
-		/** See GetPageMappingQueue(). Backends clear it once the device is idle, before their resource manager is destroyed. */
+		/**
+		 * See GetPageMappingQueue(). Backends create their implementation during initialization. They clear it once the device is idle,
+		 * before their resource manager is destroyed, and destroy it before their native device.
+		 */
 		TUnique<GpuPageMappingQueue> mPageMappingQueue;
 
 		/**

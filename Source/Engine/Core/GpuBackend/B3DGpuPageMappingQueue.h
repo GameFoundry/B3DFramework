@@ -12,6 +12,7 @@ namespace b3d
 	class GpuDevice;
 	class GpuPageTable;
 	class IGpuCompletionTracker;
+	struct GpuTimelineFenceAndValue;
 
 	/** @addtogroup GpuBackend-Internal
 	 *  @{
@@ -19,7 +20,7 @@ namespace b3d
 
 	/**
 	 * Changes of the memory behind pages of virtual buffers and textures, which the submit thread executes with one native call. See
-	 * IGpuSubmitThreadBackend::ExecutePageMappings().
+	 * GpuPageMappingQueue::QueueMap().
 	 */
 	struct GpuPageMappingBatch
 	{
@@ -34,14 +35,15 @@ namespace b3d
 	 * which executes before the next command, so every command buffer submitted after a mapping was queued sees it. Batches the submit thread
 	 * submitted are kept, with their resources pinned, until the GPU finishes them.
 	 *
-	 * @note	Thread safe.
+	 * Backends implement the native operations that execute the mappings, see QueueMapInternal() and MapImmediatelyInternal().
+	 *
+	 * @note	Thread safe, except for QueueMap() and NotifyBatchesCompleted(), which only the submit thread calls. State of the backend
+	 *			implementation is only accessed by the submit thread, unless noted otherwise.
 	 */
 	class B3D_EXPORT GpuPageMappingQueue
 	{
 	public:
-		/** @p frameCompletionTracker decides when pending removals are queued. Its marker is the device's frame index. */
-		GpuPageMappingQueue(GpuDevice& device, const IGpuCompletionTracker& frameCompletionTracker);
-		~GpuPageMappingQueue();
+		virtual ~GpuPageMappingQueue();
 
 		/** Queues mappings that map memory to unmapped pages. They execute after every mapping queued before them. */
 		void QueueAdds(TArrayView<const GpuPageMapping> mappings, GpuPageTableFlags flags);
@@ -71,22 +73,56 @@ namespace b3d
 		void QueueCompletedRemovals();
 
 		/**
-		 * Notifies the queue that the submit thread submitted @p batch to the GPU, so its mappings no longer count as queued. The queue keeps
-		 * the batch, and its resources pinned, until NotifyBatchesCompleted() reports @p fenceValue complete.
+		 * Queues the mappings of @p batch, which Flush() handed to the submit thread, on the GPU. They apply after every mapping queued on the
+		 * GPU before them, and no longer count as queued by HasQueuedMappings(). The queue keeps the batch, and its resources pinned, until
+		 * NotifyBatchesCompleted() reports the value of @p signalFence complete.
 		 *
-		 * @param	batch		Batch the submit thread submitted.
-		 * @param	fenceValue	Value of the submit thread's page mapping fence that the batch signals. Increases with every batch.
+		 * @param	batch			Batch to map.
+		 * @param	signalFence		Submit thread's page mapping fence, and the value the batch signals once its mappings apply. The value
+		 *							increases with every batch.
 		 */
-		void NotifyBatchSubmitted(GpuPageMappingBatch&& batch, u64 fenceValue);
+		void QueueMap(GpuPageMappingBatch&& batch, const GpuTimelineFenceAndValue& signalFence);
 
-		/** Releases the pins of the submitted batches whose fence value is @p completedFenceValue or less, see NotifyBatchSubmitted(). */
+		/**
+		 * Maps memory to unmapped pages of virtual buffers and textures immediately: the memory is mapped once this method returns. The
+		 * mappings aren't ordered against submitted GPU work, unlike QueueMap(). Every mapping must have memory. Only supported on devices with
+		 * GpuVirtualMemoryCapabilities::SupportsImmediateMapping. Thread safe.
+		 */
+		void MapImmediately(TArrayView<const GpuPageMapping> mappings);
+
+		/** Releases the pins of the executed batches whose fence value is @p completedFenceValue or less, see QueueMap(). */
 		void NotifyBatchesCompleted(u64 completedFenceValue);
 
-		/** Drops the queued and submitted batches and releases their pins. The GPU must be idle. */
+		/** Drops the queued and executed batches and releases their pins. The GPU must be idle. */
 		void Clear();
 
+	protected:
+		/** @p frameCompletionTracker decides when pending removals are queued. Its marker is the device's frame index. */
+		GpuPageMappingQueue(GpuDevice& device, const IGpuCompletionTracker& frameCompletionTracker);
+
+		/** Returns the device whose virtual buffers and textures the mappings change. */
+		GpuDevice& GetDevice() const { return mDevice; }
+
+		/**
+		 * Changes the memory behind pages of virtual buffers and textures (GpuBufferFlag::Virtual, TextureUsageFlag::Virtual). A virtual
+		 * resource has GPU addresses but no memory of its own. Its address range is split into pages of kGpuPageSize bytes, and each page is
+		 * mapped to a page of memory in a heap, or to none. This is the native operation that maps them: sparse binding on Vulkan, tile mappings
+		 * on D3D12, sparse mappings on Metal.
+		 *
+		 * The mappings are applied after every page mapping executed before, without waiting for any queue. Work submitted before may still be
+		 * executing, and only uses pages whose memory the mappings neither take away nor replace.
+		 *
+		 * @param	mappings		Page ranges of virtual resources, each with the heap memory it maps to from now on, or none.
+		 * @param	signalFence		Timeline fence and value to signal once the mappings are applied. Submissions that wait for it see the new
+		 *							memory.
+		 */
+		virtual void QueueMapInternal(TArrayView<const GpuPageMapping> mappings, const GpuTimelineFenceAndValue& signalFence) = 0;
+
+		/** Native operation of MapImmediately(). The default implementation reports an error. Thread safe. */
+		virtual void MapImmediatelyInternal(TArrayView<const GpuPageMapping> mappings);
+
 	private:
-		/** Batch the submit thread submitted, and the value of its page mapping fence that the batch signals. */
+		/** Batch the submit thread executed, and the value of its page mapping fence that the batch signals. */
 		struct SubmittedBatch
 		{
 			SubmittedBatch(GpuPageMappingBatch&& batch, u64 fenceValue)

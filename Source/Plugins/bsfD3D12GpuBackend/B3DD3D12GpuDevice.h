@@ -122,12 +122,6 @@ namespace b3d
 			static D3D12HeapClass GetTextureHeapClass(const D3D12_RESOURCE_DESC& resourceDesc);
 
 			/**
-			 * Builds the layout of the pages of @p resource, a reserved texture, from its tiling. Its packed mip levels are the tail of each array
-			 * layer. Returns false if the tiles don't fit the page order of GpuVirtualTextureLayout.
-			 */
-			bool TryGetReservedTextureLayout(ID3D12Resource* resource, GpuVirtualTextureLayout& outLayout) const;
-
-			/**
 			 * Returns true if the CPU can write the GPU's memory directly while the GPU still reads it at full speed: GPU upload heaps on
 			 * discrete GPUs (Resizable BAR), cache-coherent unified memory (or any unified memory, with gpu.ForceDirectGpuBufferWrites).
 			 */
@@ -175,7 +169,6 @@ namespace b3d
 
 			void ExecuteSubmit(GpuQueue& queue, const TShared<GpuCommandBuffer>& commandBuffer, const GpuQueueFenceValues& queueWaits,
 				TArrayView<const GpuTimelineFenceAndValue> waitFences, TArrayView<const GpuTimelineFenceAndValue> signalFences) override;
-			void ExecutePageMappings(TArrayView<const GpuPageMapping> mappings, const GpuTimelineFenceAndValue& signalFence) override;
 			void RefreshCompletionState(GpuQueue& queue, bool forceWait, u64 lastFenceValue) override;
 			u64 GetLastSubmittedFenceValue(const GpuQueue& queue) const override;
 			u64 GetNextSubmitFenceValue(const GpuQueue& queue) const override;
@@ -240,10 +233,8 @@ namespace b3d
 			/** Page pool of virtual buffers and textures, owned by GpuDevice. Null without RSC_VIRTUAL_BUFFERS. */
 			IGpuPagePool* mPagePool = nullptr;
 
-			/** Copy queue that executes page mappings (see ExecutePageMappings()), outside the engine's queues. Null without RSC_VIRTUAL_BUFFERS. */
+			/** Copy queue that executes page mappings (see D3D12GpuPageMappingQueue), outside the engine's queues. Null without RSC_VIRTUAL_BUFFERS. */
 			ComPtr<ID3D12CommandQueue> mPageMappingCommandQueue;
-			ComPtr<ID3D12Fence> mLastPageMappingFence; /**< Fence the last page mapping batch signals. Submit thread only. */
-			u64 mLastPageMappingFenceValue = 0; /**< Value the last page mapping batch signals. Submit thread only. */
 
 			u64 mTimestampFrequency = 0;
 			bool mLoggedDeviceRemoval = false; /**< Ensures DRED breadcrumbs are logged only once per removal. */

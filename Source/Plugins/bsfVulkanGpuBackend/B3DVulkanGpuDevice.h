@@ -20,7 +20,6 @@
 namespace b3d
 {
 	class VulkanGpuBackend;
-	class VulkanGpuTimelineFence;
 
 	namespace render
 	{
@@ -98,14 +97,6 @@ namespace b3d
 			static_assert(VK_MAX_MEMORY_TYPES <= kIndexMask + 1 && VK_MAX_MEMORY_TYPES <= kFallbackIndexMask, "Memory type indices don't fit the encoding.");
 		};
 
-		/** How the pages of a virtual texture map to its sparse image. */
-		struct VulkanSparseImageLayout
-		{
-			GpuVirtualTextureLayout PageLayout; /**< Order of the pages, see GpuVirtualTextureLayout. */
-			VkDeviceSize MipTailOffset = 0; /**< Opaque offset of the mip tail of the first array layer, or of the shared mip tail. */
-			VkDeviceSize MipTailStride = 0; /**< Opaque offset between the mip tails of consecutive array layers. Unused with a shared mip tail. */
-		};
-
 		/** Represents a single GPU device usable by Vulkan. */
 		class VulkanGpuDevice : public GpuDevice, private IGpuSubmitThreadBackend
 		{
@@ -162,11 +153,14 @@ namespace b3d
 
 			/** @} */
 
+			/** Returns the index of the memory type in @p typeBits that @p flags choose, or VK_MAX_MEMORY_TYPES if none qualifies. Thread safe. */
+			u32 PickMemoryTypeIndex(u32 typeBits, const VulkanMemoryFlags& flags) const;
+
 			/**
-			 * Returns how the pages of a virtual texture with @p properties map to its sparse image, or false if the device can't create the
-			 * texture as virtual. Thread safe.
+			 * Returns the page pool of the Vulkan memory type at @p memoryTypeIndex, or null if virtual buffers and textures can't be in that
+			 * memory type. Thread safe.
 			 */
-			bool TryGetSparseImageLayout(const TextureProperties& properties, VulkanSparseImageLayout& outLayout) const;
+			IGpuPagePool* GetPagePoolFromVulkanMemoryIndex(u32 memoryTypeIndex) const;
 
 			/** Returns an object describing the physical properties of the device. */
 			VkPhysicalDevice GetPhysical() const { return mPhysicalDevice; }
@@ -333,7 +327,6 @@ namespace b3d
 
 			void ExecuteSubmit(GpuQueue& queue, const TShared<GpuCommandBuffer>& commandBuffer, const GpuQueueFenceValues& queueWaits,
 				TArrayView<const GpuTimelineFenceAndValue> waitFences, TArrayView<const GpuTimelineFenceAndValue> signalFences) override;
-			void ExecutePageMappings(TArrayView<const GpuPageMapping> mappings, const GpuTimelineFenceAndValue& signalFence) override;
 			void RefreshCompletionState(GpuQueue& queue, bool forceWait, u64 lastFenceValue) override;
 			u64 GetLastSubmittedFenceValue(const GpuQueue& queue) const override;
 			u64 GetNextSubmitFenceValue(const GpuQueue& queue) const override;
@@ -364,9 +357,6 @@ namespace b3d
 
 			/** Common bind-and-wrap helper for images. Binds @p image to @p allocation and constructs the VulkanImage wrapper. */
 			VulkanImage* BindBufferToAllocation(const VulkanImageCreateInformation& info, VkImage image, const VulkanAllocationResult& allocation);
-
-			/** Returns the index of the memory type in @p typeBits that @p flags choose, or VK_MAX_MEMORY_TYPES if none qualifies. */
-			u32 PickMemoryTypeIndex(u32 typeBits, const VulkanMemoryFlags& flags) const;
 
 			/**
 			 * Returns the GPU memory allocator backing @p memoryType, lazily creating it on first use. Each allocator owns its own
@@ -445,15 +435,9 @@ namespace b3d
 
 			/**
 			 * Queue that executes page mappings through sparse binding. A queue no engine queue uses if the device has one, otherwise one of the
-			 * engine queues. Null if the device doesn't support virtual buffers.
+			 * engine queues. Null if the device doesn't support virtual buffers. Used by VulkanGpuPageMappingQueue.
 			 */
 			VkQueue mSparseBindingQueue = VK_NULL_HANDLE;
-
-			/** Orders each sparse bind on mSparseBindingQueue after the one before. Null without mSparseBindingQueue. */
-			TUnique<VulkanGpuTimelineFence> mSparseBindingTimeline;
-
-			/** Value the last sparse bind signalled mSparseBindingTimeline with. Submit thread only. */
-			u64 mSparseBindingTimelineValue = 0;
 		};
 
 		/** @} */

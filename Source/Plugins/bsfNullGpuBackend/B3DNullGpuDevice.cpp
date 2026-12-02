@@ -24,7 +24,7 @@
 #include "GpuBackend/Allocators/B3DGpuTransientHeapPool.h"
 #include "GpuBackend/Allocators/B3DGpuPagePool.h"
 #include "GpuBackend/B3DGpuVirtualMemory.h"
-#include "GpuBackend/B3DGpuPageMappingQueue.h"
+#include "B3DNullGpuPageMappingQueue.h"
 #include "Utility/B3DBitwise.h"
 
 namespace b3d
@@ -68,6 +68,8 @@ namespace b3d
 			pageConfiguration.CompletionTracker = &mFrameCompletionTracker;
 			pageConfiguration.MaxEmptyHeapCount = 1;
 			mPagePool = AddPagePool(B3DMakeUnique<TGpuPagePool<NullHeapBackend>>(&mHeapBackend, pageConfiguration));
+
+			mPageMappingQueue = B3DMakeUnique<NullGpuPageMappingQueue>(*this, mFrameCompletionTracker);
 		}
 
 		NullGpuDevice::~NullGpuDevice()
@@ -84,6 +86,7 @@ namespace b3d
 			mVertexInputManager = nullptr;
 			DestroyTransientHeapPools();
 			DestroyPagePools();
+			mPageMappingQueue = nullptr;
 		}
 
 		bool NullGpuDevice::Initialize()
@@ -127,16 +130,6 @@ namespace b3d
 			commandBuffer->OnDestroyed.Clear();
 		}
 
-		void NullGpuDevice::ExecutePageMappings(TArrayView<const GpuPageMapping> mappings, const GpuTimelineFenceAndValue& signalFence)
-		{
-			// Virtual resources have no memory to map, and null fences are always signalled
-		}
-
-		void NullGpuDevice::MapVirtualMemory(TArrayView<const GpuPageMapping> mappings)
-		{
-			// Virtual resources have no memory to map
-		}
-
 		void NullGpuDevice::InitializeCapabilities()
 		{
 			// Set driver version
@@ -165,7 +158,7 @@ namespace b3d
 
 			// Page tables work as on other devices, without memory behind the pages
 			// TODO - Temporary, so the virtual memory core can be tested before other backends support it. Remove once GpuVirtualMemoryTestSuite
-			// runs on Vulkan and D3D12 with virtual buffers and textures (end of phase 3 of the virtual memory plan): these capabilities, the page pool, GetPagePool(), MapVirtualMemory(), TryGetTextureLayout(), the size 0 resources of
+			// runs on Vulkan and D3D12 with virtual buffers and textures (end of phase 3 of the virtual memory plan): these capabilities, the page pool, GetPagePool(), NullGpuPageMappingQueue, TryGetTextureLayout(), the size 0 resources of
 			// virtual buffers and the copy skip in NullGpuCommandBuffer.
 			if(gGpuVirtualMemory)
 			{

@@ -63,6 +63,113 @@ namespace
 			return VK_IMAGE_VIEW_TYPE_2D;
 		}
 	}
+
+	/**
+	 * Returns how the pages of a virtual texture with @p properties map to its sparse image, or false if @p device can't create the texture
+	 * as virtual.
+	 */
+	bool TryGetSparseImageLayout(const VulkanGpuDevice& device, const TextureProperties& properties, VulkanSparseImageLayout& outLayout)
+	{
+		if(!device.GetCapabilities().HasCapability(RSC_VIRTUAL_TEXTURES))
+			return false;
+
+		// 2D textures, arrays and cubemaps only. Volume textures need residencyStandard3DBlockShape and aren't supported yet.
+		const bool is2D = properties.Type == TEX_TYPE_2D || properties.Type == TEX_TYPE_CUBE_MAP;
+		if(!is2D || properties.SampleCount > 1 || properties.Usage.IsSetAny(TextureUsageFlag::RenderTarget | TextureUsageFlag::DepthStencil))
+			return false;
+
+		TextureProperties virtualProperties = properties;
+		virtualProperties.Usage |= TextureUsageFlag::Virtual;
+
+		VulkanTextureDescription description;
+		VulkanTexture::BuildVulkanDescription(device, virtualProperties, description);
+
+		const VkImageCreateInfo& createInfo = description.CreateInfo;
+		if(createInfo.tiling != VK_IMAGE_TILING_OPTIMAL)
+			return false;
+
+		VkImageFormatProperties imageFormatProperties;
+		const VkResult imageFormatResult = vkGetPhysicalDeviceImageFormatProperties(device.GetPhysical(), createInfo.format, createInfo.imageType, createInfo.tiling, createInfo.usage, createInfo.flags,
+			&imageFormatProperties);
+		if(imageFormatResult != VK_SUCCESS || createInfo.mipLevels > imageFormatProperties.maxMipLevels || createInfo.arrayLayers > imageFormatProperties.maxArrayLayers ||
+			createInfo.extent.width > imageFormatProperties.maxExtent.width || createInfo.extent.height > imageFormatProperties.maxExtent.height)
+		{
+			return false;
+		}
+
+		// Formats with non-standard blocks or metadata can't be virtual, since pages map to standard blocks only
+		TInlineArray<VkSparseImageFormatProperties, 4> sparseFormatProperties;
+		u32 sparseFormatPropertyCount = 0;
+		vkGetPhysicalDeviceSparseImageFormatProperties(device.GetPhysical(), createInfo.format, createInfo.imageType, createInfo.samples, createInfo.usage, createInfo.tiling, &sparseFormatPropertyCount, nullptr);
+		
+		sparseFormatProperties.Resize(sparseFormatPropertyCount);
+		vkGetPhysicalDeviceSparseImageFormatProperties(device.GetPhysical(), createInfo.format, createInfo.imageType, createInfo.samples, createInfo.usage, createInfo.tiling, &sparseFormatPropertyCount, sparseFormatProperties.Data());
+
+		if(sparseFormatPropertyCount == 0)
+			return false;
+
+		for(const VkSparseImageFormatProperties& entry : sparseFormatProperties)
+		{
+			if((entry.aspectMask & VK_IMAGE_ASPECT_METADATA_BIT) != 0 || (entry.flags & VK_SPARSE_IMAGE_FORMAT_NONSTANDARD_BLOCK_SIZE_BIT) != 0)
+				return false;
+		}
+
+		VkDeviceImageMemoryRequirements query{};
+		query.sType = VK_STRUCTURE_TYPE_DEVICE_IMAGE_MEMORY_REQUIREMENTS;
+		query.pCreateInfo = &createInfo;
+		query.planeAspect = VK_IMAGE_ASPECT_COLOR_BIT;
+
+		VkMemoryRequirements2 memoryRequirements{};
+		memoryRequirements.sType = VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2;
+		b3d::vkGetDeviceImageMemoryRequirements(device.GetLogical(), &query, &memoryRequirements);
+
+		// Textures take pages from the pool of their memory type, and a page must be one sparse block
+		const u32 memoryTypeIndex = device.PickMemoryTypeIndex(memoryRequirements.memoryRequirements.memoryTypeBits, description.MemoryFlags);
+		if(memoryTypeIndex == VK_MAX_MEMORY_TYPES || device.GetPagePoolFromVulkanMemoryIndex(memoryTypeIndex) == nullptr || memoryRequirements.memoryRequirements.alignment != kGpuPageSize)
+			return false;
+
+		TInlineArray<VkSparseImageMemoryRequirements2, 4> sparseRequirements;
+		u32 sparseRequirementCount = 0;
+		b3d::vkGetDeviceImageSparseMemoryRequirements(device.GetLogical(), &query, &sparseRequirementCount, nullptr);
+
+		VkSparseImageMemoryRequirements2 emptyRequirements{};
+		emptyRequirements.sType = VK_STRUCTURE_TYPE_SPARSE_IMAGE_MEMORY_REQUIREMENTS_2;
+		sparseRequirements.Resize(sparseRequirementCount, emptyRequirements);
+		b3d::vkGetDeviceImageSparseMemoryRequirements(device.GetLogical(), &query, &sparseRequirementCount, sparseRequirements.Data());
+
+		const VkSparseImageMemoryRequirements* colorRequirements = nullptr;
+		for(const VkSparseImageMemoryRequirements2& entry : sparseRequirements)
+		{
+			if((entry.memoryRequirements.formatProperties.aspectMask & VK_IMAGE_ASPECT_COLOR_BIT) != 0)
+				colorRequirements = &entry.memoryRequirements;
+		}
+
+		if(colorRequirements == nullptr)
+			return false;
+
+		// The granularity is in texels, also for compressed formats, and covers one page
+		const VkExtent3D& granularity = colorRequirements->formatProperties.imageGranularity;
+		const Vector2I blockDimensions = PixelUtility::GetBlockDimensions(description.InternalFormat);
+		const u64 blockCount = (u64)(granularity.width / blockDimensions.X) * (granularity.height / blockDimensions.Y) * granularity.depth;
+		if(blockCount * PixelUtility::GetBlockSize(description.InternalFormat) != kGpuPageSize || colorRequirements->imageMipTailSize % kGpuPageSize != 0)
+			return false;
+
+		GpuVirtualTextureLayout& layout = outLayout.PageLayout;
+		layout = GpuVirtualTextureLayout();
+		layout.Size = Vector3I((i32)createInfo.extent.width, (i32)createInfo.extent.height, 1);
+		layout.MipLevelCount = createInfo.mipLevels;
+		layout.TileSize = Vector3I((i32)granularity.width, (i32)granularity.height, 1);
+		layout.FirstTailMipLevel = std::min(colorRequirements->imageMipTailFirstLod, createInfo.mipLevels);
+
+		const bool hasTail = layout.FirstTailMipLevel < layout.MipLevelCount;
+		layout.TailPageCount = hasTail ? GetGpuPageCount(colorRequirements->imageMipTailSize) : 0;
+		layout.HasSharedTail = hasTail && (colorRequirements->formatProperties.flags & VK_SPARSE_IMAGE_FORMAT_SINGLE_MIPTAIL_BIT) != 0;
+		layout.UpdatePageCounts(createInfo.arrayLayers);
+
+		outLayout.MipTailOffset = colorRequirements->imageMipTailOffset;
+		outLayout.MipTailStride = colorRequirements->imageMipTailStride;
+		return true;
+	}
 }
 
 VulkanImage::VulkanImage(VulkanResourceManager* owner, const VulkanImageCreateInformation& createInformation, VkImage image, VulkanAllocationResult allocation)
@@ -625,7 +732,7 @@ VulkanImageCreateInformation VulkanTexture::BuildImageCreateInformation() const
 	imageInfo.DebugName = mName;
 
 	VulkanSparseImageLayout sparseLayout;
-	if((mImageCreateInformation.flags & VK_IMAGE_CREATE_SPARSE_BINDING_BIT) != 0 && mGpuDevice.TryGetSparseImageLayout(mProperties, sparseLayout))
+	if((mImageCreateInformation.flags & VK_IMAGE_CREATE_SPARSE_BINDING_BIT) != 0 && TryGetSparseImageLayout(mGpuDevice, mProperties, sparseLayout))
 		imageInfo.SparseLayout = sparseLayout;
 
 	return imageInfo;

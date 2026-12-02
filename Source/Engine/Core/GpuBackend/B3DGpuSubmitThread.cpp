@@ -200,16 +200,10 @@ void GpuSubmitThread::QueuePageMappings(GpuPageMappingBatch&& batch)
 			mPageMappingFence = mGpuDevice.CreateTimelineFence();
 
 		const u64 fenceValue = ++mLastPageMappingFenceValue;
-		mBackend.ExecutePageMappings(TArrayView<const GpuPageMapping>(batch.Mappings.Data(), batch.Mappings.Size()),
-			GpuTimelineFenceAndValue(mPageMappingFence, fenceValue));
-
-		for(const GpuPageMapping& mapping : batch.Mappings)
-			mapping.Resource->NotifyPageMappingsExecuted(fenceValue);
-
 		if(batch.ChangesBindlessResources)
 			mBindlessPageMappingFenceValue = fenceValue;
 
-		mGpuDevice.GetPageMappingQueue().NotifyBatchSubmitted(std::move(batch), fenceValue);
+		mGpuDevice.GetPageMappingQueue().QueueMap(std::move(batch), GpuTimelineFenceAndValue(mPageMappingFence, fenceValue));
 	};
 
 	RunSubmitThreadCommand(mCommandQueue, std::move(fnCommand), "Page mappings");

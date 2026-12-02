@@ -16,6 +16,38 @@ namespace b3d
 {
 	namespace render
 	{
+		namespace
+		{
+			/**
+			 * Builds the layout of the pages of @p resource, a reserved texture created on @p device, from its tiling. Its packed mip levels are
+			 * the tail of each array layer. Returns false if the tiles don't fit the page order of GpuVirtualTextureLayout.
+			 */
+			bool TryGetReservedTextureLayout(ID3D12Device* device, ID3D12Resource* resource, GpuVirtualTextureLayout& outLayout)
+			{
+				const D3D12_RESOURCE_DESC resourceDescription = resource->GetDesc();
+
+				UINT tileCount = 0;
+				D3D12_PACKED_MIP_INFO packedMipInformation = {};
+				D3D12_TILE_SHAPE tileShape = {};
+				device->GetResourceTiling(resource, &tileCount, &packedMipInformation, &tileShape, nullptr, 0, nullptr);
+
+				GpuVirtualTextureLayout layout;
+				layout.Size = Vector3I((i32)resourceDescription.Width, (i32)resourceDescription.Height, 1);
+				layout.MipLevelCount = resourceDescription.MipLevels;
+				layout.TileSize = Vector3I((i32)tileShape.WidthInTexels, (i32)tileShape.HeightInTexels, 1);
+				layout.FirstTailMipLevel = packedMipInformation.NumStandardMips;
+				layout.TailPageCount = packedMipInformation.NumPackedMips > 0 ? packedMipInformation.NumTilesForPackedMips : 0;
+
+				// The engine's page order must cover the tiles of the resource
+				layout.UpdatePageCounts(resourceDescription.DepthOrArraySize);
+				if(layout.PageCount != tileCount)
+					return false;
+
+				outLayout = layout;
+				return true;
+			}
+		} // namespace
+
 		D3D12Image::D3D12Image(D3D12ResourceManager* owner, const D3D12ImageCreateInformation& createInformation)
 			: TD3D12Resource<IGpuImageResource>(owner, createInformation.Name, createInformation.FaceCount, createInformation.MipLevelCount, createInformation.Aspect), mResource(createInformation.Resource), mAllocation(createInformation.Allocation), mViewFormat(createInformation.ViewFormat), mAllowConcurrentQueueReads(createInformation.AllowConcurrentQueueReads), mIsPresentable(createInformation.IsPresentable)
 		{
@@ -243,7 +275,7 @@ namespace b3d
 
 			// The pages of a virtual texture are its tiles
 			GpuVirtualTextureLayout pageLayout;
-			if(isVirtual && !device.TryGetReservedTextureLayout(resource.Get(), pageLayout))
+			if(isVirtual && !TryGetReservedTextureLayout(device.GetD3D12Device(), resource.Get(), pageLayout))
 			{
 				B3D_LOG(Error, LogRenderBackend, "D3D12: The tiles of virtual texture '{0}' don't fit the page order of virtual textures.", properties.Name);
 				return;

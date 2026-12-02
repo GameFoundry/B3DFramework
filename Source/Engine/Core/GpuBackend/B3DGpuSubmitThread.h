@@ -63,21 +63,6 @@ namespace b3d::render
 			TArrayView<const GpuTimelineFenceAndValue> waitFences, TArrayView<const GpuTimelineFenceAndValue> signalFences) = 0;
 
 		/**
-		 * Changes the memory behind pages of virtual buffers and textures (GpuBufferFlag::Virtual, TextureUsageFlag::Virtual). A virtual
-		 * resource has GPU addresses but no memory of its own. Its address range is split into pages of kGpuPageSize bytes, and each page is
-		 * mapped to a page of memory in a heap, or to none. This is the native operation that maps them: sparse binding on Vulkan, tile mappings
-		 * on D3D12, sparse mappings on Metal.
-		 *
-		 * The mappings are applied after every page mapping executed before, without waiting for any queue. Work submitted before may still be
-		 * executing, and only uses pages whose memory the mappings neither take away nor replace.
-		 *
-		 * @param	mappings		Page ranges of virtual resources, each with the heap memory it maps to from now on, or none.
-		 * @param	signalFence		Timeline fence and value to signal once the mappings are applied. Submissions that wait for it see the new
-		 *							memory.
-		 */
-		virtual void ExecutePageMappings(TArrayView<const GpuPageMapping> mappings, const GpuTimelineFenceAndValue& signalFence) = 0;
-
-		/**
 		 * Checks if any of the active command buffers finished executing on the provided queue and updates their
 		 * states accordingly.
 		 *
@@ -167,9 +152,9 @@ namespace b3d::render
 
 		/**
 		 * Queues the execution of a batch of page mappings, which change the memory behind pages of virtual buffers and textures (see
-		 * IGpuSubmitThreadBackend::ExecutePageMappings() and GpuPageMappingQueue). The batch signals the next value of the page mapping fence
-		 * once it executes. A later submission waits on the GPU for that value if a command buffer of it accesses a resource the batch changes,
-		 * or binds a bindless heap and the batch changes a resource with a bindless slot.
+		 * GpuPageMappingQueue::QueueMap()). The batch signals the next value of the page mapping fence once it executes. A later submission
+		 * waits on the GPU for that value if a command buffer of it accesses a resource the batch changes, or binds a bindless heap and the
+		 * batch changes a resource with a bindless slot.
 		 */
 		void QueuePageMappings(GpuPageMappingBatch&& batch);
 

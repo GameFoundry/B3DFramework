@@ -181,10 +181,7 @@ bool GpuPageTable::TryCommitFromPool(const GpuPageRange& range, MappingTiming ti
 	// Queued under the lock, so a later change of the same pages is queued after
 	const TArrayView<const GpuPageMapping> addsView(adds.data(), adds.size());
 	if(timing == MappingTiming::Immediate)
-	{
-		if(!addsView.IsEmpty())
-			mDevice.MapVirtualMemory(addsView);
-	}
+		mDevice.GetPageMappingQueue().MapImmediately(addsView);
 	else
 		mDevice.GetPageMappingQueue().QueueAdds(addsView, mFlags);
 

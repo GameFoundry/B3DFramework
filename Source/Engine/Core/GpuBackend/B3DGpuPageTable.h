@@ -110,7 +110,7 @@ namespace b3d
 		enum class MappingTiming
 		{
 			Queued, /**< On the submit thread, see GpuPageMappingQueue. */
-			Immediate /**< Before the commit returns, see GpuDevice::MapVirtualMemory(). */
+			Immediate /**< Before the commit returns, see GpuPageMappingQueue::MapImmediately(). */
 		};
 
 		/** Implements TryCommit(const GpuPageRange&) and TryCommitImmediately(). */

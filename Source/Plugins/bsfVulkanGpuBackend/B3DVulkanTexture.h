@@ -15,6 +15,14 @@ namespace b3d
 		 *  @{
 		 */
 
+		/** How the pages of a virtual texture map to its sparse image. */
+		struct VulkanSparseImageLayout
+		{
+			GpuVirtualTextureLayout PageLayout; /**< Order of the pages, see GpuVirtualTextureLayout. */
+			VkDeviceSize MipTailOffset = 0; /**< Opaque offset of the mip tail of the first array layer, or of the shared mip tail. */
+			VkDeviceSize MipTailStride = 0; /**< Opaque offset between the mip tails of consecutive array layers. Unused with a shared mip tail. */
+		};
+
 		/** Descriptor used for initializing a VulkanImage. */
 		struct VulkanImageCreateInformation
 		{
