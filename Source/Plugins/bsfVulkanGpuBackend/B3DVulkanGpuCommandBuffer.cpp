@@ -213,7 +213,7 @@ constexpr PipelineBindPointFlag kPipelineBindPointFlags[] = { PipelineBindPointF
 VulkanGpuCommandBuffer::VulkanGpuCommandBuffer(VulkanGpuDevice& device, VulkanGpuCommandBufferPool& pool, u32 id, VkCommandBuffer commandBufferHandle, GpuQueueType queueType, const GpuCommandBufferCreateInformation& createInformation)
 	: GpuCommandBuffer(device, pool, queueType, createInformation), mId(id), mCommandBufferHandle(commandBufferHandle), mPool(pool), mIsGraphicsPipelineVariantDirty(true), mViewportRequiresBind(true), mStencilRefRequiresBind(true), mScissorRequiresBind(true), mBoundParamsDirty(false), mVertexInputsDirty(false)
 {
-	const u32 maximumBoundDescriptorSets = Math::Min(kMaximumBoundDescriptorSets, device.GetDeviceProperties().limits.maxBoundDescriptorSets);
+	const u32 maximumBoundDescriptorSets = Math::Min(kMaximumBoundDescriptorSets, device.GetFeatures().GetPhysicalDeviceProperties().limits.maxBoundDescriptorSets);
 	mDescriptorSetsTemp = (VkDescriptorSet*)B3DAllocate(sizeof(VkDescriptorSet) * maximumBoundDescriptorSets);
 
 	VkFenceCreateInfo fenceCI;

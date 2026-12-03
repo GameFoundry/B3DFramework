@@ -49,17 +49,11 @@ using namespace b3d;
 using namespace b3d::render;
 
 VulkanGpuDevice::VulkanGpuDevice(VkPhysicalDevice device)
-	: mPhysicalDevice(device), mQueueInfos(), mBuiltinResources(*this)
+	: mPhysicalDevice(device), mFeatures(device), mQueueInfos(), mBuiltinResources(*this)
 {
 	// Set to default
 	for(u32 i = 0; i < GQT_COUNT; i++)
 		mQueueInfos[i].FamilyIndex = (u32)-1;
-
-	vkGetPhysicalDeviceProperties(device, &mDeviceProperties);
-	vkGetPhysicalDeviceFeatures(device, &mDeviceFeatures);
-
-	if(mDeviceProperties.apiVersion < VK_API_VERSION_1_3)
-		B3D_LOG(Fatal, LogRenderBackend, "The selected GPU does not support Vulkan 1.3. Update the graphics driver, select another GPU, or use a different backend.");
 
 	uint32_t numQueueFamilies;
 	vkGetPhysicalDeviceQueueFamilyProperties(device, &numQueueFamilies, nullptr);
@@ -148,7 +142,8 @@ VulkanGpuDevice::VulkanGpuDevice(VkPhysicalDevice device)
 	// queue of the first family with sparse binding.
 	u32 sparseBindingQueueFamilyIndex = ~0u;
 	u32 sparseBindingQueueIndex = 0;
-	if(gGpuVirtualMemory.Get() && mDeviceFeatures.sparseBinding == VK_TRUE && mDeviceFeatures.sparseResidencyBuffer == VK_TRUE)
+	const VkPhysicalDeviceFeatures& physicalDeviceFeatures = mFeatures.GetPhysicalDeviceFeatures();
+	if(gGpuVirtualMemory.Get() && physicalDeviceFeatures.sparseBinding == VK_TRUE && physicalDeviceFeatures.sparseResidencyBuffer == VK_TRUE)
 	{
 		auto fnHasSparseBinding = [&queueFamilyProperties](u32 familyIndex)
 		{
@@ -214,330 +209,14 @@ VulkanGpuDevice::VulkanGpuDevice(VkPhysicalDevice device)
 		}
 	}
 
-	// Set up extensions. Required: swapchain, maintenance1, maintenance2. Plus optional ones discovered
-	// below (shader_viewport_index_layer).
-	const char* extensions[16];
-	uint32_t extensionCount = 0;
-
-	extensions[extensionCount++] = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
-	extensions[extensionCount++] = VK_KHR_MAINTENANCE1_EXTENSION_NAME;
-	extensions[extensionCount++] = VK_KHR_MAINTENANCE2_EXTENSION_NAME;
-
-#if B3D_BUILD_TYPE_DEVELOPMENT
-	// Diagnostics: optional, only enabled for the gpu.DumpPipelineStats occupancy dump (development builds only).
-	bool supportsPipelineExecutableProperties = false;
-#endif
-
-	bool supportsMutableDescriptorType = false;
-	bool supportsRobustness2 = false;
-	bool supportsAccelerationStructureExtension = false;
-	bool supportsDeferredHostOperationsExtension = false;
-	bool supportsRayQueryExtension = false;
-	bool supportsRayTracingPipelineExtension = false;
-	bool supportsImageViewMinLodExtension = false;
-
-	// Enumerate supported extensions
-	uint32_t availableExtensionCount = 0;
-	vkEnumerateDeviceExtensionProperties(device, nullptr, &availableExtensionCount, nullptr);
-	if(availableExtensionCount > 0)
-	{
-		Vector<VkExtensionProperties> availableExtensions(availableExtensionCount);
-		if(vkEnumerateDeviceExtensionProperties(device, nullptr, &availableExtensionCount, availableExtensions.data()) == VK_SUCCESS)
-		{
-			for(auto entry : availableExtensions)
-			{
-				if(strcmp(entry.extensionName, VK_EXT_SHADER_VIEWPORT_INDEX_LAYER_EXTENSION_NAME) == 0)
-				{
-					extensions[extensionCount++] = VK_EXT_SHADER_VIEWPORT_INDEX_LAYER_EXTENSION_NAME;
-				}
-				else if(strcmp(entry.extensionName, VK_EXT_MUTABLE_DESCRIPTOR_TYPE_EXTENSION_NAME) == 0)
-					supportsMutableDescriptorType = true;
-				else if(strcmp(entry.extensionName, VK_EXT_ROBUSTNESS_2_EXTENSION_NAME) == 0)
-					supportsRobustness2 = true;
-				else if(strcmp(entry.extensionName, VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME) == 0)
-					supportsAccelerationStructureExtension = true;
-				else if(strcmp(entry.extensionName, VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME) == 0)
-					supportsDeferredHostOperationsExtension = true;
-				else if(strcmp(entry.extensionName, VK_KHR_RAY_QUERY_EXTENSION_NAME) == 0)
-					supportsRayQueryExtension = true;
-				else if(strcmp(entry.extensionName, VK_KHR_RAY_TRACING_PIPELINE_EXTENSION_NAME) == 0)
-					supportsRayTracingPipelineExtension = true;
-				else if(strcmp(entry.extensionName, VK_EXT_IMAGE_VIEW_MIN_LOD_EXTENSION_NAME) == 0)
-					supportsImageViewMinLodExtension = true;
-#if B3D_BUILD_TYPE_DEVELOPMENT
-				else if(strcmp(entry.extensionName, VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME) == 0)
-				{
-					extensions[extensionCount++] = VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME;
-					supportsPipelineExecutableProperties = true;
-				}
-#endif
-			}
-		}
-	}
-
-	VkPhysicalDeviceTimelineSemaphoreFeatures timelineFeatureProbe = {};
-	timelineFeatureProbe.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES;
-
-	VkPhysicalDeviceSeparateDepthStencilLayoutsFeatures separateDepthStencilLayoutsFeatureProbe = {};
-	separateDepthStencilLayoutsFeatureProbe.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SEPARATE_DEPTH_STENCIL_LAYOUTS_FEATURES;
-	timelineFeatureProbe.pNext = &separateDepthStencilLayoutsFeatureProbe;
-
-	VkPhysicalDeviceDescriptorIndexingFeatures descriptorIndexingFeatureProbe = {};
-	descriptorIndexingFeatureProbe.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_FEATURES;
-	separateDepthStencilLayoutsFeatureProbe.pNext = &descriptorIndexingFeatureProbe;
-
-	VkPhysicalDeviceMutableDescriptorTypeFeaturesEXT mutableDescriptorTypeFeatureProbe = {};
-	mutableDescriptorTypeFeatureProbe.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MUTABLE_DESCRIPTOR_TYPE_FEATURES_EXT;
-	if(supportsMutableDescriptorType)
-		descriptorIndexingFeatureProbe.pNext = &mutableDescriptorTypeFeatureProbe;
-
-	VkPhysicalDeviceRobustness2FeaturesEXT robustness2FeatureProbe = {};
-	robustness2FeatureProbe.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ROBUSTNESS_2_FEATURES_EXT;
-	if(supportsRobustness2)
-	{
-		robustness2FeatureProbe.pNext = descriptorIndexingFeatureProbe.pNext;
-		descriptorIndexingFeatureProbe.pNext = &robustness2FeatureProbe;
-	}
-
-	// Ray tracing is probed only when it is allowed, so the device reports none of it otherwise
-	const bool probesRayTracing = gGpuRayTracing.Get() && supportsAccelerationStructureExtension && supportsDeferredHostOperationsExtension;
-
-	VkPhysicalDeviceBufferDeviceAddressFeatures bufferDeviceAddressFeatureProbe = {};
-	bufferDeviceAddressFeatureProbe.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES;
-
-	VkPhysicalDeviceAccelerationStructureFeaturesKHR accelerationStructureFeatureProbe = {};
-	accelerationStructureFeatureProbe.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR;
-
-	VkPhysicalDeviceRayQueryFeaturesKHR rayQueryFeatureProbe = {};
-	rayQueryFeatureProbe.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR;
-
-	VkPhysicalDeviceRayTracingPipelineFeaturesKHR rayTracingPipelineFeatureProbe = {};
-	rayTracingPipelineFeatureProbe.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_PIPELINE_FEATURES_KHR;
-
-	if(probesRayTracing)
-	{
-		bufferDeviceAddressFeatureProbe.pNext = &accelerationStructureFeatureProbe;
-		accelerationStructureFeatureProbe.pNext = descriptorIndexingFeatureProbe.pNext;
-		descriptorIndexingFeatureProbe.pNext = &bufferDeviceAddressFeatureProbe;
-
-		if(supportsRayQueryExtension)
-		{
-			rayQueryFeatureProbe.pNext = descriptorIndexingFeatureProbe.pNext;
-			descriptorIndexingFeatureProbe.pNext = &rayQueryFeatureProbe;
-		}
-
-		if(supportsRayTracingPipelineExtension)
-		{
-			rayTracingPipelineFeatureProbe.pNext = descriptorIndexingFeatureProbe.pNext;
-			descriptorIndexingFeatureProbe.pNext = &rayTracingPipelineFeatureProbe;
-		}
-	}
-
-	// Virtual textures clamp the minimum level of detail of their views to the resident mip level
-	const bool probesImageViewMinLod = supportsImageViewMinLodExtension && gGpuVirtualMemory.Get() && mDeviceFeatures.sparseResidencyImage2D == VK_TRUE;
-
-	VkPhysicalDeviceImageViewMinLodFeaturesEXT imageViewMinLodFeatureProbe = {};
-	imageViewMinLodFeatureProbe.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_VIEW_MIN_LOD_FEATURES_EXT;
-	if(probesImageViewMinLod)
-	{
-		imageViewMinLodFeatureProbe.pNext = descriptorIndexingFeatureProbe.pNext;
-		descriptorIndexingFeatureProbe.pNext = &imageViewMinLodFeatureProbe;
-	}
-
-	VkPhysicalDeviceFeatures2 features2 = {};
-	features2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
-	features2.pNext = &timelineFeatureProbe;
-
-	vkGetPhysicalDeviceFeatures2(device, &features2);
-
-	if(timelineFeatureProbe.timelineSemaphore != VK_TRUE)
-		B3D_LOG(Fatal, LogRenderBackend, "The Vulkan device does not support the Vulkan 1.2 timelineSemaphore feature required for queue synchronization. Update the graphics driver or use a different backend.");
-
-	if(separateDepthStencilLayoutsFeatureProbe.separateDepthStencilLayouts != VK_TRUE)
-		B3D_LOG(Fatal, LogRenderBackend, "The Vulkan device does not support the Vulkan 1.2 separateDepthStencilLayouts feature required for independent depth and stencil synchronization. Update the graphics driver or use a different backend.");
-
-	// The bindless heaps are a set of update-after-bind arrays, with resources of every class in one mutable binding
-	mSupportsBindlessResources = supportsMutableDescriptorType && mutableDescriptorTypeFeatureProbe.mutableDescriptorType == VK_TRUE &&
-		descriptorIndexingFeatureProbe.runtimeDescriptorArray == VK_TRUE &&
-		descriptorIndexingFeatureProbe.descriptorBindingPartiallyBound == VK_TRUE &&
-		descriptorIndexingFeatureProbe.descriptorBindingVariableDescriptorCount == VK_TRUE &&
-		descriptorIndexingFeatureProbe.descriptorBindingUpdateUnusedWhilePending == VK_TRUE &&
-		descriptorIndexingFeatureProbe.descriptorBindingSampledImageUpdateAfterBind == VK_TRUE &&
-		descriptorIndexingFeatureProbe.descriptorBindingUniformTexelBufferUpdateAfterBind == VK_TRUE &&
-		descriptorIndexingFeatureProbe.descriptorBindingStorageBufferUpdateAfterBind == VK_TRUE &&
-		descriptorIndexingFeatureProbe.shaderUniformTexelBufferArrayDynamicIndexing == VK_TRUE &&
-		descriptorIndexingFeatureProbe.shaderSampledImageArrayNonUniformIndexing == VK_TRUE &&
-		descriptorIndexingFeatureProbe.shaderUniformTexelBufferArrayNonUniformIndexing == VK_TRUE &&
-		descriptorIndexingFeatureProbe.shaderStorageBufferArrayNonUniformIndexing == VK_TRUE &&
-		mDeviceFeatures.shaderSampledImageArrayDynamicIndexing == VK_TRUE &&
-		mDeviceFeatures.shaderStorageBufferArrayDynamicIndexing == VK_TRUE &&
-		mDeviceProperties.limits.maxBoundDescriptorSets > kGpuBindlessParameterSet;
-
-	if(mSupportsBindlessResources)
-		extensions[extensionCount++] = VK_EXT_MUTABLE_DESCRIPTOR_TYPE_EXTENSION_NAME;
-
-	// Acceleration structure builds read their inputs through device addresses. Empty acceleration structure slots hold null descriptors,
-	// since an empty structure only exists after a build. Pipelines also need ray query, because DXC declares RayQueryKHR in ray
-	// generation programs that trace against an acceleration structure.
-	const bool hasNullDescriptor = supportsRobustness2 && robustness2FeatureProbe.nullDescriptor == VK_TRUE;
-	mSupportsAccelerationStructures = probesRayTracing && accelerationStructureFeatureProbe.accelerationStructure == VK_TRUE && bufferDeviceAddressFeatureProbe.bufferDeviceAddress == VK_TRUE &&
-		hasNullDescriptor;
-	mIsBufferDeviceAddressEnabled = mSupportsAccelerationStructures;
-
-	// Retired bindless slots use null descriptors too, which only development builds clear
-	mSupportsNullDescriptor = mSupportsAccelerationStructures || (B3D_BUILD_TYPE_DEVELOPMENT && mSupportsBindlessResources && hasNullDescriptor);
-	if(mSupportsNullDescriptor)
-		extensions[extensionCount++] = VK_EXT_ROBUSTNESS_2_EXTENSION_NAME;
-
-	// Bindless top level acceleration structures are written into the heap after it is bound
-	const bool hasAccelerationStructureUpdateAfterBind = mSupportsAccelerationStructures && mSupportsBindlessResources &&
-		accelerationStructureFeatureProbe.descriptorBindingAccelerationStructureUpdateAfterBind == VK_TRUE;
-	mSupportsRayQuery = mSupportsAccelerationStructures && supportsRayQueryExtension && rayQueryFeatureProbe.rayQuery == VK_TRUE;
-	mSupportsRayTracingPipeline = mSupportsRayQuery && supportsRayTracingPipelineExtension && rayTracingPipelineFeatureProbe.rayTracingPipeline == VK_TRUE;
-
-	if(mSupportsAccelerationStructures)
-	{
-		extensions[extensionCount++] = VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME;
-		extensions[extensionCount++] = VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME;
-	}
-
-	if(mSupportsRayQuery)
-		extensions[extensionCount++] = VK_KHR_RAY_QUERY_EXTENSION_NAME;
-
-	if(mSupportsRayTracingPipeline)
-		extensions[extensionCount++] = VK_KHR_RAY_TRACING_PIPELINE_EXTENSION_NAME;
-
-	mSupportsImageViewMinLod = probesImageViewMinLod && imageViewMinLodFeatureProbe.minLod == VK_TRUE;
-	if(mSupportsImageViewMinLod)
-		extensions[extensionCount++] = VK_EXT_IMAGE_VIEW_MIN_LOD_EXTENSION_NAME;
-
-	// Build the enabled-feature pNext chain
-	void* featureChain = nullptr;
-
-	VkPhysicalDeviceTimelineSemaphoreFeatures timelineFeatures = {};
-	timelineFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES;
-	timelineFeatures.pNext = featureChain;
-	timelineFeatures.timelineSemaphore = VK_TRUE;
-	featureChain = &timelineFeatures;
-
-	VkPhysicalDeviceSeparateDepthStencilLayoutsFeatures separateDepthStencilLayoutsFeatures = {};
-	separateDepthStencilLayoutsFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SEPARATE_DEPTH_STENCIL_LAYOUTS_FEATURES;
-	separateDepthStencilLayoutsFeatures.pNext = featureChain;
-	separateDepthStencilLayoutsFeatures.separateDepthStencilLayouts = VK_TRUE;
-	featureChain = &separateDepthStencilLayoutsFeatures;
-
-	// Vulkan 1.3 requires every device to support these, so they need no probe
-	VkPhysicalDeviceVulkan13Features vulkan13Features = {};
-	vulkan13Features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
-	vulkan13Features.pNext = featureChain;
-	vulkan13Features.synchronization2 = VK_TRUE;
-	vulkan13Features.maintenance4 = VK_TRUE;
-	vulkan13Features.shaderDemoteToHelperInvocation = VK_TRUE;
-	featureChain = &vulkan13Features;
-
-	VkPhysicalDeviceDescriptorIndexingFeatures descriptorIndexingFeatures = {};
-	VkPhysicalDeviceMutableDescriptorTypeFeaturesEXT mutableDescriptorTypeFeatures = {};
-	if(mSupportsBindlessResources)
-	{
-		descriptorIndexingFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_FEATURES;
-		descriptorIndexingFeatures.pNext = featureChain;
-		descriptorIndexingFeatures.runtimeDescriptorArray = VK_TRUE;
-		descriptorIndexingFeatures.descriptorBindingPartiallyBound = VK_TRUE;
-		descriptorIndexingFeatures.descriptorBindingVariableDescriptorCount = VK_TRUE;
-		descriptorIndexingFeatures.descriptorBindingUpdateUnusedWhilePending = VK_TRUE;
-		descriptorIndexingFeatures.descriptorBindingSampledImageUpdateAfterBind = VK_TRUE;
-		descriptorIndexingFeatures.descriptorBindingUniformTexelBufferUpdateAfterBind = VK_TRUE;
-		descriptorIndexingFeatures.descriptorBindingStorageBufferUpdateAfterBind = VK_TRUE;
-		descriptorIndexingFeatures.shaderUniformTexelBufferArrayDynamicIndexing = VK_TRUE;
-		descriptorIndexingFeatures.shaderSampledImageArrayNonUniformIndexing = VK_TRUE;
-		descriptorIndexingFeatures.shaderUniformTexelBufferArrayNonUniformIndexing = VK_TRUE;
-		descriptorIndexingFeatures.shaderStorageBufferArrayNonUniformIndexing = VK_TRUE;
-		featureChain = &descriptorIndexingFeatures;
-
-		mutableDescriptorTypeFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MUTABLE_DESCRIPTOR_TYPE_FEATURES_EXT;
-		mutableDescriptorTypeFeatures.pNext = featureChain;
-		mutableDescriptorTypeFeatures.mutableDescriptorType = VK_TRUE;
-		featureChain = &mutableDescriptorTypeFeatures;
-	}
-
-	VkPhysicalDeviceRobustness2FeaturesEXT robustness2Features = {};
-	if(mSupportsNullDescriptor)
-	{
-		robustness2Features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ROBUSTNESS_2_FEATURES_EXT;
-		robustness2Features.pNext = featureChain;
-		robustness2Features.nullDescriptor = VK_TRUE;
-		featureChain = &robustness2Features;
-	}
-
-#if B3D_BUILD_TYPE_DEVELOPMENT
-	VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR pipelineExecutableFeatures = {};
-	if(supportsPipelineExecutableProperties)
-	{
-		pipelineExecutableFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_EXECUTABLE_PROPERTIES_FEATURES_KHR;
-		pipelineExecutableFeatures.pNext = featureChain;
-		pipelineExecutableFeatures.pipelineExecutableInfo = VK_TRUE;
-		featureChain = &pipelineExecutableFeatures;
-	}
-#endif
-
-	VkPhysicalDeviceBufferDeviceAddressFeatures bufferDeviceAddressFeatures = {};
-	if(mIsBufferDeviceAddressEnabled)
-	{
-		bufferDeviceAddressFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES;
-		bufferDeviceAddressFeatures.pNext = featureChain;
-		bufferDeviceAddressFeatures.bufferDeviceAddress = VK_TRUE;
-		featureChain = &bufferDeviceAddressFeatures;
-	}
-
-	VkPhysicalDeviceAccelerationStructureFeaturesKHR accelerationStructureFeatures = {};
-	if(mSupportsAccelerationStructures)
-	{
-		accelerationStructureFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR;
-		accelerationStructureFeatures.pNext = featureChain;
-		accelerationStructureFeatures.accelerationStructure = VK_TRUE;
-		accelerationStructureFeatures.descriptorBindingAccelerationStructureUpdateAfterBind = hasAccelerationStructureUpdateAfterBind ? VK_TRUE : VK_FALSE;
-		featureChain = &accelerationStructureFeatures;
-	}
-
-	VkPhysicalDeviceRayQueryFeaturesKHR rayQueryFeatures = {};
-	if(mSupportsRayQuery)
-	{
-		rayQueryFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR;
-		rayQueryFeatures.pNext = featureChain;
-		rayQueryFeatures.rayQuery = VK_TRUE;
-		featureChain = &rayQueryFeatures;
-	}
-
-	VkPhysicalDeviceRayTracingPipelineFeaturesKHR rayTracingPipelineFeatures = {};
-	if(mSupportsRayTracingPipeline)
-	{
-		rayTracingPipelineFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_PIPELINE_FEATURES_KHR;
-		rayTracingPipelineFeatures.pNext = featureChain;
-		rayTracingPipelineFeatures.rayTracingPipeline = VK_TRUE;
-		rayTracingPipelineFeatures.rayTraversalPrimitiveCulling = rayTracingPipelineFeatureProbe.rayTraversalPrimitiveCulling;
-		featureChain = &rayTracingPipelineFeatures;
-	}
-
-	VkPhysicalDeviceImageViewMinLodFeaturesEXT imageViewMinLodFeatures = {};
-	if(mSupportsImageViewMinLod)
-	{
-		imageViewMinLodFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_VIEW_MIN_LOD_FEATURES_EXT;
-		imageViewMinLodFeatures.pNext = featureChain;
-		imageViewMinLodFeatures.minLod = VK_TRUE;
-		featureChain = &imageViewMinLodFeatures;
-	}
-
 	VkDeviceCreateInfo deviceInfo;
 	deviceInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
-	deviceInfo.pNext = featureChain;
 	deviceInfo.flags = 0;
 	deviceInfo.queueCreateInfoCount = (uint32_t)queueCreateInfos.size();
 	deviceInfo.pQueueCreateInfos = queueCreateInfos.data();
-	deviceInfo.pEnabledFeatures = &mDeviceFeatures;
-	deviceInfo.enabledExtensionCount = extensionCount;
-	deviceInfo.ppEnabledExtensionNames = extensions;
 	deviceInfo.enabledLayerCount = 0;
 	deviceInfo.ppEnabledLayerNames = nullptr;
+	mFeatures.FillDeviceCreateInformation(deviceInfo);
 
 	VkResult result = vkCreateDevice(device, &deviceInfo, gVulkanAllocator, &mLogicalDevice);
 	B3D_ASSERT(result == VK_SUCCESS);
@@ -552,7 +231,7 @@ VulkanGpuDevice::VulkanGpuDevice(VkPhysicalDevice device)
 	GET_DEVICE_PROC_ADDR(mLogicalDevice, CmdSetEvent2)
 	GET_DEVICE_PROC_ADDR(mLogicalDevice, CmdWaitEvents2)
 
-	if(mSupportsAccelerationStructures)
+	if(mFeatures.SupportsAccelerationStructures())
 	{
 		GET_DEVICE_PROC_ADDR(mLogicalDevice, CreateAccelerationStructureKHR)
 		GET_DEVICE_PROC_ADDR(mLogicalDevice, DestroyAccelerationStructureKHR)
@@ -566,7 +245,7 @@ VulkanGpuDevice::VulkanGpuDevice(VkPhysicalDevice device)
 		GET_DEVICE_PROC_ADDR(mLogicalDevice, GetDeviceAccelerationStructureCompatibilityKHR)
 	}
 
-	if(mSupportsRayTracingPipeline)
+	if(mFeatures.SupportsRayTracingPipeline())
 	{
 		GET_DEVICE_PROC_ADDR(mLogicalDevice, CreateRayTracingPipelinesKHR)
 		GET_DEVICE_PROC_ADDR(mLogicalDevice, GetRayTracingShaderGroupHandlesKHR)
@@ -574,7 +253,7 @@ VulkanGpuDevice::VulkanGpuDevice(VkPhysicalDevice device)
 	}
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
-	if(supportsPipelineExecutableProperties)
+	if(mFeatures.SupportsPipelineExecutableProperties())
 	{
 		GET_DEVICE_PROC_ADDR(mLogicalDevice, GetPipelineExecutablePropertiesKHR)
 		GET_DEVICE_PROC_ADDR(mLogicalDevice, GetPipelineExecutableStatisticsKHR)
@@ -618,7 +297,7 @@ VulkanGpuDevice::VulkanGpuDevice(VkPhysicalDevice device)
 	mResourceManager = B3DNew<VulkanResourceManager>(*this);
 	mBuiltinResources.Initialize();
 
-	if(mSupportsBindlessResources)
+	if(mFeatures.SupportsBindlessResources())
 	{
 		u32 resourceCapacity;
 		u32 resourceMaximumCapacity;
@@ -648,7 +327,7 @@ VulkanGpuDevice::VulkanGpuDevice(VkPhysicalDevice device)
 		mBindlessResourceTypes.Add(VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE);
 		mBindlessResourceTypes.Add(VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER);
 		mBindlessResourceTypes.Add(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
-		if(hasAccelerationStructureUpdateAfterBind)
+		if(mFeatures.SupportsAccelerationStructureUpdateAfterBind())
 			mBindlessResourceTypes.Add(VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR);
 
 		VkMutableDescriptorTypeListEXT mutableTypeLists[2];
@@ -678,7 +357,7 @@ VulkanGpuDevice::VulkanGpuDevice(VkPhysicalDevice device)
 
 		// A driver may refuse acceleration structures in a mutable binding, or at the heap's capacity. The heap then keeps the other
 		// types, and only parameter sets bind acceleration structures.
-		if(hasAccelerationStructureUpdateAfterBind)
+		if(mFeatures.SupportsAccelerationStructureUpdateAfterBind())
 		{
 			VkDescriptorSetVariableDescriptorCountLayoutSupport variableCountSupport;
 			variableCountSupport.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_VARIABLE_DESCRIPTOR_COUNT_LAYOUT_SUPPORT;
@@ -709,7 +388,7 @@ VulkanGpuDevice::VulkanGpuDevice(VkPhysicalDevice device)
 		heapsCreateInformation.MaximumResourceHeapCount = RenderThread::kMaximumFramesInFlight + 1;
 		heapsCreateInformation.UpdateMethod = GpuBindlessUpdateMethod::SwitchHeap;
 
-		const bool areHeapsCreated = CreateBindlessHeaps(B3DMakeUnique<VulkanBindlessHeaps>(*this, mFrameCompletionTracker, *mBindlessHeapLayout, mSupportsNullDescriptor, heapsCreateInformation));
+		const bool areHeapsCreated = CreateBindlessHeaps(B3DMakeUnique<VulkanBindlessHeaps>(*this, mFrameCompletionTracker, *mBindlessHeapLayout, mFeatures.SupportsNullDescriptor(), heapsCreateInformation));
 		B3D_ASSERT(areHeapsCreated && "Failed to create the bindless heaps");
 		(void)areHeapsCreated;
 	}
@@ -1010,7 +689,7 @@ GpuVertexInput* VulkanGpuDevice::CreateVertexInput(u32 id, const GpuVertexInputL
 TShared<GpuQueryPool> VulkanGpuDevice::CreateQueryPool(const GpuQueryPoolCreateInformation& createInformation)
 {
 	const bool isAccelerationStructureQuery = createInformation.Type == GpuQueryType::AccelerationStructureCompactedSize || createInformation.Type == GpuQueryType::AccelerationStructureSerializedSize;
-	if(isAccelerationStructureQuery && !mSupportsAccelerationStructures)
+	if(isAccelerationStructureQuery && !mFeatures.SupportsAccelerationStructures())
 	{
 		B3D_LOG(Error, LogRenderBackend, "Cannot create a pool of acceleration structure queries, the GPU device doesn't support acceleration structures.");
 		return nullptr;
@@ -1197,7 +876,7 @@ GpuUniformBufferInformation VulkanGpuDevice::GenerateUniformBufferInformation(co
 
 float VulkanGpuDevice::ConvertTimestampToMilliseconds(u64 timestamp)
 {
-	const double timestampToMs = (double)GetDeviceProperties().limits.timestampPeriod / 1e6; // Nano to milli
+	const double timestampToMs = (double)mFeatures.GetPhysicalDeviceProperties().limits.timestampPeriod / 1e6; // Nano to milli
 	return (float)((double)timestamp * timestampToMs);
 }
 
@@ -1303,8 +982,8 @@ SurfaceFormat VulkanGpuDevice::GetSurfaceFormat(const VkSurfaceKHR& surface, boo
 
 void VulkanGpuDevice::InitializeCapabilities()
 {
-	const VkPhysicalDeviceProperties& deviceProperties = GetDeviceProperties();
-	const VkPhysicalDeviceFeatures& deviceFeatures =GetDeviceFeatures();
+	const VkPhysicalDeviceProperties& deviceProperties = mFeatures.GetPhysicalDeviceProperties();
+	const VkPhysicalDeviceFeatures& deviceFeatures = mFeatures.GetPhysicalDeviceFeatures();
 	const VkPhysicalDeviceLimits& deviceLimits = deviceProperties.limits;
 
 	GpuDriverVersion driverVersion;
@@ -1420,13 +1099,13 @@ void VulkanGpuDevice::InitializeCapabilities()
 	properties2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
 	properties2.pNext = &descriptorIndexingProperties;
 
-	if(mSupportsAccelerationStructures)
+	if(mFeatures.SupportsAccelerationStructures())
 	{
 		accelerationStructureProperties.pNext = properties2.pNext;
 		properties2.pNext = &accelerationStructureProperties;
 	}
 
-	if(mSupportsRayTracingPipeline)
+	if(mFeatures.SupportsRayTracingPipeline())
 	{
 		rayTracingPipelineProperties.pNext = properties2.pNext;
 		properties2.pNext = &rayTracingPipelineProperties;
@@ -1434,7 +1113,7 @@ void VulkanGpuDevice::InitializeCapabilities()
 
 	vkGetPhysicalDeviceProperties2(mPhysicalDevice, &properties2);
 
-	if(mSupportsAccelerationStructures)
+	if(mFeatures.SupportsAccelerationStructures())
 	{
 		GpuRayTracingCapabilities& rayTracing = mCapabilities.RayTracing;
 		rayTracing.ScratchOffsetAlignment = accelerationStructureProperties.minAccelerationStructureScratchOffsetAlignment;
@@ -1451,10 +1130,10 @@ void VulkanGpuDevice::InitializeCapabilities()
 
 		mCapabilities.SetCapability(RSC_ACCELERATION_STRUCTURES);
 
-		if(mSupportsRayQuery)
+		if(mFeatures.SupportsRayQuery())
 			mCapabilities.SetCapability(RSC_RAY_QUERY);
 
-		if(mSupportsRayTracingPipeline)
+		if(mFeatures.SupportsRayTracingPipeline())
 		{
 			rayTracing.ShaderGroupHandleSize = rayTracingPipelineProperties.shaderGroupHandleSize;
 			rayTracing.ShaderRecordAlignment = rayTracingPipelineProperties.shaderGroupHandleAlignment;
@@ -1506,7 +1185,7 @@ void VulkanGpuDevice::InitializeCapabilities()
 		// Pages of 2D images are standard 64 KiB sparse image blocks, and views of virtual textures clamp their minimum level of detail. Buffers
 		// and images share page pools, so a buffer page next to an image page in one heap must be at least the buffer-image granularity away.
 		const bool supportsVirtualTextures = mCapabilities.HasCapability(RSC_VIRTUAL_BUFFERS) && deviceFeatures.sparseResidencyImage2D == VK_TRUE &&
-			deviceProperties.sparseProperties.residencyStandard2DBlockShape == VK_TRUE && mSupportsImageViewMinLod &&
+			deviceProperties.sparseProperties.residencyStandard2DBlockShape == VK_TRUE && mFeatures.SupportsImageViewMinLod() &&
 			deviceProperties.limits.bufferImageGranularity <= kGpuPageSize;
 		if(supportsVirtualTextures)
 		{
@@ -1515,7 +1194,7 @@ void VulkanGpuDevice::InitializeCapabilities()
 		}
 	}
 
-	if(mSupportsBindlessResources)
+	if(mFeatures.SupportsBindlessResources())
 	{
 		mCapabilities.MaximumBindlessSamplerCount = std::min(descriptorIndexingProperties.maxPerStageDescriptorUpdateAfterBindSamplers,
 			descriptorIndexingProperties.maxDescriptorSetUpdateAfterBindSamplers);

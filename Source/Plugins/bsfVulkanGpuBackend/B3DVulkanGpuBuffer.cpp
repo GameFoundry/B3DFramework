@@ -186,7 +186,7 @@ VkBufferUsageFlags VulkanGpuBuffer::GetVkBufferUsageFlags(const VulkanGpuDevice&
 	}
 
 	// Acceleration structure builds read their geometry, instances and scratch memory through device addresses
-	if(device.IsBufferDeviceAddressEnabled())
+	if(device.GetFeatures().IsBufferDeviceAddressEnabled())
 	{
 		if(createInformation.Flags.IsSet(GpuBufferFlag::AccelerationStructureInput))
 			usageFlags |= VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT | VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;

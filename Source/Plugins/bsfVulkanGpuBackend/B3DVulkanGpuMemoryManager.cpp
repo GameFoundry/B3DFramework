@@ -104,7 +104,7 @@ VulkanGpuMemoryManager::VulkanGpuMemoryManager(VulkanGpuDevice& device, IGpuComp
 		TGpuTransientHeapPool<VulkanHeapBackend>::Configuration configuration;
 		configuration.HeapCreateInformation.MemoryTypeBits = 1u << memoryTypeIndex;
 		configuration.HeapCreateInformation.PropertyFlags = mMemoryProperties.memoryTypes[memoryTypeIndex].propertyFlags;
-		configuration.Granularity = device.GetDeviceProperties().limits.bufferImageGranularity;
+		configuration.Granularity = device.GetFeatures().GetPhysicalDeviceProperties().limits.bufferImageGranularity;
 		configuration.CompletionTracker = &frameCompletionTracker;
 
 		mTransientHeapPools[memoryTypeIndex] = AddTransientHeapPool(B3DMakeUnique<TGpuTransientHeapPool<VulkanHeapBackend>>(mHeapBackend.get(), configuration));
@@ -409,7 +409,7 @@ void VulkanGpuMemoryManager::InvalidateMemory(const VulkanAllocationResult& allo
 	if (!allocation.Allocation.HasMemory())
 		return;
 
-	const VkMappedMemoryRange range = BuildNonCoherentMappedMemoryRange(allocation, offset, size, mDevice.GetDeviceProperties().limits.nonCoherentAtomSize);
+	const VkMappedMemoryRange range = BuildNonCoherentMappedMemoryRange(allocation, offset, size, mDevice.GetFeatures().GetPhysicalDeviceProperties().limits.nonCoherentAtomSize);
 
 	const VkResult result = vkInvalidateMappedMemoryRanges(mDevice.GetLogical(), 1, &range);
 	B3D_ASSERT(result == VK_SUCCESS);
@@ -421,7 +421,7 @@ void VulkanGpuMemoryManager::FlushMemory(const VulkanAllocationResult& allocatio
 	if (!allocation.Allocation.HasMemory())
 		return;
 
-	const VkMappedMemoryRange range = BuildNonCoherentMappedMemoryRange(allocation, offset, size, mDevice.GetDeviceProperties().limits.nonCoherentAtomSize);
+	const VkMappedMemoryRange range = BuildNonCoherentMappedMemoryRange(allocation, offset, size, mDevice.GetFeatures().GetPhysicalDeviceProperties().limits.nonCoherentAtomSize);
 
 	const VkResult result = vkFlushMappedMemoryRanges(mDevice.GetLogical(), 1, &range);
 	B3D_ASSERT(result == VK_SUCCESS);

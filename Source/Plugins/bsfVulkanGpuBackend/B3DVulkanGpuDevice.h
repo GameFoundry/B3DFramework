@@ -4,6 +4,7 @@
 
 #include "B3DVulkanBuiltinResources.h"
 #include "B3DVulkanPrerequisites.h"
+#include "B3DVulkanDeviceFeatures.h"
 #include "B3DVulkanGpuMemoryManager.h"
 #include "Managers/B3DVulkanDescriptorManager.h"
 #include "GpuBackend/B3DGpuBuffer.h"
@@ -90,11 +91,8 @@ namespace b3d
 			/** Returns true if the device is one of the primary GPU's. */
 			bool IsPrimary() const { return mIsPrimary; }
 
-			/** Returns a set of properties describing the physical device. */
-			const VkPhysicalDeviceProperties& GetDeviceProperties() const { return mDeviceProperties; }
-
-			/** Returns a set of features that the application can use to check if a specific feature is supported. */
-			const VkPhysicalDeviceFeatures& GetDeviceFeatures() const { return mDeviceFeatures; }
+			/** Returns the extensions and features of the physical device, and which of them are enabled on the logical device. */
+			const VulkanDeviceFeatures& GetFeatures() const { return mFeatures; }
 
 			/**
 			 * Returns index of the queue family for the specified queue type. Returns -1 if no queues for the specified type
@@ -125,9 +123,6 @@ namespace b3d
 
 			/** Returns the layout of the bindless heap set, or null if the device doesn't support bindless resources. */
 			VulkanDescriptorLayout* GetBindlessHeapLayout() const { return mBindlessHeapLayout; }
-
-			/** Returns true if the bufferDeviceAddress feature is enabled. */
-			bool IsBufferDeviceAddressEnabled() const { return mIsBufferDeviceAddressEnabled; }
 
 			/**
 			 * Returns the descriptor types the resource binding of the bindless heap set can hold. Includes acceleration structures if
@@ -170,22 +165,13 @@ namespace b3d
 			void SetIsPrimary() { mIsPrimary = true; }
 
 			VkPhysicalDevice mPhysicalDevice;
+			VulkanDeviceFeatures mFeatures;
 			VkDevice mLogicalDevice = nullptr;
 			bool mIsPrimary = false;
 
 			VulkanDescriptorManager* mDescriptorManager;
 			VulkanResourceManager* mResourceManager;
 			VulkanBuiltinResources mBuiltinResources;
-
-			VkPhysicalDeviceProperties mDeviceProperties;
-			VkPhysicalDeviceFeatures mDeviceFeatures;
-			bool mSupportsBindlessResources = false;
-			bool mSupportsNullDescriptor = false; /**< True if VK_EXT_robustness2 nullDescriptor is enabled. */
-			bool mIsBufferDeviceAddressEnabled = false; /**< True if the bufferDeviceAddress feature is enabled. Acceleration structures need it. */
-			bool mSupportsAccelerationStructures = false; /**< True if the accelerationStructure feature is enabled. */
-			bool mSupportsRayQuery = false; /**< True if the rayQuery feature is enabled. */
-			bool mSupportsRayTracingPipeline = false; /**< True if the rayTracingPipeline feature is enabled. */
-			bool mSupportsImageViewMinLod = false; /**< True if the minLod feature of VK_EXT_image_view_min_lod is enabled. Virtual textures need it. */
 
 			VulkanDescriptorLayout* mBindlessHeapLayout = nullptr;
 			TInlineArray<VkDescriptorType, 4> mBindlessResourceTypes; /**< See GetBindlessResourceTypes(). */

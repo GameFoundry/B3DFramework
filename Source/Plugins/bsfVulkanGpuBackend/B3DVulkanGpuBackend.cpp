@@ -427,7 +427,7 @@ void VulkanGpuBackend::OnStartUp()
 	gpuInfo.NumGpUs = std::min(5U, (u32)mDevices.size());
 
 	for(u32 i = 0; i < gpuInfo.NumGpUs; i++)
-		gpuInfo.Names[i] = mDevices[i]->GetDeviceProperties().deviceName;
+		gpuInfo.Names[i] = mDevices[i]->GetFeatures().GetPhysicalDeviceProperties().deviceName;
 
 	PlatformUtility::SetGPUInfo(gpuInfo);
 
