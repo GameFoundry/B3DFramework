@@ -3,7 +3,6 @@
 #include "B3DNullGpuMemoryManager.h"
 #include "GpuBackend/B3DGpuBuffer.h"
 #include "GpuBackend/Allocators/B3DGpuTransientHeapPool.h"
-#include "GpuBackend/Allocators/B3DGpuPagePool.h"
 #include "Image/B3DPixelUtility.h"
 #include "Image/B3DTexture.h"
 
@@ -40,11 +39,6 @@ namespace b3d
 			TGpuTransientHeapPool<NullHeapBackend>::Configuration transientConfiguration;
 			transientConfiguration.CompletionTracker = &frameCompletionTracker;
 			mTransientHeapPool = AddTransientHeapPool(B3DMakeUnique<TGpuTransientHeapPool<NullHeapBackend>>(&mHeapBackend, transientConfiguration));
-
-			TGpuPagePool<NullHeapBackend>::Configuration pageConfiguration;
-			pageConfiguration.CompletionTracker = &frameCompletionTracker;
-			pageConfiguration.MaxEmptyHeapCount = 1;
-			mPagePool = AddPagePool(B3DMakeUnique<TGpuPagePool<NullHeapBackend>>(&mHeapBackend, pageConfiguration));
 		}
 
 		NullGpuMemoryManager::~NullGpuMemoryManager()
@@ -92,11 +86,6 @@ namespace b3d
 		IGpuTransientHeapPool* NullGpuMemoryManager::GetTransientHeapPool(GpuMemoryType memoryType)
 		{
 			return memoryType == GpuMemoryType(0) ? mTransientHeapPool : nullptr;
-		}
-
-		IGpuPagePool* NullGpuMemoryManager::GetPagePool(GpuMemoryType memoryType)
-		{
-			return memoryType == GpuMemoryType(0) ? mPagePool : nullptr;
 		}
 	} // namespace render
 } // namespace b3d

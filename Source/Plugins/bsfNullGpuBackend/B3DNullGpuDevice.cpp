@@ -21,9 +21,7 @@
 #include "GpuBackend/B3DGpuTimelineFence.h"
 #include "Math/B3DMatrix4.h"
 #include "Image/B3DPixelUtility.h"
-#include "GpuBackend/B3DGpuVirtualMemory.h"
 #include "B3DNullGpuPageMappingQueue.h"
-#include "Utility/B3DBitwise.h"
 
 namespace b3d
 {
@@ -134,25 +132,6 @@ namespace b3d
 			mCapabilities.SetCapability(RSC_RENDER_TARGET_LAYERS);
 			mCapabilities.SetCapability(RSC_MULTI_THREADED_CB);
 
-			// Page tables work as on other devices, without memory behind the pages
-			// TODO - Temporary, so the virtual memory core can be tested before other backends support it. Remove once GpuVirtualMemoryTestSuite
-			// runs on Vulkan and D3D12 with virtual buffers and textures (end of phase 3 of the virtual memory plan): these capabilities, the page pool, GetPagePool(), NullGpuPageMappingQueue, TryGetTextureLayout(), the size 0 resources of
-			// virtual buffers and the copy skip in NullGpuCommandBuffer.
-			if(gGpuVirtualMemory)
-			{
-				mCapabilities.SetCapability(RSC_VIRTUAL_BUFFERS);
-				mCapabilities.SetCapability(RSC_VIRTUAL_TEXTURES);
-
-				GpuVirtualMemoryCapabilities& virtualMemory = mCapabilities.VirtualMemory;
-				virtualMemory.MaximumVirtualSize = 1ull << 40;
-				virtualMemory.SupportsVolumeTextures = true;
-				virtualMemory.SupportsMipmappedTextureArrays = true;
-				virtualMemory.SupportsRenderTargets = true;
-				virtualMemory.SupportsPageAliasing = true;
-				virtualMemory.ReadsZeroFromUncommittedPages = true;
-				virtualMemory.SupportsImmediateMapping = true;
-			}
-
 			// Set conventions (matching Vulkan for consistency)
 			mCapabilities.Conventions.NdcYAxis = GpuBackendConventions::Axis::Down;
 			mCapabilities.Conventions.MatrixOrder = GpuBackendConventions::MatrixOrder::ColumnMajor;
@@ -206,59 +185,6 @@ namespace b3d
 		TShared<render::GpuCommandBufferPool> NullGpuDevice::CreateGpuCommandBufferPool(const render::GpuCommandBufferPoolCreateInformation& createInformation)
 		{
 			return B3DMakeSharedFromExisting(new(B3DAllocate<NullGpuCommandBufferPool>()) NullGpuCommandBufferPool(*this, createInformation));
-		}
-
-		bool NullGpuDevice::TryGetTextureLayout(const TextureProperties& properties, GpuVirtualTextureLayout& outLayout) const
-		{
-			if(!mCapabilities.HasCapability(RSC_VIRTUAL_TEXTURES))
-				return false;
-
-			const u32 blockSize = PixelUtility::GetBlockSize(properties.Format);
-			if(properties.SampleCount > 1 || properties.Type == TEX_TYPE_1D || blockSize == 0 || blockSize > 16 || !Bitwise::IsPow2(blockSize))
-				return false;
-
-			// Standard tiles hold 64 KiB of elements (texels, or blocks of compressed formats), and split their bits of size over the axes,
-			// larger axes first
-			const bool isVolume = properties.Type == TEX_TYPE_3D;
-			const u32 axisCount = isVolume ? 3 : 2;
-			const u32 sizeBitCount = Bitwise::MostSignificantBit(kGpuPageSize / blockSize);
-
-			i32 tileElementCounts[3] = { 1, 1, 1 };
-			for(u32 axis = 0; axis < axisCount; axis++)
-			{
-				const u32 axisBitCount = sizeBitCount / axisCount + (axis < sizeBitCount % axisCount ? 1 : 0);
-				tileElementCounts[axis] = 1 << axisBitCount;
-			}
-
-			const Vector2I blockDimensions = PixelUtility::GetBlockDimensions(properties.Format);
-
-			GpuVirtualTextureLayoutDescription layoutDescription;
-			layoutDescription.Size = Vector3I((i32)properties.Width, (i32)properties.Height, isVolume ? (i32)properties.Depth : 1);
-			layoutDescription.MipLevelCount = properties.MipMapCount + 1;
-			layoutDescription.ArrayLayerCount = isVolume ? 1 : properties.GetFaceCount();
-			layoutDescription.TileSize = Vector3I(tileElementCounts[0] * blockDimensions.X, tileElementCounts[1] * blockDimensions.Y, tileElementCounts[2]);
-
-			// Mip levels smaller than a tile along any axis share the tail, which packs them tightly
-			layoutDescription.FirstTailMipLevel = layoutDescription.MipLevelCount;
-			u64 tailSize = 0;
-			for(u32 mipLevel = 0; mipLevel < layoutDescription.MipLevelCount; mipLevel++)
-			{
-				const u32 mipWidth = std::max(properties.Width >> mipLevel, 1u);
-				const u32 mipHeight = std::max(properties.Height >> mipLevel, 1u);
-				const u32 mipDepth = isVolume ? std::max(properties.Depth >> mipLevel, 1u) : 1;
-
-				const bool isSmallerThanTile = mipWidth < (u32)layoutDescription.TileSize.X || mipHeight < (u32)layoutDescription.TileSize.Y || mipDepth < (u32)layoutDescription.TileSize.Z;
-				if(isSmallerThanTile && layoutDescription.FirstTailMipLevel == layoutDescription.MipLevelCount)
-					layoutDescription.FirstTailMipLevel = mipLevel;
-
-				if(mipLevel >= layoutDescription.FirstTailMipLevel)
-					tailSize += PixelUtility::GetMemorySize(mipWidth, mipHeight, mipDepth, properties.Format);
-			}
-
-			layoutDescription.TailPageCount = GetGpuPageCount(tailSize);
-
-			outLayout = GpuVirtualTextureLayout(layoutDescription);
-			return true;
 		}
 
 		TShared<Texture> NullGpuDevice::CreateTextureInternal(const TextureCreateInformation& createInformation, const GpuAllocation& allocation, GpuObjectCreateFlags flags)

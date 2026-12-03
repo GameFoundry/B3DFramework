@@ -59,7 +59,6 @@ namespace b3d
 			IGpuAllocator& GetPersistentAllocator(GpuMemoryType memoryType) override;
 			void GetPersistentAllocators(TArray<IGpuAllocator*>& outAllocators) override { outAllocators.Add(mPersistentAllocator.get()); }
 			IGpuTransientHeapPool* GetTransientHeapPool(GpuMemoryType memoryType) override;
-			IGpuPagePool* GetPagePool(GpuMemoryType memoryType) override;
 
 			/** @} */
 
@@ -68,7 +67,6 @@ namespace b3d
 			NullHeapBackend mHeapBackend;
 			TUnique<TGpuTlsfAllocator<NullHeapBackend>> mPersistentAllocator; /**< Allocator for the device's only memory type. */
 			IGpuTransientHeapPool* mTransientHeapPool = nullptr; /**< Transient heap pool of the device's only memory type, owned by GpuMemoryManager. */
-			IGpuPagePool* mPagePool = nullptr; /**< Page pool of the device's only memory type, owned by GpuMemoryManager. */
 		};
 
 		/** @} */

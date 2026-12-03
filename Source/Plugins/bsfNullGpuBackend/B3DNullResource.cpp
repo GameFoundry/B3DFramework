@@ -6,7 +6,7 @@
 namespace b3d::render
 {
 	NullBufferResource::NullBufferResource(NullResourceManager* owner, const StringView& name, u32 size)
-		: IGpuBufferResource(owner, name), mMemory(size > 0 ? static_cast<u8*>(B3DAllocate(size)) : nullptr)
+		: IGpuBufferResource(owner, name), mMemory(static_cast<u8*>(B3DAllocate(size)))
 	{}
 
 	NullBufferResource::~NullBufferResource()
@@ -14,11 +14,7 @@ namespace b3d::render
 		B3DFree(mMemory);
 	}
 
-	NullImageResource::NullImageResource(NullResourceManager* owner, const StringView& name, u32 faceCount, u32 mipLevelCount, GpuTextureAspectFlags aspectMask,
-		const GpuVirtualTextureLayout* virtualLayout)
+	NullImageResource::NullImageResource(NullResourceManager* owner, const StringView& name, u32 faceCount, u32 mipLevelCount, GpuTextureAspectFlags aspectMask)
 		: IGpuImageResource(owner, name, faceCount, mipLevelCount, aspectMask)
-	{
-		if(virtualLayout != nullptr)
-			SetVirtualLayout(*virtualLayout);
-	}
+	{}
 } // namespace b3d::render

@@ -20,7 +20,7 @@ namespace b3d
 		 */
 		void TestPagePool();
 
-		/** Verifies the page order of virtual texture layouts, with a tail per layer and a shared tail, and the Null device's tile sizes. */
+		/** Verifies the page order of virtual texture layouts, with a tail per layer and a shared tail, and the page runs they split into. */
 		void TestTextureLayout();
 
 		/**
@@ -36,32 +36,29 @@ namespace b3d
 
 		/**
 		 * Verifies the layouts a GPU device reports for virtual textures: the standard tile shapes, page counts consistent with
-		 * GpuVirtualTextureLayout, and no layout for 1D, volume, multisampled, render target and depth textures. Not on
-		 * the Null device, which TestTextureLayout() covers.
+		 * GpuVirtualTextureLayout, and no layout for 1D, volume and multisampled textures.
 		 */
 		void TestVirtualTextureDeviceLayouts();
 
 		/**
 		 * Verifies that every mip level and array layer of virtual 2D textures, arrays and cubemaps holds what was uploaded to it, and keeps it
-		 * when its pages are decommitted and committed again in one frame. Not on the Null device, whose textures have no memory.
+		 * when its pages are decommitted and committed again in one frame.
 		 */
 		void TestVirtualTextureContents();
 
 		/**
 		 * Verifies that sampling a virtual texture never goes below its resident mip level: through a parameter set right after the level
 		 * changes, through a bindless slot once the frame ends, at explicit levels of detail, and through a view whose first mip level is
-		 * finer than the resident one. Also samples after lowering the level and decommitting the finer mip level in the same frame. Not on
-		 * the Null device.
+		 * finer than the resident one. Also samples after lowering the level and decommitting the finer mip level in the same frame.
 		 */
 		void TestVirtualTextureResidentMipLevel();
 
-		/** Verifies that a compute program writes a committed mip level of a virtual texture through a storage view. Not on the Null device. */
+		/** Verifies that a compute program writes a committed mip level of a virtual texture through a storage view. */
 		void TestVirtualTextureStorageWrites();
 
 		/**
 		 * Verifies that writes reach the pages of a virtual buffer committed immediately and queued, and that the contents of committed
-		 * pages survive decommits and commits of other pages, on devices that support virtual buffers. Checks contents only on backends
-		 * that give buffers memory.
+		 * pages survive decommits and commits of other pages, on devices that support virtual buffers.
 		 */
 		void TestVirtualBufferContents();
 	};

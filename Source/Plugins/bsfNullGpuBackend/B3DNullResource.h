@@ -20,11 +20,11 @@ namespace b3d::render
 	class NullBufferResource : public IGpuBufferResource
 	{
 	public:
-		/** Allocates @p size bytes of CPU memory for the buffer, none if @p size is zero. */
+		/** Allocates @p size bytes of CPU memory for the buffer. */
 		NullBufferResource(NullResourceManager* owner, const StringView& name, u32 size);
 		~NullBufferResource() override;
 
-		/** Returns the CPU memory of the buffer, or null if it has none, as virtual buffers do. */
+		/** Returns the CPU memory of the buffer. */
 		u8* GetMemory() const { return mMemory; }
 
 	private:
@@ -38,9 +38,7 @@ namespace b3d::render
 	class NullImageResource : public IGpuImageResource
 	{
 	public:
-		/** @p virtualLayout is the page layout of the image of a virtual texture, or null for other images. */
-		NullImageResource(NullResourceManager* owner, const StringView& name, u32 faceCount, u32 mipLevelCount, GpuTextureAspectFlags aspectMask,
-			const GpuVirtualTextureLayout* virtualLayout = nullptr);
+		NullImageResource(NullResourceManager* owner, const StringView& name, u32 faceCount, u32 mipLevelCount, GpuTextureAspectFlags aspectMask);
 	};
 
 	/** @} */

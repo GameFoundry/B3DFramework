@@ -181,7 +181,7 @@ namespace
 		device.WaitUntilIdle();
 	}
 
-	/** Returns the device the virtual texture tests run on, or null if there is none, it doesn't support virtual textures or it is the Null device. */
+	/** Returns the device the virtual texture tests run on, or null if there is none or it doesn't support virtual textures. */
 	TShared<GpuDevice> GetVirtualTextureDevice()
 	{
 		GpuBackend& backend = GpuBackend::Instance();
@@ -189,8 +189,7 @@ namespace
 			return nullptr;
 
 		const TShared<GpuDevice> device = backend.GetDevice(0);
-		const GpuDeviceCapabilities& capabilities = device->GetCapabilities();
-		if(!capabilities.HasCapability(RSC_VIRTUAL_TEXTURES) || capabilities.BackendName == "Null")
+		if(!device->GetCapabilities().HasCapability(RSC_VIRTUAL_TEXTURES))
 			return nullptr;
 
 		return device;
@@ -1186,10 +1185,7 @@ void GpuVirtualMemoryTestSuite::TestVirtualBufferContents()
 	if(!device->GetCapabilities().HasCapability(RSC_VIRTUAL_BUFFERS))
 		return;
 
-	// Buffers of the Null backend have no memory
-	const bool checksContents = device->GetCapabilities().BackendName != "Null";
-
-	GetRenderThread().PostCommand([this, &device, checksContents]()
+	GetRenderThread().PostCommand([this, &device]()
 	{
 		static constexpr u32 kPageCount = 16;
 		static constexpr u32 kElementCountPerPage = kGpuPageSize / sizeof(u32);
@@ -1214,11 +1210,8 @@ void GpuVirtualMemoryTestSuite::TestVirtualBufferContents()
 		};
 
 		// Returns true if every element of the first pageCount pages holds its index
-		const auto fnHasElementIndices = [&buffer, checksContents](u32 pageCount)
+		const auto fnHasElementIndices = [&buffer](u32 pageCount)
 		{
-			if(!checksContents)
-				return true;
-
 			TArray<u32> values(pageCount * kElementCountPerPage);
 			render::GpuBufferUtility::Read(buffer, 0, (u32)values.Size() * sizeof(u32), values.Data());
 			for(u32 valueIndex = 0; valueIndex < (u32)values.Size(); valueIndex++)

@@ -13,15 +13,17 @@ namespace b3d
 		 *  @{
 		 */
 
-		/** Null implementation of GpuPageMappingQueue. Virtual resources have no memory to map, so executing mappings does nothing. */
+		/**
+		 * Null implementation of GpuPageMappingQueue. The null device doesn't support virtual buffers or textures, so the queue never receives
+		 * mappings. It exists because every device has a page mapping queue.
+		 */
 		class NullGpuPageMappingQueue final : public GpuPageMappingQueue
 		{
 		public:
 			NullGpuPageMappingQueue(GpuDevice& device, const IGpuCompletionTracker& frameCompletionTracker);
 
 		protected:
-			void QueueMapInternal(TArrayView<const GpuPageMapping> mappings, const GpuTimelineFenceAndValue& signalFence) override;
-			void MapImmediatelyInternal(TArrayView<const GpuPageMapping> mappings) override;
+			void QueueMapInternal(TArrayView<const GpuPageMapping> mappings, const GpuTimelineFenceAndValue& signalFence) override { }
 		};
 
 		/** @} */

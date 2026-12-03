@@ -76,12 +76,6 @@ namespace b3d
 			NullGpuMemoryManager& GetMemoryManager() const { return static_cast<NullGpuMemoryManager&>(*mMemoryManager); }
 
 			/**
-			 * Returns the page layout of a virtual texture described by @p properties, using the standard tile shapes, or false if the device
-			 * cannot create it as virtual.
-			 */
-			bool TryGetTextureLayout(const TextureProperties& properties, GpuVirtualTextureLayout& outLayout) const;
-
-			/**
 			 * @name IGpuSubmitThreadBackend implementation
 			 * Nothing executes on the null device, so submitted work completes immediately.
 			 * @{
