@@ -195,22 +195,28 @@ namespace
 		return device;
 	}
 
-	/** Returns the RGBA8 texel the contents tests write at (@p x, @p y) of a mip level and array layer. */
-	u32 GetTestTexel(u32 arrayLayer, u32 mipLevel, u32 x, u32 y)
+	/** Returns the RGBA8 texel the contents tests write at (@p x, @p y) of a mip level, in an array layer or a depth slice of a 3D texture. */
+	u32 GetTestTexel(u32 slice, u32 mipLevel, u32 x, u32 y)
 	{
-		return 0xA0000000u | (arrayLayer << 20) | (mipLevel << 16) | ((y & 0xFF) << 8) | (x & 0xFF);
+		return 0xA0000000u | (slice << 20) | (mipLevel << 16) | ((y & 0xFF) << 8) | (x & 0xFF);
 	}
 
-	/** Returns RGBA8 pixel data of a mip level with @p width by @p height texels, each with the value @p fnGetTexel returns for its coordinates. */
+	/**
+	 * Returns RGBA8 pixel data of a mip level with @p width by @p height by @p depth texels, each with the value @p fnGetTexel returns for
+	 * its coordinates.
+	 */
 	template<class GetTexelFunction>
-	TShared<PixelData> CreateTestPixelData(u32 width, u32 height, GetTexelFunction fnGetTexel)
+	TShared<PixelData> CreateTestPixelData(u32 width, u32 height, u32 depth, GetTexelFunction fnGetTexel)
 	{
-		const TShared<PixelData> pixelData = PixelData::Create(width, height, 1, PF_RGBA8);
-		for(u32 y = 0; y < height; y++)
+		const TShared<PixelData> pixelData = PixelData::Create(width, height, depth, PF_RGBA8);
+		for(u32 z = 0; z < depth; z++)
 		{
-			u32* row = reinterpret_cast<u32*>(pixelData->GetData() + y * pixelData->GetRowPitch());
-			for(u32 x = 0; x < width; x++)
-				row[x] = fnGetTexel(x, y);
+			for(u32 y = 0; y < height; y++)
+			{
+				u32* row = reinterpret_cast<u32*>(pixelData->GetData() + z * pixelData->GetSlicePitch() + y * pixelData->GetRowPitch());
+				for(u32 x = 0; x < width; x++)
+					row[x] = fnGetTexel(x, y, z);
+			}
 		}
 
 		return pixelData;
@@ -767,43 +773,58 @@ void GpuVirtualMemoryTestSuite::TestVirtualTextureDeviceLayouts()
 
 	struct TileSizeCase
 	{
+		TextureType Type;
 		PixelFormat Format;
 		Vector3I TileSize;
 	};
 
-	// The standard sparse block shapes of single-sample 2D textures
+	// The standard sparse block shapes of single-sample 2D and 3D textures. Some devices have no block-compressed virtual 3D textures, so
+	// only uncompressed 3D textures are checked.
 	const TileSizeCase tileSizeCases[] =
 	{
-		{ PF_RGBA8, Vector3I(128, 128, 1) },
-		{ PF_RG8, Vector3I(256, 128, 1) },
-		{ PF_BC1, Vector3I(512, 256, 1) },
-		{ PF_BC7, Vector3I(256, 256, 1) },
+		{ TEX_TYPE_2D, PF_RGBA8, Vector3I(128, 128, 1) },
+		{ TEX_TYPE_2D, PF_RG8, Vector3I(256, 128, 1) },
+		{ TEX_TYPE_2D, PF_BC1, Vector3I(512, 256, 1) },
+		{ TEX_TYPE_2D, PF_BC7, Vector3I(256, 256, 1) },
+		{ TEX_TYPE_3D, PF_RGBA8, Vector3I(32, 32, 16) },
+		{ TEX_TYPE_3D, PF_RG8, Vector3I(32, 32, 32) },
+		{ TEX_TYPE_3D, PF_RGBA16F, Vector3I(32, 16, 16) },
 	};
 
 	// Arrays whose mip levels are smaller than a tile need SupportsMipmappedTextureArrays
-	const u32 arrayLayerCount = device->GetCapabilities().VirtualMemory.SupportsMipmappedTextureArrays ? 2 : 1;
-	GetRenderThread().PostCommand([this, &device, &tileSizeCases, arrayLayerCount]()
+	const GpuVirtualMemoryCapabilities& capabilities = device->GetCapabilities().VirtualMemory;
+	const u32 arrayLayerCount = capabilities.SupportsMipmappedTextureArrays ? 2 : 1;
+	GetRenderThread().PostCommand([this, &device, &tileSizeCases, &capabilities, arrayLayerCount]()
 	{
 		for(const TileSizeCase& tileSizeCase : tileSizeCases)
 		{
+			const bool is3D = tileSizeCase.Type == TEX_TYPE_3D;
+			if(is3D && !capabilities.SupportsVolumeTextures)
+				continue;
+
 			TextureCreateInformation createInformation;
 			createInformation.Name = "Virtual texture device layout";
+			createInformation.Type = tileSizeCase.Type;
 			createInformation.Format = tileSizeCase.Format;
-			createInformation.Width = 1024;
-			createInformation.Height = 1024;
-			createInformation.MipMapCount = 10;
-			createInformation.ArraySliceCount = arrayLayerCount;
+			createInformation.Width = is3D ? 256 : 1024;
+			createInformation.Height = is3D ? 256 : 1024;
+			createInformation.Depth = is3D ? 64 : 1;
+			createInformation.MipMapCount = is3D ? 8 : 10;
+			createInformation.ArraySliceCount = is3D ? 1 : arrayLayerCount;
 			createInformation.Usage = TextureUsageFlag::Default | TextureUsageFlag::Virtual;
 
 			const TShared<render::Texture> texture = device->CreateTexture(createInformation);
-			B3D_TEST_ASSERT_MSG(texture != nullptr && texture->GetPageTable() != nullptr && texture->GetVirtualLayout() != nullptr, StringUtility::Format("Cannot create a virtual texture of format {0}.", (u32)tileSizeCase.Format))
+			B3D_TEST_ASSERT_MSG(texture != nullptr && texture->GetPageTable() != nullptr && texture->GetVirtualLayout() != nullptr, StringUtility::Format("Cannot create a virtual {0}D texture of format {1}.",
+				is3D ? 3 : 2, (u32)tileSizeCase.Format))
 			if(texture == nullptr || texture->GetPageTable() == nullptr || texture->GetVirtualLayout() == nullptr)
 				continue;
 
 			const GpuVirtualTextureLayout& layout = *texture->GetVirtualLayout();
-			B3D_TEST_ASSERT_MSG(layout.GetTileSize() == tileSizeCase.TileSize, StringUtility::Format("Tiles of format {0} are {1}x{2}.", (u32)tileSizeCase.Format, layout.GetTileSize().X, layout.GetTileSize().Y))
-			B3D_TEST_ASSERT(layout.GetMipLevelCount() == 11 && layout.GetArrayLayerCount() == arrayLayerCount && layout.GetFirstTailMipLevel() <= layout.GetMipLevelCount())
-			B3D_TEST_ASSERT(layout.HasTail() == (layout.GetFirstTailMipLevel() < layout.GetMipLevelCount()))
+			const Vector3I& tileSize = layout.GetTileSize();
+			B3D_TEST_ASSERT_MSG(tileSize == tileSizeCase.TileSize, StringUtility::Format("Tiles of {0}D textures of format {1} are {2}x{3}x{4}.", is3D ? 3 : 2, (u32)tileSizeCase.Format, tileSize.X, tileSize.Y, tileSize.Z))
+			B3D_TEST_ASSERT(layout.GetSize() == Vector3I((i32)createInformation.Width, (i32)createInformation.Height, (i32)createInformation.Depth))
+			B3D_TEST_ASSERT(layout.GetMipLevelCount() == createInformation.MipMapCount + 1 && layout.GetArrayLayerCount() == createInformation.ArraySliceCount)
+			B3D_TEST_ASSERT(layout.GetFirstTailMipLevel() <= layout.GetMipLevelCount() && layout.HasTail() == (layout.GetFirstTailMipLevel() < layout.GetMipLevelCount()))
 
 			GpuVirtualTextureLayoutDescription recountedDescription;
 			recountedDescription.Size = layout.GetSize();
@@ -828,7 +849,7 @@ void GpuVirtualMemoryTestSuite::TestVirtualTextureDeviceLayouts()
 		B3D_TEST_ASSERT(device->CreateTexture(storageInformation) != nullptr)
 	}, "GpuVirtualMemoryTestSuite::TestVirtualTextureDeviceLayouts", true);
 
-	// Only single sample 2D textures and cubemaps can be virtual
+	// Only single sample 2D textures, cubemaps and 3D textures can be virtual, and 3D textures only on devices that support them
 	const auto fnCreate = [&device](TextureType type, u32 sampleCount)
 	{
 		TextureCreateInformation createInformation;
@@ -843,11 +864,17 @@ void GpuVirtualMemoryTestSuite::TestVirtualTextureDeviceLayouts()
 		return device->CreateTexture(createInformation);
 	};
 
-	for(TextureType type : { TEX_TYPE_1D, TEX_TYPE_3D })
 	{
 		LoggingScope logs(*this);
-		logs.ExpectError("Virtual texture 'Invalid virtual texture' must be a 2D texture or a cubemap.");
-		B3D_TEST_ASSERT(fnCreate(type, 0) == nullptr)
+		logs.ExpectError("Virtual texture 'Invalid virtual texture' must be a 2D texture, a cubemap or a 3D texture.");
+		B3D_TEST_ASSERT(fnCreate(TEX_TYPE_1D, 0) == nullptr)
+	}
+
+	if(!capabilities.SupportsVolumeTextures)
+	{
+		LoggingScope logs(*this);
+		logs.ExpectError("Cannot create virtual texture 'Invalid virtual texture' as a 3D texture, the GPU device doesn't support virtual 3D textures.");
+		B3D_TEST_ASSERT(fnCreate(TEX_TYPE_3D, 0) == nullptr)
 	}
 
 	{
@@ -868,26 +895,32 @@ void GpuVirtualMemoryTestSuite::TestVirtualTextureContents()
 		const char* Name;
 		TextureType Type;
 		u32 Size;
+		u32 Depth;
 		u32 MipMapCount;
 		u32 ArraySliceCount;
 	};
 
-	// The array without mip levels smaller than a tile has no tail
+	// The array without mip levels smaller than a tile has no tail. The depth of the 3D texture isn't a multiple of its tile depth, so its
+	// last tiles along depth extend past its mip levels.
 	const ContentsCase contentsCases[] =
 	{
-		{ "2D", TEX_TYPE_2D, 1024, 10, 1 },
-		{ "array", TEX_TYPE_2D, 512, 9, 3 },
-		{ "array without a tail", TEX_TYPE_2D, 256, 1, 2 },
-		{ "cubemap", TEX_TYPE_CUBE_MAP, 256, 8, 1 },
+		{ "2D texture", TEX_TYPE_2D, 1024, 1, 10, 1 },
+		{ "array", TEX_TYPE_2D, 512, 1, 9, 3 },
+		{ "array without a tail", TEX_TYPE_2D, 256, 1, 1, 2 },
+		{ "cubemap", TEX_TYPE_CUBE_MAP, 256, 1, 8, 1 },
+		{ "3D texture", TEX_TYPE_3D, 128, 40, 7, 1 },
 	};
 
-	const bool supportsArrays = device->GetCapabilities().VirtualMemory.SupportsMipmappedTextureArrays;
-	GetRenderThread().PostCommand([this, &device, &contentsCases, supportsArrays]()
+	const GpuVirtualMemoryCapabilities& capabilities = device->GetCapabilities().VirtualMemory;
+	GetRenderThread().PostCommand([this, &device, &contentsCases, &capabilities]()
 	{
 		for(const ContentsCase& contentsCase : contentsCases)
 		{
 			const bool isArray = contentsCase.Type == TEX_TYPE_CUBE_MAP || contentsCase.ArraySliceCount > 1;
-			if(isArray && !supportsArrays && contentsCase.MipMapCount > 1)
+			if(isArray && !capabilities.SupportsMipmappedTextureArrays && contentsCase.MipMapCount > 1)
+				continue;
+
+			if(contentsCase.Type == TEX_TYPE_3D && !capabilities.SupportsVolumeTextures)
 				continue;
 
 			TextureCreateInformation createInformation;
@@ -896,6 +929,7 @@ void GpuVirtualMemoryTestSuite::TestVirtualTextureContents()
 			createInformation.Format = PF_RGBA8;
 			createInformation.Width = contentsCase.Size;
 			createInformation.Height = contentsCase.Size;
+			createInformation.Depth = contentsCase.Depth;
 			createInformation.MipMapCount = contentsCase.MipMapCount;
 			createInformation.ArraySliceCount = contentsCase.ArraySliceCount;
 			createInformation.Usage = TextureUsageFlag::Default | TextureUsageFlag::Virtual;
@@ -910,6 +944,7 @@ void GpuVirtualMemoryTestSuite::TestVirtualTextureContents()
 			const GpuVirtualTextureLayout& layout = *texture->GetVirtualLayout();
 			B3D_TEST_ASSERT(pageMappingQueue.TryCommit(pageTable, GpuPageRange(0, layout.GetPageCount())))
 
+			// Texels are told apart by the array layer or the depth slice, one of which is always zero
 			const u32 arrayLayerCount = texture->GetProperties().GetFaceCount();
 			const u32 mipLevelCount = contentsCase.MipMapCount + 1;
 			for(u32 arrayLayer = 0; arrayLayer < arrayLayerCount; arrayLayer++)
@@ -917,7 +952,8 @@ void GpuVirtualMemoryTestSuite::TestVirtualTextureContents()
 				for(u32 mipLevel = 0; mipLevel < mipLevelCount; mipLevel++)
 				{
 					const u32 mipSize = std::max(contentsCase.Size >> mipLevel, 1u);
-					const TShared<PixelData> pixelData = CreateTestPixelData(mipSize, mipSize, [arrayLayer, mipLevel](u32 x, u32 y) { return GetTestTexel(arrayLayer, mipLevel, x, y); });
+					const u32 mipDepth = std::max(contentsCase.Depth >> mipLevel, 1u);
+					const TShared<PixelData> pixelData = CreateTestPixelData(mipSize, mipSize, mipDepth, [arrayLayer, mipLevel](u32 x, u32 y, u32 z) { return GetTestTexel(arrayLayer + z, mipLevel, x, y); });
 					render::TextureUtility::Write(texture, *pixelData, mipLevel, arrayLayer);
 				}
 			}
@@ -926,16 +962,20 @@ void GpuVirtualMemoryTestSuite::TestVirtualTextureContents()
 			const auto fnHasTestTexels = [&texture, &contentsCase](u32 arrayLayer, u32 mipLevel)
 			{
 				const u32 mipSize = std::max(contentsCase.Size >> mipLevel, 1u);
-				const TShared<PixelData> pixelData = PixelData::Create(mipSize, mipSize, 1, PF_RGBA8);
+				const u32 mipDepth = std::max(contentsCase.Depth >> mipLevel, 1u);
+				const TShared<PixelData> pixelData = PixelData::Create(mipSize, mipSize, mipDepth, PF_RGBA8);
 				render::TextureUtility::Read(texture, *pixelData, mipLevel, arrayLayer);
 
-				for(u32 y = 0; y < mipSize; y++)
+				for(u32 z = 0; z < mipDepth; z++)
 				{
-					const u32* row = reinterpret_cast<const u32*>(pixelData->GetData() + y * pixelData->GetRowPitch());
-					for(u32 x = 0; x < mipSize; x++)
+					for(u32 y = 0; y < mipSize; y++)
 					{
-						if(row[x] != GetTestTexel(arrayLayer, mipLevel, x, y))
-							return false;
+						const u32* row = reinterpret_cast<const u32*>(pixelData->GetData() + z * pixelData->GetSlicePitch() + y * pixelData->GetRowPitch());
+						for(u32 x = 0; x < mipSize; x++)
+						{
+							if(row[x] != GetTestTexel(arrayLayer + z, mipLevel, x, y))
+								return false;
+						}
 					}
 				}
 
@@ -971,136 +1011,163 @@ void GpuVirtualMemoryTestSuite::TestVirtualTextureResidentMipLevel()
 		return;
 
 	// Shaders are resources, which are created outside of the render thread
-	const TShared<GpuComputePipelineState> pipeline = CreateTestVirtualTextureSamplePipeline(*device);
-	B3D_TEST_ASSERT(pipeline != nullptr)
-	if(pipeline == nullptr)
+	const bool supportsVolumeTextures = device->GetCapabilities().VirtualMemory.SupportsVolumeTextures;
+	const TShared<GpuComputePipelineState> pipeline2D = CreateTestVirtualTextureSamplePipeline(*device);
+	const TShared<GpuComputePipelineState> pipeline3D = supportsVolumeTextures ? CreateTestVirtualTexture3DSamplePipeline(*device) : nullptr;
+	B3D_TEST_ASSERT(pipeline2D != nullptr && (pipeline3D != nullptr || !supportsVolumeTextures))
+	if(pipeline2D == nullptr || (pipeline3D == nullptr && supportsVolumeTextures))
 		return;
 
-	GetRenderThread().PostCommand([this, &device, &pipeline]()
+	struct ResidentMipLevelCase
 	{
-		// Tiles of RGBA8 are 128x128, so mip levels 0 and 1 have their own pages, and the rest share the tail
-		static constexpr u32 kSize = 256;
-		static constexpr u32 kMipMapCount = 8;
+		const char* Name;
+		TextureType Type;
+		u32 Size;
+		u32 Depth;
+		u32 MipMapCount;
+		TShared<GpuComputePipelineState> Pipeline; /**< Null if the device doesn't support the texture. */
+	};
 
-		TextureCreateInformation createInformation;
-		createInformation.Name = "Virtual texture resident mip level";
-		createInformation.Format = PF_RGBA8;
-		createInformation.Width = kSize;
-		createInformation.Height = kSize;
-		createInformation.MipMapCount = kMipMapCount;
-		createInformation.Usage = TextureUsageFlag::Default | TextureUsageFlag::Virtual | TextureUsageFlag::Bindless;
+	// Tiles of RGBA8 are 128x128 in 2D textures and 32x32x16 in 3D textures, so mip levels 0 and 1 have their own pages, and the rest share
+	// the tail
+	const ResidentMipLevelCase residentMipLevelCases[] =
+	{
+		{ "2D", TEX_TYPE_2D, 256, 1, 8, pipeline2D },
+		{ "3D", TEX_TYPE_3D, 64, 32, 6, pipeline3D },
+	};
 
-		TShared<render::Texture> texture = device->CreateTexture(createInformation);
-		B3D_TEST_ASSERT(texture != nullptr && texture->GetPageTable() != nullptr && texture->GetVirtualLayout() != nullptr)
-		if(texture == nullptr || texture->GetPageTable() == nullptr || texture->GetVirtualLayout() == nullptr)
-			return;
-
-		// Every texel of mip level N has the red channel (N + 1) * 10
-		GpuPageMappingQueue& pageMappingQueue = device->GetPageMappingQueue();
-		GpuPageTable& pageTable = *texture->GetPageTable();
-		const GpuVirtualTextureLayout& layout = *texture->GetVirtualLayout();
-		B3D_TEST_ASSERT(pageMappingQueue.TryCommit(pageTable, GpuPageRange(0, layout.GetPageCount())))
-		for(u32 mipLevel = 0; mipLevel <= kMipMapCount; mipLevel++)
+	GetRenderThread().PostCommand([this, &device, &residentMipLevelCases]()
+	{
+		for(const ResidentMipLevelCase& residentMipLevelCase : residentMipLevelCases)
 		{
-			const u32 mipSize = std::max(kSize >> mipLevel, 1u);
-			const TShared<PixelData> pixelData = CreateTestPixelData(mipSize, mipSize, [mipLevel](u32, u32) { return (mipLevel + 1) * 10; });
-			render::TextureUtility::Write(texture, *pixelData, mipLevel, 0);
-		}
+			if(residentMipLevelCase.Pipeline == nullptr)
+				continue;
 
-		GpuBindlessHeaps& heaps = *device->GetBindlessHeaps();
-		heaps.ApplyPendingChanges();
+			TextureCreateInformation createInformation;
+			createInformation.Name = StringUtility::Format("Virtual {0} texture resident mip level", residentMipLevelCase.Name);
+			createInformation.Type = residentMipLevelCase.Type;
+			createInformation.Format = PF_RGBA8;
+			createInformation.Width = residentMipLevelCase.Size;
+			createInformation.Height = residentMipLevelCase.Size;
+			createInformation.Depth = residentMipLevelCase.Depth;
+			createInformation.MipMapCount = residentMipLevelCase.MipMapCount;
+			createInformation.Usage = TextureUsageFlag::Default | TextureUsageFlag::Virtual | TextureUsageFlag::Bindless;
 
-		static constexpr u32 kOutputCount = 3;
-		const TShared<GpuWorkContext> context = GpuWorkContext::Create(*device);
-		const TShared<render::GpuBuffer> output = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), kOutputCount, GpuBufferFlag::GpuWrite));
-		const TShared<render::GpuBuffer> readback = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStagingRead(kOutputCount * sizeof(u32)));
-		const TShared<GpuCommandBufferPool> pool = GpuBarrierTestUtility::CreateCommandBufferPool(*device);
+			TShared<render::Texture> texture = device->CreateTexture(createInformation);
+			B3D_TEST_ASSERT(texture != nullptr && texture->GetPageTable() != nullptr && texture->GetVirtualLayout() != nullptr)
+			if(texture == nullptr || texture->GetPageTable() == nullptr || texture->GetVirtualLayout() == nullptr)
+				continue;
 
-		const TShared<render::GpuParameterSet> parameterSet = context->GetParameterSetPool().Create(pipeline->GetParameterLayout()->GetSet(0), 0);
-		parameterSet->SetStorageBuffer("Output", output);
-		parameterSet->SetSampledTexture("InputTexture", texture);
-
-		const GpuAccessState computeWrite(GpuStageFlag::ComputeShaderNonUniform, GpuAccessFlag::Write);
-		const GpuAccessState transferWrite(GpuStageFlag::Transfer, GpuAccessFlag::Write);
-		const GpuAccessState transferRead(GpuStageFlag::Transfer, GpuAccessFlag::Read);
-		const GpuAccessState hostRead(GpuStageFlag::Host, GpuAccessFlag::Read);
-
-		// Samples the texture through the parameter set and the bindless slot, and checks the red channels read at level of detail 0 through
-		// both, and at explicitLod through the parameter set
-		const auto fnCheckSamples = [&](const char* name, float explicitLod, u32 expectedSetValue, u32 expectedExplicitValue, u32 expectedBindlessValue)
-		{
-			const struct
+			// Every texel of mip level N has the red channel (N + 1) * 10
+			GpuPageMappingQueue& pageMappingQueue = device->GetPageMappingQueue();
+			GpuPageTable& pageTable = *texture->GetPageTable();
+			const GpuVirtualTextureLayout& layout = *texture->GetVirtualLayout();
+			B3D_TEST_ASSERT(pageMappingQueue.TryCommit(pageTable, GpuPageRange(0, layout.GetPageCount())))
+			for(u32 mipLevel = 0; mipLevel <= residentMipLevelCase.MipMapCount; mipLevel++)
 			{
-				u32 TextureIndex;
-				float ExplicitLod;
-			} pushConstants = { texture->GetBindlessIndex(), explicitLod };
-
-			const TShared<GpuCommandBuffer> commands = pool->Create(GpuCommandBufferCreateInformation::Create("Virtual texture sampling"));
-			commands->IssueBarriers(GpuBufferBarrier(output, GpuAccessState(), computeWrite));
-			commands->SetGpuComputePipelineState(pipeline);
-			commands->SetGpuParameterSet(parameterSet);
-			commands->SetPushConstants(0, sizeof(pushConstants), &pushConstants);
-			commands->DispatchCompute(1);
-
-			const GpuBufferBarrier copyBarriers[] = { GpuBufferBarrier(output, computeWrite, transferRead), GpuBufferBarrier(readback, GpuAccessState(), transferWrite) };
-			commands->IssueBarriers(GpuBarriers(TArrayView<const GpuBufferBarrier>(copyBarriers, 2)));
-			commands->CopyBufferToBuffer(output, readback, 0, 0, kOutputCount * sizeof(u32));
-			commands->IssueBarriers(GpuBufferBarrier(readback, transferWrite, hostRead));
-			context->SubmitCommandBuffer(commands);
-			device->WaitUntilIdle();
-
-			const render::GpuBufferMappedScope mapping = readback->Map(GpuMapOption::Read);
-			B3D_TEST_ASSERT(mapping.IsValid())
-			if(!mapping.IsValid())
-				return;
-
-			const u32* actual = static_cast<const u32*>(mapping.GetMappedMemory());
-			const u32 expected[kOutputCount] = { expectedSetValue, expectedExplicitValue, expectedBindlessValue };
-			const char* outputNames[kOutputCount] = { "parameter set", "parameter set at an explicit level of detail", "bindless slot" };
-			for(u32 outputIndex = 0; outputIndex < kOutputCount; outputIndex++)
-			{
-				B3D_TEST_ASSERT_MSG(actual[outputIndex] == expected[outputIndex], StringUtility::Format("{0}: sampled {1} through the {2}, expected {3}.",
-					name, actual[outputIndex], outputNames[outputIndex], expected[outputIndex]))
+				const u32 mipSize = std::max(residentMipLevelCase.Size >> mipLevel, 1u);
+				const u32 mipDepth = std::max(residentMipLevelCase.Depth >> mipLevel, 1u);
+				const TShared<PixelData> pixelData = CreateTestPixelData(mipSize, mipSize, mipDepth, [mipLevel](u32, u32, u32) { return (mipLevel + 1) * 10; });
+				render::TextureUtility::Write(texture, *pixelData, mipLevel, 0);
 			}
-		};
 
-		// The texture starts out sampling only its coarsest mip level
-		fnCheckSamples("initial", 0.0f, 90, 90, 90);
+			GpuBindlessHeaps& heaps = *device->GetBindlessHeaps();
+			heaps.ApplyPendingChanges();
 
-		// The parameter set sees a new level at its next bind, the bindless slot once the frame ends. Explicit levels of detail are clamped too.
-		texture->SetResidentMipLevel(2);
-		fnCheckSamples("level 2", 1.0f, 30, 30, 90);
-		heaps.ApplyPendingChanges();
-		fnCheckSamples("level 2 after the frame", 4.0f, 30, 50, 30);
+			static constexpr u32 kOutputCount = 3;
+			const TShared<GpuComputePipelineState>& pipeline = residentMipLevelCase.Pipeline;
+			const TShared<GpuWorkContext> context = GpuWorkContext::Create(*device);
+			const TShared<render::GpuBuffer> output = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), kOutputCount, GpuBufferFlag::GpuWrite));
+			const TShared<render::GpuBuffer> readback = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStagingRead(kOutputCount * sizeof(u32)));
+			const TShared<GpuCommandBufferPool> pool = GpuBarrierTestUtility::CreateCommandBufferPool(*device);
 
-		// The clamp counts from the texture's first mip level, not from the view's
-		parameterSet->SetSampledTexture("InputTexture", texture, TextureSurface(1, 0));
-		fnCheckSamples("view from mip level 1", 0.0f, 30, 30, 30);
+			const TShared<render::GpuParameterSet> parameterSet = context->GetParameterSetPool().Create(pipeline->GetParameterLayout()->GetSet(0), 0);
+			parameterSet->SetStorageBuffer("Output", output);
+			parameterSet->SetSampledTexture("InputTexture", texture);
 
-		// A view whose mip levels are all finer than the resident mip level samples its last mip level, and development builds log an error
-		{
+			const GpuAccessState computeWrite(GpuStageFlag::ComputeShaderNonUniform, GpuAccessFlag::Write);
+			const GpuAccessState transferWrite(GpuStageFlag::Transfer, GpuAccessFlag::Write);
+			const GpuAccessState transferRead(GpuStageFlag::Transfer, GpuAccessFlag::Read);
+			const GpuAccessState hostRead(GpuStageFlag::Host, GpuAccessFlag::Read);
+
+			// Samples the texture through the parameter set and the bindless slot, and checks the red channels read at level of detail 0
+			// through both, and at explicitLod through the parameter set
+			const auto fnCheckSamples = [&](const char* name, float explicitLod, u32 expectedSetValue, u32 expectedExplicitValue, u32 expectedBindlessValue)
+			{
+				const struct
+				{
+					u32 TextureIndex;
+					float ExplicitLod;
+				} pushConstants = { texture->GetBindlessIndex(), explicitLod };
+
+				const TShared<GpuCommandBuffer> commands = pool->Create(GpuCommandBufferCreateInformation::Create("Virtual texture sampling"));
+				commands->IssueBarriers(GpuBufferBarrier(output, GpuAccessState(), computeWrite));
+				commands->SetGpuComputePipelineState(pipeline);
+				commands->SetGpuParameterSet(parameterSet);
+				commands->SetPushConstants(0, sizeof(pushConstants), &pushConstants);
+				commands->DispatchCompute(1);
+
+				const GpuBufferBarrier copyBarriers[] = { GpuBufferBarrier(output, computeWrite, transferRead), GpuBufferBarrier(readback, GpuAccessState(), transferWrite) };
+				commands->IssueBarriers(GpuBarriers(TArrayView<const GpuBufferBarrier>(copyBarriers, 2)));
+				commands->CopyBufferToBuffer(output, readback, 0, 0, kOutputCount * sizeof(u32));
+				commands->IssueBarriers(GpuBufferBarrier(readback, transferWrite, hostRead));
+				context->SubmitCommandBuffer(commands);
+				device->WaitUntilIdle();
+
+				const render::GpuBufferMappedScope mapping = readback->Map(GpuMapOption::Read);
+				B3D_TEST_ASSERT(mapping.IsValid())
+				if(!mapping.IsValid())
+					return;
+
+				const u32* actual = static_cast<const u32*>(mapping.GetMappedMemory());
+				const u32 expected[kOutputCount] = { expectedSetValue, expectedExplicitValue, expectedBindlessValue };
+				const char* outputNames[kOutputCount] = { "parameter set", "parameter set at an explicit level of detail", "bindless slot" };
+				for(u32 outputIndex = 0; outputIndex < kOutputCount; outputIndex++)
+				{
+					B3D_TEST_ASSERT_MSG(actual[outputIndex] == expected[outputIndex], StringUtility::Format("{0} texture, {1}: sampled {2} through the {3}, expected {4}.",
+						residentMipLevelCase.Name, name, actual[outputIndex], outputNames[outputIndex], expected[outputIndex]))
+				}
+			};
+
+			// The texture starts out sampling only its coarsest mip level
+			const u32 coarsestMipLevelValue = (residentMipLevelCase.MipMapCount + 1) * 10;
+			fnCheckSamples("initial", 0.0f, coarsestMipLevelValue, coarsestMipLevelValue, coarsestMipLevelValue);
+
+			// The parameter set sees a new level at its next bind, the bindless slot once the frame ends. Explicit levels of detail are clamped too.
+			texture->SetResidentMipLevel(2);
+			fnCheckSamples("level 2", 1.0f, 30, 30, coarsestMipLevelValue);
+			heaps.ApplyPendingChanges();
+			fnCheckSamples("level 2 after the frame", 4.0f, 30, 50, 30);
+
+			// The clamp counts from the texture's first mip level, not from the view's
+			parameterSet->SetSampledTexture("InputTexture", texture, TextureSurface(1, 0));
+			fnCheckSamples("view from mip level 1", 0.0f, 30, 30, 30);
+
+			// A view whose mip levels are all finer than the resident mip level samples its last mip level, and development builds log an error
+			{
 #if B3D_BUILD_TYPE_DEVELOPMENT
-			LoggingScope logs(*this);
-			logs.ExpectError("A view of mip levels [0, 1] of the virtual texture 'Virtual texture resident mip level' samples mip levels without memory, since its resident mip level is 2.");
+				LoggingScope logs(*this);
+				logs.ExpectError(StringUtility::Format("A view of mip levels [0, 1] of the virtual texture '{0}' samples mip levels without memory, since its resident mip level is 2.", createInformation.Name));
 #endif
-			parameterSet->SetSampledTexture("InputTexture", texture, TextureSurface(0, 2));
-			fnCheckSamples("view of mip levels finer than the resident one", 4.0f, 20, 20, 30);
+				parameterSet->SetSampledTexture("InputTexture", texture, TextureSurface(0, 2));
+				fnCheckSamples("view of mip levels finer than the resident one", 4.0f, 20, 20, 30);
+			}
+
+			parameterSet->SetSampledTexture("InputTexture", texture);
+
+			texture->SetResidentMipLevel(0);
+			heaps.ApplyPendingChanges();
+			fnCheckSamples("level 0", 0.0f, 10, 10, 10);
+
+			// Work of the frame that decommits a mip level may still sample it, so lowering the level and decommitting in one frame is safe
+			texture->SetResidentMipLevel(1);
+			pageMappingQueue.Decommit(pageTable, layout.GetMipLevelPages(0, 0));
+			fnCheckSamples("level 1 after the decommit", 0.0f, 20, 20, 10);
+			heaps.ApplyPendingChanges();
+
+			texture = nullptr;
+			CompleteFrames(*device);
 		}
-
-		parameterSet->SetSampledTexture("InputTexture", texture);
-
-		texture->SetResidentMipLevel(0);
-		heaps.ApplyPendingChanges();
-		fnCheckSamples("level 0", 0.0f, 10, 10, 10);
-
-		// Work of the frame that decommits a mip level may still sample it, so lowering the level and decommitting in one frame is safe
-		texture->SetResidentMipLevel(1);
-		pageMappingQueue.Decommit(pageTable, layout.GetMipLevelPages(0, 0));
-		fnCheckSamples("level 1 after the decommit", 0.0f, 20, 20, 10);
-		heaps.ApplyPendingChanges();
-
-		texture = nullptr;
-		CompleteFrames(*device);
 	}, "GpuVirtualMemoryTestSuite::TestVirtualTextureResidentMipLevel", true);
 }
 

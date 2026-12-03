@@ -86,6 +86,11 @@ namespace b3d
 		return CreateComputePipeline(device, "VirtualTextureSample");
 	}
 
+	TShared<GpuComputePipelineState> CreateTestVirtualTexture3DSamplePipeline(GpuDevice& device)
+	{
+		return CreateComputePipeline(device, "VirtualTexture3DSample");
+	}
+
 	TShared<GpuComputePipelineState> CreateTestByteAddressBufferAccessPipeline(GpuDevice& device)
 	{
 		return CreateComputePipeline(device, "ByteAddressBufferAccess");

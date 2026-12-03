@@ -20,8 +20,9 @@ namespace b3d
 		{
 			/**
 			 * Adds the operations that update the mappings of the pages of @p mapping, pages of a texture with @p layout, to @p outOperations.
-			 * Within a mip level, pages are tiles in raster order, and a map operation assigns heap tiles to its region in the same order. So the
-			 * pages of a mip level become up to three regions: the rest of the first row, the whole rows after it and the start of the last row.
+			 * Within a mip level, pages are tiles in raster order, and a map operation assigns heap tiles to its region in row-major order. So the
+			 * pages of each depth slice of tiles of a mip level become up to three regions: the rest of the first row, the whole rows after it and
+			 * the start of the last row. Regions stay within one depth slice of tiles, since Metal doesn't document the order of tiles over depth.
 			 * Pages of the tail are addressed by their index in the tail, at the first mip level of the tail.
 			 */
 			void AddTextureMappingOperations(const GpuPageMapping& mapping, const GpuVirtualTextureLayout& layout, FrameVector<MTL4UpdateSparseTextureMappingOperation>& outOperations)
@@ -48,21 +49,20 @@ namespace b3d
 						continue;
 					}
 
-					// Regions are 2D, and sparse textures are never volumes (see TryGetSparseTextureLayout())
-					B3D_ASSERT(run.TileCount.Z == 1);
-
 					const u32 rowLength = (u32)run.TileCount.X;
+					const u32 sliceLength = rowLength * (u32)run.TileCount.Y;
 					u32 tileOffset = 0;
 					while (tileOffset < run.Pages.PageCount)
 					{
 						const Vector3I tile = run.GetTileCoordinate(tileOffset);
-						const u32 remainingTileCount = run.Pages.PageCount - tileOffset;
+						const u32 remainingSliceTileCount = sliceLength - ((u32)tile.Y * rowLength + (u32)tile.X);
+						const u32 remainingTileCount = std::min(run.Pages.PageCount - tileOffset, remainingSliceTileCount);
 
 						MTLRegion region;
 						if (tile.X != 0 || remainingTileCount < rowLength)
-							region = MTLRegionMake2D((u32)tile.X, (u32)tile.Y, std::min(rowLength - (u32)tile.X, remainingTileCount), 1);
+							region = MTLRegionMake3D((u32)tile.X, (u32)tile.Y, (u32)tile.Z, std::min(rowLength - (u32)tile.X, remainingTileCount), 1, 1);
 						else
-							region = MTLRegionMake2D(0, (u32)tile.Y, rowLength, remainingTileCount / rowLength);
+							region = MTLRegionMake3D(0, (u32)tile.Y, (u32)tile.Z, rowLength, remainingTileCount / rowLength, 1);
 
 						fnAddOperation(run.Pages.FirstPageIndex + tileOffset, run.ArrayLayer, run.MipLevel, region);
 						tileOffset += (u32)(region.size.width * region.size.height);

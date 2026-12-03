@@ -61,6 +61,9 @@ namespace b3d
 	 */
 	TShared<GpuComputePipelineState> CreateTestVirtualTextureSamplePipeline(GpuDevice& device);
 
+	/** Same as CreateTestVirtualTextureSamplePipeline(), for a 3D InputTexture sampled at its center. */
+	TShared<GpuComputePipelineState> CreateTestVirtualTexture3DSamplePipeline(GpuDevice& device);
+
 	/**
 	 * Creates a compute pipeline whose dispatch of four threads accesses the byte address buffers Input and Output. Each thread writes input word
 	 * N plus one into output word N and adds one to output word 4, and output word 8 receives the maximum of N + 10 across threads. Thread 0

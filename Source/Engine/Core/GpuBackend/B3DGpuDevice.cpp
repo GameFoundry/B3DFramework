@@ -234,9 +234,15 @@ namespace
 		}
 
 		// The rest of the description, such as whether the device supports the format for virtual textures, is up to the caller
-		const bool is2D = createInformation.Type == TEX_TYPE_2D || createInformation.Type == TEX_TYPE_CUBE_MAP;
-		if(!B3D_ENSURE_LOG(is2D, "Virtual texture '{0}' must be a 2D texture or a cubemap.", name))
+		const TextureType type = createInformation.Type;
+		if(!B3D_ENSURE_LOG(type == TEX_TYPE_2D || type == TEX_TYPE_CUBE_MAP || type == TEX_TYPE_3D, "Virtual texture '{0}' must be a 2D texture, a cubemap or a 3D texture.", name))
 			return false;
+
+		if(!B3D_ENSURE_LOG(type != TEX_TYPE_3D || device.GetCapabilities().VirtualMemory.SupportsVolumeTextures,
+			"Cannot create virtual texture '{0}' as a 3D texture, the GPU device doesn't support virtual 3D textures.", name))
+		{
+			return false;
+		}
 
 		return B3D_ENSURE_LOG(createInformation.SampleCount <= 1, "Virtual texture '{0}' cannot be multisampled.", name);
 	}

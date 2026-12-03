@@ -371,10 +371,12 @@ namespace b3d
 				mCapabilities.SetCapability(RSC_VIRTUAL_BUFFERS);
 
 				// Views of virtual textures clamp their minimum level of detail to the resident mip level, which texture views can do from
-				// macOS 27 on. Every array layer has a tail of its own.
+				// macOS 27 on. Every array layer has a tail of its own. Of the texture types, Metal's feature tables exclude only 1D textures and
+				// texture buffers from sparse textures.
 #if defined(__MAC_27_0) && __MAC_OS_X_VERSION_MAX_ALLOWED >= __MAC_27_0
 				if (@available(macOS 27.0, *))
 				{
+					virtualMemory.SupportsVolumeTextures = true;
 					virtualMemory.SupportsMipmappedTextureArrays = true;
 					mCapabilities.SetCapability(RSC_VIRTUAL_TEXTURES);
 				}

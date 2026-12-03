@@ -226,7 +226,7 @@ namespace b3d
 	struct B3D_EXPORT GpuVirtualMemoryCapabilities
 	{
 		u64 MaximumVirtualSize = 0; /**< Total address range all virtual resources may reserve, in bytes. */
-		bool SupportsVolumeTextures = false;
+		bool SupportsVolumeTextures = false; /**< Virtual 3D textures. */
 		bool SupportsMipmappedTextureArrays = false; /**< Texture arrays and cubemaps with mip levels smaller than a page. */
 		bool SupportsRenderTargets = false;
 		bool SupportsPageAliasing = false; /**< The same memory pages may be mapped to several page ranges at once. */

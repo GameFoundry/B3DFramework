@@ -35,19 +35,19 @@ namespace b3d
 		void TestVirtualTexture();
 
 		/**
-		 * Verifies the layouts a GPU device reports for virtual textures: the standard tile shapes, page counts consistent with
-		 * GpuVirtualTextureLayout, and no layout for 1D, volume and multisampled textures.
+		 * Verifies the layouts a GPU device reports for virtual textures: the standard tile shapes of 2D and 3D textures, page counts
+		 * consistent with GpuVirtualTextureLayout, and no layout for 1D and multisampled textures, or for 3D textures on devices without them.
 		 */
 		void TestVirtualTextureDeviceLayouts();
 
 		/**
-		 * Verifies that every mip level and array layer of virtual 2D textures, arrays and cubemaps holds what was uploaded to it, and keeps it
-		 * when its pages are decommitted and committed again in one frame.
+		 * Verifies that every mip level and array layer of virtual 2D textures, arrays, cubemaps and 3D textures holds what was uploaded to
+		 * it, and keeps it when its pages are decommitted and committed again in one frame.
 		 */
 		void TestVirtualTextureContents();
 
 		/**
-		 * Verifies that sampling a virtual texture never goes below its resident mip level: through a parameter set right after the level
+		 * Verifies that sampling a virtual 2D or 3D texture never goes below its resident mip level: through a parameter set right after the level
 		 * changes, through a bindless slot once the frame ends, at explicit levels of detail, and through a view whose first mip level is
 		 * finer than the resident one. Also samples after lowering the level and decommitting the finer mip level in the same frame.
 		 */

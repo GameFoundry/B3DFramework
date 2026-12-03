@@ -72,7 +72,7 @@ namespace b3d
 
 		Vector3I Size; /**< Texels of mip level 0. */
 		u32 MipLevelCount = 0; /**< Number of mip levels, the tail included. */
-		u32 ArrayLayerCount = 1; /**< Number of array layers (or cubemap faces). */
+		u32 ArrayLayerCount = 1; /**< Number of array layers (or cubemap faces). One for 3D textures, whose tiles extend over depth instead. */
 		Vector3I TileSize; /**< Texels one page covers in a mip level outside the tail. */
 		u32 FirstTailMipLevel = 0; /**< This mip level and all smaller ones share the tail pages. Equals MipLevelCount if there is no tail. */
 		u32 TailPageCount = 0;
@@ -175,7 +175,7 @@ namespace b3d
 		/** Returns the number of mip levels, the tail included. */
 		u32 GetMipLevelCount() const { return mMipLevelCount; }
 
-		/** Returns the number of array layers (or cubemap faces). */
+		/** Returns the number of array layers (or cubemap faces). One for 3D textures. */
 		u32 GetArrayLayerCount() const { return mArrayLayerCount; }
 
 		/** Returns the texel dimensions one page covers in a mip level outside the tail. */

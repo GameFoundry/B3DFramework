@@ -25,19 +25,20 @@ namespace b3d
 			{
 				const MTLTextureType textureType = [texture textureType];
 				const bool isCube = textureType == MTLTextureTypeCube || textureType == MTLTextureTypeCubeArray;
-				if (textureType != MTLTextureType2D && textureType != MTLTextureType2DArray && !isCube)
+				const bool is3D = textureType == MTLTextureType3D;
+				if (textureType != MTLTextureType2D && textureType != MTLTextureType2DArray && !isCube && !is3D)
 					return false;
 
-				// Sparse tiles are pages, see RSC_VIRTUAL_BUFFERS
+				// Sparse tiles are pages, see RSC_VIRTUAL_BUFFERS. Only tiles of 3D textures extend over depth.
 				const MTLSize tileSize = [device sparseTileSizeWithTextureType:textureType pixelFormat:[texture pixelFormat] sampleCount:[texture sampleCount] sparsePageSize:MTLSparsePageSize64];
-				if (tileSize.width == 0 || tileSize.height == 0 || tileSize.depth != 1)
+				if (tileSize.width == 0 || tileSize.height == 0 || tileSize.depth == 0 || (!is3D && tileSize.depth != 1))
 					return false;
 
 				GpuVirtualTextureLayoutDescription layoutDescription;
-				layoutDescription.Size = Vector3I((i32)[texture width], (i32)[texture height], 1);
+				layoutDescription.Size = Vector3I((i32)[texture width], (i32)[texture height], (i32)[texture depth]);
 				layoutDescription.MipLevelCount = (u32)[texture mipmapLevelCount];
 				layoutDescription.ArrayLayerCount = (u32)[texture arrayLength] * (isCube ? 6 : 1);
-				layoutDescription.TileSize = Vector3I((i32)tileSize.width, (i32)tileSize.height, 1);
+				layoutDescription.TileSize = Vector3I((i32)tileSize.width, (i32)tileSize.height, (i32)tileSize.depth);
 				layoutDescription.FirstTailMipLevel = std::min((u32)[texture firstMipmapInTail], layoutDescription.MipLevelCount);
 
 				if (layoutDescription.FirstTailMipLevel < layoutDescription.MipLevelCount)

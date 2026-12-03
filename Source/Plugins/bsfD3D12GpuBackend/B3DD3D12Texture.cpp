@@ -26,6 +26,7 @@ namespace b3d
 			bool TryGetReservedTextureLayout(ID3D12Device* device, ID3D12Resource* resource, GpuVirtualTextureLayout& outLayout)
 			{
 				const D3D12_RESOURCE_DESC resourceDescription = resource->GetDesc();
+				const bool is3D = resourceDescription.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE3D;
 
 				UINT tileCount = 0;
 				D3D12_PACKED_MIP_INFO packedMipInformation = {};
@@ -33,10 +34,10 @@ namespace b3d
 				device->GetResourceTiling(resource, &tileCount, &packedMipInformation, &tileShape, nullptr, 0, nullptr);
 
 				GpuVirtualTextureLayoutDescription layoutDescription;
-				layoutDescription.Size = Vector3I((i32)resourceDescription.Width, (i32)resourceDescription.Height, 1);
+				layoutDescription.Size = Vector3I((i32)resourceDescription.Width, (i32)resourceDescription.Height, is3D ? (i32)resourceDescription.DepthOrArraySize : 1);
 				layoutDescription.MipLevelCount = resourceDescription.MipLevels;
-				layoutDescription.ArrayLayerCount = resourceDescription.DepthOrArraySize;
-				layoutDescription.TileSize = Vector3I((i32)tileShape.WidthInTexels, (i32)tileShape.HeightInTexels, 1);
+				layoutDescription.ArrayLayerCount = is3D ? 1 : resourceDescription.DepthOrArraySize;
+				layoutDescription.TileSize = Vector3I((i32)tileShape.WidthInTexels, (i32)tileShape.HeightInTexels, (i32)tileShape.DepthInTexels);
 				layoutDescription.FirstTailMipLevel = packedMipInformation.NumStandardMips;
 				layoutDescription.TailPageCount = packedMipInformation.NumPackedMips > 0 ? packedMipInformation.NumTilesForPackedMips : 0;
 

@@ -207,6 +207,9 @@ namespace b3d
 		// Heaps whose pages all went unused for long enough are destroyed, once the GPU finished the last frame that used them. That frame
 		// also covers the mappings that took the heap's memory away from resources, since FreeAndReclaim() marks the heap as used and the
 		// frame completes only after the mappings queued in it execute. Up to MaxEmptyHeapCount heaps without allocated pages are kept.
+		// TODO - Compaction: a heap with a few allocated pages left is never destroyed, so after a peak the pool keeps memory it barely uses.
+		// Moving the last allocated pages of sparse heaps into other heaps would let those heaps go, at the cost of GPU copies and of a mapping
+		// that replaces the memory of pages in GPU order.
 		u32 emptyHeapCount = 0;
 		for(u32 heapIndex = 0; heapIndex < (u32)mHeaps.Size();)
 		{

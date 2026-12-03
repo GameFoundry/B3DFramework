@@ -72,8 +72,9 @@ namespace b3d
 		/**
 		 * The texture is created without memory and only reserves its address range. Memory is committed by page through
 		 * GpuDevice::GetPageMappingQueue(), passing render::Texture::GetPageTable(), laid out as render::Texture::GetVirtualLayout() describes.
-		 * Contents of newly committed pages are undefined. Requires RSC_VIRTUAL_TEXTURES, a single sample 2D texture or cubemap in a format the
-		 * device supports for virtual textures, and no initial data. The texture cannot be transient.
+		 * Contents of newly committed pages are undefined. Requires RSC_VIRTUAL_TEXTURES, a single sample 2D texture, cubemap or 3D texture (with
+		 * GpuVirtualMemoryCapabilities::SupportsVolumeTextures) in a format the device supports for virtual textures, and no initial data. The
+		 * texture cannot be transient.
 		 */
 		Virtual B3D_SCRIPT_EXPORT(Exclude(true)) = 1 << 16,
 

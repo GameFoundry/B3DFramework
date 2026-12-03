@@ -1182,13 +1182,15 @@ void VulkanGpuDevice::InitializeCapabilities()
 			virtualMemory = GpuVirtualMemoryCapabilities();
 		}
 
-		// Pages of 2D images are standard 64 KiB sparse image blocks, and views of virtual textures clamp their minimum level of detail. Buffers
-		// and images share page pools, so a buffer page next to an image page in one heap must be at least the buffer-image granularity away.
+		// Pages of 2D and 3D images are standard 64 KiB sparse image blocks, and views of virtual textures clamp their minimum level of detail.
+		// Buffers and images share page pools, so a buffer page next to an image page in one heap must be at least the buffer-image granularity
+		// away.
 		const bool supportsVirtualTextures = mCapabilities.HasCapability(RSC_VIRTUAL_BUFFERS) && deviceFeatures.sparseResidencyImage2D == VK_TRUE &&
 			deviceProperties.sparseProperties.residencyStandard2DBlockShape == VK_TRUE && mFeatures.SupportsImageViewMinLod() &&
 			deviceProperties.limits.bufferImageGranularity <= kGpuPageSize;
 		if(supportsVirtualTextures)
 		{
+			virtualMemory.SupportsVolumeTextures = deviceFeatures.sparseResidencyImage3D == VK_TRUE && deviceProperties.sparseProperties.residencyStandard3DBlockShape == VK_TRUE;
 			virtualMemory.SupportsMipmappedTextureArrays = true;
 			mCapabilities.SetCapability(RSC_VIRTUAL_TEXTURES);
 		}

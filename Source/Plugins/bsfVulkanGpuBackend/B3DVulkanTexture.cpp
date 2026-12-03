@@ -70,12 +70,14 @@ namespace
 	 */
 	bool TryGetSparseImageLayout(const VulkanGpuDevice& device, const TextureProperties& properties, GpuVirtualTextureLayout& outLayout, VkDeviceSize& outMipTailOffset, VkDeviceSize& outMipTailStride)
 	{
-		if(!device.GetCapabilities().HasCapability(RSC_VIRTUAL_TEXTURES))
+		const GpuDeviceCapabilities& capabilities = device.GetCapabilities();
+		if(!capabilities.HasCapability(RSC_VIRTUAL_TEXTURES))
 			return false;
 
-		// 2D textures, arrays and cubemaps only. Volume textures need residencyStandard3DBlockShape and aren't supported yet.
+		// 2D textures, arrays and cubemaps, and 3D textures where the device has standard 3D sparse blocks
 		const bool is2D = properties.Type == TEX_TYPE_2D || properties.Type == TEX_TYPE_CUBE_MAP;
-		if(!is2D || properties.SampleCount > 1 || properties.Usage.IsSetAny(TextureUsageFlag::RenderTarget | TextureUsageFlag::DepthStencil))
+		const bool is3D = properties.Type == TEX_TYPE_3D && capabilities.VirtualMemory.SupportsVolumeTextures;
+		if((!is2D && !is3D) || properties.SampleCount > 1 || properties.Usage.IsSetAny(TextureUsageFlag::RenderTarget | TextureUsageFlag::DepthStencil))
 			return false;
 
 		TextureProperties virtualProperties = properties;
@@ -92,7 +94,7 @@ namespace
 		const VkResult imageFormatResult = vkGetPhysicalDeviceImageFormatProperties(device.GetPhysical(), createInfo.format, createInfo.imageType, createInfo.tiling, createInfo.usage, createInfo.flags,
 			&imageFormatProperties);
 		if(imageFormatResult != VK_SUCCESS || createInfo.mipLevels > imageFormatProperties.maxMipLevels || createInfo.arrayLayers > imageFormatProperties.maxArrayLayers ||
-			createInfo.extent.width > imageFormatProperties.maxExtent.width || createInfo.extent.height > imageFormatProperties.maxExtent.height)
+			createInfo.extent.width > imageFormatProperties.maxExtent.width || createInfo.extent.height > imageFormatProperties.maxExtent.height || createInfo.extent.depth > imageFormatProperties.maxExtent.depth)
 		{
 			return false;
 		}
@@ -157,10 +159,10 @@ namespace
 			return false;
 
 		GpuVirtualTextureLayoutDescription layoutDescription;
-		layoutDescription.Size = Vector3I((i32)createInfo.extent.width, (i32)createInfo.extent.height, 1);
+		layoutDescription.Size = Vector3I((i32)createInfo.extent.width, (i32)createInfo.extent.height, (i32)createInfo.extent.depth);
 		layoutDescription.MipLevelCount = createInfo.mipLevels;
 		layoutDescription.ArrayLayerCount = createInfo.arrayLayers;
-		layoutDescription.TileSize = Vector3I((i32)granularity.width, (i32)granularity.height, 1);
+		layoutDescription.TileSize = Vector3I((i32)granularity.width, (i32)granularity.height, (i32)granularity.depth);
 		layoutDescription.FirstTailMipLevel = std::min(colorRequirements->imageMipTailFirstLod, createInfo.mipLevels);
 
 		const bool hasTail = layoutDescription.FirstTailMipLevel < layoutDescription.MipLevelCount;

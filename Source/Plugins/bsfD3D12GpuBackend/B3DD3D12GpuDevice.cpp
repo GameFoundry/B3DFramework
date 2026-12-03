@@ -995,10 +995,11 @@ void D3D12GpuDevice::InitializeCapabilities()
 
 		mCapabilities.SetCapability(RSC_VIRTUAL_BUFFERS);
 
-		// Tier 1 has no virtual textures, since reading a tile without memory is undefined there. Texture arrays with mip levels smaller than
-		// a tile need tier 4.
+		// Tier 1 has no virtual textures, since reading a tile without memory is undefined there. 3D textures need tier 3, and texture arrays
+		// with mip levels smaller than a tile need tier 4.
 		if(mTiledResourcesTier >= D3D12_TILED_RESOURCES_TIER_2)
 		{
+			virtualMemory.SupportsVolumeTextures = mTiledResourcesTier >= D3D12_TILED_RESOURCES_TIER_3;
 			virtualMemory.SupportsMipmappedTextureArrays = mTiledResourcesTier >= D3D12_TILED_RESOURCES_TIER_4;
 			mCapabilities.SetCapability(RSC_VIRTUAL_TEXTURES);
 		}
