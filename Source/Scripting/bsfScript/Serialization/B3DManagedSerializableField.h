@@ -4,6 +4,7 @@
 
 #include "B3DScriptEnginePrerequisites.h"
 #include "Reflection/B3DIReflectable.h"
+#include "Reflection/B3DRTTIType.h"
 
 namespace b3d
 {

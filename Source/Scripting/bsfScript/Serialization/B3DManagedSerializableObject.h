@@ -5,6 +5,7 @@
 #include "B3DScriptEnginePrerequisites.h"
 #include "Reflection/B3DIReflectable.h"
 #include "Serialization/B3DManagedSerializableField.h"
+#include "Reflection/B3DRTTIType.h"
 
 namespace b3d
 {

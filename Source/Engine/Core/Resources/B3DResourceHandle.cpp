@@ -7,6 +7,7 @@
 #include "Resources/B3DResources.h"
 #include "Managers/B3DResourceListenerManager.h"
 #include "B3DApplication.h"
+#include "Threading/B3DSignal.h"
 
 using namespace b3d;
 

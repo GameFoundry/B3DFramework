@@ -9,6 +9,7 @@
 #include "Resources/B3DBuiltinResources.h"
 #include "Resources/B3DResources.h"
 #include "Text/B3DFontFamily.h"
+#include <sstream>
 
 using namespace b3d;
 

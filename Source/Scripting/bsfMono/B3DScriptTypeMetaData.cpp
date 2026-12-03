@@ -4,6 +4,7 @@
 #include "B3DMonoManager.h"
 #include "B3DMonoClass.h"
 #include "B3DMonoField.h"
+#include <sstream>
 
 using namespace b3d;
 

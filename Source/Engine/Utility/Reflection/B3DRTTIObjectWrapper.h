@@ -4,6 +4,7 @@
 #include "B3DUtilityPrerequisites.h"
 #include "Serialization/B3DSerializedObject.h"
 #include "B3DRTTIIterator.h"
+#include "Reflection/B3DRTTIType.h"
 
 namespace b3d::RTTIObjectWrapper
 {

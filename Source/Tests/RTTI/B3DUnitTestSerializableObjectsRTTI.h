@@ -3,6 +3,7 @@
 #pragma once
 #include "RTTI/B3DStringRTTI.h"
 #include "FileSystem/B3DDataStream.h"
+#include "Reflection/B3DRTTIType.h"
 
 namespace b3d
 {

@@ -5,6 +5,7 @@
 #include "B3DPrerequisites.h"
 #include "Math/B3DMatrix4.h"
 #include "Script/B3DIScriptExportable.h"
+#include "Math/B3DRandom.h"
 
 namespace b3d
 {

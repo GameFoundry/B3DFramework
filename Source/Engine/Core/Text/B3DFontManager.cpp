@@ -4,6 +4,7 @@
 #include "Resources/B3DPackage.h"
 #include "Resources/B3DPackageManager.h"
 #include "Resources/B3DResources.h"
+#include "Reflection/B3DRTTIType.h"
 
 using namespace b3d;
 

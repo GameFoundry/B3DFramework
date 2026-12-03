@@ -12,7 +12,6 @@
 #include "Reflection/B3DRTTIDataBlockField.h"
 #include "Reflection/B3DIReflectable.h"
 #include "Reflection/B3DRTTITypeMacros.h"
-#include "Serialization/B3DBinaryDelta.h"
 
 namespace b3d
 {
@@ -164,11 +163,7 @@ namespace b3d
 		 * type. A delta is a list of differences between two objects that may be saved, viewed or applied to another
 		 * object.
 		 */
-		virtual IDeltaHandler& GetDeltaHandler() const
-		{
-			static BinaryDeltaHandler deltaHandler;
-			return deltaHandler;
-		}
+		virtual IDeltaHandler& GetDeltaHandler() const;
 
 		/** Returns the total number of fields in this RTTI type. */
 		u32 GetFieldCount() const { return (u32)mFields.size(); }

@@ -7,6 +7,7 @@
 #include <dlfcn.h>
 #include <csignal>
 #include <ctime>
+#include <sstream>
 
 using namespace b3d;
 

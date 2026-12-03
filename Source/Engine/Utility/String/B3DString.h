@@ -3,7 +3,9 @@
 #pragma once
 
 #include "Allocators/B3DMemoryAllocator.h"
+#include "Utility/B3DFlags.h"
 #include <string>
+#include <iosfwd>
 
 namespace b3d
 {
@@ -21,6 +23,19 @@ namespace b3d
 		Time = 1, /**< Only hours, minutes and seconds */
 		Full = 2 /**< Full date and time */
 	};
+
+	/** Controls how numbers are written during number to String conversion. */
+	enum class StringFormatFlag
+	{
+		None = 0,
+		/** Writes floating point values in fixed-point notation, where precision is the number of digits after the decimal point. */
+		Fixed = 1 << 0,
+		/** Writes integer values in hexadecimal. */
+		Hexadecimal = 1 << 1
+	};
+
+	using StringFormatFlags = Flags<StringFormatFlag>;
+	B3D_FLAGS_OPERATORS(StringFormatFlag)
 
 	/** Basic string that uses framework's memory allocators. */
 	template <typename T>
@@ -68,40 +83,40 @@ namespace b3d
 	B3D_EXPORT WString ToWideString(const char* source);
 
 	/** Converts a float to a string. */
-	B3D_EXPORT WString ToWideString(float val, unsigned short precision = 6, unsigned short width = 0, char fill = ' ', std::ios::fmtflags flags = std::ios::fmtflags(0));
+	B3D_EXPORT WString ToWideString(float val, unsigned short precision = 6, unsigned short width = 0, char fill = ' ', StringFormatFlags flags = StringFormatFlag::None);
 
 	/** Converts a double to a string. */
-	B3D_EXPORT WString ToWideString(double val, unsigned short precision = 6, unsigned short width = 0, char fill = ' ', std::ios::fmtflags flags = std::ios::fmtflags(0));
+	B3D_EXPORT WString ToWideString(double val, unsigned short precision = 6, unsigned short width = 0, char fill = ' ', StringFormatFlags flags = StringFormatFlag::None);
 
 	/** Converts a Radian to a string. */
-	B3D_EXPORT WString ToWideString(const Radian& val, unsigned short precision = 6, unsigned short width = 0, char fill = ' ', std::ios::fmtflags flags = std::ios::fmtflags(0));
+	B3D_EXPORT WString ToWideString(const Radian& val, unsigned short precision = 6, unsigned short width = 0, char fill = ' ', StringFormatFlags flags = StringFormatFlag::None);
 
 	/** Converts a Degree to a string. */
-	B3D_EXPORT WString ToWideString(const Degree& val, unsigned short precision = 6, unsigned short width = 0, char fill = ' ', std::ios::fmtflags flags = std::ios::fmtflags(0));
+	B3D_EXPORT WString ToWideString(const Degree& val, unsigned short precision = 6, unsigned short width = 0, char fill = ' ', StringFormatFlags flags = StringFormatFlag::None);
 
 	/**	Converts an int to a string. */
-	B3D_EXPORT WString ToWideString(int val, unsigned short width = 0, char fill = ' ', std::ios::fmtflags flags = std::ios::fmtflags(0));
+	B3D_EXPORT WString ToWideString(int val, unsigned short width = 0, char fill = ' ', StringFormatFlags flags = StringFormatFlag::None);
 
 	/**	Converts an unsigned int to a string. */
-	B3D_EXPORT WString ToWideString(unsigned int val, unsigned short width = 0, char fill = ' ', std::ios::fmtflags flags = std::ios::fmtflags(0));
+	B3D_EXPORT WString ToWideString(unsigned int val, unsigned short width = 0, char fill = ' ', StringFormatFlags flags = StringFormatFlag::None);
 
 	/**	Converts a long to a string. */
-	B3D_EXPORT WString ToWideString(long val, unsigned short width = 0, char fill = ' ', std::ios::fmtflags flags = std::ios::fmtflags(0));
+	B3D_EXPORT WString ToWideString(long val, unsigned short width = 0, char fill = ' ', StringFormatFlags flags = StringFormatFlag::None);
 
 	/**	Converts an unsigned long to a string. */
-	B3D_EXPORT WString ToWideString(unsigned long val, unsigned short width = 0, char fill = ' ', std::ios::fmtflags flags = std::ios::fmtflags(0));
+	B3D_EXPORT WString ToWideString(unsigned long val, unsigned short width = 0, char fill = ' ', StringFormatFlags flags = StringFormatFlag::None);
 
 	/**	Converts a 64bit int to a string. */
-	B3D_EXPORT WString ToWideString(long long val, unsigned short width = 0, char fill = ' ', std::ios::fmtflags flags = std::ios::fmtflags(0));
+	B3D_EXPORT WString ToWideString(long long val, unsigned short width = 0, char fill = ' ', StringFormatFlags flags = StringFormatFlag::None);
 
 	/**	Converts an 64bit unsigned int to a string. */
-	B3D_EXPORT WString ToWideString(unsigned long long val, unsigned short width = 0, char fill = ' ', std::ios::fmtflags flags = std::ios::fmtflags(0));
+	B3D_EXPORT WString ToWideString(unsigned long long val, unsigned short width = 0, char fill = ' ', StringFormatFlags flags = StringFormatFlag::None);
 
 	/**	Converts an narrow char unsigned to a string. */
-	B3D_EXPORT WString ToWideString(char val, unsigned short width = 0, char fill = ' ', std::ios::fmtflags flags = std::ios::fmtflags(0));
+	B3D_EXPORT WString ToWideString(char val, unsigned short width = 0, char fill = ' ', StringFormatFlags flags = StringFormatFlag::None);
 
 	/**	Converts an wide bit char unsigned to a string. */
-	B3D_EXPORT WString ToWideString(wchar_t val, unsigned short width = 0, char fill = ' ', std::ios::fmtflags flags = std::ios::fmtflags(0));
+	B3D_EXPORT WString ToWideString(wchar_t val, unsigned short width = 0, char fill = ' ', StringFormatFlags flags = StringFormatFlag::None);
 
 	/**
 	 * Converts a boolean to a string.
@@ -177,34 +192,34 @@ namespace b3d
 	B3D_EXPORT String ToString(const wchar_t* source);
 
 	/**	Converts a float to a string. */
-	B3D_EXPORT String ToString(float val, unsigned short precision = 6, unsigned short width = 0, char fill = ' ', std::ios::fmtflags flags = std::ios::fmtflags(0));
+	B3D_EXPORT String ToString(float val, unsigned short precision = 6, unsigned short width = 0, char fill = ' ', StringFormatFlags flags = StringFormatFlag::None);
 
 	/**	Converts a double to a string. */
-	B3D_EXPORT String ToString(double val, unsigned short precision = 6, unsigned short width = 0, char fill = ' ', std::ios::fmtflags flags = std::ios::fmtflags(0));
+	B3D_EXPORT String ToString(double val, unsigned short precision = 6, unsigned short width = 0, char fill = ' ', StringFormatFlags flags = StringFormatFlag::None);
 
 	/**	Converts a Radian to a string. */
-	B3D_EXPORT String ToString(const Radian& val, unsigned short precision = 6, unsigned short width = 0, char fill = ' ', std::ios::fmtflags flags = std::ios::fmtflags(0));
+	B3D_EXPORT String ToString(const Radian& val, unsigned short precision = 6, unsigned short width = 0, char fill = ' ', StringFormatFlags flags = StringFormatFlag::None);
 
 	/**	Converts a Degree to a string. */
-	B3D_EXPORT String ToString(const Degree& val, unsigned short precision = 6, unsigned short width = 0, char fill = ' ', std::ios::fmtflags flags = std::ios::fmtflags(0));
+	B3D_EXPORT String ToString(const Degree& val, unsigned short precision = 6, unsigned short width = 0, char fill = ' ', StringFormatFlags flags = StringFormatFlag::None);
 
 	/**	Converts an int to a string. */
-	B3D_EXPORT String ToString(int val, unsigned short width = 0, char fill = ' ', std::ios::fmtflags flags = std::ios::fmtflags(0));
+	B3D_EXPORT String ToString(int val, unsigned short width = 0, char fill = ' ', StringFormatFlags flags = StringFormatFlag::None);
 
 	/**	Converts an unsigned int to a string. */
-	B3D_EXPORT String ToString(unsigned int val, unsigned short width = 0, char fill = ' ', std::ios::fmtflags flags = std::ios::fmtflags(0));
+	B3D_EXPORT String ToString(unsigned int val, unsigned short width = 0, char fill = ' ', StringFormatFlags flags = StringFormatFlag::None);
 
 	/**	Converts a long to a string. */
-	B3D_EXPORT String ToString(long val, unsigned short width = 0, char fill = ' ', std::ios::fmtflags flags = std::ios::fmtflags(0));
+	B3D_EXPORT String ToString(long val, unsigned short width = 0, char fill = ' ', StringFormatFlags flags = StringFormatFlag::None);
 
 	/**	Converts an unsigned long to a string. */
-	B3D_EXPORT String ToString(unsigned long val, unsigned short width = 0, char fill = ' ', std::ios::fmtflags flags = std::ios::fmtflags(0));
+	B3D_EXPORT String ToString(unsigned long val, unsigned short width = 0, char fill = ' ', StringFormatFlags flags = StringFormatFlag::None);
 
 	/**	Converts a 64bit int to a string. */
-	B3D_EXPORT String ToString(long long val, unsigned short width = 0, char fill = ' ', std::ios::fmtflags flags = std::ios::fmtflags(0));
+	B3D_EXPORT String ToString(long long val, unsigned short width = 0, char fill = ' ', StringFormatFlags flags = StringFormatFlag::None);
 
 	/**	Converts an 64bit unsigned int to a string. */
-	B3D_EXPORT String ToString(unsigned long long val, unsigned short width = 0, char fill = ' ', std::ios::fmtflags flags = std::ios::fmtflags(0));
+	B3D_EXPORT String ToString(unsigned long long val, unsigned short width = 0, char fill = ' ', StringFormatFlags flags = StringFormatFlag::None);
 
 	/**
 	 * Converts a boolean to a string.

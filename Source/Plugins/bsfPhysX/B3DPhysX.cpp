@@ -24,6 +24,7 @@
 #include "Math/B3DCapsule.h"
 #include "foundation/PxTransform.h"
 #include "Scene/B3DSceneObject.h"
+#include <sstream>
 
 using namespace physx;
 

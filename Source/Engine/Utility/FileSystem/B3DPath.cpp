@@ -3,6 +3,7 @@
 #include "Debug/B3DDebug.h"
 #include "B3DUtilityPrerequisites.h"
 #include "String/B3DUnicode.h"
+#include <sstream>
 
 using namespace b3d;
 

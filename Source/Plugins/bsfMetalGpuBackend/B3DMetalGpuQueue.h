@@ -5,6 +5,7 @@
 #include "B3DMetalPrerequisites.h"
 #include "GpuBackend/B3DGpuDevice.h"
 #include "Threading/B3DWaitGroup.h"
+#include "Threading/B3DSignalEvent.h"
 
 namespace b3d
 {

@@ -15,6 +15,7 @@
 #include "FreeImage.h"
 #include "Utility/B3DBitwise.h"
 #include "Renderer/B3DRenderer.h"
+#include <sstream>
 
 using namespace b3d;
 

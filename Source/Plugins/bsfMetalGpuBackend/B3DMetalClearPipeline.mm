@@ -4,6 +4,7 @@
 #include "B3DMetalGpuDevice.h"
 #include "Threading/B3DThreading.h"
 #include "Debug/B3DLog.h"
+#include <sstream>
 
 namespace b3d
 {

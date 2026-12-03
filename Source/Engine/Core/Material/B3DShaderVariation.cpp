@@ -2,6 +2,7 @@
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "B3DShaderVariation.h"
 #include "RTTI/B3DShaderVariationRTTI.h"
+#include <sstream>
 
 using namespace b3d;
 

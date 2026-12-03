@@ -5,6 +5,7 @@
 #include "B3DMonoUtil.h"
 #include "Serialization/B3DScriptAssemblyManager.h"
 #include "B3DManagedResourceMetaData.h"
+#include "Reflection/B3DRTTIType.h"
 
 using namespace b3d;
 

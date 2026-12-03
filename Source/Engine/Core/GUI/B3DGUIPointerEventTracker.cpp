@@ -4,6 +4,7 @@
 #include "GUI/B3DGUIInteractable.h"
 #include "GUI/B3DGUIManager.h"
 #include "Math/B3DMath.h"
+#include "Reflection/B3DRTTIType.h"
 
 using namespace b3d;
 

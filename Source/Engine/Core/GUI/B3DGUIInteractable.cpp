@@ -6,6 +6,7 @@
 #include "B3DGUINavGroup.h"
 #include "Resources/B3DBuiltinResources.h"
 #include "StyleSheet/B3DGUIStyleSheet.h"
+#include "Reflection/B3DRTTIType.h"
 
 using namespace b3d;
 

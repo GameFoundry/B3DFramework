@@ -7,6 +7,7 @@
 #include "Managers/B3DVulkanRenderWindowManager.h"
 
 #include <vulkan/vulkan.h>
+#include <sstream>
 
 #include "B3DVulkanFramebuffer.h"
 #include "B3DVulkanGpuProgram.h"

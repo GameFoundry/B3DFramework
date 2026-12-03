@@ -4,6 +4,7 @@
 #include "String/B3DString.h"
 #include "FileSystem/B3DPath.h"
 #include "Debug/B3DDebug.h"
+#include <sstream>
 
 namespace b3d
 {

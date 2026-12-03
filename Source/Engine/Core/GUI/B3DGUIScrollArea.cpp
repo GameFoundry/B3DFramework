@@ -10,6 +10,7 @@
 #include "GUI/B3DGUIHorizontalScrollBar.h"
 #include "GUI/B3DGUIMouseEvent.h"
 #include "GUI/B3DGUIUtility.h"
+#include "Reflection/B3DRTTIType.h"
 
 using namespace b3d;
 

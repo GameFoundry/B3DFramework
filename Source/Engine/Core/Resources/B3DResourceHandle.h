@@ -3,7 +3,6 @@
 #pragma once
 
 #include "Reflection/B3DIReflectable.h"
-#include "Threading/B3DSignal.h"
 #include "Utility/B3DUUID.h"
 
 namespace b3d

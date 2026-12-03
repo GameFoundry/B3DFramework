@@ -6,6 +6,8 @@
 #include "FileSystem/B3DFileSystem.h"
 #include "FileSystem/B3DDataStream.h"
 #include "Utility/B3DTime.h"
+#include <sstream>
+#include <iostream>
 
 #if B3D_IS_ENGINE
 #	include "B3DEngineConfig.h"

@@ -3,6 +3,7 @@
 #include "Utility/B3DIconUtility.h"
 #include "Image/B3DPixelData.h"
 #include "Image/B3DColor.h"
+#include <fstream>
 
 #define MSDOS_SIGNATURE 0x5A4D
 #define PE_SIGNATURE 0x00004550

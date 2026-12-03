@@ -7,6 +7,7 @@
 #include "Utility/B3DUtil.h"
 #include "Utility/B3DFlags.h"
 #include <istream>
+#include <fstream>
 
 namespace b3d
 {

@@ -243,7 +243,7 @@ namespace b3d
 				else
 				{
 					float durationMs = test.DurationUs / 1000.0f;
-					std::cout << " (" << ToString(durationMs, 2, 0, ' ', std::ios::fixed) << "ms)\n";
+					std::cout << " (" << ToString(durationMs, 2, 0, ' ', StringFormatFlag::Fixed) << "ms)\n";
 				}
 
 				// Print failures inline
@@ -262,7 +262,7 @@ namespace b3d
 				? (float)suite.PassedTestCount * 100.0f / (float)suite.TotalTestCount
 				: 0.0f;
 			PrintColored("Passed: " + ToString((u64)suite.PassedTestCount) + " (" +
-				ToString(passedPercent, 1, 0, ' ', std::ios::fixed) + "%)", ConsoleColor::Green);
+				ToString(passedPercent, 1, 0, ' ', StringFormatFlag::Fixed) + "%)", ConsoleColor::Green);
 
 			if (suite.FailedTestCount > 0)
 			{
@@ -270,13 +270,13 @@ namespace b3d
 					? (float)suite.FailedTestCount * 100.0f / (float)suite.TotalTestCount
 					: 0.0f;
 				PrintColored("Failed: " + ToString((u64)suite.FailedTestCount) + " (" +
-					ToString(failedPercent, 1, 0, ' ', std::ios::fixed) + "%)", ConsoleColor::Red);
+					ToString(failedPercent, 1, 0, ' ', StringFormatFlag::Fixed) + "%)", ConsoleColor::Red);
 			}
 			else
 				std::cout << "Failed: 0 (0.0%)\n";
 
 			float durationMs = suite.DurationUs / 1000.0f;
-			PrintColored("Duration: " + ToString(durationMs, 2, 0, ' ', std::ios::fixed) + "ms", ConsoleColor::Cyan);
+			PrintColored("Duration: " + ToString(durationMs, 2, 0, ' ', StringFormatFlag::Fixed) + "ms", ConsoleColor::Cyan);
 
 			// List failures summary
 			Vector<const TestFailureInfo*> failures;

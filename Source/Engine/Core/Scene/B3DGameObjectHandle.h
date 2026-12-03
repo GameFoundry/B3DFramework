@@ -1,7 +1,7 @@
 //************************************* B3D Framework - Copyright 2026 Marko Pintera *************************************//
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #pragma once
-#include "Reflection/B3DRTTIType.h"
+#include "Reflection/B3DIReflectable.h"
 
 namespace b3d
 {
@@ -248,7 +248,7 @@ namespace b3d
 			RTTIType* const CastTypeRTTI = CastType::GetRttiStatic();
 			RTTIType* const MyTypeRTTI = T::GetRttiStatic();
 
-			if(CastTypeRTTI->IsDerivedFrom(MyTypeRTTI))
+			if(IReflectable::IsDerivedFrom(CastTypeRTTI, MyTypeRTTI))
 				return TGameObjectHandle<CastType>(GetSharedHandleData());
 
 			return nullptr;

@@ -233,6 +233,7 @@ namespace b3d
 	class StringTable;
 	struct LocalizedStringData;
 	class Path;
+	class Signal;
 	class PooledThread;
 	class TestSuite;
 	class TestOutput;
@@ -248,6 +249,7 @@ namespace b3d
 	class RTTIType;
 	// Serialization
 	class ISerializable;
+	class IDeltaHandler;
 	class SerializableType;
 
 	template <class T>

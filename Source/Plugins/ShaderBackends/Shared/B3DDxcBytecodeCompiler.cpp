@@ -5,6 +5,7 @@
 #include "Debug/B3DLog.h"
 #include "String/B3DUnicode.h"
 #include "Utility/B3DConfigVariable.h"
+#include <sstream>
 
 using namespace b3d;
 using namespace b3d::render;

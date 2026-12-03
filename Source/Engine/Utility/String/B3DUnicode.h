@@ -3,6 +3,7 @@
 #pragma once
 
 #include "B3DUtilityPrerequisites.h"
+#include <locale>
 
 namespace b3d
 {

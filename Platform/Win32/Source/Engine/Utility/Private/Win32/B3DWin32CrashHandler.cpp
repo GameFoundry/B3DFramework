@@ -6,6 +6,7 @@
 #include "FileSystem/B3DFileSystem.h"
 #include "windows.h"
 #include <psapi.h>
+#include <sstream>
 
 // Disable warning in VS2015 that's not under my control
 #pragma warning(disable : 4091)
@@ -124,7 +125,7 @@ String Win32GetStackTrace(CONTEXT context, u32 skip = 0)
 		IMAGEHLP_LINE64 lineData;
 		lineData.SizeOfStruct = sizeof(lineData);
 
-		String addressString = ToString(funcAddress, 0, ' ', std::ios::hex);
+		String addressString = ToString(funcAddress, 0, ' ', StringFormatFlag::Hexadecimal);
 
 		DWORD column;
 		if(SymGetLineFromAddr64(hProcess, funcAddress, &column, &lineData))
@@ -277,7 +278,7 @@ void Win32LoadSymbols()
 /**	Converts an exception record into a human readable error message. */
 String Win32GetExceptionMessage(EXCEPTION_RECORD* record)
 {
-	String exceptionAddress = ToString((u64)record->ExceptionAddress, 0, ' ', std::ios::hex);
+	String exceptionAddress = ToString((u64)record->ExceptionAddress, 0, ' ', StringFormatFlag::Hexadecimal);
 
 	String format;
 	switch(record->ExceptionCode)
@@ -299,7 +300,7 @@ String Win32GetExceptionMessage(EXCEPTION_RECORD* record)
 			else
 				format = "Unhandled exception at 0x{0}. Access violation.";
 
-			String violatedAddressStr = ToString((u64)violatedAddress, 0, ' ', std::ios::hex);
+			String violatedAddressStr = ToString((u64)violatedAddress, 0, ' ', StringFormatFlag::Hexadecimal);
 			return StringUtility::Format(format, exceptionAddress, violatedAddressStr);
 		}
 	case EXCEPTION_IN_PAGE_ERROR:
@@ -321,8 +322,8 @@ String Win32GetExceptionMessage(EXCEPTION_RECORD* record)
 			else
 				format = "Unhandled exception at 0x{0}. Page fault.";
 
-			String violatedAddressStr = ToString((u64)violatedAddress, 0, ' ', std::ios::hex);
-			String codeStr = ToString((u64)code, 0, ' ', std::ios::hex);
+			String violatedAddressStr = ToString((u64)violatedAddress, 0, ' ', StringFormatFlag::Hexadecimal);
+			String codeStr = ToString((u64)code, 0, ' ', StringFormatFlag::Hexadecimal);
 			return StringUtility::Format(format, exceptionAddress, violatedAddressStr, codeStr);
 		}
 	case STATUS_ARRAY_BOUNDS_EXCEEDED:
@@ -394,7 +395,7 @@ String Win32GetExceptionMessage(EXCEPTION_RECORD* record)
 		{
 			format = "Unhandled exception at 0x{0}. Code 0x{1}.";
 
-			String exceptionCode = ToString((u32)record->ExceptionCode, 0, ' ', std::ios::hex);
+			String exceptionCode = ToString((u32)record->ExceptionCode, 0, ' ', StringFormatFlag::Hexadecimal);
 			return StringUtility::Format(format, exceptionAddress, exceptionCode);
 		}
 	}

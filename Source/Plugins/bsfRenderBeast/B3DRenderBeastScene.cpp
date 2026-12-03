@@ -24,6 +24,7 @@
 #include "Renderer/B3DRendererObjectStorage.h"
 #include "Utility/B3DBitwise.h"
 #include "FrameGraph/B3DFrameGraph.h"
+#include <sstream>
 
 namespace b3d { namespace render {
 

@@ -7,6 +7,7 @@
 #include "B3DMetalTexture.h"
 #include "Debug/B3DLog.h"
 #include "Threading/B3DScheduler.h"
+#include "Threading/B3DWaitGroup.h"
 #define BS_COCOA_INTERNALS 1
 #include "Private/MacOS/B3DMacOSPlatform.h"
 #include "Private/MacOS/B3DMacOSWindow.h"

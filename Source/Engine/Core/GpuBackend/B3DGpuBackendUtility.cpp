@@ -11,6 +11,7 @@
 #include "Utility/B3DBitwise.h"
 #include "Math/B3DMath.h"
 #include "Image/B3DPixelUtility.h"
+#include <sstream>
 
 using namespace b3d;
 using namespace b3d::render;

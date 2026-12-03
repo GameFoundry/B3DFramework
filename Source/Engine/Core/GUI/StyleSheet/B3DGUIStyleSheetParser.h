@@ -8,6 +8,7 @@
 #include "Image/B3DColor.h"
 #include "Utility/B3DBitfield.h"
 #include "Utility/B3DRectOffset.h"
+#include <sstream>
 
 namespace b3d
 {

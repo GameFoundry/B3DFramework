@@ -8,6 +8,7 @@
 #include "FileSystem/B3DFileSystem.h"
 #include "FileSystem/B3DDataStream.h"
 #include "Debug/B3DDebug.h"
+#include <sstream>
 
 using namespace b3d;
 

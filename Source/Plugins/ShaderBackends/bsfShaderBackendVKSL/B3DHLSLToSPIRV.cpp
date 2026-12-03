@@ -15,6 +15,7 @@
 
 #include "spirv_cross/spirv_cross.hpp"
 #include "spirv_cross/spirv_parser.hpp"
+#include <sstream>
 
 using namespace b3d;
 using namespace b3d::render;

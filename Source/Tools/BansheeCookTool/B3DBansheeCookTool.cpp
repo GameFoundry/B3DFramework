@@ -16,6 +16,7 @@
 #include "Utility/B3DCommandLine.h"
 #include "String/B3DString.h"
 #include "Debug/B3DDebug.h"
+#include <sstream>
 
 using namespace b3d;
 

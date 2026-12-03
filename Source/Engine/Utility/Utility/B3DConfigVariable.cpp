@@ -5,6 +5,7 @@
 #include "FileSystem/B3DFileSystem.h"
 #include "FileSystem/B3DDataStream.h"
 #include "Debug/B3DDebug.h"
+#include <iostream>
 
 namespace b3d
 {

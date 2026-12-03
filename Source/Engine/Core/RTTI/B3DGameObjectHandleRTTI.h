@@ -10,6 +10,7 @@
 #include "Scene/B3DGameObjectHandle.h"
 #include "Scene/B3DGameObjectManager.h"
 #include "Utility/B3DUtility.h"
+#include "Serialization/B3DBinaryDelta.h"
 
 namespace b3d
 {

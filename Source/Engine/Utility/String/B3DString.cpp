@@ -2,6 +2,8 @@
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include <codecvt>
 #include <locale>
+#include <sstream>
+#include <iomanip>
 
 #include "B3DUnicode.h"
 #include "Image/B3DColor.h"
@@ -15,6 +17,19 @@
 #include "Debug/B3DLog.h"
 
 using namespace b3d;
+
+namespace
+{
+	/** Applies string format flags to a stream that numbers are about to be written to. */
+	void SetStreamFormat(std::ios_base& stream, StringFormatFlags flags)
+	{
+		if(flags.IsSet(StringFormatFlag::Fixed))
+			stream.setf(std::ios_base::fixed, std::ios_base::floatfield);
+
+		if(flags.IsSet(StringFormatFlag::Hexadecimal))
+			stream.setf(std::ios_base::hex, std::ios_base::basefield);
+	}
+} // namespace
 
 const String StringUtility::kBlank;
 const WString StringUtility::kWblank;
@@ -243,124 +258,114 @@ WString ToWideString(const char* source)
 	return ToWideString(String(source));
 }
 
-WString ToWideString(float val, unsigned short precision, unsigned short width, char fill, std::ios::fmtflags flags)
+WString ToWideString(float val, unsigned short precision, unsigned short width, char fill, StringFormatFlags flags)
 {
 	WStringStream stream;
 	stream.precision(precision);
 	stream.width(width);
 	stream.fill(fill);
-	if(flags)
-		stream.setf(flags);
+	SetStreamFormat(stream, flags);
 	stream << val;
 	return stream.str();
 }
 
-WString ToWideString(double val, unsigned short precision, unsigned short width, char fill, std::ios::fmtflags flags)
+WString ToWideString(double val, unsigned short precision, unsigned short width, char fill, StringFormatFlags flags)
 {
 	WStringStream stream;
 	stream.precision(precision);
 	stream.width(width);
 	stream.fill(fill);
-	if(flags)
-		stream.setf(flags);
+	SetStreamFormat(stream, flags);
 	stream << val;
 	return stream.str();
 }
 
-WString ToWideString(const Radian& val, unsigned short precision, unsigned short width, char fill, std::ios::fmtflags flags)
+WString ToWideString(const Radian& val, unsigned short precision, unsigned short width, char fill, StringFormatFlags flags)
 {
 	return ToWideString(val.GetValueInRadians(), precision, width, fill, flags);
 }
 
-WString ToWideString(const Degree& val, unsigned short precision, unsigned short width, char fill, std::ios::fmtflags flags)
+WString ToWideString(const Degree& val, unsigned short precision, unsigned short width, char fill, StringFormatFlags flags)
 {
 	return ToWideString(val.GetValueInDegrees(), precision, width, fill, flags);
 }
 
-WString ToWideString(int val, unsigned short width, char fill, std::ios::fmtflags flags)
+WString ToWideString(int val, unsigned short width, char fill, StringFormatFlags flags)
 {
 	WStringStream stream;
 	stream.width(width);
 	stream.fill(fill);
-	if(flags)
-		stream.setf(flags);
+	SetStreamFormat(stream, flags);
 	stream << val;
 	return stream.str();
 }
 
-WString ToWideString(unsigned int val, unsigned short width, char fill, std::ios::fmtflags flags)
+WString ToWideString(unsigned int val, unsigned short width, char fill, StringFormatFlags flags)
 {
 	WStringStream stream;
 	stream.width(width);
 	stream.fill(fill);
-	if(flags)
-		stream.setf(flags);
+	SetStreamFormat(stream, flags);
 	stream << val;
 	return stream.str();
 }
 
-WString ToWideString(long val, unsigned short width, char fill, std::ios::fmtflags flags)
+WString ToWideString(long val, unsigned short width, char fill, StringFormatFlags flags)
 {
 	WStringStream stream;
 	stream.width(width);
 	stream.fill(fill);
-	if(flags)
-		stream.setf(flags);
+	SetStreamFormat(stream, flags);
 	stream << val;
 	return stream.str();
 }
 
-WString ToWideString(unsigned long val, unsigned short width, char fill, std::ios::fmtflags flags)
+WString ToWideString(unsigned long val, unsigned short width, char fill, StringFormatFlags flags)
 {
 	WStringStream stream;
 	stream.width(width);
 	stream.fill(fill);
-	if(flags)
-		stream.setf(flags);
+	SetStreamFormat(stream, flags);
 	stream << val;
 	return stream.str();
 }
 
-WString ToWideString(long long val, unsigned short width, char fill, std::ios::fmtflags flags)
+WString ToWideString(long long val, unsigned short width, char fill, StringFormatFlags flags)
 {
 	WStringStream stream;
 	stream.width(width);
 	stream.fill(fill);
-	if(flags)
-		stream.setf(flags);
+	SetStreamFormat(stream, flags);
 	stream << val;
 	return stream.str();
 }
 
-WString ToWideString(unsigned long long val, unsigned short width, char fill, std::ios::fmtflags flags)
+WString ToWideString(unsigned long long val, unsigned short width, char fill, StringFormatFlags flags)
 {
 	WStringStream stream;
 	stream.width(width);
 	stream.fill(fill);
-	if(flags)
-		stream.setf(flags);
+	SetStreamFormat(stream, flags);
 	stream << val;
 	return stream.str();
 }
 
-WString ToWideString(char val, unsigned short width, char fill, std::ios::fmtflags flags)
+WString ToWideString(char val, unsigned short width, char fill, StringFormatFlags flags)
 {
 	WStringStream stream;
 	stream.width(width);
 	stream.fill(fill);
-	if(flags)
-		stream.setf(flags);
+	SetStreamFormat(stream, flags);
 	stream << val;
 	return stream.str();
 }
 
-WString ToWideString(wchar_t val, unsigned short width, char fill, std::ios::fmtflags flags)
+WString ToWideString(wchar_t val, unsigned short width, char fill, StringFormatFlags flags)
 {
 	WStringStream stream;
 	stream.width(width);
 	stream.fill(fill);
-	if(flags)
-		stream.setf(flags);
+	SetStreamFormat(stream, flags);
 	stream << val;
 	return stream.str();
 }
@@ -493,102 +498,94 @@ String ToString(const wchar_t* source)
 	return ToString(WString(source));
 }
 
-String ToString(float val, unsigned short precision, unsigned short width, char fill, std::ios::fmtflags flags)
+String ToString(float val, unsigned short precision, unsigned short width, char fill, StringFormatFlags flags)
 {
 	StringStream stream;
 	stream.precision(precision);
 	stream.width(width);
 	stream.fill(fill);
-	if(flags)
-		stream.setf(flags);
+	SetStreamFormat(stream, flags);
 	stream << val;
 	return stream.str();
 }
 
-String ToString(double val, unsigned short precision, unsigned short width, char fill, std::ios::fmtflags flags)
+String ToString(double val, unsigned short precision, unsigned short width, char fill, StringFormatFlags flags)
 {
 	StringStream stream;
 	stream.precision(precision);
 	stream.width(width);
 	stream.fill(fill);
-	if(flags)
-		stream.setf(flags);
+	SetStreamFormat(stream, flags);
 	stream << val;
 	return stream.str();
 }
 
-String ToString(const Radian& val, unsigned short precision, unsigned short width, char fill, std::ios::fmtflags flags)
+String ToString(const Radian& val, unsigned short precision, unsigned short width, char fill, StringFormatFlags flags)
 {
 	return ToString(val.GetValueInRadians(), precision, width, fill, flags);
 }
 
-String ToString(const Degree& val, unsigned short precision, unsigned short width, char fill, std::ios::fmtflags flags)
+String ToString(const Degree& val, unsigned short precision, unsigned short width, char fill, StringFormatFlags flags)
 {
 	return ToString(val.GetValueInDegrees(), precision, width, fill, flags);
 }
 
-String ToString(int val, unsigned short width, char fill, std::ios::fmtflags flags)
+String ToString(int val, unsigned short width, char fill, StringFormatFlags flags)
 {
 	StringStream stream;
 	stream.width(width);
 	stream.fill(fill);
-	if(flags)
-		stream.setf(flags);
+	SetStreamFormat(stream, flags);
 	stream << val;
 	return stream.str();
 }
 
-String ToString(unsigned int val, unsigned short width, char fill, std::ios::fmtflags flags)
+String ToString(unsigned int val, unsigned short width, char fill, StringFormatFlags flags)
 {
 	StringStream stream;
 	stream.width(width);
 	stream.fill(fill);
-	if(flags)
-		stream.setf(flags);
+	SetStreamFormat(stream, flags);
 	stream << val;
 	return stream.str();
 }
 
-String ToString(long val, unsigned short width, char fill, std::ios::fmtflags flags)
+String ToString(long val, unsigned short width, char fill, StringFormatFlags flags)
 {
 	StringStream stream;
 	stream.width(width);
 	stream.fill(fill);
-	if(flags)
-		stream.setf(flags);
+	SetStreamFormat(stream, flags);
 	stream << val;
 	return stream.str();
 }
 
-String ToString(unsigned long val, unsigned short width, char fill, std::ios::fmtflags flags)
+String ToString(unsigned long val, unsigned short width, char fill, StringFormatFlags flags)
 {
 	StringStream stream;
 	stream.width(width);
 	stream.fill(fill);
-	if(flags)
-		stream.setf(flags);
+	SetStreamFormat(stream, flags);
 	stream << val;
 	return stream.str();
 }
 
-String ToString(long long val, unsigned short width, char fill, std::ios::fmtflags flags)
+String ToString(long long val, unsigned short width, char fill, StringFormatFlags flags)
 {
 	StringStream stream;
 	stream.width(width);
 	stream.fill(fill);
-	if(flags)
-		stream.setf(flags);
+	SetStreamFormat(stream, flags);
 	stream << val;
 	return stream.str();
 }
 
-String ToString(unsigned long long val, unsigned short width, char fill, std::ios::fmtflags flags)
+String ToString(unsigned long long val, unsigned short width, char fill, StringFormatFlags flags)
 {
 	StringStream stream;
 	stream.width(width);
 	stream.fill(fill);
-	if(flags)
-		stream.setf(flags);
+	SetStreamFormat(stream, flags);
 	stream << val;
 	return stream.str();
 }

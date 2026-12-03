@@ -100,6 +100,9 @@ namespace b3d
 		/** Returns class' RTTI type from type id. */
 		static RTTIType* GetRTTITypeFromTypeId(u32 rttiTypeId);
 
+		/** Returns true if @p type is derived from @p base, or is the same type. */
+		static bool IsDerivedFrom(const RTTIType* type, const RTTIType* base);
+
 		/** @name Internal
 		 *  @{
 		 */

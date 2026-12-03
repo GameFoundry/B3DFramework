@@ -4,6 +4,7 @@
 #include "Debug/B3DDebug.h"
 #include "String/B3DUnicode.h"
 #include "Math/B3DMath.h"
+#include <sstream>
 
 using namespace b3d;
 

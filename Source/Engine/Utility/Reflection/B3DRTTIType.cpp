@@ -2,6 +2,7 @@
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "Reflection/B3DRTTIType.h"
 #include "RTTI/B3DRTTISchemaRTTI.h"
+#include "Serialization/B3DBinaryDelta.h"
 
 using namespace b3d;
 
@@ -53,6 +54,12 @@ void RTTIType::AddNewField(RTTIField* field)
 		return;
 
 	mFields.push_back(field);
+}
+
+IDeltaHandler& RTTIType::GetDeltaHandler() const
+{
+	static BinaryDeltaHandler deltaHandler;
+	return deltaHandler;
 }
 
 void RTTIType::InitSchemaInternal()

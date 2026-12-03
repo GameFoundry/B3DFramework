@@ -3,6 +3,7 @@
 #pragma once
 
 #include "B3DPrerequisites.h"
+#include "Math/B3DVector2.h"
 
 namespace b3d
 {

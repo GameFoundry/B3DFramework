@@ -40,12 +40,6 @@
 #include <limits>
 #include <iterator>
 
-// C++ Stream stuff
-#include <fstream>
-#include <iostream>
-#include <iomanip>
-#include <sstream>
-
 // Time
 #include <chrono>
 

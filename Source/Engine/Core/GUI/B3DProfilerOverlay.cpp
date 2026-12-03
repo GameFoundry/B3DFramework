@@ -96,14 +96,14 @@ public:
 
 		row.LabelSpace->SetSize(GUILogicalUnit(20) * (i32)depth);
 		row.Name.SetParameter(0, name);
-		row.PctOfParent.SetParameter(0, ToString(pctOfParent * 100.0f, 2, 0, ' ', std::ios::fixed));
+		row.PctOfParent.SetParameter(0, ToString(pctOfParent * 100.0f, 2, 0, ' ', StringFormatFlag::Fixed));
 		row.NumCalls.SetParameter(0, ToString(numCalls));
 		row.NumAllocs.SetParameter(0, ToString(numAllocs));
 		row.NumFrees.SetParameter(0, ToString(numFrees));
-		row.AvgTime.SetParameter(0, ToString(avgTime, 2, 0, ' ', std::ios::fixed));
-		row.TotalTime.SetParameter(0, ToString(totalTime, 2, 0, ' ', std::ios::fixed));
-		row.AvgTimeSelf.SetParameter(0, ToString(avgSelfTime, 2, 0, ' ', std::ios::fixed));
-		row.TotalTimeSelf.SetParameter(0, ToString(totalSelfTime, 2, 0, ' ', std::ios::fixed));
+		row.AvgTime.SetParameter(0, ToString(avgTime, 2, 0, ' ', StringFormatFlag::Fixed));
+		row.TotalTime.SetParameter(0, ToString(totalTime, 2, 0, ' ', StringFormatFlag::Fixed));
+		row.AvgTimeSelf.SetParameter(0, ToString(avgSelfTime, 2, 0, ' ', StringFormatFlag::Fixed));
+		row.TotalTimeSelf.SetParameter(0, ToString(totalSelfTime, 2, 0, ' ', StringFormatFlag::Fixed));
 
 		row.GuiName->SetContent(row.Name);
 		row.GuiPctOfParent->SetContent(row.PctOfParent);
@@ -196,7 +196,7 @@ public:
 
 		row.LabelSpace->SetSize(GUILogicalUnit(20) * (i32)depth);
 		row.Name.SetParameter(0, name);
-		row.PctOfParent.SetParameter(0, ToString(pctOfParent * 100.0f, 2, 0, ' ', std::ios::fixed));
+		row.PctOfParent.SetParameter(0, ToString(pctOfParent * 100.0f, 2, 0, ' ', StringFormatFlag::Fixed));
 		row.NumCalls.SetParameter(0, ToString(numCalls));
 		row.NumAllocs.SetParameter(0, ToString(numAllocs));
 		row.NumFrees.SetParameter(0, ToString(numFrees));

@@ -47,6 +47,11 @@ bool IReflectable::IsDerivedFrom(const RTTIType* base) const
 	return GetRtti()->IsDerivedFrom(base);
 }
 
+bool IReflectable::IsDerivedFrom(const RTTIType* type, const RTTIType* base)
+{
+	return type->IsDerivedFrom(base);
+}
+
 u32 IReflectable::GetTypeId() const
 {
 	return GetRtti()->GetRttiId();

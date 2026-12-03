@@ -3,6 +3,7 @@
 #include "Localization/B3DStringTable.h"
 #include "Resources/B3DResources.h"
 #include "RTTI/B3DStringTableRTTI.h"
+#include <sstream>
 
 using namespace b3d;
 

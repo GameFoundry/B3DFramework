@@ -6,6 +6,7 @@
 #include "GpuBackend/B3DGpuProgram.h"
 
 #include <cstdint>
+#include <sstream>
 #define CAPS_CATEGORY_SIZE INT64_C(8)
 #define BS_CAPS_BITSHIFT (INT64_C(64) - CAPS_CATEGORY_SIZE)
 #define CAPS_CATEGORY_MASK (((INT64_C(1) << CAPS_CATEGORY_SIZE) - INT64_C(1)) << BS_CAPS_BITSHIFT)

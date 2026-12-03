@@ -18,6 +18,7 @@
 #include "Utility/B3DPaths.h"
 #include "Utility/B3DPersistentCache.h"
 #include "Utility/B3DUUID.h"
+#include <sstream>
 
 using namespace b3d;
 

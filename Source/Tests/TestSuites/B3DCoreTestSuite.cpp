@@ -12,6 +12,7 @@
 #include "Utility/B3DPersistentCache.h"
 #include "Utility/B3DScopeGuard.h"
 #include "FileSystem/B3DFileSystem.h"
+#include "Serialization/B3DBinaryDelta.h"
 #if B3D_PLATFORM_MACOS
 #include "Private/MacOS/B3DMacOSPlatform.h"
 #include "Input/B3DInput.h"

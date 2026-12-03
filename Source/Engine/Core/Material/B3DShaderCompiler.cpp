@@ -6,6 +6,7 @@
 #include "RTTI/B3DShaderCompilerRTTI.h"
 #include "GpuBackend/B3DGpuDevice.h"
 #include "Material/B3DShader.h"
+#include <sstream>
 
 using namespace b3d;
 

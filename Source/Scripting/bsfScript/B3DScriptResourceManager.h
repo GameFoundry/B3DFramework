@@ -5,6 +5,7 @@
 #include "B3DScriptEnginePrerequisites.h"
 #include "B3DScriptResourceWrapper.h"
 #include "Utility/B3DModule.h"
+#include "Reflection/B3DRTTIType.h"
 
 namespace b3d
 {
