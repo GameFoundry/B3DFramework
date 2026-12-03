@@ -38,7 +38,9 @@ namespace b3d::render
 	class NullImageResource : public IGpuImageResource
 	{
 	public:
-		NullImageResource(NullResourceManager* owner, const StringView& name, u32 faceCount, u32 mipLevelCount, GpuTextureAspectFlags aspectMask);
+		/** @p virtualLayout is the page layout of the image of a virtual texture, or null for other images. */
+		NullImageResource(NullResourceManager* owner, const StringView& name, u32 faceCount, u32 mipLevelCount, GpuTextureAspectFlags aspectMask,
+			const GpuVirtualTextureLayout* virtualLayout = nullptr);
 	};
 
 	/** @} */

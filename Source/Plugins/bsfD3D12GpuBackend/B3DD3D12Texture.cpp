@@ -7,6 +7,7 @@
 #include "B3DD3D12Utility.h"
 #include "Managers/B3DD3D12DescriptorManager.h"
 #include "GpuBackend/B3DGpuBackendUtility.h"
+#include "GpuBackend/B3DGpuVirtualMemory.h"
 #include "Profiling/B3DRenderStats.h"
 #include "Image/B3DPixelUtility.h"
 #include <algorithm>
@@ -31,16 +32,17 @@ namespace b3d
 				D3D12_TILE_SHAPE tileShape = {};
 				device->GetResourceTiling(resource, &tileCount, &packedMipInformation, &tileShape, nullptr, 0, nullptr);
 
-				GpuVirtualTextureLayout layout;
-				layout.Size = Vector3I((i32)resourceDescription.Width, (i32)resourceDescription.Height, 1);
-				layout.MipLevelCount = resourceDescription.MipLevels;
-				layout.TileSize = Vector3I((i32)tileShape.WidthInTexels, (i32)tileShape.HeightInTexels, 1);
-				layout.FirstTailMipLevel = packedMipInformation.NumStandardMips;
-				layout.TailPageCount = packedMipInformation.NumPackedMips > 0 ? packedMipInformation.NumTilesForPackedMips : 0;
+				GpuVirtualTextureLayoutDescription layoutDescription;
+				layoutDescription.Size = Vector3I((i32)resourceDescription.Width, (i32)resourceDescription.Height, 1);
+				layoutDescription.MipLevelCount = resourceDescription.MipLevels;
+				layoutDescription.ArrayLayerCount = resourceDescription.DepthOrArraySize;
+				layoutDescription.TileSize = Vector3I((i32)tileShape.WidthInTexels, (i32)tileShape.HeightInTexels, 1);
+				layoutDescription.FirstTailMipLevel = packedMipInformation.NumStandardMips;
+				layoutDescription.TailPageCount = packedMipInformation.NumPackedMips > 0 ? packedMipInformation.NumTilesForPackedMips : 0;
 
 				// The engine's page order must cover the tiles of the resource
-				layout.UpdatePageCounts(resourceDescription.DepthOrArraySize);
-				if(layout.PageCount != tileCount)
+				const GpuVirtualTextureLayout layout(layoutDescription);
+				if(layout.GetPageCount() != tileCount)
 					return false;
 
 				outLayout = layout;
@@ -48,9 +50,12 @@ namespace b3d
 			}
 		} // namespace
 
-		D3D12Image::D3D12Image(D3D12ResourceManager* owner, const D3D12ImageCreateInformation& createInformation)
+		D3D12Image::D3D12Image(D3D12ResourceManager* owner, const D3D12ImageCreateInformation& createInformation, const GpuVirtualTextureLayout* virtualLayout)
 			: TD3D12Resource<IGpuImageResource>(owner, createInformation.Name, createInformation.FaceCount, createInformation.MipLevelCount, createInformation.Aspect), mResource(createInformation.Resource), mAllocation(createInformation.Allocation), mViewFormat(createInformation.ViewFormat), mAllowConcurrentQueueReads(createInformation.AllowConcurrentQueueReads), mIsPresentable(createInformation.IsPresentable)
 		{
+			if(virtualLayout != nullptr)
+				SetVirtualLayout(*virtualLayout);
+
 			for(GpuTextureAspectFlag aspect : kGpuTextureAspects)
 			{
 				if(!mFullRange.AspectMask.IsSet(aspect))
@@ -58,12 +63,6 @@ namespace b3d
 
 				InitializeNativeLayout(aspect, (u32)createInformation.InitialLayout.GetLayout(aspect));
 			}
-		}
-
-		D3D12ReservedImage::D3D12ReservedImage(D3D12ResourceManager* owner, const D3D12ImageCreateInformation& createInformation, const GpuVirtualTextureLayout& pageLayout)
-			: D3D12Image(owner, createInformation), mPageLayout(pageLayout)
-		{
-			mIsReserved = true;
 		}
 
 		D3D12Image::~D3D12Image()
@@ -282,7 +281,7 @@ namespace b3d
 			}
 
 			// Texture arrays with mip levels smaller than a tile need tiled resources tier 4
-			const bool isMipmappedArray = isVirtual && pageLayout.PageCount > pageLayout.PageCountPerLayer && pageLayout.FirstTailMipLevel < pageLayout.MipLevelCount;
+			const bool isMipmappedArray = isVirtual && pageLayout.GetArrayLayerCount() > 1 && pageLayout.HasTail();
 			if(isMipmappedArray && !device.GetCapabilities().VirtualMemory.SupportsMipmappedTextureArrays)
 			{
 				B3D_LOG(Error, LogRenderBackend, "D3D12: The device cannot create virtual texture array '{0}' with mip levels smaller than a tile.", properties.Name);
@@ -308,14 +307,8 @@ namespace b3d
 			imageCreateInformation.AllowConcurrentQueueReads = allowConcurrentQueueReads;
 			imageCreateInformation.Name = properties.Name;
 
-			if(isVirtual)
-				mImage = device.GetResourceManager().Create<D3D12ReservedImage>(imageCreateInformation, pageLayout);
-			else
-				mImage = device.GetResourceManager().Create<D3D12Image>(imageCreateInformation);
-
+			mImage = device.GetResourceManager().Create<D3D12Image>(imageCreateInformation, isVirtual ? &pageLayout : nullptr);
 			SetCurrentAllocation(allocation);
-			if(isVirtual)
-				CreatePageTable(pageLayout);
 
 
 			if(startsAtRest && isTarget)

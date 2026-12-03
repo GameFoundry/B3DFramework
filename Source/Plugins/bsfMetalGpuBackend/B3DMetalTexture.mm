@@ -7,6 +7,7 @@
 #include "B3DMetalUtility.h"
 #include "Image/B3DPixelUtility.h"
 #include "GpuBackend/B3DGpuBackendUtility.h"
+#include "GpuBackend/B3DGpuVirtualMemory.h"
 #include "Debug/B3DLog.h"
 #include "Math/B3DMath.h"
 
@@ -32,23 +33,23 @@ namespace b3d
 				if (tileSize.width == 0 || tileSize.height == 0 || tileSize.depth != 1)
 					return false;
 
-				GpuVirtualTextureLayout layout;
-				layout.Size = Vector3I((i32)[texture width], (i32)[texture height], 1);
-				layout.MipLevelCount = (u32)[texture mipmapLevelCount];
-				layout.TileSize = Vector3I((i32)tileSize.width, (i32)tileSize.height, 1);
-				layout.FirstTailMipLevel = std::min((u32)[texture firstMipmapInTail], layout.MipLevelCount);
+				GpuVirtualTextureLayoutDescription layoutDescription;
+				layoutDescription.Size = Vector3I((i32)[texture width], (i32)[texture height], 1);
+				layoutDescription.MipLevelCount = (u32)[texture mipmapLevelCount];
+				layoutDescription.ArrayLayerCount = (u32)[texture arrayLength] * (isCube ? 6 : 1);
+				layoutDescription.TileSize = Vector3I((i32)tileSize.width, (i32)tileSize.height, 1);
+				layoutDescription.FirstTailMipLevel = std::min((u32)[texture firstMipmapInTail], layoutDescription.MipLevelCount);
 
-				if (layout.FirstTailMipLevel < layout.MipLevelCount)
+				if (layoutDescription.FirstTailMipLevel < layoutDescription.MipLevelCount)
 				{
 					const u64 tailSize = (u64)[texture tailSizeInBytes];
 					if (tailSize == 0)
 						return false;
 
-					layout.TailPageCount = GetGpuPageCount(tailSize);
+					layoutDescription.TailPageCount = GetGpuPageCount(tailSize);
 				}
 
-				layout.UpdatePageCounts((u32)[texture arrayLength] * (isCube ? 6 : 1));
-				outLayout = layout;
+				outLayout = GpuVirtualTextureLayout(layoutDescription);
 				return true;
 			}
 
@@ -68,14 +69,11 @@ namespace b3d
 			}
 		}
 
-		MetalImage::MetalImage(MetalResourceManager* owner, const MetalImageCreateInformation& createInformation, id<MTLTexture> texture, const GpuAllocation& allocation)
+		MetalImage::MetalImage(MetalResourceManager* owner, const MetalImageCreateInformation& createInformation, id<MTLTexture> texture, const GpuAllocation& allocation, const GpuVirtualTextureLayout* virtualLayout)
 			: TMetalResource<IGpuImageResource>(owner, createInformation.DebugName, createInformation.FaceCount, createInformation.MipLevelCount, GetFullAspectFlags(createInformation.Usage, createInformation.Format)), mTexture(texture), mAllocation(allocation)
-		{ }
-
-		MetalSparseImage::MetalSparseImage(MetalResourceManager* owner, const MetalImageCreateInformation& createInformation, id<MTLTexture> texture, const GpuVirtualTextureLayout& pageLayout)
-			: MetalImage(owner, createInformation, texture, GpuAllocation()), mPageLayout(pageLayout)
 		{
-			mIsSparse = true;
+			if (virtualLayout != nullptr)
+				SetVirtualLayout(*virtualLayout);
 		}
 
 		MetalImage::~MetalImage()
@@ -292,9 +290,6 @@ namespace b3d
 				return;
 			}
 
-			if (mImage->IsSparse())
-				CreatePageTable(static_cast<MetalSparseImage*>(mImage)->GetPageLayout());
-
 			Texture::Initialize();
 		}
 
@@ -483,11 +478,7 @@ namespace b3d
 			imageCreateInformation.Usage = mProperties.Usage;
 			imageCreateInformation.DebugName = GetName();
 
-			MetalImage* image;
-			if (isVirtual)
-				image = mGpuDevice.GetResourceManager().Create<MetalSparseImage>(imageCreateInformation, handle, pageLayout);
-			else
-				image = mGpuDevice.GetResourceManager().Create<MetalImage>(imageCreateInformation, handle, allocation);
+			MetalImage* image = mGpuDevice.GetResourceManager().Create<MetalImage>(imageCreateInformation, handle, allocation, isVirtual ? &pageLayout : nullptr);
 
 			if (!GetName().empty())
 				image->SetName(GetName());

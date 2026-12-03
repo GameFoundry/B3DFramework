@@ -38,54 +38,35 @@ namespace b3d
 				};
 
 				// Every array layer has a tail of its own (see TryGetSparseTextureLayout() in B3DMetalTexture.mm)
-				const u32 endPageIndex = mapping.Pages.GetEndPageIndex();
-				u32 pageIndex = mapping.Pages.FirstPageIndex;
-				while (pageIndex < endPageIndex)
+				for (const GpuVirtualTexturePageRun& run : layout.GetPageRuns(mapping.Pages))
 				{
-					const u32 arrayLayer = pageIndex / layout.PageCountPerLayer;
-					const u32 firstLayerPageIndex = arrayLayer * layout.PageCountPerLayer;
+					B3D_ASSERT(run.Type != GpuVirtualTexturePageRunType::SharedTail);
 
-					const u32 tailEndPageIndex = firstLayerPageIndex + layout.TailPageCount;
-					if (pageIndex < tailEndPageIndex)
+					if (run.IsTail())
 					{
-						const u32 rangeEndPageIndex = std::min(tailEndPageIndex, endPageIndex);
-						fnAddOperation(pageIndex, arrayLayer, layout.FirstTailMipLevel, MTLRegionMake2D(pageIndex - firstLayerPageIndex, 0, rangeEndPageIndex - pageIndex, 1));
-						pageIndex = rangeEndPageIndex;
+						fnAddOperation(run.Pages.FirstPageIndex, run.ArrayLayer, run.MipLevel, MTLRegionMake2D(run.FirstTileIndex, 0, run.Pages.PageCount, 1));
 						continue;
 					}
 
-					// Mip levels follow the tail, from the smallest to the largest
-					u32 mipLevel = layout.FirstTailMipLevel - 1;
-					u32 firstMipPageIndex = tailEndPageIndex;
-					Vector3I tileCount = layout.GetTileCount(mipLevel);
-					while (pageIndex >= firstMipPageIndex + (u32)(tileCount.X * tileCount.Y))
-					{
-						firstMipPageIndex += (u32)(tileCount.X * tileCount.Y);
-						mipLevel--;
-						tileCount = layout.GetTileCount(mipLevel);
-					}
+					// Regions are 2D, and sparse textures are never volumes (see TryGetSparseTextureLayout())
+					B3D_ASSERT(run.TileCount.Z == 1);
 
-					const u32 rangeEndPageIndex = std::min(firstMipPageIndex + (u32)(tileCount.X * tileCount.Y), endPageIndex);
-					const u32 rowLength = (u32)tileCount.X;
-					const u32 endTileIndex = rangeEndPageIndex - firstMipPageIndex;
-					u32 tileIndex = pageIndex - firstMipPageIndex;
-					while (tileIndex < endTileIndex)
+					const u32 rowLength = (u32)run.TileCount.X;
+					u32 tileOffset = 0;
+					while (tileOffset < run.Pages.PageCount)
 					{
-						const u32 tileX = tileIndex % rowLength;
-						const u32 tileY = tileIndex / rowLength;
-						const u32 remainingTileCount = endTileIndex - tileIndex;
+						const Vector3I tile = run.GetTileCoordinate(tileOffset);
+						const u32 remainingTileCount = run.Pages.PageCount - tileOffset;
 
 						MTLRegion region;
-						if (tileX != 0 || remainingTileCount < rowLength)
-							region = MTLRegionMake2D(tileX, tileY, std::min(rowLength - tileX, remainingTileCount), 1);
+						if (tile.X != 0 || remainingTileCount < rowLength)
+							region = MTLRegionMake2D((u32)tile.X, (u32)tile.Y, std::min(rowLength - (u32)tile.X, remainingTileCount), 1);
 						else
-							region = MTLRegionMake2D(0, tileY, rowLength, remainingTileCount / rowLength);
+							region = MTLRegionMake2D(0, (u32)tile.Y, rowLength, remainingTileCount / rowLength);
 
-						fnAddOperation(firstMipPageIndex + tileIndex, arrayLayer, mipLevel, region);
-						tileIndex += (u32)(region.size.width * region.size.height);
+						fnAddOperation(run.Pages.FirstPageIndex + tileOffset, run.ArrayLayer, run.MipLevel, region);
+						tileOffset += (u32)(region.size.width * region.size.height);
 					}
-
-					pageIndex = rangeEndPageIndex;
 				}
 			}
 		} // namespace
@@ -150,8 +131,9 @@ namespace b3d
 					MetalImage* const image = static_cast<MetalImage*>(imageResource);
 					if (image != nullptr)
 					{
-						if (B3D_ENSURE(image->IsSparse()))
-							AddTextureMappingOperations(mapping, static_cast<MetalSparseImage*>(image)->GetPageLayout(), textureOperations);
+						const GpuVirtualTextureLayout* layout = image->GetVirtualLayout();
+						if (B3D_ENSURE(layout != nullptr))
+							AddTextureMappingOperations(mapping, *layout, textureOperations);
 					}
 					else
 					{

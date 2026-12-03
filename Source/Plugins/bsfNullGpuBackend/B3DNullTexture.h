@@ -28,8 +28,6 @@ namespace b3d
 			NullTexture(NullGpuDevice& gpuDevice, const TextureCreateInformation& createInformation, const GpuAllocation& allocation, GpuObjectCreateFlags flags);
 			~NullTexture();
 
-			void Initialize() override;
-
 			void SetName(const StringView& name) override { mName = name; }
 			GpuDevice& GetDevice() const override { return mGpuDevice; }
 			GpuQueueMask GetUseMask(u32 mipLevel, u32 arrayLayer, GpuAccessFlags accessFlags = GpuAccessFlag::Read | GpuAccessFlag::Write) const override { return GpuQueueMask(); }

@@ -15,14 +15,6 @@ namespace b3d
 		 *  @{
 		 */
 
-		/** How the pages of a virtual texture map to its sparse image. */
-		struct VulkanSparseImageLayout
-		{
-			GpuVirtualTextureLayout PageLayout; /**< Order of the pages, see GpuVirtualTextureLayout. */
-			VkDeviceSize MipTailOffset = 0; /**< Opaque offset of the mip tail of the first array layer, or of the shared mip tail. */
-			VkDeviceSize MipTailStride = 0; /**< Opaque offset between the mip tails of consecutive array layers. Unused with a shared mip tail. */
-		};
-
 		/** Descriptor used for initializing a VulkanImage. */
 		struct VulkanImageCreateInformation
 		{
@@ -37,7 +29,6 @@ namespace b3d
 			TextureUsageFlags Usage; /** Determines how will the image be used. */
 			bool OwnsImage = true; /**< If true, the wrapper releases the image and its memory on destruction. */
 			bool IsShaderReadAllowed = true; /**< True if the image is allowed to be read in the shader. */
-			TOptional<VulkanSparseImageLayout> SparseLayout; /**< How pages map to the image. Set only for sparse images. */
 		};
 
 		/** Wrapper around VkImageView. */
@@ -61,6 +52,18 @@ namespace b3d
 			 *									wrappers (swapchain backbuffers etc.) whose memory is managed externally.
 			 */
 			VulkanImage(VulkanResourceManager* owner, const VulkanImageCreateInformation& createInformation, VkImage image, VulkanAllocationResult allocation);
+
+			/**
+			 * Wraps a sparse Vulkan image whose pages are mapped through the page mapping queue.
+			 *
+			 * @param	owner					Resource manager that keeps track of lifetime of this resource.
+			 * @param	createInformation		Describes the image being wrapped.
+			 * @param	image					Internal sparse Vulkan image handle the wrapper takes ownership of.
+			 * @param	virtualLayout			How pages map to the image.
+			 * @param	mipTailOffset			Opaque bind offset of the mip tail of the first array layer, or of the shared mip tail.
+			 * @param	mipTailStride			Opaque bind stride between the mip tails of consecutive array layers. Unused with a shared mip tail.
+			 */
+			VulkanImage(VulkanResourceManager* owner, const VulkanImageCreateInformation& createInformation, VkImage image, const GpuVirtualTextureLayout& virtualLayout, VkDeviceSize mipTailOffset, VkDeviceSize mipTailStride);
 			~VulkanImage();
 
 			void Destroy() override;
@@ -77,8 +80,11 @@ namespace b3d
 			/** Returns true if the image stays in the general layout for all shader and transfer accesses, see VulkanTexture::UsesGeneralLayout(). */
 			bool UsesGeneralLayout() const { return mUsesGeneralLayout; }
 
-			/** Returns true if the image is a VulkanSparseImage, the sparse image of a virtual texture. */
-			bool IsSparse() const { return mIsSparse; }
+			/** Returns the opaque bind offset of the mip tail of the first array layer, or of the shared mip tail. Zero for non-virtual images. */
+			VkDeviceSize GetMipTailOffset() const { return mMipTailOffset; }
+
+			/** Returns the opaque bind stride between consecutive array layers' mip tails. Unused with a shared mip tail or non-virtual images. */
+			VkDeviceSize GetMipTailStride() const { return mMipTailStride; }
 
 			/**
 			 * Returns an image view that covers all faces and mip maps of the texture.
@@ -206,7 +212,8 @@ namespace b3d
 			void* mMappedMemory = nullptr;
 			bool mOwnsImage;
 			bool mIsShaderReadAllowed = true;
-			bool mIsSparse = false;
+			VkDeviceSize mMipTailOffset = 0;
+			VkDeviceSize mMipTailStride = 0;
 
 			u32 mDepthSliceCount;
 			TextureType mTextureType;
@@ -219,20 +226,6 @@ namespace b3d
 			mutable VkDeviceSize mMappedOffset = 0;
 			mutable VkDeviceSize mMappedSize = 0;
 			mutable Mutex mViewsMutex;
-		};
-
-		/** Sparse image of a virtual texture. It has no memory of its own, and page mappings bind memory to its pages. */
-		class VulkanSparseImage final : public VulkanImage
-		{
-		public:
-			/** See VulkanImage::VulkanImage(). @p createInformation must have a SparseLayout. */
-			VulkanSparseImage(VulkanResourceManager* owner, const VulkanImageCreateInformation& createInformation, VkImage image);
-
-			/** Returns how pages map to the image. */
-			const VulkanSparseImageLayout& GetSparseLayout() const { return mSparseLayout; }
-
-		private:
-			VulkanSparseImageLayout mSparseLayout;
 		};
 
 		/** Native image description derived from a texture's properties. */

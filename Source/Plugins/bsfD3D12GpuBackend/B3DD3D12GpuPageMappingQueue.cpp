@@ -35,62 +35,37 @@ namespace
 	 */
 	void AddTileRanges(const GpuPageMapping& mapping, FrameVector<D3D12TileRange>& outRanges)
 	{
-		const auto fnAddRange = [&mapping, &outRanges](u32 pageIndex, u32 endPageIndex, u32 subresource, u32 tileX, u32 tileY)
+		const auto fnAddRange = [&mapping, &outRanges](u32 firstPageIndex, u32 pageCount, u32 subresource, const Vector3I& tile)
 		{
 			D3D12_TILED_RESOURCE_COORDINATE coordinate = {};
-			coordinate.X = tileX;
-			coordinate.Y = tileY;
+			coordinate.X = (u32)tile.X;
+			coordinate.Y = (u32)tile.Y;
+			coordinate.Z = (u32)tile.Z;
 			coordinate.Subresource = subresource;
 
-			outRanges.push_back(D3D12TileRange(coordinate, endPageIndex - pageIndex, mapping.FirstHeapPageIndex + pageIndex - mapping.Pages.FirstPageIndex));
+			outRanges.push_back(D3D12TileRange(coordinate, pageCount, mapping.FirstHeapPageIndex + firstPageIndex - mapping.Pages.FirstPageIndex));
 		};
 
-		const u32 endPageIndex = mapping.Pages.GetEndPageIndex();
 		IGpuImageResource* const imageResource = mapping.Resource->AsImage();
 		if(imageResource == nullptr)
 		{
-			fnAddRange(mapping.Pages.FirstPageIndex, endPageIndex, 0, mapping.Pages.FirstPageIndex, 0);
+			fnAddRange(mapping.Pages.FirstPageIndex, mapping.Pages.PageCount, 0, Vector3I((i32)mapping.Pages.FirstPageIndex, 0, 0));
 			return;
 		}
 
-		const D3D12Image& image = static_cast<const D3D12Image&>(*imageResource);
-		if(!B3D_ENSURE(image.IsReserved()))
+		const GpuVirtualTextureLayout* layout = imageResource->GetVirtualLayout();
+		if(!B3D_ENSURE(layout != nullptr))
 			return;
 
-		// Every array layer has a tail of its own (see TryGetReservedTextureLayout() in B3DD3D12Texture.cpp)
-		const GpuVirtualTextureLayout& layout = static_cast<const D3D12ReservedImage&>(image).GetPageLayout();
-		u32 pageIndex = mapping.Pages.FirstPageIndex;
-		while(pageIndex < endPageIndex)
+		// Every array layer has a tail of its own (see TryGetReservedTextureLayout() in B3DD3D12Texture.cpp). Tiles of the packed mip levels are
+		// addressed by their index in the tail, at the subresource of the first packed mip level.
+		for(const GpuVirtualTexturePageRun& run : layout->GetPageRuns(mapping.Pages))
 		{
-			const u32 arrayLayer = pageIndex / layout.PageCountPerLayer;
-			const u32 firstLayerPageIndex = arrayLayer * layout.PageCountPerLayer;
-			const u32 firstSubresource = arrayLayer * layout.MipLevelCount;
+			B3D_ASSERT(run.Type != GpuVirtualTexturePageRunType::SharedTail);
 
-			// Tiles of the packed mip levels are addressed by their index in the tail, at the subresource of the first packed mip level
-			const u32 tailEndPageIndex = firstLayerPageIndex + layout.TailPageCount;
-			if(pageIndex < tailEndPageIndex)
-			{
-				const u32 rangeEndPageIndex = std::min(tailEndPageIndex, endPageIndex);
-				fnAddRange(pageIndex, rangeEndPageIndex, firstSubresource + layout.FirstTailMipLevel, pageIndex - firstLayerPageIndex, 0);
-				pageIndex = rangeEndPageIndex;
-				continue;
-			}
-
-			// Mip levels follow the tail, from the smallest to the largest
-			u32 mipLevel = layout.FirstTailMipLevel - 1;
-			u32 firstMipPageIndex = tailEndPageIndex;
-			Vector3I tileCount = layout.GetTileCount(mipLevel);
-			while(pageIndex >= firstMipPageIndex + (u32)(tileCount.X * tileCount.Y))
-			{
-				firstMipPageIndex += (u32)(tileCount.X * tileCount.Y);
-				mipLevel--;
-				tileCount = layout.GetTileCount(mipLevel);
-			}
-
-			const u32 rangeEndPageIndex = std::min(firstMipPageIndex + (u32)(tileCount.X * tileCount.Y), endPageIndex);
-			const u32 tileIndex = pageIndex - firstMipPageIndex;
-			fnAddRange(pageIndex, rangeEndPageIndex, firstSubresource + mipLevel, tileIndex % (u32)tileCount.X, tileIndex / (u32)tileCount.X);
-			pageIndex = rangeEndPageIndex;
+			const Vector3I tile = run.IsTail() ? Vector3I((i32)run.FirstTileIndex, 0, 0) : run.GetTileCoordinate();
+			const u32 subresource = run.ArrayLayer * layout->GetMipLevelCount() + run.MipLevel;
+			fnAddRange(run.Pages.FirstPageIndex, run.Pages.PageCount, subresource, tile);
 		}
 	}
 } // namespace

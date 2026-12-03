@@ -34,7 +34,6 @@ namespace b3d
 	class GpuTransferQueue;
 	class GpuPageMappingQueue;
 	struct GpuPageMapping;
-	struct GpuVirtualTextureLayout;
 	struct GpuMemoryRequirements;
 	struct GpuAllocation;
 	struct SamplerStateCreateInformation;
@@ -150,24 +149,24 @@ namespace b3d
 			return *mTransferQueue;
 		}
 
+		/**
+		 * Returns the queue that maps and unmaps the pages of virtual buffers and textures on this device (see GpuPageTable). Thread safe.
+		 */
+		GpuPageMappingQueue& GetPageMappingQueue() const
+		{
+			B3D_ASSERT(mPageMappingQueue != nullptr);
+			return *mPageMappingQueue;
+		}
+
 		/** Notifies the device the rendering for the current frame will start. See EndFrame(). Render thread only. */
 		virtual void BeginFrame() = 0;
 
 		/**
 		 * Notifies the device the rendering for the current frame has ended, see BeginFrame(). Queues the pending removals of virtual buffer
-		 * and texture pages whose frame has completed (see GpuPageTable), submits the uploads queued on the transfer queue, blocks until the previous frame's resources are safe to
+		 * and texture pages whose frame has completed (see GpuPageMappingQueue), submits the uploads queued on the transfer queue, blocks until the previous frame's resources are safe to
 		 * reuse, then reclaims unused memory of every transient heap pool and page pool (see GpuMemoryManager::ReclaimUnusedMemory()), and advances the frame index. Render thread only.
 		 */
 		void EndFrame();
-
-		/**
-		 * Submits the page mappings that give virtual buffers and textures the memory committed by GpuPageTable::TryCommit() to the GPU
-		 * immediately, instead of with the next submission. Call it right after the commits, before recording the work that uses them, 
-		 * so the mappings execute while the GPU is still busy with earlier work. Otherwise the first submission using the new pages 
-		 * might need to wait for them to execute. Make all commits first and flush once, since every flush pays a fixed cost for 
-		 * its GPU call, regardless of how many pages it maps. Thread safe.
-		 */
-		void FlushPageMappings();
 
 		/** Returns the subsystem that moves textures and buffers in persistent GPU memory. */
 		GpuMemoryDefragmenter& GetMemoryDefragmenter() { return mMemoryDefragmenter; }
@@ -488,12 +487,6 @@ namespace b3d
 		 *						manager is still alive.
 		 */
 		void ReleaseUnpinnedResources(bool isGpuIdle);
-
-		/**
-		 * Returns the queue that executes the changes of the memory mapped to the pages of the device's virtual buffers and textures. Thread
-		 * safe.
-		 */
-		GpuPageMappingQueue& GetPageMappingQueue() const { return *mPageMappingQueue; }
 
 		/** @} */
 

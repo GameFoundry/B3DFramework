@@ -24,18 +24,30 @@ namespace b3d
 	 */
 	struct GpuPageMappingBatch
 	{
+		GpuPageMappingBatch() = default;
+
 		TArray<GpuPageMapping> Mappings; /**< In the order they were made. Each resource is pinned until the GPU finishes the batch. */
 		bool ChangesBindlessResources = false; /**< True if a mapping changes a resource with a bindless slot. */
 	};
 
+	/** @} */
+
+	/** @addtogroup GpuBackend
+	 *  @{
+	 */
+
 	/**
-	 * Page mappings of one device's virtual buffers and textures that haven't executed yet. Adds, which map memory to unmapped pages, are
-	 * queued immediately. Removals, which unmap pages, stay pending in their GpuPageTable until the frame they were made in completes, since
-	 * earlier work may still use the old memory, and are queued then. Flush() hands the queued mappings to the submit thread as one batch,
-	 * which executes before the next command, so every command buffer submitted after a mapping was queued sees it. Batches the submit thread
-	 * submitted are kept, with their resources pinned, until the GPU finishes them.
+	 * Maps and unmaps the pages of virtual buffers and textures on a device, updating each resource's GpuPageTable and queuing the native
+	 * GPU mapping operations.
 	 *
-	 * Backends implement the native operations that execute the mappings, see QueueMapInternal() and MapImmediatelyInternal().
+	 * TryCommit() gives pages memory, either from the device's page pool or from a user-provided GpuPageAllocation, and Decommit() removes it.
+	 * New memory is visible to command buffers submitted after the call, and to none submitted before. Queued mappings execute on the GPU ahead
+	 * of the next submission (or immediately upon Flush()), which waits for them only if it uses the resource, or binds a bindless heap while
+	 * the resource has a bindless slot. The CPU can't access newly committed pages through mapped memory until then, so GpuBufferUtility::Write()
+	 * and Read() go through a staging buffer meanwhile. TryCommitImmediately() maps them before returning, where the device supports it.
+	 *
+	 * Decommitted memory stays mapped until the GPU finishes the current frame, since work of that frame may still use it. Until then the pages
+	 * have a pending removal, and only a pool commit that gives them their old memory back is accepted.
 	 *
 	 * @note	Thread safe, except for QueueMap() and NotifyBatchesCompleted(), which only the submit thread calls. State of the backend
 	 *			implementation is only accessed by the submit thread, unless noted otherwise.
@@ -45,32 +57,67 @@ namespace b3d
 	public:
 		virtual ~GpuPageMappingQueue();
 
-		/** Queues mappings that map memory to unmapped pages. They execute after every mapping queued before them. */
-		void QueueAdds(TArrayView<const GpuPageMapping> mappings, GpuPageTableFlags flags);
+		/**
+		 * Gives memory from the device's page pool to the pages of @p range in @p pageTable that have none. Its contents are undefined, except
+		 * on pages with a pending removal of pool memory, which get their old memory back, contents included. Returns false and changes nothing
+		 * if the pool is out of memory. Pages with a pending removal of memory from a GpuPageAllocation can't be committed until the removal
+		 * completes.
+		 *
+		 * Commit the pages a frame needs early in the frame, before recording the work that uses them, then call Flush() once. The mappings
+		 * then execute while the GPU is still busy with the previous frame, instead of making the first submission that uses them wait. Group
+		 * commits under one flush, since every flush has a fixed cost regardless of how many pages it maps.
+		 */
+		bool TryCommit(GpuPageTable& pageTable, const GpuPageRange& range);
 
-		/** Queues mappings that unmap pages. They execute after every mapping queued before them. */
-		void QueueRemovals(TArrayView<const GpuPageMapping> mappings, GpuPageTableFlags flags);
+		/**
+		 * Same as TryCommit(GpuPageTable&, const GpuPageRange&), except the memory is mapped before this method returns, so the CPU can access
+		 * the pages through mapped memory right away. Returns false and changes nothing if the device doesn't support it (see
+		 * GpuVirtualMemoryCapabilities::SupportsImmediateMapping) or mappings of the resource are queued. Call TryCommit() then instead.
+		 * Mappings stay queued until the submit thread executes them, after Flush() or the next submission.
+		 */
+		bool TryCommitImmediately(GpuPageTable& pageTable, const GpuPageRange& range);
 
-		/** Hands the queued mappings to the submit thread, which executes them before any command posted after this call. */
+		/**
+		 * Gives @p memory to the pages of @p pageTable starting at @p firstPageIndex, one page of the table per page of @p memory. The table
+		 * doesn't own @p memory, which must stay alive until the GPU finishes the frame in which Decommit() removes it. Use it to share memory
+		 * between resources. Returns false and changes nothing if a page already has memory or a pending removal. To give pages different
+		 * memory, Decommit() them first; this succeeds once the GPU finishes the frame of the decommit.
+		 */
+		bool TryCommit(GpuPageTable& pageTable, u32 firstPageIndex, const GpuPageAllocation& memory);
+
+		/**
+		 * Removes the memory of the pages of @p range in @p pageTable. The memory stays mapped until the GPU finishes the current frame, so
+		 * work submitted in this frame may still access the pages, and work of later frames must not. Memory from the page pool then goes back
+		 * to it.
+		 */
+		void Decommit(GpuPageTable& pageTable, const GpuPageRange& range);
+
+		/**
+		 * Submits the queued page mappings to the submit thread immediately, instead of waiting for the next submission. Call it right after
+		 * commits, before recording the work that uses them, so the mappings execute while the GPU is still busy with earlier work. Make all
+		 * commits first and flush once, since every flush pays a fixed cost regardless of how many pages it maps.
+		 */
 		void Flush();
 
 		/** Returns true if mappings are queued and not yet handed to the submit thread. */
 		bool HasQueuedMappings() const;
 
 		/**
-		 * Registers @p table, which has pending removals, so that QueueCompletedRemovals() queues them once their frame completes. Does
-		 * nothing if it is registered already.
+		 * @name Internal
+		 * @{
 		 */
-		void RegisterPendingRemovals(GpuPageTable& table);
-
-		/** Unregisters @p table, registered by RegisterPendingRemovals(). Does nothing if it is not registered. */
-		void UnregisterTable(GpuPageTable& table);
 
 		/**
-		 * Queues the pending removals of every registered table whose frame has completed, see GpuPageTable::QueueCompletedRemovals(). Tables
+		 * Queues the pending removals of every page table whose frame has completed, and returns their owned memory to the page pool. Tables
 		 * left without pending removals are unregistered.
 		 */
 		void QueueCompletedRemovals();
+
+		/**
+		 * Unregisters @p pageTable, which Decommit() registers while it has pending removals. Its destructor calls it, before the table is
+		 * gone, so QueueCompletedRemovals() never takes removals of a destroyed table. Does nothing if it is not registered.
+		 */
+		void UnregisterTable(GpuPageTable& pageTable);
 
 		/**
 		 * Queues the mappings of @p batch, which Flush() handed to the submit thread, on the GPU. They apply after every mapping queued on the
@@ -83,18 +130,13 @@ namespace b3d
 		 */
 		void QueueMap(GpuPageMappingBatch&& batch, const GpuTimelineFenceAndValue& signalFence);
 
-		/**
-		 * Maps memory to unmapped pages of virtual buffers and textures immediately: the memory is mapped once this method returns. The
-		 * mappings aren't ordered against submitted GPU work, unlike QueueMap(). Every mapping must have memory. Only supported on devices with
-		 * GpuVirtualMemoryCapabilities::SupportsImmediateMapping. Thread safe.
-		 */
-		void MapImmediately(TArrayView<const GpuPageMapping> mappings);
-
 		/** Releases the pins of the executed batches whose fence value is @p completedFenceValue or less, see QueueMap(). */
 		void NotifyBatchesCompleted(u64 completedFenceValue);
 
 		/** Drops the queued and executed batches and releases their pins. The GPU must be idle. */
 		void Clear();
+
+		/** @} */
 
 	protected:
 		/** @p frameCompletionTracker decides when pending removals are queued. Its marker is the device's frame index. */
@@ -118,10 +160,17 @@ namespace b3d
 		 */
 		virtual void QueueMapInternal(TArrayView<const GpuPageMapping> mappings, const GpuTimelineFenceAndValue& signalFence) = 0;
 
-		/** Native operation of MapImmediately(). The default implementation reports an error. Thread safe. */
+		/** Native operation of TryCommitImmediately(). The default implementation reports an error. Thread safe. */
 		virtual void MapImmediatelyInternal(TArrayView<const GpuPageMapping> mappings);
 
 	private:
+		/** When the mappings of a commit execute. */
+		enum class MappingTiming
+		{
+			Queued, /**< On the submit thread, see QueueMap(). */
+			Immediate /**< Before the commit returns, see MapImmediatelyInternal(). */
+		};
+
 		/** Batch the submit thread executed, and the value of its page mapping fence that the batch signals. */
 		struct SubmittedBatch
 		{
@@ -132,6 +181,9 @@ namespace b3d
 			GpuPageMappingBatch Batch;
 			u64 FenceValue = 0;
 		};
+
+		/** Implements TryCommit(GpuPageTable&, const GpuPageRange&) and TryCommitImmediately(). */
+		bool TryCommitFromPool(GpuPageTable& pageTable, const GpuPageRange& range, MappingTiming timing);
 
 		/** Releases the pins of the resources of @p batch. Must be called with no lock held, since unpinning may destroy a resource. */
 		static void Unpin(const GpuPageMappingBatch& batch);

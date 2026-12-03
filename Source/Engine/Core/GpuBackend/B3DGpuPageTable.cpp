@@ -1,26 +1,23 @@
 //************************************* B3D Framework - Copyright 2026 Marko Pintera *************************************//
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "GpuBackend/B3DGpuPageTable.h"
-#include "GpuBackend/B3DGpuDevice.h"
-#include "GpuBackend/B3DGpuDeviceCapabilities.h"
+#include "GpuBackend/B3DGpuCompletionTracker.h"
 #include "GpuBackend/B3DGpuPageMappingQueue.h"
 #include "GpuBackend/Allocators/B3DGpuPagePool.h"
+#include "GpuBackend/Allocators/B3DGpuResource.h"
+
+#include <algorithm>
 
 using namespace b3d;
 
-GpuPageTable::GpuPageTable(GpuDevice& device, IGpuResource& resource, u32 pageCount, IGpuPagePool& pagePool, GpuPageTableFlags flags)
-	: mDevice(device), mResource(resource), mPagePool(pagePool), mPageCount(pageCount), mFlags(flags)
-{ }
-
-GpuPageTable::GpuPageTable(GpuDevice& device, IGpuResource& resource, const GpuVirtualTextureLayout& textureLayout, IGpuPagePool& pagePool,
-	GpuPageTableFlags flags)
-	: mDevice(device), mResource(resource), mPagePool(pagePool), mPageCount(textureLayout.PageCount), mFlags(flags), mTextureLayout(textureLayout)
+GpuPageTable::GpuPageTable(GpuPageMappingQueue& queue, IGpuResource& resource, u32 pageCount, IGpuPagePool& pagePool, GpuPageTableFlags flags)
+	: mQueue(queue), mResource(resource), mPagePool(pagePool), mPageCount(pageCount), mFlags(flags)
 { }
 
 GpuPageTable::~GpuPageTable()
 {
 	// Before the lock, which QueueCompletedRemovals() takes after the queue's
-	mDevice.GetPageMappingQueue().UnregisterTable(*this);
+	mQueue.UnregisterTable(*this);
 
 	// The resource is destroyed with the table, so its mappings are never changed again. Work submitted before may still use the memory.
 	Lock lock(mMutex);
@@ -57,39 +54,8 @@ bool GpuPageTable::IsCommitted(const GpuPageRange& range) const
 	return nextPageIndex >= range.GetEndPageIndex();
 }
 
-bool GpuPageTable::TryCommit(const GpuPageRange& range)
+bool GpuPageTable::TryCommitFromPoolLocked(const GpuPageRange& range, FrameVector<GpuPageMapping>& outAdds)
 {
-	return TryCommitFromPool(range, MappingTiming::Queued);
-}
-
-bool GpuPageTable::TryCommitImmediately(const GpuPageRange& range)
-{
-	return TryCommitFromPool(range, MappingTiming::Immediate);
-}
-
-bool GpuPageTable::TryCommitFromPool(const GpuPageRange& range, MappingTiming timing)
-{
-	if(timing == MappingTiming::Immediate && !mDevice.GetCapabilities().VirtualMemory.SupportsImmediateMapping)
-		return false;
-
-	if(!B3D_ENSURE_LOG(range.GetEndPageIndex() <= mPageCount, "Cannot commit pages {0} to {1} of a page table with {2} pages.", range.FirstPageIndex,
-		range.GetEndPageIndex(), mPageCount))
-	{
-		return false;
-	}
-
-	if(range.PageCount == 0)
-		return true;
-
-	Lock lock(mMutex);
-	FrameAllocatorScope frameScope;
-
-	// A queued removal may unmap the pages this maps, since the table treats them as unmapped once the removal is queued, and running first
-	// would let it undo the mapping. Pages that get their old memory back may still wait for a queued add. Under the lock, since only this
-	// table queues mappings of the resource.
-	if(timing == MappingTiming::Immediate && (mResource.HasQueuedPageMappingAdds() || mResource.HasQueuedPageMappingRemovals()))
-		return false;
-
 	SplitRunAt(range.FirstPageIndex);
 	SplitRunAt(range.GetEndPageIndex());
 
@@ -115,7 +81,7 @@ bool GpuPageTable::TryCommitFromPool(const GpuPageRange& range, MappingTiming ti
 		return false;
 	}
 
-	TArray<GpuPageAllocation> allocations;
+	TInlineArray<GpuPageAllocation, 4> allocations;
 	if(gapPageCount > 0 && !mPagePool.TryAllocate(gapPageCount, allocations))
 	{
 		// Undoes the splits
@@ -124,10 +90,9 @@ bool GpuPageTable::TryCommitFromPool(const GpuPageRange& range, MappingTiming ti
 	}
 
 	TInlineArray<Run, 8> runs;
-	FrameVector<GpuPageMapping> adds;
 	u32 allocationIndex = 0;
 	u32 allocationOffset = 0;
-	const auto fnFillGap = [this, &allocations, &allocationIndex, &allocationOffset, &runs, &adds](u32 firstPageIndex, u32 endPageIndex)
+	const auto fnFillGap = [this, &allocations, &allocationIndex, &allocationOffset, &runs, &outAdds](u32 firstPageIndex, u32 endPageIndex)
 	{
 		while(firstPageIndex < endPageIndex)
 		{
@@ -138,7 +103,7 @@ bool GpuPageTable::TryCommitFromPool(const GpuPageRange& range, MappingTiming ti
 			run.Pages = GpuPageRange(firstPageIndex, pageCount);
 			run.Memory = RunMemory(allocation.Heap, allocation.Pages.FirstPageIndex + allocationOffset, true);
 
-			adds.push_back(GpuPageMapping(&mResource, run.Pages, run.Memory.Heap, run.Memory.FirstHeapPageIndex));
+			outAdds.push_back(GpuPageMapping(&mResource, run.Pages, run.Memory.Heap, run.Memory.FirstHeapPageIndex));
 			runs.Add(run);
 			mCommittedPageCount += pageCount;
 
@@ -167,7 +132,7 @@ bool GpuPageTable::TryCommitFromPool(const GpuPageRange& range, MappingTiming ti
 			run.Memory = run.OldMemory;
 			run.OldMemory = RunMemory();
 			run.HasPendingRemoval = false;
-			
+
 			mCommittedPageCount += run.Pages.PageCount;
 			mPendingRemovalPageCount -= run.Pages.PageCount;
 		}
@@ -177,33 +142,12 @@ bool GpuPageTable::TryCommitFromPool(const GpuPageRange& range, MappingTiming ti
 
 	fnFillGap(nextPageIndex, range.GetEndPageIndex());
 	ReplaceRuns(firstRunIndex, endRunIndex, TArrayView<const Run>(runs.Data(), runs.Size()));
-
-	// Queued under the lock, so a later change of the same pages is queued after
-	const TArrayView<const GpuPageMapping> addsView(adds.data(), adds.size());
-	if(timing == MappingTiming::Immediate)
-		mDevice.GetPageMappingQueue().MapImmediately(addsView);
-	else
-		mDevice.GetPageMappingQueue().QueueAdds(addsView, mFlags);
-
 	return true;
 }
 
-bool GpuPageTable::TryCommit(u32 firstPageIndex, const GpuPageAllocation& memory)
+bool GpuPageTable::TryCommitExternalLocked(u32 firstPageIndex, const GpuPageAllocation& memory, GpuPageMapping& outAdd)
 {
 	const GpuPageRange range(firstPageIndex, memory.Pages.PageCount);
-	if(!B3D_ENSURE_LOG(range.GetEndPageIndex() <= mPageCount, "Cannot commit pages {0} to {1} of a page table with {2} pages.", range.FirstPageIndex,
-		range.GetEndPageIndex(), mPageCount))
-	{
-		return false;
-	}
-
-	if(!B3D_ENSURE_LOG(memory.Heap != nullptr, "Cannot commit memory without a heap. Use Decommit() to remove the memory of pages."))
-		return false;
-
-	if(range.PageCount == 0)
-		return true;
-
-	Lock lock(mMutex);
 
 	// The GPU may still map other memory to pages with a run, and replacing it would change the memory under work submitted before
 	if(HasRunsIn(range))
@@ -217,69 +161,47 @@ bool GpuPageTable::TryCommit(u32 firstPageIndex, const GpuPageAllocation& memory
 	ReplaceRuns(runIndex, runIndex, TArrayView<const Run>(&run, 1));
 	mCommittedPageCount += range.PageCount;
 
-	// Queued under the lock, so a later change of the same pages is queued after
-	const GpuPageMapping add(&mResource, range, memory.Heap, memory.Pages.FirstPageIndex);
-	mDevice.GetPageMappingQueue().QueueAdds(TArrayView<const GpuPageMapping>(&add, 1), mFlags);
+	outAdd = GpuPageMapping(&mResource, range, memory.Heap, memory.Pages.FirstPageIndex);
 	return true;
 }
 
-void GpuPageTable::Decommit(const GpuPageRange& range)
+bool GpuPageTable::DecommitLocked(const GpuPageRange& range, u64 currentFrame)
 {
-	if(!B3D_ENSURE_LOG(range.GetEndPageIndex() <= mPageCount, "Cannot decommit pages {0} to {1} of a page table with {2} pages.", range.FirstPageIndex,
-		range.GetEndPageIndex(), mPageCount))
+	SplitRunAt(range.FirstPageIndex);
+	SplitRunAt(range.GetEndPageIndex());
+
+	const u32 firstRunIndex = FindRunIndex(range.FirstPageIndex);
+	const u32 endRunIndex = FindRunIndex(range.GetEndPageIndex());
+	for(u32 runIndex = firstRunIndex; runIndex < endRunIndex; runIndex++)
 	{
-		return;
+		Run& run = mRuns[runIndex];
+		if(run.HasPendingRemoval)
+			continue;
+
+		// Work submitted before may still use the memory the GPU maps, so the removal is pending until the current frame completes
+		run.HasPendingRemoval = true;
+		run.OldMemory = run.Memory;
+		run.RemovalFrame = currentFrame;
+		run.Memory = RunMemory();
+		mCommittedPageCount -= run.Pages.PageCount;
+		mPendingRemovalPageCount += run.Pages.PageCount;
 	}
 
-	bool hasPendingRemovals = false;
-	{
-		Lock lock(mMutex);
-
-		SplitRunAt(range.FirstPageIndex);
-		SplitRunAt(range.GetEndPageIndex());
-
-		const u32 firstRunIndex = FindRunIndex(range.FirstPageIndex);
-		const u32 endRunIndex = FindRunIndex(range.GetEndPageIndex());
-		const u64 currentFrame = mDevice.GetFrameIndex();
-		for(u32 runIndex = firstRunIndex; runIndex < endRunIndex; runIndex++)
-		{
-			Run& run = mRuns[runIndex];
-			if(run.HasPendingRemoval)
-				continue;
-
-			// Work submitted before may still use the memory the GPU maps, so the removal is pending until the current frame completes
-			run.HasPendingRemoval = true;
-			run.OldMemory = run.Memory;
-			run.RemovalFrame = currentFrame;
-			run.Memory = RunMemory();
-			mCommittedPageCount -= run.Pages.PageCount;
-			mPendingRemovalPageCount += run.Pages.PageCount;
-		}
-
-		MergeRuns(firstRunIndex, endRunIndex);
-		hasPendingRemovals = HasPendingRemovals();
-	}
-
-	// Without the table locked, since the queue locks its tables after its own lock
-	if(hasPendingRemovals)
-		mDevice.GetPageMappingQueue().RegisterPendingRemovals(*this);
+	MergeRuns(firstRunIndex, endRunIndex);
+	return HasPendingRemovals();
 }
 
-bool GpuPageTable::QueueCompletedRemovals(const IGpuCompletionTracker& frameCompletionTracker)
+bool GpuPageTable::TakeCompletedRemovalsLocked(const IGpuCompletionTracker& frameCompletionTracker, FrameVector<GpuPageMapping>& outRemovals,
+	TInlineArray<GpuPageAllocation, 4>& outReleasedMemory)
 {
-	Lock lock(mMutex);
-	FrameAllocatorScope frameScope;
-
-	FrameVector<GpuPageMapping> removals;
-	TInlineArray<GpuPageAllocation, 4> releasedMemory;
 	for(Run& run : mRuns)
 	{
 		if(!run.HasPendingRemoval || !frameCompletionTracker.IsMarkerComplete(run.RemovalFrame))
 			continue;
 
-		removals.push_back(GpuPageMapping(&mResource, run.Pages, nullptr, 0));
+		outRemovals.push_back(GpuPageMapping(&mResource, run.Pages, nullptr, 0));
 		if(run.OldMemory.IsOwned)
-			releasedMemory.Add(GpuPageAllocation(run.OldMemory.Heap, GpuPageRange(run.OldMemory.FirstHeapPageIndex, run.Pages.PageCount)));
+			outReleasedMemory.Add(GpuPageAllocation(run.OldMemory.Heap, GpuPageRange(run.OldMemory.FirstHeapPageIndex, run.Pages.PageCount)));
 
 		run.HasPendingRemoval = false;
 		run.OldMemory = RunMemory();
@@ -287,13 +209,8 @@ bool GpuPageTable::QueueCompletedRemovals(const IGpuCompletionTracker& frameComp
 		mPendingRemovalPageCount -= run.Pages.PageCount;
 	}
 
-	if(!removals.empty())
+	if(!outRemovals.empty())
 		MergeRuns(0, (u32)mRuns.Size());
-
-	// The removals are queued before the memory goes back to the pool, so whoever gets the memory next maps it after they execute
-	mDevice.GetPageMappingQueue().QueueRemovals(TArrayView<const GpuPageMapping>(removals.data(), removals.size()), mFlags);
-	for(const GpuPageAllocation& allocation : releasedMemory)
-		mPagePool.FreeAndReclaim(allocation);
 
 	return HasPendingRemovals();
 }

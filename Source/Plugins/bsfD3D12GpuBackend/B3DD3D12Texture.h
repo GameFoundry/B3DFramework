@@ -6,7 +6,6 @@
 #include "B3DD3D12TextureLayout.h"
 #include "Image/B3DTexture.h"
 #include "GpuBackend/B3DGpuCommandBuffer.h"
-#include "GpuBackend/B3DGpuVirtualMemory.h"
 #include "B3DD3D12Resource.h"
 
 namespace b3d
@@ -40,7 +39,8 @@ namespace b3d
 		class D3D12Image : public TD3D12Resource<IGpuImageResource>
 		{
 		public:
-			D3D12Image(D3D12ResourceManager* owner, const D3D12ImageCreateInformation& createInformation);
+			/** @p virtualLayout is the page layout of a virtual texture image, or null for regular images. */
+			D3D12Image(D3D12ResourceManager* owner, const D3D12ImageCreateInformation& createInformation, const GpuVirtualTextureLayout* virtualLayout = nullptr);
 			~D3D12Image() override;
 
 			/** Returns the native D3D12 resource. */
@@ -55,9 +55,6 @@ namespace b3d
 			/** Returns whether this image is owned by a presentation swap chain. */
 			bool IsPresentable() const { return mIsPresentable; }
 
-			/** Returns true if the image is a D3D12ReservedImage, the reserved resource of a virtual texture. */
-			bool IsReserved() const { return mIsReserved; }
-
 			/**
 			 * Returns the native layout for @p layout on queues of @p queueType, including resource-specific presentation constraints.
 			 * @p queues are the queues that access the image in the layout (see GpuAccessState::Queues).
@@ -67,29 +64,12 @@ namespace b3d
 			/** Returns the D3D12 subresource index (mip-major, as used by native transition barriers) for a face/mip pair. */
 			u32 GetNativeSubresourceIndex(u32 face, u32 mipLevel) const { return face * mMipLevelCount + mipLevel; }
 
-		protected:
-			bool mIsReserved = false;
-
 		private:
 			ComPtr<ID3D12Resource> mResource;
 			GpuAllocation mAllocation;
 			DXGI_FORMAT mViewFormat = DXGI_FORMAT_UNKNOWN;
 			bool mAllowConcurrentQueueReads = false;
 			bool mIsPresentable = false;
-		};
-
-		/** Reserved resource of a virtual texture. It has no memory of its own, and page mappings map memory to its tiles. */
-		class D3D12ReservedImage final : public D3D12Image
-		{
-		public:
-			/** See D3D12Image::D3D12Image(). @p pageLayout is the layout of the pages, read from the tiling of the resource. */
-			D3D12ReservedImage(D3D12ResourceManager* owner, const D3D12ImageCreateInformation& createInformation, const GpuVirtualTextureLayout& pageLayout);
-
-			/** Returns how pages map to the image's tiles. */
-			const GpuVirtualTextureLayout& GetPageLayout() const { return mPageLayout; }
-
-		private:
-			GpuVirtualTextureLayout mPageLayout;
 		};
 
 		/** DirectX 12 implementation of a texture. */

@@ -71,9 +71,9 @@ namespace b3d
 
 		/**
 		 * The texture is created without memory and only reserves its address range. Memory is committed by page through
-		 * render::Texture::GetPageTable(), laid out as GpuPageTable::GetTextureLayout() describes. Contents of newly committed pages are
-		 * undefined. Requires RSC_VIRTUAL_TEXTURES, a single sample 2D texture or cubemap in a format the device supports for virtual
-		 * textures, and no initial data. The texture cannot be transient.
+		 * GpuDevice::GetPageMappingQueue(), passing render::Texture::GetPageTable(), laid out as render::Texture::GetVirtualLayout() describes.
+		 * Contents of newly committed pages are undefined. Requires RSC_VIRTUAL_TEXTURES, a single sample 2D texture or cubemap in a format the
+		 * device supports for virtual textures, and no initial data. The texture cannot be transient.
 		 */
 		Virtual B3D_SCRIPT_EXPORT(Exclude(true)) = 1 << 16,
 
@@ -651,6 +651,9 @@ namespace b3d
 			/** Returns the page table of a virtual texture (see TextureUsageFlag::Virtual), or null if the texture isn't virtual or initialized. */
 			GpuPageTable* GetPageTable() const { return mPageTable.get(); }
 
+			/** Returns how the pages of a virtual texture map to its mip levels, array layers and tiles, or null if the texture isn't virtual or initialized. */
+			const GpuVirtualTextureLayout* GetVirtualLayout() const;
+
 			/** Returns the finest mip level shaders sample, see SetResidentMipLevel(). */
 			u32 GetResidentMipLevel() const { return mResidentMipLevel; }
 
@@ -664,7 +667,7 @@ namespace b3d
 			 *
 			 * Parameter sets bound after the call sample with the new level. Bindless slots change at the end of the frame, and work recorded
 			 * before then reads with the previous level, so the pages of a mip level this call stops sampling may be decommitted in the same
-			 * frame (see GpuPageTable::Decommit()).
+			 * frame (see GpuPageMappingQueue::Decommit()).
 			 */
 			void SetResidentMipLevel(u32 mipLevel);
 
@@ -789,13 +792,6 @@ namespace b3d
 			 * sampled views on their own make them do so here.
 			 */
 			virtual void NotifyResidentMipLevelChanged() { }
-
-			/**
-			 * Creates the page table of a virtual texture, whose native resource has its pages in @p layout. Its pages come from the page pool
-			 * of the texture's memory type. Backends call it once they create the native resource, before Initialize(). Logs an error if the
-			 * device has no page pool for the texture.
-			 */
-			void CreatePageTable(const GpuVirtualTextureLayout& layout);
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
 			/**

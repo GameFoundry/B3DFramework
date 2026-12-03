@@ -8,7 +8,7 @@
 
 namespace b3d
 {
-	class GpuDevice;
+	class GpuPageMappingQueue;
 	class IGpuCompletionTracker;
 	class IGpuPagePool;
 
@@ -17,68 +17,30 @@ namespace b3d
 	 */
 
 	/**
-	 * Maps the pages of a virtual buffer or texture to memory. TryCommit() gives pages memory, either from the device's page pool or from an
-	 * user provided GpuPageAllocation, and Decommit() removes it.
+	 * Tracks which pages of a virtual buffer or texture are mapped to heap memory, and which decommitted pages are waiting for the GPU to
+	 * finish their frame before their memory is unmapped and returned to the page pool.
 	 *
-	 * New memory is visible to command buffers submitted after the call, and to none submitted before. Its mappings execute on the GPU ahead
-	 * of the next submission, which waits for them only if it uses the resource, or binds a bindless heap while the resource has a bindless
-	 * slot. The CPU can't access the pages through mapped memory until then, so GpuBufferUtility::Write() and Read() go through a staging
-	 * buffer meanwhile. TryCommitImmediately() maps them before it returns, where the device supports it.
-	 *
-	 * Decommitted memory stays mapped until the GPU finishes the current frame, since work of that frame may still use it. Until then the
-	 * pages have a pending removal, and only a commit from the page pool that gives them their old memory back is accepted.
+	 * Commit and decommit pages through the device's GpuPageMappingQueue, passing this table as a parameter.
 	 *
 	 * @note	Thread safe.
 	 */
 	class B3D_EXPORT GpuPageTable
 	{
 	public:
-		/** Creates the table of @p resource, a virtual buffer with @p pageCount pages. TryCommit() takes memory from @p pagePool. */
-		GpuPageTable(GpuDevice& device, IGpuResource& resource, u32 pageCount, IGpuPagePool& pagePool, GpuPageTableFlags flags);
+		/**
+		 * Creates the table of @p resource, a virtual buffer or texture with @p pageCount pages. @p queue commits and decommits its pages,
+		 * and commits take memory from @p pagePool.
+		 */
+		GpuPageTable(GpuPageMappingQueue& queue, IGpuResource& resource, u32 pageCount, IGpuPagePool& pagePool, GpuPageTableFlags flags);
 
-		/** Creates the table of @p resource, a virtual texture with pages laid out as @p textureLayout. TryCommit() takes memory from @p pagePool. */
-		GpuPageTable(GpuDevice& device, IGpuResource& resource, const GpuVirtualTextureLayout& textureLayout, IGpuPagePool& pagePool,
-			GpuPageTableFlags flags);
-
-		/** Returns committed memory to the page pool once the GPU finishes the work submitted so far. */
+		/**
+		 * Unregisters the table from its queue, and returns committed memory to the page pool once the GPU finishes the work submitted so
+		 * far. Must be destroyed before its resource.
+		 */
 		~GpuPageTable();
 
 		GpuPageTable(const GpuPageTable&) = delete;
 		GpuPageTable& operator=(const GpuPageTable&) = delete;
-
-		/**
-		 * Gives memory from the device's page pool to the pages of @p range that have none. Its contents are undefined, except on pages with a
-		 * pending removal of pool memory, which get their old memory back, contents included. Returns false and changes nothing if the pool
-		 * is out of memory. Pages with a pending removal of memory from a GpuPageAllocation can't be committed until the removal completes.
-		 *
-		 * Commit the pages a frame needs early in the frame, before recording the work that uses them, then call
-		 * GpuDevice::FlushPageMappings() once. The mappings then execute while the GPU is still busy with the previous frame, instead of
-		 * making the first submission that uses them wait. Group the commits under one flush, since every flush has a fixed cost regardless of
-		 * how many pages it maps.
-		 */
-		bool TryCommit(const GpuPageRange& range);
-
-		/**
-		 * Same as TryCommit(const GpuPageRange&), except the memory is mapped before this method returns, so the CPU can access the pages
-		 * through mapped memory right away. Returns false and changes nothing if the device doesn't support it (see
-		 * GpuVirtualMemoryCapabilities::SupportsImmediateMapping) or mappings of the resource are queued. Call TryCommit() then instead.
-		 * Mappings stay queued until the submit thread executes them, after GpuDevice::FlushPageMappings() or the next submission.
-		 */
-		bool TryCommitImmediately(const GpuPageRange& range);
-
-		/**
-		 * Gives @p memory to the pages starting at @p firstPageIndex, one page of the table per page of @p memory. The table doesn't own
-		 * @p memory, which must stay alive until the GPU finishes the frame in which Decommit() removes it. Use it to share memory between
-		 * resources. Returns false and changes nothing if a page already has memory or a pending removal. To give pages different memory,
-		 * Decommit() them first; this succeeds once the GPU finishes the frame of the decommit.
-		 */
-		bool TryCommit(u32 firstPageIndex, const GpuPageAllocation& memory);
-
-		/**
-		 * Removes the memory of the pages of @p range. The memory stays mapped until the GPU finishes the current frame, so work submitted in
-		 * this frame may still access the pages, and work of later frames must not. Memory from the page pool then goes back to it.
-		 */
-		void Decommit(const GpuPageRange& range);
 
 		/** Returns true if every page of @p range has memory. */
 		bool IsCommitted(const GpuPageRange& range) const;
@@ -89,32 +51,8 @@ namespace b3d
 		/** Returns the number of pages that have memory. */
 		u32 GetCommittedPageCount() const;
 
-		/** Returns how the pages of a virtual texture map to its mip levels, array layers and tiles. Only valid for a texture's table. */
-		const GpuVirtualTextureLayout& GetTextureLayout() const { return mTextureLayout; }
-
-		/**
-		 * @name Internal
-		 * @{
-		 */
-
-		/**
-		 * Queues the pending removals whose frame @p frameCompletionTracker reports complete, and returns their committed memory to the page
-		 * pool. Returns true if removals are still pending.
-		 */
-		bool QueueCompletedRemovals(const IGpuCompletionTracker& frameCompletionTracker);
-
-		/** @} */
-
 	private:
-		/** When the mappings of a commit execute. */
-		enum class MappingTiming
-		{
-			Queued, /**< On the submit thread, see GpuPageMappingQueue. */
-			Immediate /**< Before the commit returns, see GpuPageMappingQueue::MapImmediately(). */
-		};
-
-		/** Implements TryCommit(const GpuPageRange&) and TryCommitImmediately(). */
-		bool TryCommitFromPool(const GpuPageRange& range, MappingTiming timing);
+		friend class GpuPageMappingQueue;
 
 		/** Consecutive pages of a heap, or no memory. */
 		struct RunMemory
@@ -135,6 +73,8 @@ namespace b3d
 		/** Consecutive pages that have memory, or a pending removal. */
 		struct Run
 		{
+			Run() = default;
+
 			GpuPageRange Pages;
 			RunMemory Memory; /**< Memory the GPU maps to the pages. None while HasPendingRemoval. */
 
@@ -146,6 +86,31 @@ namespace b3d
 			RunMemory OldMemory;
 			u64 RemovalFrame = 0;
 		};
+
+		/**
+		 * Gives memory from mPagePool to uncommitted pages of @p range and appends the resulting page mappings to @p outAdds. Returns false
+		 * without changing the table if a page has a pending external removal or the pool is out of memory. Must be called with mMutex locked.
+		 */
+		bool TryCommitFromPoolLocked(const GpuPageRange& range, FrameVector<GpuPageMapping>& outAdds);
+
+		/**
+		 * Gives non-owned @p memory to the pages starting at @p firstPageIndex and writes the resulting mapping to @p outAdd. Returns false
+		 * without changing the table if any page already has memory or a pending removal. Must be called with mMutex locked.
+		 */
+		bool TryCommitExternalLocked(u32 firstPageIndex, const GpuPageAllocation& memory, GpuPageMapping& outAdd);
+
+		/**
+		 * Marks committed pages of @p range as pending removal at @p currentFrame. Returns true if the table has any pending removals. Must be
+		 * called with mMutex locked.
+		 */
+		bool DecommitLocked(const GpuPageRange& range, u64 currentFrame);
+
+		/**
+		 * Collects pending removals whose frame @p frameCompletionTracker reports complete into @p outRemovals, and their owned memory into
+		 * @p outReleasedMemory. Returns true if removals are still pending. Must be called with mMutex locked.
+		 */
+		bool TakeCompletedRemovalsLocked(const IGpuCompletionTracker& frameCompletionTracker, FrameVector<GpuPageMapping>& outRemovals,
+			TInlineArray<GpuPageAllocation, 4>& outReleasedMemory);
 
 		/** Returns the index of the first run that ends after @p pageIndex, or the run count if none does. Must be called with mMutex locked. */
 		u32 FindRunIndex(u32 pageIndex) const;
@@ -171,12 +136,11 @@ namespace b3d
 		/** Returns true if a run has a pending removal. Must be called with mMutex locked. */
 		bool HasPendingRemovals() const { return mPendingRemovalPageCount > 0; }
 
-		GpuDevice& mDevice;
+		GpuPageMappingQueue& mQueue;
 		IGpuResource& mResource;
 		IGpuPagePool& mPagePool;
 		u32 mPageCount = 0;
 		GpuPageTableFlags mFlags;
-		GpuVirtualTextureLayout mTextureLayout; /**< See GetTextureLayout(). Only relevant for tables of a texture. */
 
 		TArray<Run> mRuns; /**< Sorted by first page and non-overlapping. Adjacent runs with contiguous memory are merged. */
 		u32 mCommittedPageCount = 0;

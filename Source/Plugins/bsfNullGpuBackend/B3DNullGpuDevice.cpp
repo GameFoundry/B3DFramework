@@ -232,32 +232,32 @@ namespace b3d
 
 			const Vector2I blockDimensions = PixelUtility::GetBlockDimensions(properties.Format);
 
-			GpuVirtualTextureLayout layout;
-			layout.Size = Vector3I((i32)properties.Width, (i32)properties.Height, isVolume ? (i32)properties.Depth : 1);
-			layout.MipLevelCount = properties.MipMapCount + 1;
-			layout.TileSize = Vector3I(tileElementCounts[0] * blockDimensions.X, tileElementCounts[1] * blockDimensions.Y, tileElementCounts[2]);
+			GpuVirtualTextureLayoutDescription layoutDescription;
+			layoutDescription.Size = Vector3I((i32)properties.Width, (i32)properties.Height, isVolume ? (i32)properties.Depth : 1);
+			layoutDescription.MipLevelCount = properties.MipMapCount + 1;
+			layoutDescription.ArrayLayerCount = isVolume ? 1 : properties.GetFaceCount();
+			layoutDescription.TileSize = Vector3I(tileElementCounts[0] * blockDimensions.X, tileElementCounts[1] * blockDimensions.Y, tileElementCounts[2]);
 
 			// Mip levels smaller than a tile along any axis share the tail, which packs them tightly
-			layout.FirstTailMipLevel = layout.MipLevelCount;
+			layoutDescription.FirstTailMipLevel = layoutDescription.MipLevelCount;
 			u64 tailSize = 0;
-			for(u32 mipLevel = 0; mipLevel < layout.MipLevelCount; mipLevel++)
+			for(u32 mipLevel = 0; mipLevel < layoutDescription.MipLevelCount; mipLevel++)
 			{
 				const u32 mipWidth = std::max(properties.Width >> mipLevel, 1u);
 				const u32 mipHeight = std::max(properties.Height >> mipLevel, 1u);
 				const u32 mipDepth = isVolume ? std::max(properties.Depth >> mipLevel, 1u) : 1;
 
-				const bool isSmallerThanTile = mipWidth < (u32)layout.TileSize.X || mipHeight < (u32)layout.TileSize.Y || mipDepth < (u32)layout.TileSize.Z;
-				if(isSmallerThanTile && layout.FirstTailMipLevel == layout.MipLevelCount)
-					layout.FirstTailMipLevel = mipLevel;
+				const bool isSmallerThanTile = mipWidth < (u32)layoutDescription.TileSize.X || mipHeight < (u32)layoutDescription.TileSize.Y || mipDepth < (u32)layoutDescription.TileSize.Z;
+				if(isSmallerThanTile && layoutDescription.FirstTailMipLevel == layoutDescription.MipLevelCount)
+					layoutDescription.FirstTailMipLevel = mipLevel;
 
-				if(mipLevel >= layout.FirstTailMipLevel)
+				if(mipLevel >= layoutDescription.FirstTailMipLevel)
 					tailSize += PixelUtility::GetMemorySize(mipWidth, mipHeight, mipDepth, properties.Format);
 			}
 
-			layout.TailPageCount = GetGpuPageCount(tailSize);
-			layout.UpdatePageCounts(isVolume ? 1 : properties.GetFaceCount());
+			layoutDescription.TailPageCount = GetGpuPageCount(tailSize);
 
-			outLayout = layout;
+			outLayout = GpuVirtualTextureLayout(layoutDescription);
 			return true;
 		}
 

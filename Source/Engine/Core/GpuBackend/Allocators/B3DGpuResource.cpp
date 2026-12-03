@@ -161,15 +161,15 @@ namespace b3d
 		B3D_ASSERT(previousCount > 0);
 	}
 
-	void IGpuResource::NotifyPageMappingQueued(const GpuPageMapping& mapping)
+	void IGpuResource::NotifyPageMappingQueued(bool isAdd)
 	{
-		std::atomic<u32>& count = mapping.Heap != nullptr ? mQueuedPageMappingAddCount : mQueuedPageMappingRemovalCount;
+		std::atomic<u32>& count = isAdd ? mQueuedPageMappingAddCount : mQueuedPageMappingRemovalCount;
 		count.fetch_add(1, std::memory_order_relaxed);
 	}
 
-	void IGpuResource::NotifyPageMappingDequeued(const GpuPageMapping& mapping)
+	void IGpuResource::NotifyPageMappingDequeued(bool isAdd)
 	{
-		std::atomic<u32>& count = mapping.Heap != nullptr ? mQueuedPageMappingAddCount : mQueuedPageMappingRemovalCount;
+		std::atomic<u32>& count = isAdd ? mQueuedPageMappingAddCount : mQueuedPageMappingRemovalCount;
 		[[maybe_unused]] const u32 previousCount = count.fetch_sub(1, std::memory_order_release);
 		B3D_ASSERT(previousCount > 0);
 	}
@@ -351,6 +351,12 @@ namespace b3d
 	render::GpuImageLayout IGpuImageResource::ConsumeRestingTransition()
 	{
 		return std::exchange(mRestingTransitionLayout, render::GpuImageLayout::Undefined);
+	}
+
+	void IGpuImageResource::SetVirtualLayout(const GpuVirtualTextureLayout& layout)
+	{
+		B3D_ASSERT(mVirtualLayout == nullptr && layout.IsValid());
+		mVirtualLayout = B3DMakeUnique<GpuVirtualTextureLayout>(layout);
 	}
 
 	u32 IGpuImageResource::GetSubresourceBoundCount(u32 face, u32 mipLevel) const

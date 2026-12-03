@@ -97,9 +97,9 @@ namespace b3d
 
 		/**
 		 * The buffer is created without memory and only reserves its address range. Memory is committed by page through
-		 * render::GpuBuffer::GetPageTable(). Contents of newly committed pages are undefined. Only valid in GpuBufferMemory::Device memory,
-		 * with a single suballocation and without initial data. The buffer cannot be transient or hold acceleration structures. Requires
-		 * RSC_VIRTUAL_BUFFERS.
+		 * GpuDevice::GetPageMappingQueue(), passing render::GpuBuffer::GetPageTable(). Contents of newly committed pages are undefined. Only
+		 * valid in GpuBufferMemory::Device memory, with a single suballocation and without initial data. The buffer cannot be transient or hold
+		 * acceleration structures. Requires RSC_VIRTUAL_BUFFERS.
 		 */
 		Virtual = 1 << 3
 	};

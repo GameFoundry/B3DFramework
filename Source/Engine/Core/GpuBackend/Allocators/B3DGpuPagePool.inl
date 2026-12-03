@@ -27,7 +27,7 @@ namespace b3d
 	}
 
 	template <typename HeapBackend>
-	bool TGpuPagePool<HeapBackend>::TryAllocate(u32 pageCount, TArray<GpuPageAllocation>& outAllocations)
+	bool TGpuPagePool<HeapBackend>::TryAllocate(u32 pageCount, TInlineArray<GpuPageAllocation, 4>& outAllocations)
 	{
 		if(pageCount == 0)
 			return true;

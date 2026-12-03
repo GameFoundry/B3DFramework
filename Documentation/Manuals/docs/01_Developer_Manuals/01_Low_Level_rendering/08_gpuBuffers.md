@@ -133,7 +133,7 @@ if(allocator.TryAllocate(requirements.Size, (u32)requirements.Alignment, allocat
 ~~~~~~~~~~~~~
 
 ## Virtual buffers
-A buffer created with @b3d::GpuBufferFlag::Virtual reserves its address range without memory, and gets memory by page, through the @b3d::GpuPageTable that @b3d::render::GpuBuffer::GetPageTable returns. A page is @b3d::kGpuPageSize (64 KiB) bytes, and @b3d::GetGpuPageCount returns the number of pages that hold a size. Use virtual buffers for buffers whose used size changes: create the buffer at the largest size it may need, and give memory only to the pages in use. The buffer keeps its address, its contents and its bindings as it grows or shrinks, unlike a buffer that is recreated at the new size.
+A buffer created with @b3d::GpuBufferFlag::Virtual reserves its address range without memory, and gets memory by page through @b3d::GpuDevice::GetPageMappingQueue, passing the buffer's @b3d::GpuPageTable returned by @b3d::render::GpuBuffer::GetPageTable. A page is @b3d::kGpuPageSize (64 KiB) bytes, and @b3d::GetGpuPageCount returns the number of pages that hold a size. Use virtual buffers for buffers whose used size changes: create the buffer at the largest size it may need, and give memory only to the pages in use. The buffer keeps its address, its contents and its bindings as it grows or shrinks, unlike a buffer that is recreated at the new size.
 
 Virtual buffers require @b3d::RSC_VIRTUAL_BUFFERS. They must be in `GpuBufferMemory::Device` memory, with a single suballocation and no initial data, and cannot be transient or hold acceleration structures. @b3d::GpuDeviceCapabilities::VirtualMemory holds the limits of virtual resources, such as the total size they may reserve. The `gpu.VirtualMemory` config variable turns virtual buffers off, so devices behave as if the GPU had no support.
 
@@ -141,55 +141,56 @@ Virtual buffers require @b3d::RSC_VIRTUAL_BUFFERS. They must be in `GpuBufferMem
 GpuBufferCreateInformation createInformation = GpuBufferCreateInformation::CreateStructuredStorage(sizeof(MyData), maximumElementCount, GpuBufferFlag::Virtual);
 TShared<render::GpuBuffer> buffer = gpuDevice->CreateGpuBuffer(createInformation);
 
+GpuPageMappingQueue& pageMappingQueue = gpuDevice->GetPageMappingQueue();
 GpuPageTable& pageTable = *buffer->GetPageTable();
 ~~~~~~~~~~~~~
 
 GPU work and the CPU may only access pages that have memory. GPU reads of other pages are undefined, and may be fatal, unless @b3d::GpuVirtualMemoryCapabilities::ReadsZeroFromUncommittedPages is set.
 
 ### Committing pages
-@b3d::GpuPageTable::TryCommit gives memory from the device's page pool to the pages of a range that have none, and returns false if the pool is out of memory. The contents of the new memory are undefined. The memory is visible to command buffers submitted after the call. Its mappings execute on the GPU ahead of the next submission, which waits for them if it uses the buffer. Commit the pages a frame needs early in the frame, before recording the work that uses them, then call @b3d::GpuDevice::FlushPageMappings once, so the mappings execute while the GPU is still busy with the previous frame. Every flush has a fixed cost, so group the commits under one flush.
+@b3d::GpuPageMappingQueue::TryCommit gives memory from the device's page pool to the pages of a range that have none, and returns false if the pool is out of memory. The contents of the new memory are undefined. The memory is visible to command buffers submitted after the call. Its mappings execute on the GPU ahead of the next submission, which waits for them if it uses the buffer. Commit the pages a frame needs early in the frame, before recording the work that uses them, then call @b3d::GpuPageMappingQueue::Flush once, so the mappings execute while the GPU is still busy with the previous frame. Every flush has a fixed cost, so group the commits under one flush.
 
 ~~~~~~~~~~~~~{.cpp}
 const u32 usedPageCount = GetGpuPageCount(elementCount * sizeof(MyData));
-if(!pageTable.TryCommit(GpuPageRange(0, usedPageCount)))
+if(!pageMappingQueue.TryCommit(pageTable, GpuPageRange(0, usedPageCount)))
 	B3D_LOG(Warning, LogRenderer, "Out of GPU memory for {0} elements.", elementCount);
 
-gpuDevice->FlushPageMappings();
+pageMappingQueue.Flush();
 ~~~~~~~~~~~~~
 
-Until the mappings execute, the CPU cannot map the new pages, so @b3d::render::GpuBufferUtility::Write and @b3d::render::GpuBufferUtility::Read go through a staging buffer, after the mappings. @b3d::GpuPageTable::TryCommitImmediately instead maps the memory before it returns, so the CPU can write mapped pages right away. It returns false if the device doesn't support it (@b3d::GpuVirtualMemoryCapabilities::SupportsImmediateMapping), or if mappings of the buffer are queued, so fall back to `TryCommit`:
+Until the mappings execute, the CPU cannot map the new pages, so @b3d::render::GpuBufferUtility::Write and @b3d::render::GpuBufferUtility::Read go through a staging buffer, after the mappings. @b3d::GpuPageMappingQueue::TryCommitImmediately instead maps the memory before it returns, so the CPU can write mapped pages right away. It returns false if the device doesn't support it (@b3d::GpuVirtualMemoryCapabilities::SupportsImmediateMapping), or if mappings of the buffer are queued, so fall back to `TryCommit`:
 
 ~~~~~~~~~~~~~{.cpp}
 const GpuPageRange pages(0, usedPageCount);
-if(!pageTable.TryCommitImmediately(pages) && !pageTable.TryCommit(pages))
+if(!pageMappingQueue.TryCommitImmediately(pageTable, pages) && !pageMappingQueue.TryCommit(pageTable, pages))
 	B3D_LOG(Warning, LogRenderer, "Out of GPU memory for {0} elements.", elementCount);
 ~~~~~~~~~~~~~
 
 @b3d::GpuPageTable::IsCommitted and @b3d::GpuPageTable::GetCommittedPageCount report which pages have memory.
 
 ### Decommitting pages
-@b3d::GpuPageTable::Decommit removes the memory of a range of pages. The memory stays mapped until the GPU finishes the current frame, so work submitted in this frame may still access the pages, and work of later frames must not. Until then, committing the same pages again gives them their old memory back, contents included. After that, the memory goes back to the page pool. Destroying the buffer returns all of its memory the same way.
+@b3d::GpuPageMappingQueue::Decommit removes the memory of a range of pages. The memory stays mapped until the GPU finishes the current frame, so work submitted in this frame may still access the pages, and work of later frames must not. Until then, committing the same pages again gives them their old memory back, contents included. After that, the memory goes back to the page pool. Destroying the buffer returns all of its memory the same way.
 
 ~~~~~~~~~~~~~{.cpp}
 // Shrinks the buffer to the pages that hold elementCount elements
 const u32 usedPageCount = GetGpuPageCount(elementCount * sizeof(MyData));
-pageTable.Decommit(GpuPageRange(usedPageCount, pageTable.GetPageCount() - usedPageCount));
+pageMappingQueue.Decommit(pageTable, GpuPageRange(usedPageCount, pageTable.GetPageCount() - usedPageCount));
 ~~~~~~~~~~~~~
 
 ### Explicit memory
-@b3d::GpuPageTable::TryCommit also accepts memory you allocate, as a @b3d::GpuPageAllocation, for example to share memory between virtual resources. Allocate it from the page pool that @b3d::GpuMemoryManager::GetPagePool returns for the buffer's memory type, with @b3d::IGpuPagePool::TryAllocate, which can return several runs of pages. The page table doesn't own the memory. Pages that already have memory, or whose memory removal is still pending, can't be given explicit memory. After decommitting the pages, keep the memory alive until the GPU finishes the frame of the decommit, then return it with @b3d::IGpuPagePool::Free.
+@b3d::GpuPageMappingQueue::TryCommit also accepts memory you allocate, as a @b3d::GpuPageAllocation, for example to share memory between virtual resources. Allocate it from the page pool that @b3d::GpuMemoryManager::GetPagePool returns for the buffer's memory type, with @b3d::IGpuPagePool::TryAllocate, which can return several runs of pages. The page table doesn't own the memory. Pages that already have memory, or whose memory removal is still pending, can't be given explicit memory. After decommitting the pages, keep the memory alive until the GPU finishes the frame of the decommit, then return it with @b3d::IGpuPagePool::Free.
 
 ~~~~~~~~~~~~~{.cpp}
 GpuMemoryManager& memoryManager = gpuDevice->GetMemoryManager();
 IGpuPagePool& pagePool = *memoryManager.GetPagePool(memoryManager.GetMemoryRequirements(createInformation).MemoryType);
 
-TArray<GpuPageAllocation> allocations;
+TInlineArray<GpuPageAllocation, 4> allocations;
 if(pagePool.TryAllocate(pageCount, allocations))
 {
 	u32 pageIndex = firstPageIndex;
 	for(const GpuPageAllocation& allocation : allocations)
 	{
-		pageTable.TryCommit(pageIndex, allocation);
+		pageMappingQueue.TryCommit(pageTable, pageIndex, allocation);
 		pageIndex += allocation.Pages.PageCount;
 	}
 }

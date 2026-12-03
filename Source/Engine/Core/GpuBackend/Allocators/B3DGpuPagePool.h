@@ -47,7 +47,7 @@ namespace b3d
 		 * Allocates @p pageCount pages in as few consecutive runs as it can, and appends them to @p outAllocations. Returns false with
 		 * nothing allocated if the memory is not available.
 		 */
-		virtual bool TryAllocate(u32 pageCount, TArray<GpuPageAllocation>& outAllocations) = 0;
+		virtual bool TryAllocate(u32 pageCount, TInlineArray<GpuPageAllocation, 4>& outAllocations) = 0;
 
 		/**
 		 * Returns the pages of @p allocation to the pool once the GPU has finished the work submitted so far. May be any part of the pages an
@@ -120,7 +120,7 @@ namespace b3d
 		 *  @{
 		 */
 
-		bool TryAllocate(u32 pageCount, TArray<GpuPageAllocation>& outAllocations) override;
+		bool TryAllocate(u32 pageCount, TInlineArray<GpuPageAllocation, 4>& outAllocations) override;
 		void Free(const GpuPageAllocation& allocation) override;
 		void FreeAndReclaim(const GpuPageAllocation& allocation) override;
 		void ReclaimUnused() override;

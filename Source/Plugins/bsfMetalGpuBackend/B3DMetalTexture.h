@@ -6,7 +6,6 @@
 #include "B3DMetalGpuDevice.h"
 #include "B3DMetalResource.h"
 #include "GpuBackend/B3DGpuCommandBuffer.h"
-#include "GpuBackend/B3DGpuVirtualMemory.h"
 #include "Image/B3DTexture.h"
 #include "Threading/B3DThreading.h"
 
@@ -41,8 +40,9 @@ namespace b3d
 			 * @param	texture				Native MTLTexture handle the wrapper takes ownership of.
 			 * @param	allocation			Engine allocator span backing the image's memory, or an invalid allocation for
 			 *								direct (non-sub-allocated) device allocations.
+			 * @param	virtualLayout		Page layout of a virtual texture image, or null for regular images.
 			 */
-			MetalImage(MetalResourceManager* owner, const MetalImageCreateInformation& createInformation, id<MTLTexture> texture, const GpuAllocation& allocation);
+			MetalImage(MetalResourceManager* owner, const MetalImageCreateInformation& createInformation, id<MTLTexture> texture, const GpuAllocation& allocation, const GpuVirtualTextureLayout* virtualLayout = nullptr);
 			~MetalImage();
 
 			/** Assigns a name to the image, primarily used for easier debugging. */
@@ -70,12 +70,6 @@ namespace b3d
 			 */
 			id<MTLTexture> GetSubresourceView(const TextureSurface& surface, u32 residentMipLevel = 0);
 
-			/** Returns true if the image is a MetalSparseImage, the placement sparse texture of a virtual texture. */
-			bool IsSparse() const { return mIsSparse; }
-
-		protected:
-			bool mIsSparse = false;
-
 		private:
 			id<MTLTexture> mTexture = nullptr;
 			GpuAllocation mAllocation;
@@ -93,20 +87,6 @@ namespace b3d
 			 * live views for the same key).
 			 */
 			mutable Mutex mViewCacheMutex;
-		};
-
-		/** Placement sparse texture of a virtual texture. It has no memory of its own, and page mappings map memory to its tiles. */
-		class MetalSparseImage final : public MetalImage
-		{
-		public:
-			/** See MetalImage::MetalImage(). @p pageLayout is the layout of the pages, read from the sparse tiles of @p texture. */
-			MetalSparseImage(MetalResourceManager* owner, const MetalImageCreateInformation& createInformation, id<MTLTexture> texture, const GpuVirtualTextureLayout& pageLayout);
-
-			/** Returns how pages map to the image's tiles. */
-			const GpuVirtualTextureLayout& GetPageLayout() const { return mPageLayout; }
-
-		private:
-			GpuVirtualTextureLayout mPageLayout;
 		};
 
 		/** Metal implementation of a texture. */

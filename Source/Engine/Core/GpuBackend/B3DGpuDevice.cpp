@@ -61,11 +61,6 @@ TShared<GpuProgramBytecode> GpuDevice::CompileGpuProgramBytecode(const GpuProgra
 	return bytecodeCompiler->CompileBytecode(createInformation);
 }
 
-void GpuDevice::FlushPageMappings()
-{
-	mPageMappingQueue->Flush();
-}
-
 void GpuDevice::EndFrame()
 {
 	ASSERT_IF_NOT_RENDER_THREAD
@@ -306,8 +301,8 @@ namespace
 
 TShared<render::Texture> GpuDevice::CreateTexture(const TextureCreateInformation& createInformation, GpuObjectCreateFlags flags)
 {
-	// A virtual texture is created without memory, and its pages are mapped later. Its native resource gives the page layout when the texture
-	// is initialized (see render::Texture::CreatePageTable()).
+	// A virtual texture is created without memory, and its pages are mapped later. Its native image stores the page layout once created,
+	// and render::Texture::Initialize() creates the page table from it.
 	if(createInformation.Usage.IsSet(TextureUsageFlag::Virtual))
 	{
 		if(!ValidateTexture(*this, createInformation, flags))

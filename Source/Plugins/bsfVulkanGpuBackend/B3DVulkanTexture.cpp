@@ -68,7 +68,7 @@ namespace
 	 * Returns how the pages of a virtual texture with @p properties map to its sparse image, or false if @p device can't create the texture
 	 * as virtual.
 	 */
-	bool TryGetSparseImageLayout(const VulkanGpuDevice& device, const TextureProperties& properties, VulkanSparseImageLayout& outLayout)
+	bool TryGetSparseImageLayout(const VulkanGpuDevice& device, const TextureProperties& properties, GpuVirtualTextureLayout& outLayout, VkDeviceSize& outMipTailOffset, VkDeviceSize& outMipTailStride)
 	{
 		if(!device.GetCapabilities().HasCapability(RSC_VIRTUAL_TEXTURES))
 			return false;
@@ -156,26 +156,26 @@ namespace
 		if(blockCount * PixelUtility::GetBlockSize(description.InternalFormat) != kGpuPageSize || colorRequirements->imageMipTailSize % kGpuPageSize != 0)
 			return false;
 
-		GpuVirtualTextureLayout& layout = outLayout.PageLayout;
-		layout = GpuVirtualTextureLayout();
-		layout.Size = Vector3I((i32)createInfo.extent.width, (i32)createInfo.extent.height, 1);
-		layout.MipLevelCount = createInfo.mipLevels;
-		layout.TileSize = Vector3I((i32)granularity.width, (i32)granularity.height, 1);
-		layout.FirstTailMipLevel = std::min(colorRequirements->imageMipTailFirstLod, createInfo.mipLevels);
+		GpuVirtualTextureLayoutDescription layoutDescription;
+		layoutDescription.Size = Vector3I((i32)createInfo.extent.width, (i32)createInfo.extent.height, 1);
+		layoutDescription.MipLevelCount = createInfo.mipLevels;
+		layoutDescription.ArrayLayerCount = createInfo.arrayLayers;
+		layoutDescription.TileSize = Vector3I((i32)granularity.width, (i32)granularity.height, 1);
+		layoutDescription.FirstTailMipLevel = std::min(colorRequirements->imageMipTailFirstLod, createInfo.mipLevels);
 
-		const bool hasTail = layout.FirstTailMipLevel < layout.MipLevelCount;
-		layout.TailPageCount = hasTail ? GetGpuPageCount(colorRequirements->imageMipTailSize) : 0;
-		layout.HasSharedTail = hasTail && (colorRequirements->formatProperties.flags & VK_SPARSE_IMAGE_FORMAT_SINGLE_MIPTAIL_BIT) != 0;
-		layout.UpdatePageCounts(createInfo.arrayLayers);
+		const bool hasTail = layoutDescription.FirstTailMipLevel < layoutDescription.MipLevelCount;
+		layoutDescription.TailPageCount = hasTail ? GetGpuPageCount(colorRequirements->imageMipTailSize) : 0;
+		layoutDescription.HasSharedTail = hasTail && (colorRequirements->formatProperties.flags & VK_SPARSE_IMAGE_FORMAT_SINGLE_MIPTAIL_BIT) != 0;
 
-		outLayout.MipTailOffset = colorRequirements->imageMipTailOffset;
-		outLayout.MipTailStride = colorRequirements->imageMipTailStride;
+		outLayout = GpuVirtualTextureLayout(layoutDescription);
+		outMipTailOffset = colorRequirements->imageMipTailOffset;
+		outMipTailStride = colorRequirements->imageMipTailStride;
 		return true;
 	}
 }
 
 VulkanImage::VulkanImage(VulkanResourceManager* owner, const VulkanImageCreateInformation& createInformation, VkImage image, VulkanAllocationResult allocation)
-	: TVulkanResource<IGpuImageResource>(owner, createInformation.CreateInfo.sharingMode == VK_SHARING_MODE_CONCURRENT, createInformation.DebugName, createInformation.FaceCount, createInformation.MipLevelCount, GetFullAspectFlags(createInformation.Usage, createInformation.Format)), mImage(image), mAllocation(allocation), mMappedMemory(allocation.MappedMemory), mUsage(createInformation.Usage), mUsesGeneralLayout(IsGeneralLayoutUsage(createInformation.Usage)), mOwnsImage(createInformation.OwnsImage), mIsShaderReadAllowed(createInformation.IsShaderReadAllowed), mIsSparse((createInformation.CreateInfo.flags & VK_IMAGE_CREATE_SPARSE_BINDING_BIT) != 0), mDepthSliceCount(createInformation.DepthSliceCount), mTextureType(createInformation.Type)
+	: TVulkanResource<IGpuImageResource>(owner, createInformation.CreateInfo.sharingMode == VK_SHARING_MODE_CONCURRENT, createInformation.DebugName, createInformation.FaceCount, createInformation.MipLevelCount, GetFullAspectFlags(createInformation.Usage, createInformation.Format)), mImage(image), mAllocation(allocation), mMappedMemory(allocation.MappedMemory), mUsage(createInformation.Usage), mUsesGeneralLayout(IsGeneralLayoutUsage(createInformation.Usage)), mOwnsImage(createInformation.OwnsImage), mIsShaderReadAllowed(createInformation.IsShaderReadAllowed), mDepthSliceCount(createInformation.DepthSliceCount), mTextureType(createInformation.Type)
 {
 	mImageViewCI.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
 	mImageViewCI.pNext = nullptr;
@@ -208,6 +208,14 @@ VulkanImage::VulkanImage(VulkanResourceManager* owner, const VulkanImageCreateIn
 	}
 
 	InitializeNativeLayout(mFullRange.AspectMask, (u32)createInformation.Layout);
+}
+
+VulkanImage::VulkanImage(VulkanResourceManager* owner, const VulkanImageCreateInformation& createInformation, VkImage image, const GpuVirtualTextureLayout& virtualLayout, VkDeviceSize mipTailOffset, VkDeviceSize mipTailStride)
+	: VulkanImage(owner, createInformation, image, VulkanAllocationResult())
+{
+	SetVirtualLayout(virtualLayout);
+	mMipTailOffset = mipTailOffset;
+	mMipTailStride = mipTailStride;
 }
 
 VulkanImage::~VulkanImage()
@@ -378,10 +386,6 @@ VulkanImageView VulkanImage::CreateView(const TextureSurface& surface, VkFormat 
 
 	return view;
 }
-
-VulkanSparseImage::VulkanSparseImage(VulkanResourceManager* owner, const VulkanImageCreateInformation& createInformation, VkImage image)
-	: VulkanImage(owner, createInformation, image, VulkanAllocationResult()), mSparseLayout(*createInformation.SparseLayout)
-{ }
 
 const TextureSurface& VulkanImage::CalculateExplicitSurface(TextureSurface& surface, bool isPartOfFramebuffer) const
 {
@@ -641,8 +645,6 @@ void VulkanTexture::Initialize()
 
 	mImage = CreateImage();
 	mMappedMemory = mImage != nullptr ? mImage->GetMappedMemory() : nullptr;
-	if(mImage != nullptr && mImage->IsSparse())
-		CreatePageTable(static_cast<VulkanSparseImage*>(mImage)->GetSparseLayout().PageLayout);
 
 	B3D_INCREMENT_RENDER_STATISTIC_CATEGORY(ResCreated, RenderStatObject_Texture);
 	Texture::Initialize();
@@ -697,16 +699,27 @@ void VulkanTexture::Invalidate(u32 mipLevel, u32 arrayLayer)
 
 VulkanImage* VulkanTexture::CreateImage()
 {
-	VulkanImageCreateInformation imageInfo = BuildImageCreateInformation();
-
-	// Only descriptions with a sparse image layout can be virtual. An unsupported one is a caller error, and would be invalid usage of
-	// vkCreateImage.
+	const VulkanImageCreateInformation imageInfo = BuildImageCreateInformation();
 	const bool isSparse = (imageInfo.CreateInfo.flags & VK_IMAGE_CREATE_SPARSE_BINDING_BIT) != 0;
-	if(!B3D_ENSURE_LOG(!isSparse || imageInfo.SparseLayout.has_value(), "Vulkan: The device cannot create texture '{0}' as a virtual texture.", mName))
-		return nullptr;
 
 	GpuAllocation allocation;
-	VulkanImage* const vulkanImage = mGpuDevice.GetMemoryManager().CreateImage(imageInfo, mRequestedAllocation, allocation);
+	VulkanImage* vulkanImage = nullptr;
+	if(isSparse)
+	{
+		B3D_ASSERT(!mRequestedAllocation.HasMemory() && !mRequestedAllocation.IsPending() && "A sparse image cannot be created at an allocation.");
+
+		// Only descriptions with a sparse image layout can be virtual. An unsupported one is a caller error, and would be invalid usage of vkCreateImage.
+		GpuVirtualTextureLayout virtualLayout;
+		VkDeviceSize mipTailOffset = 0;
+		VkDeviceSize mipTailStride = 0;
+		if(!B3D_ENSURE_LOG(TryGetSparseImageLayout(mGpuDevice, mProperties, virtualLayout, mipTailOffset, mipTailStride), "Vulkan: The device cannot create texture '{0}' as a virtual texture.", mName))
+			return nullptr;
+
+		vulkanImage = mGpuDevice.GetMemoryManager().CreateSparseImage(imageInfo, virtualLayout, mipTailOffset, mipTailStride);
+	}
+	else
+		vulkanImage = mGpuDevice.GetMemoryManager().CreateImage(imageInfo, mRequestedAllocation, allocation);
+
 	SetCurrentAllocation(allocation);
 
 	if (vulkanImage != nullptr)
@@ -732,10 +745,6 @@ VulkanImageCreateInformation VulkanTexture::BuildImageCreateInformation() const
 	imageInfo.OwnsImage = true;
 	imageInfo.IsShaderReadAllowed = true;
 	imageInfo.DebugName = mName;
-
-	VulkanSparseImageLayout sparseLayout;
-	if((mImageCreateInformation.flags & VK_IMAGE_CREATE_SPARSE_BINDING_BIT) != 0 && TryGetSparseImageLayout(mGpuDevice, mProperties, sparseLayout))
-		imageInfo.SparseLayout = sparseLayout;
 
 	return imageInfo;
 }

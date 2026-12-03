@@ -175,6 +175,15 @@ namespace b3d
 			VulkanImage* CreateImage(const VulkanImageCreateInformation& createInformation, const GpuAllocation& requestedAllocation, GpuAllocation& outAllocation);
 
 			/**
+			 * Creates the sparse VkImage of a virtual texture, described by @p createInformation, and wraps it in a VulkanImage without
+			 * memory. Its pages are laid out as @p virtualLayout describes, and its mip tails start at the opaque offset @p mipTailOffset,
+			 * @p mipTailStride apart per array layer. Page mappings bind memory to it later, see VulkanGpuPageMappingQueue.
+			 *
+			 * Thread safe.
+			 */
+			VulkanImage* CreateSparseImage(const VulkanImageCreateInformation& createInformation, const GpuVirtualTextureLayout& virtualLayout, VkDeviceSize mipTailOffset, VkDeviceSize mipTailStride);
+
+			/**
 			 * Returns @p allocation to its allocator's free pool synchronously. The slot becomes
 			 * immediately available for reuse.
 			 *

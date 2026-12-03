@@ -36,7 +36,7 @@ namespace b3d
 
 		/**
 		 * Verifies the layouts a GPU device reports for virtual textures: the standard tile shapes, page counts consistent with
-		 * GpuVirtualTextureLayout::UpdatePageCounts(), and no layout for 1D, volume, multisampled, render target and depth textures. Not on
+		 * GpuVirtualTextureLayout, and no layout for 1D, volume, multisampled, render target and depth textures. Not on
 		 * the Null device, which TestTextureLayout() covers.
 		 */
 		void TestVirtualTextureDeviceLayouts();

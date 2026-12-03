@@ -10,6 +10,7 @@
 namespace b3d
 {
 	class GpuResourceManager;
+	class GpuVirtualTextureLayout;
 	class IGpuResource;
 	class IGpuBufferResource;
 	class IGpuImageResource;
@@ -378,16 +379,17 @@ namespace b3d
 		void NotifyPageMappingsExecuted(u64 fenceValue) { mPageMappingFenceValue = std::max(mPageMappingFenceValue, fenceValue); }
 
 		/**
-		 * Notifies the resource, a virtual buffer or texture, that @p mapping of its pages was queued on GpuPageMappingQueue.
-		 * HasQueuedPageMappingAdds() or HasQueuedPageMappingRemovals() returns true until it is followed by a NotifyPageMappingDequeued().
+		 * Notifies the resource, a virtual buffer or texture, that a mapping of its pages was queued on GpuPageMappingQueue.
+		 * HasQueuedPageMappingAdds() (when @p isAdd is true) or HasQueuedPageMappingRemovals() (when false) returns true until it is followed
+		 * by a matching NotifyPageMappingDequeued().
 		 */
-		void NotifyPageMappingQueued(const GpuPageMapping& mapping);
+		void NotifyPageMappingQueued(bool isAdd);
 
 		/**
-		 * Notifies the resource that @p mapping, announced by NotifyPageMappingQueued(), left the queue, either executed or dropped. A thread
-		 * that then sees the count drop also sees the memory the mapping mapped.
+		 * Notifies the resource that a mapping announced by NotifyPageMappingQueued(@p isAdd) left the queue, either executed or dropped. A
+		 * thread that then sees the count drop also sees the memory the mapping mapped.
 		 */
-		void NotifyPageMappingDequeued(const GpuPageMapping& mapping);
+		void NotifyPageMappingDequeued(bool isAdd);
 
 		/**
 		 * Checks if the resource is currently in use by the GPU.
@@ -713,7 +715,16 @@ namespace b3d
 		 */
 		render::GpuImageLayout ConsumeRestingTransition();
 
+		/** Returns true if the image is a virtual texture resource with a page layout, see GetVirtualLayout(). */
+		bool IsVirtual() const { return mVirtualLayout != nullptr; }
+
+		/** Returns how the pages of a virtual texture map to this image, or null if the image isn't virtual. */
+		const GpuVirtualTextureLayout* GetVirtualLayout() const { return mVirtualLayout.get(); }
+
 	protected:
+		/** Sets the page layout of the image of a virtual texture, see GetVirtualLayout(). Backends call it once, from the constructor of the image. */
+		void SetVirtualLayout(const GpuVirtualTextureLayout& layout);
+
 		/** Constructs an unmanaged image resource (no owner). Reserved for test mocks, see IGpuResource(). */
 		IGpuImageResource(u32 faceCount, u32 mipLevelCount, GpuTextureAspectFlags aspectMask);
 
@@ -738,6 +749,7 @@ namespace b3d
 
 		/** Face × mip × aspect subresources, followed by the full-range subresource. */
 		GpuImageSubresource* mSubresources = nullptr;
+		TUnique<GpuVirtualTextureLayout> mVirtualLayout; /**< Page layout of a virtual texture image, null for regular images. */
 		bool mHasUniformNativeLayout = false;
 	};
 

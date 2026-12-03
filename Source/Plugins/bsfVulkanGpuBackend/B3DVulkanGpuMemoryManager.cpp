@@ -243,20 +243,12 @@ VulkanImage* VulkanGpuMemoryManager::CreateImage(const VulkanImageCreateInformat
 
 VulkanImage* VulkanGpuMemoryManager::CreateImage(const VulkanImageCreateInformation& createInformation, const GpuAllocation& requestedAllocation, GpuAllocation& outAllocation)
 {
+	B3D_ASSERT((createInformation.CreateInfo.flags & VK_IMAGE_CREATE_SPARSE_BINDING_BIT) == 0 && "Sparse images have no memory to allocate.");
+
 	VkImage image;
 	const VkResult createResult = vkCreateImage(mDevice.GetLogical(), &createInformation.CreateInfo, gVulkanAllocator, &image);
 	B3D_ASSERT(createResult == VK_SUCCESS);
 	(void)createResult;
-
-	// Sparse images have no memory of their own. Page mappings bind memory to their pages.
-	if((createInformation.CreateInfo.flags & VK_IMAGE_CREATE_SPARSE_BINDING_BIT) != 0)
-	{
-		B3D_ASSERT(!requestedAllocation.HasMemory() && !requestedAllocation.IsPending() && "A sparse image cannot be created at an allocation.");
-		B3D_ASSERT(createInformation.SparseLayout.has_value() && "A sparse image needs its page layout.");
-
-		outAllocation = GpuAllocation();
-		return mDevice.GetResourceManager().Create<VulkanSparseImage>(createInformation, image);
-	}
 
 	VkMemoryRequirements requirements = {};
 	vkGetImageMemoryRequirements(mDevice.GetLogical(), image, &requirements);
@@ -265,6 +257,19 @@ VulkanImage* VulkanGpuMemoryManager::CreateImage(const VulkanImageCreateInformat
 	outAllocation = allocation.Allocation;
 
 	return BindImageToAllocation(createInformation, image, allocation);
+}
+
+VulkanImage* VulkanGpuMemoryManager::CreateSparseImage(const VulkanImageCreateInformation& createInformation, const GpuVirtualTextureLayout& virtualLayout,
+	VkDeviceSize mipTailOffset, VkDeviceSize mipTailStride)
+{
+	B3D_ASSERT((createInformation.CreateInfo.flags & VK_IMAGE_CREATE_SPARSE_BINDING_BIT) != 0 && "Only sparse images can be created without memory.");
+
+	VkImage image;
+	const VkResult createResult = vkCreateImage(mDevice.GetLogical(), &createInformation.CreateInfo, gVulkanAllocator, &image);
+	B3D_ASSERT(createResult == VK_SUCCESS);
+	(void)createResult;
+
+	return mDevice.GetResourceManager().Create<VulkanImage>(createInformation, image, virtualLayout, mipTailOffset, mipTailStride);
 }
 
 VulkanImage* VulkanGpuMemoryManager::BindImageToAllocation(const VulkanImageCreateInformation& createInformation, VkImage image, const VulkanAllocationResult& allocation)

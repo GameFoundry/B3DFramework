@@ -14,7 +14,11 @@ namespace b3d::render
 		B3DFree(mMemory);
 	}
 
-	NullImageResource::NullImageResource(NullResourceManager* owner, const StringView& name, u32 faceCount, u32 mipLevelCount, GpuTextureAspectFlags aspectMask)
+	NullImageResource::NullImageResource(NullResourceManager* owner, const StringView& name, u32 faceCount, u32 mipLevelCount, GpuTextureAspectFlags aspectMask,
+		const GpuVirtualTextureLayout* virtualLayout)
 		: IGpuImageResource(owner, name, faceCount, mipLevelCount, aspectMask)
-	{}
+	{
+		if(virtualLayout != nullptr)
+			SetVirtualLayout(*virtualLayout);
+	}
 } // namespace b3d::render

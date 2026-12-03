@@ -291,7 +291,7 @@ namespace b3d::render
 			{
 				const u32 pageCount = GetGpuPageCount(mTotalSize);
 				const GpuPageTableFlags pageTableFlags = mInformation.Flags.IsSet(GpuBufferFlag::Bindless) ? GpuPageTableFlag::Bindless : GpuPageTableFlag::None;
-				mPageTable = B3DMakeUnique<GpuPageTable>(mDevice, *GetGpuResource(), pageCount, *pagePool, pageTableFlags);
+				mPageTable = B3DMakeUnique<GpuPageTable>(mDevice.GetPageMappingQueue(), *GetGpuResource(), pageCount, *pagePool, pageTableFlags);
 			}
 		}
 
@@ -396,7 +396,7 @@ namespace b3d::render
 		const IGpuResource* const gpuResource = GetGpuResource();
 		if(gpuResource != nullptr && gpuResource->HasQueuedPageMappingAdds())
 		{
-			B3D_LOG(Error, LogRenderBackend, "Mapping the virtual buffer '{0}' while mappings of its pages are queued. Pages committed since may have no memory yet, and accessing them may crash. Use GpuBufferUtility::Write() or Read(), or commit with GpuPageTable::TryCommitImmediately().", mName);
+			B3D_LOG(Error, LogRenderBackend, "Mapping the virtual buffer '{0}' while mappings of its pages are queued. Pages committed since may have no memory yet, and accessing them may crash. Use GpuBufferUtility::Write() or Read(), or commit with GpuPageMappingQueue::TryCommitImmediately().", mName);
 		}
 
 		if(options.IsSet(GpuMapOption::Write))

@@ -17,95 +17,60 @@ using namespace b3d::render;
 namespace
 {
 	/**
-	 * Adds the binds of @p mapping to a sparse image whose page order @p sparseLayout gives. Pages of mip tails become binds of the image's
-	 * opaque mip tail range in @p outOpaqueBinds. Pages of other mip levels become one bind each in @p outImageBinds, since the order in which
-	 * a bind of several sparse blocks assigns its memory to them is implementation-dependent.
+	 * Adds the binds of @p mapping to a sparse image with @p layout. Pages of mip tails become binds of the image's opaque mip tail range in
+	 * @p outOpaqueBinds. Pages of other mip levels become one bind each in @p outImageBinds, since the order in which a bind of several sparse
+	 * blocks assigns its memory to them is implementation-dependent.
 	 */
-	void AddSparseImageBinds(const GpuPageMapping& mapping, const VulkanSparseImageLayout& sparseLayout, FrameVector<VkSparseMemoryBind>& outOpaqueBinds,
-		FrameVector<VkSparseImageMemoryBind>& outImageBinds)
+	void AddSparseImageBinds(const GpuPageMapping& mapping, const GpuVirtualTextureLayout& layout, VkDeviceSize mipTailOffset, VkDeviceSize mipTailStride,
+		FrameVector<VkSparseMemoryBind>& outOpaqueBinds, FrameVector<VkSparseImageMemoryBind>& outImageBinds)
 	{
-		const GpuVirtualTextureLayout& layout = sparseLayout.PageLayout;
 		const VkDeviceMemory memory = mapping.Heap != nullptr ? ToVulkanGpuHeap(mapping.Heap).Memory : VK_NULL_HANDLE;
 		const auto fnGetMemoryOffset = [&mapping](u32 pageIndex)
 		{
 			return mapping.Heap != nullptr ? (VkDeviceSize)(mapping.FirstHeapPageIndex + pageIndex - mapping.Pages.FirstPageIndex) * kGpuPageSize : 0;
 		};
 
-		const u32 sharedTailPageCount = layout.HasSharedTail ? layout.TailPageCount : 0;
-		const u32 layerTailPageCount = layout.HasSharedTail ? 0 : layout.TailPageCount;
-		const u32 endPageIndex = mapping.Pages.GetEndPageIndex();
-
-		u32 pageIndex = mapping.Pages.FirstPageIndex;
-		while(pageIndex < endPageIndex)
+		const Vector3I& tileSize = layout.GetTileSize();
+		for(const GpuVirtualTexturePageRun& run : layout.GetPageRuns(mapping.Pages))
 		{
-			// Pages of a mip tail are consecutive in the opaque range of the image's mip tails
-			VkDeviceSize tailOffset = 0;
-			u32 tailEndPageIndex = 0;
-			if(pageIndex < sharedTailPageCount)
+			if(run.IsTail())
 			{
-				tailOffset = sparseLayout.MipTailOffset + (VkDeviceSize)pageIndex * kGpuPageSize;
-				tailEndPageIndex = sharedTailPageCount;
-			}
-			else
-			{
-				const u32 arrayLayer = (pageIndex - sharedTailPageCount) / layout.PageCountPerLayer;
-				const u32 firstLayerPageIndex = sharedTailPageCount + arrayLayer * layout.PageCountPerLayer;
-				const u32 layerPageIndex = pageIndex - firstLayerPageIndex;
-				if(layerPageIndex < layerTailPageCount)
-				{
-					tailOffset = sparseLayout.MipTailOffset + arrayLayer * sparseLayout.MipTailStride + (VkDeviceSize)layerPageIndex * kGpuPageSize;
-					tailEndPageIndex = firstLayerPageIndex + layerTailPageCount;
-				}
-				else
-				{
-					// Mip levels follow the tail, from the smallest to the largest
-					u32 mipLevel = layout.FirstTailMipLevel - 1;
-					u32 firstMipPageIndex = firstLayerPageIndex + layerTailPageCount;
-					Vector3I tileCount = layout.GetTileCount(mipLevel);
-					while(pageIndex >= firstMipPageIndex + (u32)(tileCount.X * tileCount.Y))
-					{
-						firstMipPageIndex += (u32)(tileCount.X * tileCount.Y);
-						mipLevel--;
-						tileCount = layout.GetTileCount(mipLevel);
-					}
+				const VkDeviceSize layerOffset = run.Type == GpuVirtualTexturePageRunType::LayerTail ? run.ArrayLayer * mipTailStride : 0;
 
-					const u32 mipEndPageIndex = std::min(firstMipPageIndex + (u32)(tileCount.X * tileCount.Y), endPageIndex);
-					const u32 mipWidth = std::max((u32)layout.Size.X >> mipLevel, 1u);
-					const u32 mipHeight = std::max((u32)layout.Size.Y >> mipLevel, 1u);
-					for(; pageIndex < mipEndPageIndex; pageIndex++)
-					{
-						// Tiles are in raster order. Tiles at the right and bottom edges end with the mip level.
-						const u32 tileIndex = pageIndex - firstMipPageIndex;
-						const u32 tileX = (tileIndex % (u32)tileCount.X) * (u32)layout.TileSize.X;
-						const u32 tileY = (tileIndex / (u32)tileCount.X) * (u32)layout.TileSize.Y;
+				VkSparseMemoryBind bind;
+				bind.resourceOffset = mipTailOffset + layerOffset + (VkDeviceSize)run.FirstTileIndex * kGpuPageSize;
+				bind.size = (VkDeviceSize)run.Pages.PageCount * kGpuPageSize;
+				bind.memory = memory;
+				bind.memoryOffset = fnGetMemoryOffset(run.Pages.FirstPageIndex);
+				bind.flags = 0;
 
-						VkSparseImageMemoryBind bind;
-						bind.subresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-						bind.subresource.mipLevel = mipLevel;
-						bind.subresource.arrayLayer = arrayLayer;
-						bind.offset = { (i32)tileX, (i32)tileY, 0 };
-						bind.extent = { std::min((u32)layout.TileSize.X, mipWidth - tileX), std::min((u32)layout.TileSize.Y, mipHeight - tileY), 1 };
-						bind.memory = memory;
-						bind.memoryOffset = fnGetMemoryOffset(pageIndex);
-						bind.flags = 0;
-						outImageBinds.push_back(bind);
-					}
-
-					continue;
-				}
+				outOpaqueBinds.push_back(bind);
+				continue;
 			}
 
-			const u32 tailBindEndPageIndex = std::min(tailEndPageIndex, endPageIndex);
+			const Vector3I mipSize = layout.GetMipSize(run.MipLevel);
+			for(u32 tileOffset = 0; tileOffset < run.Pages.PageCount; tileOffset++)
+			{
+				// Tiles are in raster order. Tiles at the right, bottom and back edges end with the mip level.
+				const Vector3I tile = run.GetTileCoordinate(tileOffset);
+				const Vector3I texelOffset(tile.X * tileSize.X, tile.Y * tileSize.Y, tile.Z * tileSize.Z);
 
-			VkSparseMemoryBind bind;
-			bind.resourceOffset = tailOffset;
-			bind.size = (VkDeviceSize)(tailBindEndPageIndex - pageIndex) * kGpuPageSize;
-			bind.memory = memory;
-			bind.memoryOffset = fnGetMemoryOffset(pageIndex);
-			bind.flags = 0;
-			outOpaqueBinds.push_back(bind);
+				VkSparseImageMemoryBind bind;
+				bind.subresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+				bind.subresource.mipLevel = run.MipLevel;
+				bind.subresource.arrayLayer = run.ArrayLayer;
+				bind.offset = { texelOffset.X, texelOffset.Y, texelOffset.Z };
+				bind.extent = {
+					(u32)std::min(tileSize.X, mipSize.X - texelOffset.X),
+					(u32)std::min(tileSize.Y, mipSize.Y - texelOffset.Y),
+					(u32)std::min(tileSize.Z, mipSize.Z - texelOffset.Z)
+				};
+				bind.memory = memory;
+				bind.memoryOffset = fnGetMemoryOffset(run.Pages.FirstPageIndex + tileOffset);
+				bind.flags = 0;
 
-			pageIndex = tailBindEndPageIndex;
+				outImageBinds.push_back(bind);
+			}
 		}
 	}
 }
@@ -196,11 +161,11 @@ void VulkanGpuPageMappingQueue::QueueMapInternal(TArrayView<const GpuPageMapping
 			if(imageResource != nullptr)
 			{
 				const VulkanImage& image = static_cast<const VulkanImage&>(*imageResource);
-				if(B3D_ENSURE(image.IsSparse()))
+				const GpuVirtualTextureLayout* layout = image.GetVirtualLayout();
+				if(B3D_ENSURE(layout != nullptr))
 				{
-					const VulkanSparseImageLayout& sparseLayout = static_cast<const VulkanSparseImage&>(image).GetSparseLayout();
 					for(u32 mappingIndex = resourceFirstMappingIndex; mappingIndex < resourceEndMappingIndex; mappingIndex++)
-						AddSparseImageBinds(*sortedMappings[mappingIndex], sparseLayout, memoryBinds, imageMemoryBinds);
+						AddSparseImageBinds(*sortedMappings[mappingIndex], *layout, image.GetMipTailOffset(), image.GetMipTailStride(), memoryBinds, imageMemoryBinds);
 				}
 
 				if(memoryBinds.size() > firstMemoryBindIndex)
