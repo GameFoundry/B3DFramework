@@ -193,3 +193,72 @@ render::TextureUtility::Clear(texture, Color::kBlack);
 // Clear specific mip level and array layer
 render::TextureUtility::Clear(texture, Color::kBlue, 2, 0);
 ~~~~~~~~~~~~~
+
+# Virtual textures
+A texture created with @b3d::TextureUsageFlag::Virtual reserves its address range without memory, and gets memory by page through @b3d::GpuDevice::GetPageMappingQueue, passing the texture's @b3d::GpuPageTable returned by @b3d::render::Texture::GetPageTable. Pages are committed, decommitted and flushed the same way as for virtual buffers, see the [virtual buffers](../Low_Level_rendering/gpuBuffers#virtual-buffers) section of the GPU buffers manual. Use virtual textures to stream mip levels: create the texture with its full mip chain, give memory only to the mip levels in use, and limit sampling to them with @b3d::render::Texture::SetResidentMipLevel. The texture keeps its views and bindings as mip levels stream in and out, unlike a texture that is recreated at a new size.
+
+Virtual textures require @b3d::RSC_VIRTUAL_TEXTURES. They must be single sample 2D textures or cubemaps, optionally arrays, in a format the device supports for virtual textures, stored on the GPU and created without initial data. They cannot be render targets, depth-stencil textures, transient or aliased. They can be sampled, written by copies and uploads, written through storage views, and bound as bindless resources. Arrays and cubemaps whose mip chain reaches the mip tail (see below) also require @b3d::GpuVirtualMemoryCapabilities::SupportsMipmappedTextureArrays. Creation logs an error and returns null for textures that don't meet these requirements. The `gpu.VirtualMemory` config variable turns virtual textures off, together with virtual buffers. Without virtual textures, stream mip levels by recreating a regular texture with the new mip count and copying the mip levels it keeps.
+
+~~~~~~~~~~~~~{.cpp}
+TextureCreateInformation createInformation;
+createInformation.Format = PF_BC7;
+createInformation.Width = 4096;
+createInformation.Height = 4096;
+createInformation.MipMapCount = 12;
+createInformation.Usage = TextureUsageFlag::Default | TextureUsageFlag::Virtual;
+
+TShared<render::Texture> texture = gpuDevice->CreateTexture(createInformation);
+
+GpuPageMappingQueue& pageMappingQueue = gpuDevice->GetPageMappingQueue();
+GpuPageTable& pageTable = *texture->GetPageTable();
+const GpuVirtualTextureLayout& layout = *texture->GetVirtualLayout();
+~~~~~~~~~~~~~
+
+## Page layout
+@b3d::render::Texture::GetVirtualLayout returns the @b3d::GpuVirtualTextureLayout that maps pages to mip levels, array layers and tiles. Each mip level is split into tiles of @b3d::GpuVirtualTextureLayout::GetTileSize texels, one page each. Mip levels smaller than a tile, from @b3d::GpuVirtualTextureLayout::GetFirstTailMipLevel on, are packed together into the pages of the mip tail.
+
+Pages are ordered by array layer. Within a layer the tail comes first, followed by the mip levels from the coarsest to the finest, each with its tiles in raster order. Some devices have a single tail for all array layers (@b3d::GpuVirtualTextureLayout::HasSharedTail), which then comes before the first layer. Use these methods to find the pages to commit:
+ - @b3d::GpuVirtualTextureLayout::GetMipLevelPages - Pages of one mip level of one array layer. For a mip level in the tail, the pages of the tail.
+ - @b3d::GpuVirtualTextureLayout::GetMipChainPages - Pages of a mip level and all coarser mip levels of one array layer. A shared tail isn't included, unless the mip level is in the tail.
+ - @b3d::GpuVirtualTextureLayout::GetTailPages - Pages of the tail of an array layer, or of the shared tail.
+ - @b3d::GpuVirtualTextureLayout::GetPageIndex - Page of one tile.
+
+@b3d::GpuVirtualTextureLayout::GetPageRuns splits a range of pages into runs that each cover consecutive tiles of a single mip level, or part of a tail.
+
+## Streaming mip levels in
+A new virtual texture has no memory, and starts sampling at its coarsest mip level. Until its pages are committed and written, sampling it reads zero or undefined values, depending on the device (@b3d::GpuVirtualMemoryCapabilities::ReadsZeroFromUncommittedPages). Stream mip levels in from the coarsest one: commit the pages of the mip level in every array layer, upload its contents, then make it resident with @b3d::render::Texture::SetResidentMipLevel. Every page of the resident mip level and of the coarser ones must be committed, which development builds check. Development builds also check that writes and copies target committed pages, and skip the write otherwise.
+
+~~~~~~~~~~~~~{.cpp}
+// Makes mipLevel resident, once the coarser mip levels are
+const u32 arrayLayerCount = texture->GetProperties().GetFaceCount();
+for(u32 arrayLayer = 0; arrayLayer < arrayLayerCount; arrayLayer++)
+{
+	if(!pageMappingQueue.TryCommit(pageTable, layout.GetMipLevelPages(arrayLayer, mipLevel)))
+		B3D_LOG(Warning, LogRenderer, "Out of GPU memory for mip level {0}.", mipLevel);
+}
+
+pageMappingQueue.Flush();
+
+for(u32 arrayLayer = 0; arrayLayer < arrayLayerCount; arrayLayer++)
+	render::TextureUtility::Write(texture, *mipLevelData[arrayLayer], mipLevel, arrayLayer);
+
+texture->SetResidentMipLevel(mipLevel);
+~~~~~~~~~~~~~
+
+Mip levels in the tail share their pages, so committing one of them commits all of them. Upload every mip level of the tail before making any of them resident.
+
+## What shaders see
+The resident mip level clamps the level of detail of sampling: `Sample`, `SampleLevel`, `SampleGrad` and gathers never read a finer mip level. The mip levels, mip count and dimensions that shaders see stay those of the whole texture. Loads of a texel aren't clamped, so shaders that load from a virtual texture must clamp the mip level themselves, for example to a resident mip level passed in a uniform. Storage views address a single mip level and ignore the resident mip level.
+
+Parameter sets bound after @b3d::render::Texture::SetResidentMipLevel sample with the new level. Bindless slots change at the end of the frame. A view with its own mip range (see @b3d::TextureSurface) is clamped to its last mip level if the resident mip level is past it, and development builds log an error when such a view is bound.
+
+## Streaming mip levels out
+Lower the resident mip level first, then decommit the pages of the mip levels it no longer samples. Both can happen in the same frame: decommitted memory stays mapped until the GPU finishes the frame, so work of the current frame that still samples with the old level, such as through a bindless slot, keeps reading valid data.
+
+~~~~~~~~~~~~~{.cpp}
+// Stops sampling mipLevel, which must be finer than the mip tail
+texture->SetResidentMipLevel(mipLevel + 1);
+
+for(u32 arrayLayer = 0; arrayLayer < arrayLayerCount; arrayLayer++)
+	pageMappingQueue.Decommit(pageTable, layout.GetMipLevelPages(arrayLayer, mipLevel));
+~~~~~~~~~~~~~
