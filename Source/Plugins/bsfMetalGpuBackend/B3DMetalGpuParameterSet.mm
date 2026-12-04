@@ -241,53 +241,50 @@ namespace b3d
 
 			const TArray<MetalArgumentBufferBinding>& bindings = mMetalLayout->GetBindings();
 
-			// Buffers and textures can swap their backing Metal resource under a stable engine-side wrapper
-			// (RecreateInternalBuffer / RecreateInternalTexture on discard writes) without any Set* call firing,
-			// which would leave a stale handle in the argument buffer. Re-check the native handles at every bind.
+			// Buffers and textures can change what the argument buffer must hold without any Set* call: a discard write or a
+			// relocation gives them a new backing Metal resource, and the resident mip level of a virtual texture changes its
+			// sampled view. Their change stamp then differs from the one the element was resolved at. Slots without a resource
+			// are resolved at stamp zero. Samplers and acceleration structures keep their Metal object for their whole life.
 			if (!mBindingsDirty)
 			{
 				for (const MetalArgumentBufferBinding& binding : bindings)
 				{
-					if (binding.Type == GpuParameterType::Sampler)
+					if (binding.Type == GpuParameterType::Sampler || binding.Type == GpuParameterType::AccelerationStructure)
 						continue;
 
 					for (u32 arrayIndex = 0; arrayIndex < binding.ArraySize && !mBindingsDirty; arrayIndex++)
 					{
 						const u32 sequentialResourceIndex = mParameterSetLayout->GetSequentialResourceIndex(binding.Slot, arrayIndex);
 
-						__unsafe_unretained id<MTLResource> nativeHandle = nil;
 						switch (binding.Type)
 						{
 						case GpuParameterType::UniformBuffer:
-							if (auto* buffer = static_cast<MetalGpuBuffer*>(mUniformBufferData[sequentialResourceIndex].Buffer.get()))
-								nativeHandle = buffer->GetMetalBuffer();
+						{
+							const UniformBufferData& data = mUniformBufferData[sequentialResourceIndex];
+							mBindingsDirty = data.ResolvedChangeStamp != (data.Buffer != nullptr ? data.Buffer->GetChangeStamp() : 0);
 							break;
+						}
 						case GpuParameterType::StorageBuffer:
-							if (auto* buffer = static_cast<MetalGpuBuffer*>(mStorageBufferData[sequentialResourceIndex].Buffer.get()))
-								nativeHandle = buffer->GetMetalBuffer();
+						{
+							const StorageBufferData& data = mStorageBufferData[sequentialResourceIndex];
+							mBindingsDirty = data.ResolvedChangeStamp != (data.Buffer != nullptr ? data.Buffer->GetChangeStamp() : 0);
 							break;
+						}
 						case GpuParameterType::SampledTexture:
 						{
-							// The view of a virtual texture also changes with its resident mip level
 							const TextureData& data = mSampledTextureData[sequentialResourceIndex];
-							if (auto* texture = static_cast<MetalTexture*>(data.Texture.get()))
-								nativeHandle = texture->GetPageTable() != nullptr ? texture->GetSampledView(data.Surface) : texture->GetMetalTexture();
+							mBindingsDirty = data.ResolvedChangeStamp != (data.Texture != nullptr ? data.Texture->GetChangeStamp() : 0);
 							break;
 						}
 						case GpuParameterType::StorageTexture:
-							if (auto* texture = static_cast<MetalTexture*>(mStorageTextureData[sequentialResourceIndex].Texture.get()))
-								nativeHandle = texture->GetMetalTexture();
+						{
+							const TextureData& data = mStorageTextureData[sequentialResourceIndex];
+							mBindingsDirty = data.ResolvedChangeStamp != (data.Texture != nullptr ? data.Texture->GetChangeStamp() : 0);
 							break;
-						case GpuParameterType::AccelerationStructure:
-							if (auto* accelerationStructure = static_cast<MetalGpuAccelerationStructure*>(mAccelerationStructures[sequentialResourceIndex].get()))
-								nativeHandle = accelerationStructure->GetMetalResource()->GetMetalHandle();
-							break;
+						}
 						default:
 							break;
 						}
-
-						if (mElements[binding.FirstResourceIndex + arrayIndex].NativeHandle != nativeHandle)
-							mBindingsDirty = true;
 					}
 
 					if (mBindingsDirty)
@@ -358,15 +355,15 @@ namespace b3d
 
 					u64 value = 0;
 					id<MTLResource> resolvedResource = nil;
-					__unsafe_unretained id<MTLResource> nativeHandle = nil;
 					switch (binding.Type)
 					{
 					case GpuParameterType::UniformBuffer:
 					{
-						const UniformBufferData& data = mUniformBufferData[sequentialResourceIndex];
+						UniformBufferData& data = mUniformBufferData[sequentialResourceIndex];
 						auto* buffer = static_cast<MetalGpuBuffer*>(data.Buffer.get());
+
+						data.ResolvedChangeStamp = buffer != nullptr ? buffer->GetChangeStamp() : 0;
 						id<MTLBuffer> metalBuffer = buffer != nullptr ? buffer->GetMetalBuffer() : nil;
-						nativeHandle = metalBuffer;
 
 						if (metalBuffer == nil)
 							metalBuffer = dummyBuffer;
@@ -377,10 +374,12 @@ namespace b3d
 					}
 					case GpuParameterType::StorageBuffer:
 					{
-						const StorageBufferData& data = mStorageBufferData[sequentialResourceIndex];
+						StorageBufferData& data = mStorageBufferData[sequentialResourceIndex];
 						auto* buffer = static_cast<MetalGpuBuffer*>(data.Buffer.get());
+
+						// See the uniform buffer case
+						data.ResolvedChangeStamp = buffer != nullptr ? buffer->GetChangeStamp() : 0;
 						id<MTLBuffer> metalBuffer = buffer != nullptr ? buffer->GetMetalBuffer() : nil;
-						nativeHandle = metalBuffer;
 
 						// Typed buffers are read through a texture buffer view, and structured and byte address buffers through a pointer
 						if (GpuObjectParameterTypeInformation::IsTypedBuffer(binding.ObjectType))
@@ -403,18 +402,16 @@ namespace b3d
 					case GpuParameterType::SampledTexture:
 					case GpuParameterType::StorageTexture:
 					{
-						const TextureData& data = binding.Type == GpuParameterType::SampledTexture ? mSampledTextureData[sequentialResourceIndex] : mStorageTextureData[sequentialResourceIndex];
+						TextureData& data = binding.Type == GpuParameterType::SampledTexture ? mSampledTextureData[sequentialResourceIndex] : mStorageTextureData[sequentialResourceIndex];
 						auto* texture = static_cast<MetalTexture*>(data.Texture.get());
 						const bool isSampled = binding.Type == GpuParameterType::SampledTexture;
 
+						data.ResolvedChangeStamp = texture != nullptr ? texture->GetChangeStamp() : 0;
+
 						id<MTLTexture> view = nil;
 						if (texture != nullptr)
-						{
 							view = isSampled ? texture->GetSampledView(data.Surface) : texture->GetSubresourceView(data.Surface, true);
 
-							// The handle PrepareForBind() compares
-							nativeHandle = isSampled && texture->GetPageTable() != nullptr ? view : texture->GetMetalTexture();
-						}
 						value = view != nil ? MetalUtility::GetArgumentValue(view.gpuResourceID) : 0;
 						resolvedResource = view;
 						break;
@@ -423,7 +420,6 @@ namespace b3d
 					{
 						auto* accelerationStructure = static_cast<MetalGpuAccelerationStructure*>(mAccelerationStructures[sequentialResourceIndex].get());
 						id<MTLAccelerationStructure> metalAccelerationStructure = accelerationStructure != nullptr ? accelerationStructure->GetMetalResource()->GetMetalHandle() : nil;
-						nativeHandle = metalAccelerationStructure;
 
 						// A zero entry reads as a null structure, which rays never hit
 						value = metalAccelerationStructure != nil ? MetalUtility::GetArgumentValue(metalAccelerationStructure.gpuResourceID) : 0;
@@ -446,7 +442,6 @@ namespace b3d
 					}
 
 					ArgumentElement& element = mElements[binding.FirstResourceIndex + arrayIndex];
-					element.NativeHandle = nativeHandle;
 
 					if (element.ResolvedResource != resolvedResource)
 					{

@@ -92,7 +92,7 @@ namespace b3d
 			 * Prepares the set for binding by writing the Metal handles of the bound resources into the argument buffer.
 			 * Called by @c MetalGpuCommandBuffer once per draw / dispatch. Only entries whose value changed are written,
 			 * so identical re-binds across frames are no-ops. When no @c Set* call happened since the last prepare, only
-			 * checks whether any bound buffer or texture swapped its backing Metal resource.
+			 * checks whether any bound buffer or texture changed since it was resolved (see render::Texture::GetChangeStamp()).
 			 *
 			 * If the argument buffer is still bound to a recording or in-flight command buffer, the writes go to a fresh
 			 * copy (copy-on-write) and the generation is bumped, so the command buffer binds the new copy.
@@ -157,13 +157,6 @@ namespace b3d
 				 * Null for samplers, which need no residency. Not retained.
 				 */
 				__unsafe_unretained id<MTLResource> ResolvedResource = nil;
-
-				/**
-				 * Backing @c id<MTLBuffer> / @c id<MTLTexture> of the bound engine resource when it was last resolved.
-				 * Buffers and textures can swap it on a discard write without any @c Set* call, so PrepareForBind
-				 * compares against it to catch that. Compared, never dereferenced.
-				 */
-				__unsafe_unretained id<MTLResource> NativeHandle = nil;
 			};
 
 			MetalGpuDevice& mGpuDevice;
@@ -193,7 +186,7 @@ namespace b3d
 
 			/**
 			 * Set by every @c Set* call. PrepareForBind resolves every element while it is set, and otherwise only
-			 * checks the elements' native handles.
+			 * compares the change stamps of the bound buffers and textures with the ones their elements were resolved at.
 			 */
 			bool mBindingsDirty = true;
 

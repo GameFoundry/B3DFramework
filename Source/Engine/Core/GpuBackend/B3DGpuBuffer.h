@@ -815,6 +815,13 @@ namespace b3d::render
 		 */
 		void Relocate(GpuBuffer& target);
 
+		/**
+		 * Returns a number that changes whenever native descriptors created from the buffer go out of date, which is when its native
+		 * resource is created or replaced. A descriptor is current for as long as the number equals the one read when the descriptor was
+		 * resolved.
+		 */
+		u32 GetChangeStamp() const { return mChangeStamp; }
+
 #if B3D_BUILD_TYPE_DEVELOPMENT
 		/**
 		 * Marks the buffer as unplaced: a transient resource allocator returned it without memory for its next use. Accessing a marked buffer
@@ -881,6 +888,17 @@ namespace b3d::render
 		 */
 		void SetCurrentAllocation(const GpuAllocation& allocation);
 
+		/**
+		 * Changes the change stamp (see GetChangeStamp()) and updates the bindless slots, after the native descriptors created from the
+		 * buffer went out of date. Render thread only, unless it leaves the bindless slots as they are.
+		 *
+		 * @param	flags					What changed. GpuDescriptorChangeFlag::ViewProperties rewrites the bindless slots from their views.
+		 * @param	previousNativeResource	With GpuDescriptorChangeFlag::NativeResource, the native resource that was replaced, if the
+		 *									bindless slots should move from it to the current one. Null leaves the slots as they are, which
+		 *									is only valid for a buffer without bindless slots.
+		 */
+		void NotifyDescriptorsChanged(GpuDescriptorChangeFlags flags, IGpuResource* previousNativeResource = nullptr);
+
 #if B3D_BUILD_TYPE_DEVELOPMENT
 		/** Logs a warning if the offset we're trying to map is currently being used on GPU, or is bound to any command buffer. */
 		void ValidateMap(u32 offset, u32 size, GpuMapOptions options);
@@ -913,6 +931,7 @@ namespace b3d::render
 		u32 mFrameGraphResourceIndex = ~0u; /**< See SetFrameGraphResourceIndex(). */
 		GpuBindlessResourceSlots mBindlessSlots;
 		TUnique<GpuPageTable> mPageTable; /**< See GetPageTable(). */
+		u32 mChangeStamp = 1; /**< See GetChangeStamp(). */
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
 		u32 mFrameGraphId = 0; /**< See SetFrameGraphId(). */

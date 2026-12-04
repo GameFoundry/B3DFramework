@@ -91,6 +91,7 @@ TGpuParameterSet<IsRenderProxy>::TGpuParameterSet(const TShared<GpuPipelineParam
 	{
 		new(&mSampledTextureData[i].Texture) TextureType();
 		new(&mSampledTextureData[i].Surface) TextureSurface(0, 0, 0, 0);
+		mSampledTextureData[i].ResolvedChangeStamp = 0;
 	}
 
 	data += sampledTexturesBufferSize;
@@ -99,6 +100,7 @@ TGpuParameterSet<IsRenderProxy>::TGpuParameterSet(const TShared<GpuPipelineParam
 	{
 		new(&mStorageTextureData[i].Texture) TextureType();
 		new(&mStorageTextureData[i].Surface) TextureSurface(0, 0, 0, 0);
+		mStorageTextureData[i].ResolvedChangeStamp = 0;
 	}
 
 	data += storageTexturesBufferSize;
@@ -723,6 +725,7 @@ void GpuParameterSet::SyncFromCoreObject(const CoreSyncData& data, FrameAllocato
 		{
 			mUniformBufferData[i].Buffer = syncPacket->UniformBuffers[i];
 			mUniformBufferData[i].Offset = syncPacket->UniformBufferOffsets[i];
+			mUniformBufferData[i].ResolvedChangeStamp = kGpuChangeStampUnresolved;
 		}
 	}
 
@@ -732,6 +735,7 @@ void GpuParameterSet::SyncFromCoreObject(const CoreSyncData& data, FrameAllocato
 		{
 			mSampledTextureData[i].Texture = syncPacket->SampledTextures[i];
 			mSampledTextureData[i].Surface = syncPacket->SampledTextureSurfaces[i];
+			mSampledTextureData[i].ResolvedChangeStamp = kGpuChangeStampUnresolved;
 		}
 	}
 
@@ -741,6 +745,7 @@ void GpuParameterSet::SyncFromCoreObject(const CoreSyncData& data, FrameAllocato
 		{
 			mStorageTextureData[i].Texture = syncPacket->StorageTextures[i];
 			mStorageTextureData[i].Surface = syncPacket->StorageTextureSurfaces[i];
+			mStorageTextureData[i].ResolvedChangeStamp = kGpuChangeStampUnresolved;
 		}
 	}
 
@@ -750,6 +755,7 @@ void GpuParameterSet::SyncFromCoreObject(const CoreSyncData& data, FrameAllocato
 		{
 			mStorageBufferData[i].Buffer = syncPacket->StorageBuffers[i];
 			mStorageBufferData[i].View = syncPacket->StorageBufferViews[i];
+			mStorageBufferData[i].ResolvedChangeStamp = kGpuChangeStampUnresolved;
 		}
 	}
 

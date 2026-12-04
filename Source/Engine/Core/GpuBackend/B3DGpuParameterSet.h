@@ -253,6 +253,12 @@ namespace b3d
 		};
 	};
 
+	/**
+	 * Resolved change stamp of a parameter set element whose native descriptor must be resolved again, whatever the change stamp of its
+	 * texture or buffer is. See render::Texture::GetChangeStamp().
+	 */
+	static constexpr u32 kGpuChangeStampUnresolved = ~0u;
+
 	/** Contains functionality common for both main and render thread versions of GpuParameterSet. */
 	class B3D_EXPORT GpuParametersSetBase
 	{
@@ -501,6 +507,7 @@ namespace b3d
 		{
 			TextureType Texture;
 			TextureSurface Surface;
+			u32 ResolvedChangeStamp = 0; /**< Same as UniformBufferData::ResolvedChangeStamp, for Texture. */
 		};
 
 		/** Data for a single bound storage buffer. */
@@ -508,6 +515,7 @@ namespace b3d
 		{
 			BufferType Buffer;
 			GpuBufferViewInformation View; /**< Controls how is the buffer viewed when bound to the pipeline. */
+			u32 ResolvedChangeStamp = 0; /**< Same as UniformBufferData::ResolvedChangeStamp. */
 		};
 
 		/** Data for a single bound uniform buffer. */
@@ -515,6 +523,13 @@ namespace b3d
 		{
 			UniformBufferType Buffer;
 			u32 Offset = 0; /**< Dynamic buffer offset. */
+
+			/**
+			 * Change stamp of Buffer (see render::GpuBuffer::GetChangeStamp()) that the native descriptor of the element was resolved at.
+			 * Zero if it was resolved without a buffer, and kGpuChangeStampUnresolved if it must be resolved again. Maintained by the
+			 * render backends, and unused on the main thread.
+			 */
+			u32 ResolvedChangeStamp = 0;
 		};
 
 		UniformBufferData* mUniformBufferData = nullptr;

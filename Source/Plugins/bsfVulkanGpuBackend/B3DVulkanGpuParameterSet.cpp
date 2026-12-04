@@ -280,7 +280,7 @@ void VulkanGpuParameterSet::Initialize()
 						}
 						else
 						{
-							VulkanGpuBuffer* const buffer = builtinResources.DummyUniformBuffer.get();
+							VulkanGpuBuffer* const buffer = builtinResources.DummyStructuredBuffer.get();
 							bufferInfos[arrayIndex].buffer = buffer->GetVulkanResource()->GetVulkanHandle();
 
 							mBuffers[sequentialResourceIndex + arrayIndex] = bufferInfos[arrayIndex].buffer;
@@ -325,6 +325,9 @@ void VulkanGpuParameterSet::Initialize()
 		}
 	}
 
+	// The first flush or bind writes the descriptors above, even if no Set* call or sync changes the set before it
+	mSetDirty = true;
+
 	GpuParameterSet::Initialize();
 }
 
@@ -346,6 +349,8 @@ bool VulkanGpuParameterSet::SetUniformBuffer(u32 slot,const TShared<GpuBuffer>& 
 	Lock lock(mMutex);
 
 	auto* vulkanUniformBuffer = static_cast<VulkanGpuBuffer*>(uniformBuffer.get());
+
+	const u32 changeStamp = vulkanUniformBuffer != nullptr ? vulkanUniformBuffer->GetChangeStamp() : 0;
 
 	VulkanBuffer* vulkanBuffer;
 	VkDeviceSize bufferSize;
@@ -371,11 +376,13 @@ bool VulkanGpuParameterSet::SetUniformBuffer(u32 slot,const TShared<GpuBuffer>& 
 		vkBuffer = builtinResources.DummyUniformBuffer->GetVulkanResource()->GetVulkanHandle();
 	}
 
-	if(vkBuffer != mUniformBuffers[sequentialResourceIndex])
+	UniformBufferData& data = mUniformBufferData[sequentialResourceIndex];
+	if(vkBuffer != mUniformBuffers[sequentialResourceIndex] || data.ResolvedChangeStamp != changeStamp)
 	{
 		mSetInformation.BufferWriteInfos[usedResourceSequentialIndex].buffer = vkBuffer;
 		mSetInformation.BufferWriteInfos[usedResourceSequentialIndex].range = bufferSize;
 		mUniformBuffers[sequentialResourceIndex] = vkBuffer;
+		data.ResolvedChangeStamp = changeStamp;
 
 		mSetDirty = true;
 	}
@@ -404,6 +411,8 @@ bool VulkanGpuParameterSet::SetSampledTexture(u32 slot, const TShared<Texture>& 
 	Lock lock(mMutex);
 
 	VulkanTexture* vulkanTexture = static_cast<VulkanTexture*>(texture.get());
+
+	const u32 changeStamp = vulkanTexture != nullptr ? vulkanTexture->GetChangeStamp() : 0;
 
 	VulkanImage* vulkanImage;
 	if(vulkanTexture != nullptr)
@@ -438,10 +447,12 @@ bool VulkanGpuParameterSet::SetSampledTexture(u32 slot, const TShared<Texture>& 
 		vkImage = vulkanImage->GetVulkanHandle();
 	}
 
-	if(vkImage != mSampledImages[sequentialResourceIndex] || imageView.Handle != mSetInformation.ImageWriteInfos[usedResourceSequentialIndex].imageView)
+	TextureData& data = mSampledTextureData[sequentialResourceIndex];
+	if(vkImage != mSampledImages[sequentialResourceIndex] || imageView.Handle != mSetInformation.ImageWriteInfos[usedResourceSequentialIndex].imageView || data.ResolvedChangeStamp != changeStamp)
 	{
 		mSetInformation.ImageWriteInfos[usedResourceSequentialIndex].imageView = imageView.Handle;
 		mSampledImages[sequentialResourceIndex] = vkImage;
+		data.ResolvedChangeStamp = changeStamp;
 
 		mSetDirty = true;
 	}
@@ -469,6 +480,8 @@ bool VulkanGpuParameterSet::SetStorageTexture(u32 slot, const TShared<Texture>& 
 	Lock lock(mMutex);
 
 	VulkanTexture* vulkanTexture = static_cast<VulkanTexture*>(texture.get());
+
+	const u32 changeStamp = vulkanTexture != nullptr ? vulkanTexture->GetChangeStamp() : 0;
 
 	VulkanImage* vulkanImage;
 	if(vulkanTexture != nullptr)
@@ -503,10 +516,12 @@ bool VulkanGpuParameterSet::SetStorageTexture(u32 slot, const TShared<Texture>& 
 		vkImage = vulkanImage->GetVulkanHandle();
 	}
 
-	if(vkImage != mStorageImages[sequentialResourceIndex] || imageView.Handle != mSetInformation.ImageWriteInfos[usedResourceSequentialIndex].imageView)
+	TextureData& data = mStorageTextureData[sequentialResourceIndex];
+	if(vkImage != mStorageImages[sequentialResourceIndex] || imageView.Handle != mSetInformation.ImageWriteInfos[usedResourceSequentialIndex].imageView || data.ResolvedChangeStamp != changeStamp)
 	{
 		mSetInformation.ImageWriteInfos[usedResourceSequentialIndex].imageView = imageView.Handle;
 		mStorageImages[sequentialResourceIndex] = vkImage;
+		data.ResolvedChangeStamp = changeStamp;
 
 		mSetDirty = true;
 	}
@@ -534,6 +549,8 @@ bool VulkanGpuParameterSet::SetStorageBuffer(u32 slot, const TShared<GpuBuffer>&
 	Lock lock(mMutex);
 
 	VulkanGpuBuffer* vulkanBuffer = static_cast<VulkanGpuBuffer*>(buffer.get());
+
+	const u32 changeStamp = vulkanBuffer != nullptr ? vulkanBuffer->GetChangeStamp() : 0;
 
 	VulkanBuffer* bufferResource = nullptr;
 	u32 bufferSize = 0;
@@ -591,7 +608,8 @@ bool VulkanGpuParameterSet::SetStorageBuffer(u32 slot, const TShared<GpuBuffer>&
 	else
 		isBufferViewChanged = bufferInfo.offset != bufferOffset || bufferInfo.range != bufferRange;
 
-	if(mBuffers[sequentialResourceIndex] != vkBuffer || isBufferViewChanged)
+	StorageBufferData& data = mStorageBufferData[sequentialResourceIndex];
+	if(mBuffers[sequentialResourceIndex] != vkBuffer || isBufferViewChanged || data.ResolvedChangeStamp != changeStamp)
 	{
 		if(useView)
 		{
@@ -608,6 +626,7 @@ bool VulkanGpuParameterSet::SetStorageBuffer(u32 slot, const TShared<GpuBuffer>&
 		}
 
 		mBuffers[sequentialResourceIndex] = vkBuffer;
+		data.ResolvedChangeStamp = changeStamp;
 		mSetDirty = true;
 	}
 
@@ -704,119 +723,122 @@ void VulkanGpuParameterSet::Flush(TArrayView<const GpuRenderPassAttachmentUsage>
 	B3D_ASSERT(IsOwnedByThisThread() && "Parameter sets can only be flushed on the thread that owns their pool.");
 
 	Lock lock(mMutex);
-	UpdateDescriptors(attachments, true);
+	UpdateDescriptors(attachments, true, nullptr, nullptr);
 }
 
-bool VulkanGpuParameterSet::UpdateDescriptors(TArrayView<const GpuRenderPassAttachmentUsage> attachments, bool canWrite)
+bool VulkanGpuParameterSet::UpdateDescriptors(TArrayView<const GpuRenderPassAttachmentUsage> attachments, bool canWrite, GpuResourceTracker* resourceTracker, TInlineArray<u32, 4>* outDynamicOffsets)
 {
-	if(mSetDirty && !canWrite)
-		return true;
+	VulkanGpuPipelineParameterSetLayout& setLayout = static_cast<VulkanGpuPipelineParameterSetLayout&>(*mParameterSetLayout);
 
-	VulkanGpuPipelineParameterSetLayout& pipelineParameterInformationSet = static_cast<VulkanGpuPipelineParameterSetLayout&>(*mParameterSetLayout);
+	const u32 uniformBufferBindingCount = setLayout.GetBindingCount(GpuParameterType::UniformBuffer);
+	const u32 sampledTextureBindingCount = setLayout.GetBindingCount(GpuParameterType::SampledTexture);
+	const u32 storageTextureBindingCount = setLayout.GetBindingCount(GpuParameterType::StorageTexture);
+	const u32 storageBufferBindingCount = setLayout.GetBindingCount(GpuParameterType::StorageBuffer);
+	const u32 samplerBindingCount = setLayout.GetBindingCount(GpuParameterType::Sampler);
+	const u32 accelerationStructureBindingCount = setLayout.GetBindingCount(GpuParameterType::AccelerationStructure);
 
-	const u32 uniformBufferBindingCount = pipelineParameterInformationSet.GetBindingCount(GpuParameterType::UniformBuffer);
-	const u32 sampledTextureBindingCount = pipelineParameterInformationSet.GetBindingCount(GpuParameterType::SampledTexture);
-	const u32 storageTextureBindingCount = pipelineParameterInformationSet.GetBindingCount(GpuParameterType::StorageTexture);
-	const u32 storageBufferBindingCount = pipelineParameterInformationSet.GetBindingCount(GpuParameterType::StorageBuffer);
-	const u32 samplerBindingCount = pipelineParameterInformationSet.GetBindingCount(GpuParameterType::Sampler);
-	const u32 accelerationStructureBindingCount = pipelineParameterInformationSet.GetBindingCount(GpuParameterType::AccelerationStructure);
+	u32 firstDynamicOffsetIndex = 0;
+	if(outDynamicOffsets != nullptr)
+	{
+		firstDynamicOffsetIndex = (u32)outDynamicOffsets->Size();
+		outDynamicOffsets->Resize(firstDynamicOffsetIndex + setLayout.GetDynamicOffsetCount(), 0);
+	}
 
 	FrameAllocatorScope frameScope;
 
-	// Checks if internal resource handles changed from what was previously written in the descriptor set. This can happen due to resource
-	// writes, as internally the system might find it more performant to discard used resources and create new ones. Without canWrite the
-	// first change found is reported.
+	const VulkanBuiltinResources& builtinResources = mGpuDevice.GetBuiltinResources();
+	const TArrayView<const GpuParameterObjectType> types = setLayout.GetTypes();
+	const TArrayView<const GpuBufferFormat> elementTypes = setLayout.GetElementTypes();
+
+	// Each loop visits every element of one type once. A texture or buffer whose change stamp differs from the one its element was
+	// resolved at has a new native resource or new views, without a Set* call. That happens on discard writes, relocations and resident
+	// mip level changes. Only those elements are resolved again. Slots without a resource reference dummy resources, at stamp zero.
+	// Without canWrite nothing is resolved, and isFlushRequired records that something should have been.
+	bool isFlushRequired = false;
+
 	for(u32 sequentialBindingIndex = 0; sequentialBindingIndex < uniformBufferBindingCount; sequentialBindingIndex++)
 	{
-		const u32 arraySize = pipelineParameterInformationSet.GetArraySize(GpuParameterType::UniformBuffer, sequentialBindingIndex);
-		const u32 slot = pipelineParameterInformationSet.GetSlot(GpuParameterType::UniformBuffer, sequentialBindingIndex);
+		const u32 arraySize = setLayout.GetArraySize(GpuParameterType::UniformBuffer, sequentialBindingIndex);
+		const u32 slot = setLayout.GetSlot(GpuParameterType::UniformBuffer, sequentialBindingIndex);
+		const u32 dynamicOffsetIndex = setLayout.GetDynamicOffsetIndex(slot);
 
 		for(u32 arrayIndex = 0; arrayIndex < arraySize; arrayIndex++)
 		{
-			const u32 sequentialResourceIndex = pipelineParameterInformationSet.GetSequentialResourceIndex(slot, arrayIndex);
-			const u32 usedResourceSequentialIndex = pipelineParameterInformationSet.GetUsedResourceSequentialIndex(slot, arrayIndex);
+			const u32 sequentialResourceIndex = setLayout.GetSequentialResourceIndex(slot, arrayIndex);
+			UniformBufferData& data = mUniformBufferData[sequentialResourceIndex];
+			auto* const buffer = static_cast<VulkanGpuBuffer*>(data.Buffer.get());
 
-			VulkanBuffer* resource = nullptr;
-			VkDeviceSize bufferSize = VK_WHOLE_SIZE;
-			u32 bufferOffset = 0;
+			const u32 changeStamp = buffer != nullptr ? buffer->GetChangeStamp() : 0;
 
-			if(mUniformBufferData[sequentialResourceIndex].Buffer != nullptr)
-			{
-				VulkanGpuBuffer *const element = static_cast<VulkanGpuBuffer*>(mUniformBufferData[sequentialResourceIndex].Buffer.get());
-				resource = element->GetVulkanResource();
-				bufferSize = element->GetSuballocationSize();
-				bufferOffset = mUniformBufferData[sequentialResourceIndex].Offset;
-			}
-
+			VulkanBuffer* resource = buffer != nullptr ? buffer->GetVulkanResource() : nullptr;
+			const u32 bufferOffset = resource != nullptr ? data.Offset : 0;
 			if(resource == nullptr)
-			{
-				const VulkanBuiltinResources& builtinResources = mGpuDevice.GetBuiltinResources();
 				resource = builtinResources.DummyUniformBuffer->GetVulkanResource();
 
-				if(resource == nullptr)
-					continue;
-			}
+			if(resource == nullptr)
+				continue;
 
 			B3D_ASSERT(mUniformBuffers[sequentialResourceIndex] != VK_NULL_HANDLE);
 
-			VkDescriptorBufferInfo& bufferInfo = mSetInformation.BufferWriteInfos[usedResourceSequentialIndex];
-
-			VkBuffer vkBuffer = resource->GetVulkanHandle();
-			if(mUniformBuffers[sequentialResourceIndex] != vkBuffer)
+			VkDescriptorBufferInfo& bufferInfo = mSetInformation.BufferWriteInfos[setLayout.GetUsedResourceSequentialIndex(slot, arrayIndex)];
+			if(data.ResolvedChangeStamp != changeStamp)
 			{
-				if(!canWrite)
-					return true;
+				if(canWrite)
+				{
+					const VkBuffer vkBuffer = resource->GetVulkanHandle();
+					mUniformBuffers[sequentialResourceIndex] = vkBuffer;
+					bufferInfo.buffer = vkBuffer;
+					bufferInfo.range = buffer != nullptr ? (VkDeviceSize)buffer->GetSuballocationSize() : VK_WHOLE_SIZE;
+					data.ResolvedChangeStamp = changeStamp;
 
-				mUniformBuffers[sequentialResourceIndex] = vkBuffer;
-				bufferInfo.buffer = vkBuffer;
-				bufferInfo.range = bufferSize;
-
-				mSetDirty = true;
+					mSetDirty = true;
+				}
+				else
+					isFlushRequired = true;
 			}
 
 			// Dynamic-offset buffers keep the offset out of the descriptor so it can change without a set rewrite
-			if(pipelineParameterInformationSet.GetDynamicOffsetIndex(slot) == ~0u && bufferInfo.offset != bufferOffset)
+			if(dynamicOffsetIndex == ~0u && bufferInfo.offset != bufferOffset)
 			{
-				if(!canWrite)
-					return true;
+				if(canWrite)
+				{
+					bufferInfo.offset = bufferOffset;
+					mSetDirty = true;
+				}
+				else
+					isFlushRequired = true;
+			}
 
-				bufferInfo.offset = bufferOffset;
-				mSetDirty = true;
+			if(resourceTracker != nullptr)
+			{
+				resourceTracker->TrackBufferUsage(resource, GpuAccessFlag::Read, bufferOffset);
+
+				if(dynamicOffsetIndex != ~0u && outDynamicOffsets != nullptr)
+					(*outDynamicOffsets)[firstDynamicOffsetIndex + dynamicOffsetIndex] = bufferOffset;
 			}
 		}
 	}
 
 	for(u32 sequentialBindingIndex = 0; sequentialBindingIndex < storageBufferBindingCount; sequentialBindingIndex++)
 	{
-		const u32 arraySize = pipelineParameterInformationSet.GetArraySize(GpuParameterType::StorageBuffer, sequentialBindingIndex);
-		const u32 slot = pipelineParameterInformationSet.GetSlot(GpuParameterType::StorageBuffer, sequentialBindingIndex);
+		const u32 arraySize = setLayout.GetArraySize(GpuParameterType::StorageBuffer, sequentialBindingIndex);
+		const u32 slot = setLayout.GetSlot(GpuParameterType::StorageBuffer, sequentialBindingIndex);
 
+		const u32 usedBindingSequentialIndex = setLayout.GetUsedBindingSequentialIndex(slot);
+		const GpuParameterObjectType type = types[usedBindingSequentialIndex];
+		const bool isReadWrite = GpuObjectParameterTypeInformation::IsReadWriteBuffer(type);
 		for(u32 arrayIndex = 0; arrayIndex < arraySize; ++arrayIndex)
 		{
-			const u32 sequentialResourceIndex = pipelineParameterInformationSet.GetSequentialResourceIndex(slot, arrayIndex);
-			const u32 usedBindingSequentialIndex = pipelineParameterInformationSet.GetUsedBindingSequentialIndex(slot);
-			const u32 usedResourceSequentialIndex = pipelineParameterInformationSet.GetUsedResourceSequentialIndex(slot, arrayIndex);
+			const u32 sequentialResourceIndex = setLayout.GetSequentialResourceIndex(slot, arrayIndex);
+			StorageBufferData& data = mStorageBufferData[sequentialResourceIndex];
+			auto* const buffer = static_cast<VulkanGpuBuffer*>(data.Buffer.get());
 
-			TArrayView<const GpuParameterObjectType> types = pipelineParameterInformationSet.GetTypes();
-			GpuParameterObjectType type = types[usedBindingSequentialIndex];
+			const u32 changeStamp = buffer != nullptr ? buffer->GetChangeStamp() : 0;
 
-			VulkanBuffer* resource = nullptr;
-			VkDeviceSize bufferSize = VK_WHOLE_SIZE;
-			u32 bufferOffset = 0;
-
-			if(mStorageBufferData[sequentialResourceIndex].Buffer != nullptr)
-			{
-				auto* element = static_cast<VulkanGpuBuffer*>(mStorageBufferData[sequentialResourceIndex].Buffer.get());
-				resource = element->GetVulkanResource();
-
-				bufferSize = element->GetSuballocationSize();
-				bufferOffset = mStorageBufferData[sequentialResourceIndex].View.Offset;
-			}
-
+			VulkanBuffer* resource = buffer != nullptr ? buffer->GetVulkanResource() : nullptr;
+			const u32 bufferOffset = resource != nullptr ? data.View.Offset : 0;
 			if(resource == nullptr)
 			{
-				const VulkanBuiltinResources& builtinResources = mGpuDevice.GetBuiltinResources();
-
 				switch(type)
 				{
 				case GPOT_TYPED_BUFFER:
@@ -841,255 +863,296 @@ bool VulkanGpuParameterSet::UpdateDescriptors(TArrayView<const GpuRenderPassAtta
 
 			B3D_ASSERT(mBuffers[sequentialResourceIndex] != VK_NULL_HANDLE);
 
-			VkBuffer vkBuffer = resource->GetVulkanHandle();
-			if(mBuffers[sequentialResourceIndex] != vkBuffer)
+			if(data.ResolvedChangeStamp != changeStamp)
 			{
-				if(!canWrite)
-					return true;
-
-				mBuffers[sequentialResourceIndex] = vkBuffer;
-
-				VkBufferView view = VK_NULL_HANDLE;
-				if(GpuObjectParameterTypeInformation::IsTypedBuffer(type))
+				if(canWrite)
 				{
-					if(mStorageBufferData[sequentialResourceIndex].Buffer != nullptr)
+					const u32 usedResourceSequentialIndex = setLayout.GetUsedResourceSequentialIndex(slot, arrayIndex);
+					const VkBuffer vkBuffer = resource->GetVulkanHandle();
+					mBuffers[sequentialResourceIndex] = vkBuffer;
+
+					VkBufferView view = VK_NULL_HANDLE;
+					if(GpuObjectParameterTypeInformation::IsTypedBuffer(type))
 					{
-						auto* element = static_cast<VulkanGpuBuffer*>(mStorageBufferData[sequentialResourceIndex].Buffer.get());
-						view = element->GetOrCreateView(mStorageBufferData[sequentialResourceIndex].View.Format);
+						if(buffer != nullptr)
+							view = buffer->GetOrCreateView(data.View.Format);
+						else
+							view = resource->GetOrCreateView(VulkanUtility::GetBufferFormat(elementTypes[usedBindingSequentialIndex]));
 					}
-					else
+
+					if(view != VK_NULL_HANDLE)
 					{
-						TArrayView<const GpuBufferFormat> elementTypes = pipelineParameterInformationSet.GetElementTypes();
-						view = resource->GetOrCreateView(VulkanUtility::GetBufferFormat(elementTypes[usedBindingSequentialIndex]));
+						mSetInformation.BufferViews[usedResourceSequentialIndex] = view;
+						mSetInformation.WriteSetInfos[usedBindingSequentialIndex].pTexelBufferView = &mSetInformation.BufferViews[usedResourceSequentialIndex];
 					}
-				}
+					else // Structured storage buffer
+					{
+						// The view's own range, as SetStorageBuffer() writes it
+						VkDeviceSize bufferRange = VK_WHOLE_SIZE;
+						if(buffer != nullptr)
+							bufferRange = data.View.Range == 0 ? buffer->GetSuballocationSize() : data.View.Range;
 
-				if(view)
-				{
-					const u32 usedResourceSequentialFirstArrayEntryIndex = pipelineParameterInformationSet.GetUsedResourceSequentialIndex(slot, arrayIndex);
+						VkDescriptorBufferInfo& bufferInfo = mSetInformation.BufferWriteInfos[usedResourceSequentialIndex];
+						bufferInfo.buffer = vkBuffer;
+						bufferInfo.offset = bufferOffset;
+						bufferInfo.range = bufferRange;
+						mSetInformation.WriteSetInfos[usedBindingSequentialIndex].pTexelBufferView = nullptr;
+					}
 
-					mSetInformation.BufferViews[usedResourceSequentialIndex] = view;
-					mSetInformation.WriteSetInfos[usedBindingSequentialIndex].pTexelBufferView = &mSetInformation.BufferViews[usedResourceSequentialFirstArrayEntryIndex];
+					data.ResolvedChangeStamp = changeStamp;
+					mSetDirty = true;
 				}
-				else // Structured storage buffer
-				{
-					mSetInformation.BufferWriteInfos[usedResourceSequentialIndex].buffer = vkBuffer;
-					mSetInformation.BufferWriteInfos[usedResourceSequentialIndex].offset = bufferOffset;
-					mSetInformation.BufferWriteInfos[usedResourceSequentialIndex].range = bufferSize;
-					mSetInformation.WriteSetInfos[usedBindingSequentialIndex].pTexelBufferView = nullptr;
-				}
-
-				mSetDirty = true;
+				else
+					isFlushRequired = true;
 			}
+
+			if(resourceTracker != nullptr)
+				resourceTracker->TrackBufferUsage(resource, isReadWrite ? GpuAccessFlag::Read | GpuAccessFlag::Write : GpuAccessFlags(GpuAccessFlag::Read), bufferOffset);
 		}
 	}
 
+	// A sync from the main thread object replaces sampler states without a Set* call, so sampler handles are compared. A sampler state
+	// keeps its native sampler for its whole life, so the handle identifies it.
 	for(u32 sequentialBindingIndex = 0; sequentialBindingIndex < samplerBindingCount; sequentialBindingIndex++)
 	{
-		const u32 arraySize = pipelineParameterInformationSet.GetArraySize(GpuParameterType::Sampler, sequentialBindingIndex);
-		const u32 slot = pipelineParameterInformationSet.GetSlot(GpuParameterType::Sampler, sequentialBindingIndex);
+		const u32 arraySize = setLayout.GetArraySize(GpuParameterType::Sampler, sequentialBindingIndex);
+		const u32 slot = setLayout.GetSlot(GpuParameterType::Sampler, sequentialBindingIndex);
 
 		for(u32 arrayIndex = 0; arrayIndex < arraySize; arrayIndex++)
 		{
-			const u32 sequentialResourceIndex = pipelineParameterInformationSet.GetSequentialResourceIndex(slot, arrayIndex);
-
+			const u32 sequentialResourceIndex = setLayout.GetSequentialResourceIndex(slot, arrayIndex);
 			if(mSamplerStates[sequentialResourceIndex] == nullptr)
 				continue;
 
-			VulkanSamplerState* element = static_cast<VulkanSamplerState*>(mSamplerStates[sequentialResourceIndex].get());
-			VulkanSampler* resource = element->GetVulkanResource();
+			VulkanSampler* resource = static_cast<VulkanSamplerState*>(mSamplerStates[sequentialResourceIndex].get())->GetVulkanResource();
 			if(resource == nullptr)
 				continue;
 
 			B3D_ASSERT(mSamplers[sequentialResourceIndex] != VK_NULL_HANDLE);
 
-			VkSampler vkSampler = resource->GetVulkanHandle();
+			const VkSampler vkSampler = resource->GetVulkanHandle();
 			if(mSamplers[sequentialResourceIndex] != vkSampler)
 			{
-				if(!canWrite)
-					return true;
+				if(canWrite)
+				{
+					mSamplers[sequentialResourceIndex] = vkSampler;
+					mSetInformation.ImageWriteInfos[setLayout.GetUsedResourceSequentialIndex(slot, arrayIndex)].sampler = vkSampler;
+					mSetDirty = true;
+				}
+				else
+					isFlushRequired = true;
+			}
 
-				mSamplers[sequentialResourceIndex] = vkSampler;
+			if(resourceTracker != nullptr)
+				resourceTracker->TrackResourceUsage(resource, GpuAccessFlag::Read);
+		}
+	}
 
-				const u32 usedResourceSequentialIndex = pipelineParameterInformationSet.GetUsedResourceSequentialIndex(slot, arrayIndex);
-				mSetInformation.ImageWriteInfos[usedResourceSequentialIndex].sampler = vkSampler;
+	// Acceleration structures keep their native object for their whole life, so their descriptors only change in Set* calls
+	if(resourceTracker != nullptr)
+	{
+		// Bottom levels a top level references are kept alive by the top level itself (see GpuAccelerationStructure)
+		for(u32 sequentialBindingIndex = 0; sequentialBindingIndex < accelerationStructureBindingCount; sequentialBindingIndex++)
+		{
+			const u32 arraySize = setLayout.GetArraySize(GpuParameterType::AccelerationStructure, sequentialBindingIndex);
+			const u32 slot = setLayout.GetSlot(GpuParameterType::AccelerationStructure, sequentialBindingIndex);
 
-				mSetDirty = true;
+			for(u32 arrayIndex = 0; arrayIndex < arraySize; arrayIndex++)
+			{
+				const TShared<GpuAccelerationStructure> accelerationStructure = GetAccelerationStructure(slot, arrayIndex);
+				if(accelerationStructure != nullptr)
+					resourceTracker->TrackResourceUsage(static_cast<VulkanGpuAccelerationStructure&>(*accelerationStructure).GetVulkanResource(), GpuAccessFlag::Read);
 			}
 		}
 	}
 
 	for(u32 sequentialBindingIndex = 0; sequentialBindingIndex < storageTextureBindingCount; sequentialBindingIndex++)
 	{
-		const u32 arraySize = pipelineParameterInformationSet.GetArraySize(GpuParameterType::StorageTexture, sequentialBindingIndex);
-		const u32 slot = pipelineParameterInformationSet.GetSlot(GpuParameterType::StorageTexture, sequentialBindingIndex);
+		const u32 arraySize = setLayout.GetArraySize(GpuParameterType::StorageTexture, sequentialBindingIndex);
+		const u32 slot = setLayout.GetSlot(GpuParameterType::StorageTexture, sequentialBindingIndex);
 
-		const u32 usedBindingSequentialIndex = pipelineParameterInformationSet.GetUsedBindingSequentialIndex(slot);
+		const u32 usedBindingSequentialIndex = setLayout.GetUsedBindingSequentialIndex(slot);
+		const GpuParameterObjectType objectType = types[usedBindingSequentialIndex];
 		for(u32 arrayIndex = 0; arrayIndex < arraySize; arrayIndex++)
 		{
-			const u32 sequentialResourceIndex = pipelineParameterInformationSet.GetSequentialResourceIndex(slot, arrayIndex);
+			const u32 sequentialResourceIndex = setLayout.GetSequentialResourceIndex(slot, arrayIndex);
+			TextureData& data = mStorageTextureData[sequentialResourceIndex];
+			auto* const texture = static_cast<VulkanTexture*>(data.Texture.get());
 
-			VulkanImage* vulkanImage = nullptr;
-			TextureSurface surface = mStorageTextureData[sequentialResourceIndex].Surface;
-			if(mStorageTextureData[sequentialResourceIndex].Texture != nullptr)
+			const u32 changeStamp = texture != nullptr ? texture->GetChangeStamp() : 0;
+			VulkanImage* const textureImage = texture != nullptr ? texture->GetVulkanResource() : nullptr;
+
+			if(data.ResolvedChangeStamp != changeStamp)
 			{
-				auto* element = static_cast<VulkanTexture*>(mStorageTextureData[sequentialResourceIndex].Texture.get());
-				vulkanImage = element->GetVulkanResource();
-				surface = element->GetProperties().ResolveSurface(surface, true);
+				if(canWrite)
+				{
+					// A view that doesn't fit the shader is replaced by the view of a dummy texture
+					VulkanImage* viewImage = textureImage;
+					VulkanImageView imageView;
+					if(viewImage != nullptr)
+					{
+						imageView = viewImage->GetView(texture->GetProperties().ResolveSurface(data.Surface, true), false);
+
+						if(!EnsureImageViewValidForShader(imageView, objectType))
+							viewImage = nullptr;
+					}
+
+					if(viewImage == nullptr)
+					{
+						viewImage = static_cast<VulkanTextureManager&>(TextureManager::Instance()).GetDummyTexture(objectType)->GetVulkanResource();
+						if(viewImage != nullptr)
+							imageView = viewImage->GetView(VulkanTextureManager::GetDummyViewFormat(elementTypes[usedBindingSequentialIndex]), false);
+					}
+
+					if(viewImage != nullptr)
+					{
+						mStorageImages[sequentialResourceIndex] = viewImage->GetVulkanHandle();
+						mSetInformation.ImageWriteInfos[setLayout.GetUsedResourceSequentialIndex(slot, arrayIndex)].imageView = imageView.Handle;
+
+						mSetDirty = true;
+					}
+
+					data.ResolvedChangeStamp = changeStamp;
+				}
+				else
+					isFlushRequired = true;
 			}
 
-			const TArrayView<const GpuParameterObjectType> types = pipelineParameterInformationSet.GetTypes();
-			const GpuParameterObjectType objectType = types[usedBindingSequentialIndex];
+			if(resourceTracker == nullptr)
+				continue;
 
-			VulkanImageView imageView;
-			if(vulkanImage != nullptr)
+			// Images are tracked over the subresources their views select. Slots without a texture read a dummy texture.
+			VulkanImage* trackedImage = textureImage;
+			if(trackedImage == nullptr)
 			{
-				imageView = vulkanImage->GetView(surface, false);
-
-				if(!EnsureImageViewValidForShader(imageView, objectType))
-					vulkanImage = nullptr;
-			}
-
-			if(vulkanImage == nullptr)
-			{
-				auto& vkTexManager = static_cast<VulkanTextureManager&>(TextureManager::Instance());
-
-				vulkanImage = vkTexManager.GetDummyTexture(objectType)->GetVulkanResource();
-
-				if(vulkanImage == nullptr)
+				trackedImage = static_cast<VulkanTextureManager&>(TextureManager::Instance()).GetDummyTexture(objectType)->GetVulkanResource();
+				if(trackedImage == nullptr)
 					continue;
-
-				const TArrayView<const GpuBufferFormat> elementTypes = pipelineParameterInformationSet.GetElementTypes();
-				const VkFormat format = VulkanTextureManager::GetDummyViewFormat(elementTypes[usedBindingSequentialIndex]);
-
-				imageView = vulkanImage->GetView(format, false);
 			}
 
-			B3D_ASSERT(mStorageImages[sequentialResourceIndex] != VK_NULL_HANDLE);
-
-			VkImage vkImage = vulkanImage->GetVulkanHandle();
-			if(mStorageImages[sequentialResourceIndex] != vkImage)
-			{
-				if(!canWrite)
-					return true;
-
-				mStorageImages[sequentialResourceIndex] = vkImage;
-
-				const u32 usedResourceSequentialIndex = pipelineParameterInformationSet.GetUsedResourceSequentialIndex(slot, arrayIndex);
-				mSetInformation.ImageWriteInfos[usedResourceSequentialIndex].imageView = imageView.Handle;
-
-				mSetDirty = true;
-			}
+			if(!resourceTracker->TrackShaderImageUsage(trackedImage, trackedImage->GetRange(data.Surface), GpuAccessFlag::Read | GpuAccessFlag::Write))
+				return false;
 		}
 	}
 
 	for(u32 sequentialBindingIndex = 0; sequentialBindingIndex < sampledTextureBindingCount; sequentialBindingIndex++)
 	{
-		const u32 arraySize = pipelineParameterInformationSet.GetArraySize(GpuParameterType::SampledTexture, sequentialBindingIndex);
-		const u32 slot = pipelineParameterInformationSet.GetSlot(GpuParameterType::SampledTexture, sequentialBindingIndex);
+		const u32 arraySize = setLayout.GetArraySize(GpuParameterType::SampledTexture, sequentialBindingIndex);
+		const u32 slot = setLayout.GetSlot(GpuParameterType::SampledTexture, sequentialBindingIndex);
 
-		const u32 usedBindingSequentialIndex = pipelineParameterInformationSet.GetUsedBindingSequentialIndex(slot);
-
+		const u32 usedBindingSequentialIndex = setLayout.GetUsedBindingSequentialIndex(slot);
+		const GpuParameterObjectType objectType = types[usedBindingSequentialIndex];
 		for(u32 arrayIndex = 0; arrayIndex < arraySize; arrayIndex++)
 		{
-			const u32 sequentialResourceIndex = pipelineParameterInformationSet.GetSequentialResourceIndex(slot, arrayIndex);
-			const u32 usedResourceSequentialIndex = pipelineParameterInformationSet.GetUsedResourceSequentialIndex(slot, arrayIndex);
+			const u32 sequentialResourceIndex = setLayout.GetSequentialResourceIndex(slot, arrayIndex);
+			TextureData& data = mSampledTextureData[sequentialResourceIndex];
+			auto* const texture = static_cast<VulkanTexture*>(data.Texture.get());
 
-			VulkanTexture* element = static_cast<VulkanTexture*>(mSampledTextureData[sequentialResourceIndex].Texture.get());
-			VulkanImage* vulkanImage = nullptr;
-			GpuImageLayout gpuLayout = GpuImageLayout::ShaderReadOnly;
-			if(element != nullptr)
+			const u32 changeStamp = texture != nullptr ? texture->GetChangeStamp() : 0;
+			VulkanImage* const textureImage = texture != nullptr ? texture->GetVulkanResource() : nullptr;
+
+			VkDescriptorImageInfo& imageInfo = mSetInformation.ImageWriteInfos[setLayout.GetUsedResourceSequentialIndex(slot, arrayIndex)];
+			if(data.ResolvedChangeStamp != changeStamp)
 			{
-				vulkanImage = element->GetVulkanResource();
-				gpuLayout = element->UsesGeneralLayout() ? GpuImageLayout::General : GpuImageLayout::ShaderReadOnly;
+				if(canWrite)
+				{
+					// A view that doesn't fit the shader is replaced by the view of a dummy texture
+					VulkanImage* viewImage = textureImage;
+					VulkanImageView imageView;
+					if(viewImage != nullptr)
+					{
+						imageView = texture->GetSampledView(data.Surface);
+
+						if(!EnsureImageViewValidForShader(imageView, objectType))
+							viewImage = nullptr;
+					}
+
+					if(viewImage == nullptr)
+					{
+						viewImage = static_cast<VulkanTextureManager&>(TextureManager::Instance()).GetDummyTexture(objectType)->GetVulkanResource();
+						if(viewImage != nullptr)
+							imageView = viewImage->GetView(VulkanTextureManager::GetDummyViewFormat(elementTypes[usedBindingSequentialIndex]), false);
+					}
+
+					if(viewImage != nullptr)
+					{
+						mSampledImages[sequentialResourceIndex] = viewImage->GetVulkanHandle();
+						imageInfo.imageView = imageView.Handle;
+
+						mSetDirty = true;
+					}
+
+					data.ResolvedChangeStamp = changeStamp;
+				}
+				else
+					isFlushRequired = true;
 			}
 
-			const TextureSurface& surface = mSampledTextureData[sequentialResourceIndex].Surface;
-			const TArrayView<const GpuParameterObjectType> types = pipelineParameterInformationSet.GetTypes();
-			const GpuParameterObjectType objectType = types[usedBindingSequentialIndex];
-
-			VulkanImageView imageView;
-			if(vulkanImage != nullptr)
+			// Images are tracked over the subresources their views select. Slots without a texture read a dummy texture.
+			VulkanImage* trackedImage = textureImage;
+			if(trackedImage == nullptr)
 			{
-				imageView = element->GetSampledView(surface);
-
-				if(!EnsureImageViewValidForShader(imageView, objectType))
-					vulkanImage = nullptr;
-			}
-
-			if(vulkanImage == nullptr)
-			{
-				auto& vkTexManager = static_cast<VulkanTextureManager&>(TextureManager::Instance());
-
-				vulkanImage = vkTexManager.GetDummyTexture(objectType)->GetVulkanResource();
-				gpuLayout = GpuImageLayout::ShaderReadOnly;
-
-				if(vulkanImage == nullptr)
+				trackedImage = static_cast<VulkanTextureManager&>(TextureManager::Instance()).GetDummyTexture(objectType)->GetVulkanResource();
+				if(trackedImage == nullptr)
 					continue;
-
-				const TArrayView<const GpuBufferFormat> elementTypes = pipelineParameterInformationSet.GetElementTypes();
-				const VkFormat format = VulkanTextureManager::GetDummyViewFormat(elementTypes[usedBindingSequentialIndex]);
-
-				imageView = vulkanImage->GetView(format, false);
 			}
 
-			GpuTextureSubresourceRange range = vulkanImage->GetRange(surface);
+			B3D_ASSERT(mSampledImages[sequentialResourceIndex] != VK_NULL_HANDLE);
+
+			GpuTextureSubresourceRange range = trackedImage->GetRange(data.Surface);
 			// GetRange() reports resource aspects, while sampled depth-stencil views select only the depth plane.
 			if(range.AspectMask.IsSet(GpuTextureAspectFlag::Depth))
 				range.AspectMask = GpuTextureAspectFlag::Depth;
 
-			const GpuImageLayout resolvedLayout = GpuBackendUtility::ResolveShaderImageLayout(attachments, vulkanImage, range, gpuLayout);
-
-			B3D_ASSERT(mSampledImages[sequentialResourceIndex] != VK_NULL_HANDLE);
-
-			VkDescriptorImageInfo& imageInfo = mSetInformation.ImageWriteInfos[usedResourceSequentialIndex];
-
-			// The view changes without the image when the resident mip level of a virtual texture changes
-			VkImage vkImage = vulkanImage->GetVulkanHandle();
-			const VkImageLayout vkImageLayout = VulkanUtility::ToVkImageLayout(resolvedLayout);
-			if(mSampledImages[sequentialResourceIndex] != vkImage || imageInfo.imageView != imageView.Handle || imageInfo.imageLayout != vkImageLayout)
+			// The change stamp doesn't cover the layout: an image that is an attachment of the render pass is read in the layout of the
+			// attachment, so the layout is resolved on every bind. A descriptor that references a dummy texture reads it as shader read only.
+			GpuImageLayout layout = GpuImageLayout::ShaderReadOnly;
+			if(textureImage != nullptr && mSampledImages[sequentialResourceIndex] == textureImage->GetVulkanHandle())
 			{
-				if(!canWrite)
-					return true;
-
-				mSampledImages[sequentialResourceIndex] = vkImage;
-				imageInfo.imageView = imageView.Handle;
-				imageInfo.imageLayout = vkImageLayout;
-
-				mSetDirty = true;
+				const GpuImageLayout restingLayout = texture->UsesGeneralLayout() ? GpuImageLayout::General : GpuImageLayout::ShaderReadOnly;
+				layout = GpuBackendUtility::ResolveShaderImageLayout(attachments, textureImage, range, restingLayout);
 			}
+
+			const VkImageLayout vkImageLayout = VulkanUtility::ToVkImageLayout(layout);
+			if(imageInfo.imageLayout != vkImageLayout)
+			{
+				if(canWrite)
+				{
+					imageInfo.imageLayout = vkImageLayout;
+					mSetDirty = true;
+				}
+				else
+					isFlushRequired = true;
+			}
+
+			if(resourceTracker != nullptr && !resourceTracker->TrackShaderImageUsage(trackedImage, range, GpuAccessFlag::Read))
+				return false;
 		}
 	}
 
-	for(u32 sequentialBindingIndex = 0; sequentialBindingIndex < accelerationStructureBindingCount; sequentialBindingIndex++)
+	if(!canWrite)
 	{
-		const u32 arraySize = pipelineParameterInformationSet.GetArraySize(GpuParameterType::AccelerationStructure, sequentialBindingIndex);
-		const u32 slot = pipelineParameterInformationSet.GetSlot(GpuParameterType::AccelerationStructure, sequentialBindingIndex);
-
-		for(u32 arrayIndex = 0; arrayIndex < arraySize; arrayIndex++)
+#if B3D_BUILD_TYPE_DEVELOPMENT
+		if(isFlushRequired || mSetDirty)
 		{
-			const u32 sequentialResourceIndex = pipelineParameterInformationSet.GetSequentialResourceIndex(slot, arrayIndex);
-
-			const VkAccelerationStructureKHR handle = GetAccelerationStructureHandle(GetAccelerationStructure(slot, arrayIndex));
-			if(mAccelerationStructures[sequentialResourceIndex] != handle)
-			{
-				if(!canWrite)
-					return true;
-
-				mAccelerationStructures[sequentialResourceIndex] = handle;
-				mSetDirty = true;
-			}
+			B3D_LOG(Error, LogRenderBackend, "Parameter set {0} is bound on a thread that does not own it, but was not flushed for the bind. Flush it with "
+				"GpuParameterSet::Flush() on the owner thread first, for the render pass it is bound in.", GetSet());
 		}
+#else
+		(void)isFlushRequired;
+#endif
+
+		return true;
 	}
 
 	if(!mSetDirty)
-		return false;
+		return true;
 
 	// If current set is bound, allocate new from pool
 	if(mSetInformation.DescriptorSet->IsBound())
 	{
 		VulkanGpuParameterSetPool* vulkanPool = static_cast<VulkanGpuParameterSetPool*>(mOwnerPool);
-		VulkanDescriptorLayout* layout = pipelineParameterInformationSet.GetLayout();
+		VulkanDescriptorLayout* layout = setLayout.GetLayout();
 
 		VulkanDescriptorSet* oldSet = mSetInformation.DescriptorSet;
 		VulkanDescriptorSet* newSet = vulkanPool->AllocateDescriptorSet(layout->GetVulkanHandle());
@@ -1117,171 +1180,10 @@ bool VulkanGpuParameterSet::UpdateDescriptors(TArrayView<const GpuRenderPassAtta
 
 bool VulkanGpuParameterSet::PrepareForBind(GpuResourceTracker& resourceTracker, TInlineArray<u32, 4>& outDynamicOffsets, VkDescriptorSet& outSet)
 {
-	VulkanGpuPipelineParameterSetLayout& pipelineParameterInformationSet = static_cast<VulkanGpuPipelineParameterSetLayout&>(*mParameterSetLayout);
-
-	const u32 uniformBufferBindingCount = pipelineParameterInformationSet.GetBindingCount(GpuParameterType::UniformBuffer);
-	const u32 sampledTextureBindingCount = pipelineParameterInformationSet.GetBindingCount(GpuParameterType::SampledTexture);
-	const u32 storageTextureBindingCount = pipelineParameterInformationSet.GetBindingCount(GpuParameterType::StorageTexture);
-	const u32 storageBufferBindingCount = pipelineParameterInformationSet.GetBindingCount(GpuParameterType::StorageBuffer);
-	const u32 samplerBindingCount = pipelineParameterInformationSet.GetBindingCount(GpuParameterType::Sampler);
-	const u32 accelerationStructureBindingCount = pipelineParameterInformationSet.GetBindingCount(GpuParameterType::AccelerationStructure);
-
-	const u32 firstDynamicOffset = (u32)outDynamicOffsets.Size();
-	outDynamicOffsets.Resize(firstDynamicOffset + pipelineParameterInformationSet.GetDynamicOffsetCount(), 0);
-
 	Lock lock(mMutex);
 
 	// Only the owner thread writes the set. Other threads, such as those recording a frame graph in parallel, bind it as it was flushed.
-	if(IsOwnedByThisThread())
-		UpdateDescriptors(resourceTracker.GetRenderPassAttachments(), true);
-#if B3D_BUILD_TYPE_DEVELOPMENT
-	else if(UpdateDescriptors(resourceTracker.GetRenderPassAttachments(), false))
-	{
-		B3D_LOG(Error, LogRenderBackend, "Parameter set {0} is bound on a thread that does not own it, but was not flushed for the bind. Flush it with "
-			"GpuParameterSet::Flush() on the owner thread first, for the render pass it is bound in.", GetSet());
-	}
-#endif
-
-	// Registers the resources the descriptors reference with the command buffer
-	const VulkanBuiltinResources& builtinResources = mGpuDevice.GetBuiltinResources();
-	for(u32 sequentialBindingIndex = 0; sequentialBindingIndex < uniformBufferBindingCount; sequentialBindingIndex++)
-	{
-		const u32 arraySize = pipelineParameterInformationSet.GetArraySize(GpuParameterType::UniformBuffer, sequentialBindingIndex);
-		const u32 slot = pipelineParameterInformationSet.GetSlot(GpuParameterType::UniformBuffer, sequentialBindingIndex);
-
-		for(u32 arrayIndex = 0; arrayIndex < arraySize; arrayIndex++)
-		{
-			const u32 sequentialResourceIndex = pipelineParameterInformationSet.GetSequentialResourceIndex(slot, arrayIndex);
-			const UniformBufferData& data = mUniformBufferData[sequentialResourceIndex];
-
-			VulkanBuffer* resource = data.Buffer != nullptr ? static_cast<VulkanGpuBuffer*>(data.Buffer.get())->GetVulkanResource() : nullptr;
-			const u32 bufferOffset = resource != nullptr ? data.Offset : 0;
-			if(resource == nullptr)
-				resource = builtinResources.DummyUniformBuffer->GetVulkanResource();
-
-			if(resource == nullptr)
-				continue;
-
-			resourceTracker.TrackBufferUsage(resource, GpuAccessFlag::Read, bufferOffset);
-
-			const u32 dynamicOffsetIndex = pipelineParameterInformationSet.GetDynamicOffsetIndex(slot);
-			if(dynamicOffsetIndex != ~0u)
-				outDynamicOffsets[firstDynamicOffset + dynamicOffsetIndex] = bufferOffset;
-		}
-	}
-
-	for(u32 sequentialBindingIndex = 0; sequentialBindingIndex < storageBufferBindingCount; sequentialBindingIndex++)
-	{
-		const u32 arraySize = pipelineParameterInformationSet.GetArraySize(GpuParameterType::StorageBuffer, sequentialBindingIndex);
-		const u32 slot = pipelineParameterInformationSet.GetSlot(GpuParameterType::StorageBuffer, sequentialBindingIndex);
-
-		const GpuParameterObjectType type = pipelineParameterInformationSet.GetTypes()[pipelineParameterInformationSet.GetUsedBindingSequentialIndex(slot)];
-		const bool isReadWrite = GpuObjectParameterTypeInformation::IsReadWriteBuffer(type);
-		for(u32 arrayIndex = 0; arrayIndex < arraySize; ++arrayIndex)
-		{
-			const u32 sequentialResourceIndex = pipelineParameterInformationSet.GetSequentialResourceIndex(slot, arrayIndex);
-			const StorageBufferData& data = mStorageBufferData[sequentialResourceIndex];
-
-			VulkanBuffer* resource = data.Buffer != nullptr ? static_cast<VulkanGpuBuffer*>(data.Buffer.get())->GetVulkanResource() : nullptr;
-			const u32 bufferOffset = resource != nullptr ? data.View.Offset : 0;
-			if(resource == nullptr)
-			{
-				switch(type)
-				{
-				case GPOT_TYPED_BUFFER:
-					resource = builtinResources.DummyReadBuffer->GetVulkanResource();
-					break;
-				case GPOT_RWTYPED_BUFFER:
-					resource = builtinResources.DummyStorageBuffer->GetVulkanResource();
-					break;
-				case GPOT_STRUCTURED_BUFFER:
-				case GPOT_RWSTRUCTURED_BUFFER:
-				case GPOT_BYTE_ADDRESS_BUFFER:
-				case GPOT_RWBYTE_ADDRESS_BUFFER:
-					resource = builtinResources.DummyStructuredBuffer->GetVulkanResource();
-					break;
-				default:
-					break;
-				}
-
-				if(resource == nullptr)
-					continue;
-			}
-
-			resourceTracker.TrackBufferUsage(resource, isReadWrite ? GpuAccessFlag::Read | GpuAccessFlag::Write : GpuAccessFlags(GpuAccessFlag::Read), bufferOffset);
-		}
-	}
-
-	for(u32 sequentialBindingIndex = 0; sequentialBindingIndex < samplerBindingCount; sequentialBindingIndex++)
-	{
-		const u32 arraySize = pipelineParameterInformationSet.GetArraySize(GpuParameterType::Sampler, sequentialBindingIndex);
-		const u32 slot = pipelineParameterInformationSet.GetSlot(GpuParameterType::Sampler, sequentialBindingIndex);
-
-		for(u32 arrayIndex = 0; arrayIndex < arraySize; arrayIndex++)
-		{
-			const u32 sequentialResourceIndex = pipelineParameterInformationSet.GetSequentialResourceIndex(slot, arrayIndex);
-			if(mSamplerStates[sequentialResourceIndex] == nullptr)
-				continue;
-
-			VulkanSampler* resource = static_cast<VulkanSamplerState*>(mSamplerStates[sequentialResourceIndex].get())->GetVulkanResource();
-			if(resource != nullptr)
-				resourceTracker.TrackResourceUsage(resource, GpuAccessFlag::Read);
-		}
-	}
-
-	// Bottom levels a top level references are kept alive by the top level itself (see GpuAccelerationStructure)
-	for(u32 sequentialBindingIndex = 0; sequentialBindingIndex < accelerationStructureBindingCount; sequentialBindingIndex++)
-	{
-		const u32 arraySize = pipelineParameterInformationSet.GetArraySize(GpuParameterType::AccelerationStructure, sequentialBindingIndex);
-		const u32 slot = pipelineParameterInformationSet.GetSlot(GpuParameterType::AccelerationStructure, sequentialBindingIndex);
-
-		for(u32 arrayIndex = 0; arrayIndex < arraySize; arrayIndex++)
-		{
-			const TShared<GpuAccelerationStructure> accelerationStructure = GetAccelerationStructure(slot, arrayIndex);
-			if(accelerationStructure != nullptr)
-				resourceTracker.TrackResourceUsage(static_cast<VulkanGpuAccelerationStructure&>(*accelerationStructure).GetVulkanResource(), GpuAccessFlag::Read);
-		}
-	}
-
-	// Images are tracked over the subresources their views select. Slots without a texture read a dummy texture.
-	const auto fnTrackImages = [&pipelineParameterInformationSet, &resourceTracker](GpuParameterType parameterType, u32 bindingCount, const TextureData* textureData,
-		GpuAccessFlags access)
-	{
-		for(u32 sequentialBindingIndex = 0; sequentialBindingIndex < bindingCount; sequentialBindingIndex++)
-		{
-			const u32 arraySize = pipelineParameterInformationSet.GetArraySize(parameterType, sequentialBindingIndex);
-			const u32 slot = pipelineParameterInformationSet.GetSlot(parameterType, sequentialBindingIndex);
-
-			for(u32 arrayIndex = 0; arrayIndex < arraySize; arrayIndex++)
-			{
-				const TextureData& data = textureData[pipelineParameterInformationSet.GetSequentialResourceIndex(slot, arrayIndex)];
-
-				VulkanImage* vulkanImage = data.Texture != nullptr ? static_cast<VulkanTexture*>(data.Texture.get())->GetVulkanResource() : nullptr;
-				if(vulkanImage == nullptr)
-				{
-					const GpuParameterObjectType objectType = pipelineParameterInformationSet.GetTypes()[pipelineParameterInformationSet.GetUsedBindingSequentialIndex(slot)];
-					vulkanImage = static_cast<VulkanTextureManager&>(TextureManager::Instance()).GetDummyTexture(objectType)->GetVulkanResource();
-					if(vulkanImage == nullptr)
-						continue;
-				}
-
-				GpuTextureSubresourceRange range = vulkanImage->GetRange(data.Surface);
-				// GetRange() reports resource aspects, while sampled depth-stencil views select only the depth plane.
-				if(parameterType == GpuParameterType::SampledTexture && range.AspectMask.IsSet(GpuTextureAspectFlag::Depth))
-					range.AspectMask = GpuTextureAspectFlag::Depth;
-
-				if(!resourceTracker.TrackShaderImageUsage(vulkanImage, range, access))
-					return false;
-			}
-		}
-
-		return true;
-	};
-
-	if(!fnTrackImages(GpuParameterType::StorageTexture, storageTextureBindingCount, mStorageTextureData, GpuAccessFlag::Read | GpuAccessFlag::Write))
-		return false;
-
-	if(!fnTrackImages(GpuParameterType::SampledTexture, sampledTextureBindingCount, mSampledTextureData, GpuAccessFlag::Read))
+	if(!UpdateDescriptors(resourceTracker.GetRenderPassAttachments(), IsOwnedByThisThread(), &resourceTracker, &outDynamicOffsets))
 		return false;
 
 	VulkanDescriptorSet* const set = mSetInformation.DescriptorSet;

@@ -30,8 +30,8 @@ namespace b3d
 			void Initialize() override;
 
 			/**
-			 * Binds the packed descriptor tables and sets the root CBVs of bound uniform buffers. On the thread that owns the set, flushes the
-			 * set first (see Flush()).
+			 * Binds the packed descriptor tables and sets the root CBVs of bound uniform buffers. On the thread that owns the set, first copies
+			 * changed descriptors into the shader-visible tables. Must follow a call to PrepareForBind() for the same pipeline.
 			 *
 			 * @param	resourceTracker		Command-buffer tracker that retains the emitted descriptor tables.
 			 * @param	resourceHeap		Shader-visible CBV/SRV/UAV heap bound on the command list.
@@ -48,14 +48,17 @@ namespace b3d
 				ID3D12GraphicsCommandList* commandList, bool isGraphics, const D3D12DescriptorSetLayout& descriptorSetLayout, const UnorderedMap<u32, u32>* dynamicOffsets = nullptr);
 
 			/**
-			 * Tracks the resources consumed by the active pipeline.
+			 * On the thread that owns the set, resolves again the descriptors of textures and buffers that changed since they were resolved
+			 * (see render::Texture::GetChangeStamp()). Then tracks the resources consumed by the active pipeline.
 			 *
 			 * @param	pipelineSetLayout	Active pipeline's layout for this set. Resources are matched against this
 			 *								layout by slot.
 			 * @param	resourceTracker		Tracker retaining resources and recording their accesses.
+			 * @param	outRequiresBind		Set to true if a change only takes effect once the set is bound again with BindDescriptors(): the
+			 *								call resolved descriptors again, or a uniform buffer bound as a root CBV has a new native resource.
 			 * @return						False if shader accesses overlap a writable attachment.
 			 */
-			bool TrackResources(const GpuPipelineParameterSetLayout& pipelineSetLayout, GpuResourceTracker& resourceTracker);
+			bool PrepareForBind(const GpuPipelineParameterSetLayout& pipelineSetLayout, GpuResourceTracker& resourceTracker, bool& outRequiresBind);
 
 			/**
 			 * @name GpuParameterSet Interface
@@ -69,7 +72,11 @@ namespace b3d
 			bool SetSamplerState(u32 slot, const TShared<SamplerState>& sampler, u32 arrayIndex = 0) override;
 			bool SetAccelerationStructure(u32 slot, const TShared<GpuAccelerationStructure>& accelerationStructure, u32 arrayIndex = 0) override;
 
-			/** Packs the descriptor tables as the set's own layout packs them (see D3D12GpuPipelineParameterSetLayout). Descriptors hold no image layouts, so @p attachments are ignored. */
+			/**
+			 * Resolves the descriptors of textures and buffers that changed since they were resolved, and packs the descriptor tables as
+			 * the set's own layout packs them (see D3D12GpuPipelineParameterSetLayout). Descriptors hold no image layouts, so @p attachments
+			 * are ignored.
+			 */
 			void Flush(TArrayView<const GpuRenderPassAttachmentUsage> attachments = {}) override;
 
 			/** @} */
@@ -79,9 +86,6 @@ namespace b3d
 			struct BoundDescriptor
 			{
 				D3D12_CPU_DESCRIPTOR_HANDLE CPUHandle = { 0 }; /**< CPU descriptor copied into the GPU-visible table. */
-
-				/** Resource generation (see D3D12Texture::GetResourceGeneration()) CPUHandle was resolved at. Only used for textures and buffers. */
-				u32 ResourceGeneration = 0;
 			};
 
 			/** CPU descriptors belonging to one shader binding. */
@@ -123,11 +127,11 @@ namespace b3d
 				u32 DynamicOffsetIndex = ~0u; /**< Dynamic-offset index in this parameter set's own layout. */
 			};
 
-			/** CPU descriptor of a texture or buffer, and the resource generation it was resolved at. */
+			/** CPU descriptor of a texture or buffer, and the change stamp it was resolved at. */
 			struct ResolvedDescriptor
 			{
 				D3D12_CPU_DESCRIPTOR_HANDLE Handle = { 0 }; /**< Null if there is no resource, or the resource has no native resource. */
-				u32 ResourceGeneration = 0;
+				u32 ChangeStamp = 0; /**< Change stamp of the resource when Handle was resolved. Zero if there is no resource. */
 			};
 
 			/** Stores a CPU descriptor at the given (slot, arrayIndex) in @p bindings. */
@@ -136,7 +140,10 @@ namespace b3d
 			/** Returns the resource binding at @p slot, or null if the set has none, such as for a uniform buffer bound as a root CBV. */
 			DescriptorBinding* FindDescriptorBinding(u32 slot);
 
-			/** Stores @p descriptor at @p arrayIndex of @p binding, and flags the packed table dirty. Ignores out of range array indices. */
+			/**
+			 * Stores @p descriptor at @p arrayIndex of @p binding, records the change stamp it was resolved at in the element's resource data,
+			 * and flags the packed table dirty. Ignores out of range array indices.
+			 */
 			void StoreDescriptor(DescriptorBinding& binding, u32 arrayIndex, const ResolvedDescriptor& descriptor);
 
 			/** Resolves the constant buffer view of @p buffer at @p offset bytes. @p buffer may be null. */
@@ -154,13 +161,6 @@ namespace b3d
 			 * view if the buffer lacks the requested one. @p buffer may be null.
 			 */
 			ResolvedDescriptor ResolveStorageBuffer(const D3D12GpuBuffer* buffer, const DescriptorBinding& binding, GpuBufferFormat format, u32 slot) const;
-
-			/**
-			 * Resolves again the descriptors of textures and buffers that recreated their native resource since they were resolved,
-			 * which released the views the descriptors were copied from. If @p canWrite is false, only reports them. Returns true if any
-			 * descriptor was stale.
-			 */
-			bool RefreshDescriptors(bool canWrite);
 
 			/** Stores a CPU descriptor at the given (slot, arrayIndex) in the sampler bindings and flags the packed table dirty. */
 			void SetSamplerDescriptor(u32 slot, u32 arrayIndex, D3D12_CPU_DESCRIPTOR_HANDLE handle)

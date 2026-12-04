@@ -215,6 +215,7 @@ VulkanGpuCommandBuffer::VulkanGpuCommandBuffer(VulkanGpuDevice& device, VulkanGp
 {
 	const u32 maximumBoundDescriptorSets = Math::Min(kMaximumBoundDescriptorSets, device.GetFeatures().GetPhysicalDeviceProperties().limits.maxBoundDescriptorSets);
 	mDescriptorSetsTemp = (VkDescriptorSet*)B3DAllocate(sizeof(VkDescriptorSet) * maximumBoundDescriptorSets);
+	std::fill_n(mDescriptorSetsTemp, maximumBoundDescriptorSets, VK_NULL_HANDLE);
 
 	VkFenceCreateInfo fenceCI;
 	fenceCI.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
@@ -1948,8 +1949,14 @@ bool VulkanGpuCommandBuffer::BindGpuParameters(const TShared<GpuPipelineParamete
 
 			// Compute accesses are tracked on every dispatch, even if descriptor contents are unchanged.
 			TInlineArray<u32, 4> setDynamicOffsets;
+			const VkDescriptorSet previousDescriptorSet = mDescriptorSetsTemp[set];
 			if(!boundGpuParameterSet->PrepareForBind(mResourceTracker, setDynamicOffsets, mDescriptorSetsTemp[set]))
 				return false;
+
+			// PrepareForBind() writes the changed descriptors of a bound set into a new descriptor set. Bind points that still have the old
+			// one, such as compute on a dispatch that needs no other bind, only see the change once they bind the new one.
+			if(mDescriptorSetsTemp[set] != previousDescriptorSet)
+				mDirtyDescriptorSets = PipelineBindPointFlag::All;
 
 			// Apply per-set dynamic offset overrides
 			for(const auto& [index, offsetVal] : mDynamicOffsetsOverridesPerSet[set])

@@ -123,9 +123,6 @@ namespace b3d
 			std::swap(mImage, d3d12Other.mImage);
 			std::swap(mDefaultSRV, d3d12Other.mDefaultSRV);
 			std::swap(mViews, d3d12Other.mViews);
-
-			mResourceGeneration++;
-			d3d12Other.mResourceGeneration++;
 		}
 
 		bool D3D12Texture::BuildResourceDescription(const TextureProperties& properties, D3D12_RESOURCE_DESC& outResourceDesc, DXGI_FORMAT& outViewFormat)
@@ -199,8 +196,6 @@ namespace b3d
 
 		void D3D12Texture::CreateTexture()
 		{
-			mResourceGeneration++;
-
 			D3D12GpuDevice& device = static_cast<D3D12GpuDevice&>(mGpuDevice);
 
 			const TextureProperties& properties = GetProperties();
@@ -568,12 +563,6 @@ namespace b3d
 			}
 
 			return handle;
-		}
-
-		void D3D12Texture::NotifyResidentMipLevelChanged()
-		{
-			// Parameter sets resolve their views again when the generation changes
-			mResourceGeneration++;
 		}
 
 		bool D3D12Texture::UsesDefaultSRV() const

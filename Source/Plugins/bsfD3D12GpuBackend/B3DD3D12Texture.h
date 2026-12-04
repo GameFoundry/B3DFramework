@@ -104,13 +104,6 @@ namespace b3d
 			GpuDevice& GetDevice() const override { return mGpuDevice; }
 
 			/**
-			 * Returns a number that changes whenever the native resource is created or recreated, or the resident mip level changes (see
-			 * SetResidentMipLevel()). Recreation releases the views of the previous native resource, so view handles obtained before the number
-			 * changed may no longer be valid.
-			 */
-			u32 GetResourceGeneration() const { return mResourceGeneration; }
-
-			/**
 			 * Byte pitch between rows that staging buffers use for copies to or from the given subresource. Padded to
 			 * D3D12_TEXTURE_DATA_PITCH_ALIGNMENT as required for placed copy footprints, while remaining a whole
 			 * number of format blocks.
@@ -178,7 +171,6 @@ namespace b3d
 			D3D12_CPU_DESCRIPTOR_HANDLE CreateView(const TextureSurface& surface, ViewType type, u32 residentMipLevel);
 
 			void SwapInternalTexture(Texture& other) override;
-			void NotifyResidentMipLevelChanged() override;
 
 			/** Returns whether this texture uses an eagerly created complete-surface SRV. */
 			bool UsesDefaultSRV() const;
@@ -192,7 +184,6 @@ namespace b3d
 			// TODO: Consider cleaning this up, especially for virtual textures each resident mip adds a new view
 			TInlineArray<ViewEntry, 1> mViews;
 			Mutex mViewMutex;
-			u32 mResourceGeneration = 0;
 		};
 
 		/** @} */

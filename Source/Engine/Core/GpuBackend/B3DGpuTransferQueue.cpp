@@ -636,6 +636,7 @@ bool GpuTransferQueue::TryRecreateNativeResource(render::GpuBuffer& resource)
 		return false;
 
 	resource.RecreateInternalBuffer();
+	resource.NotifyDescriptorsChanged(GpuDescriptorChangeFlag::NativeResource);
 	return true;
 }
 
@@ -652,6 +653,7 @@ bool GpuTransferQueue::TryRecreateNativeResource(render::Texture& resource)
 		return false;
 
 	resource.RecreateInternalTexture();
+	resource.NotifyDescriptorsChanged(GpuDescriptorChangeFlag::NativeResource);
 	return true;
 }
 

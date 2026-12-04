@@ -484,7 +484,10 @@ void Texture::SetAllocation(const GpuAllocation& allocation, GpuObjectCreateFlag
 	mIsAliased = flags.IsSet(GpuObjectCreateFlag::Aliased);
 
 	if(IsInitialized())
+	{
 		RecreateInternalTexture();
+		NotifyDescriptorsChanged(GpuDescriptorChangeFlag::NativeResource);
+	}
 }
 
 void Texture::Relocate(Texture& target)
@@ -501,8 +504,20 @@ void Texture::Relocate(Texture& target)
 	SetCurrentAllocation(allocation);
 	target.SetCurrentAllocation(targetAllocation);
 
-	if(previousNativeResource != nullptr && GetGpuResource() != nullptr)
-		mBindlessSlots.Retarget(*previousNativeResource, *GetGpuResource());
+	NotifyDescriptorsChanged(GpuDescriptorChangeFlag::NativeResource, previousNativeResource);
+	target.NotifyDescriptorsChanged(GpuDescriptorChangeFlag::NativeResource);
+}
+
+void Texture::NotifyDescriptorsChanged(GpuDescriptorChangeFlags flags, IGpuResource* previousNativeResource)
+{
+	mChangeStamp++;
+
+	if(flags.IsSet(GpuDescriptorChangeFlag::ViewProperties))
+		mBindlessSlots.Refresh();
+
+	IGpuResource* const nativeResource = GetGpuResource();
+	if(flags.IsSet(GpuDescriptorChangeFlag::NativeResource) && previousNativeResource != nullptr && nativeResource != nullptr)
+		mBindlessSlots.Retarget(*previousNativeResource, *nativeResource);
 }
 
 const GpuVirtualTextureLayout* Texture::GetVirtualLayout() const
@@ -538,8 +553,7 @@ void Texture::SetResidentMipLevel(u32 mipLevel)
 		return;
 
 	mResidentMipLevel = mipLevel;
-	mBindlessSlots.Refresh();
-	NotifyResidentMipLevelChanged();
+	NotifyDescriptorsChanged(GpuDescriptorChangeFlag::ViewProperties);
 }
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
@@ -627,6 +641,8 @@ void Texture::Initialize()
 			}
 		}
 	}
+
+	NotifyDescriptorsChanged(GpuDescriptorChangeFlag::NativeResource);
 
 	if(mProperties.Usage.IsSet(TextureUsageFlag::Bindless) && B3D_ENSURE(GetGpuResource() != nullptr))
 		mBindlessSlots.Register(GetDevice(), *GetGpuResource(), GpuBindlessResourceView(*this, TextureSurface::kComplete));

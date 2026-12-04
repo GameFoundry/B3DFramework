@@ -47,6 +47,9 @@ namespace b3d
 		 */
 		void TestCpuWrittenBufferRelocation();
 
+		/** Checks that the change stamp of a buffer and of a texture changes when their native resource is recreated. */
+		void TestResourceChangeStamps();
+
 		/**
 		 * Writes buffers and textures through GpuTransferQueue. Verifies that queued writes run before command buffers recorded after them, in
 		 * order, that a covering write replaces an earlier one, that a discarding write leaves earlier command buffers reading the old contents,

@@ -716,6 +716,13 @@ namespace b3d
 			 */
 			void Relocate(Texture& target);
 
+			/**
+			 * Returns a number that changes whenever native descriptors created from the texture go out of date: its native resource is
+			 * created or replaced, or a property its views depend on changes, such as the resident mip level. A descriptor is current for as
+			 * long as the number equals the one read when the descriptor was resolved.
+			 */
+			u32 GetChangeStamp() const { return mChangeStamp; }
+
 #if B3D_BUILD_TYPE_DEVELOPMENT
 			/**
 			 * Marks the texture as unplaced: a transient resource allocator returned it without memory for its next use. Accessing a marked texture
@@ -789,10 +796,15 @@ namespace b3d
 			friend class GpuCommandBuffer;
 
 			/**
-			 * Called after SetResidentMipLevel() changed the resident mip level. Backends whose parameter sets don't pick up the changed
-			 * sampled views on their own make them do so here.
+			 * Changes the change stamp (see GetChangeStamp()) and updates the bindless slots, after the native descriptors created from the
+			 * texture went out of date. Render thread only, unless it leaves the bindless slots as they are.
+			 *
+			 * @param	flags					What changed. GpuDescriptorChangeFlag::ViewProperties rewrites the bindless slots from their views.
+			 * @param	previousNativeResource	With GpuDescriptorChangeFlag::NativeResource, the native resource that was replaced, if the
+			 *									bindless slots should move from it to the current one. Null leaves the slots as they are, which
+			 *									is only valid for a texture without bindless slots.
 			 */
-			virtual void NotifyResidentMipLevelChanged() { }
+			void NotifyDescriptorsChanged(GpuDescriptorChangeFlags flags, IGpuResource* previousNativeResource = nullptr);
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
 			/**
@@ -857,6 +869,7 @@ namespace b3d
 			u32 mFrameGraphResourceIndex = ~0u; /**< See SetFrameGraphResourceIndex(). */
 			TUnique<GpuPageTable> mPageTable; /**< See GetPageTable(). */
 			u32 mResidentMipLevel = 0; /**< See SetResidentMipLevel(). */
+			u32 mChangeStamp = 1; /**< See GetChangeStamp(). */
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
 			u32 mFrameGraphId = 0; /**< See SetFrameGraphId(). */

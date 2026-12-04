@@ -120,9 +120,13 @@ bool D3D12GpuParameters::SetUniformBuffer(u32 slot, const TShared<GpuBuffer>& un
 		return false;
 
 	// Dynamic uniform buffers are bound as root CBVs: the buffer and its suballocation offset are read from
-	// the base class's bound-buffer data at bind time, no descriptor is involved.
-	if (mRootConstantBuffers.find(slot) != mRootConstantBuffers.end())
+	// the base class's bound-buffer data at bind time, no descriptor is involved. With nothing to resolve, the element counts as resolved.
+	const auto rootConstantBufferIterator = mRootConstantBuffers.find(slot);
+	if (rootConstantBufferIterator != mRootConstantBuffers.end())
+	{
+		mUniformBufferData[rootConstantBufferIterator->second.DataIndex].ResolvedChangeStamp = uniformBuffer != nullptr ? uniformBuffer->GetChangeStamp() : 0;
 		return true;
+	}
 
 	if (DescriptorBinding* binding = FindDescriptorBinding(slot))
 		StoreDescriptor(*binding, arrayIndex, ResolveCBV(static_cast<const D3D12GpuBuffer*>(uniformBuffer.get()), offset));
@@ -197,11 +201,17 @@ bool D3D12GpuParameters::SetAccelerationStructure(u32 slot, const TShared<GpuAcc
 	return true;
 }
 
-bool D3D12GpuParameters::TrackResources(const GpuPipelineParameterSetLayout& pipelineSetLayout, GpuResourceTracker& resourceTracker)
+bool D3D12GpuParameters::PrepareForBind(const GpuPipelineParameterSetLayout& pipelineSetLayout, GpuResourceTracker& resourceTracker, bool& outRequiresBind)
 {
+	outRequiresBind = false;
+
 	const TShared<GpuPipelineParameterSetLayout>& setLayout = GetLayout();
 	if (setLayout == nullptr)
 		return true;
+
+	// Only the owner thread writes the set. Other threads, such as those recording a frame graph in parallel, bind it as it was flushed.
+	const bool canWrite = IsOwnedByThisThread();
+	bool isFlushRequired = false;
 
 	for (u32 typeIndex = 0; typeIndex < (u32)GpuParameterType::Count; typeIndex++)
 	{
@@ -220,11 +230,12 @@ bool D3D12GpuParameters::TrackResources(const GpuPipelineParameterSetLayout& pip
 			if (uniformInformation == nullptr || uniformInformation->Type != type)
 				continue;
 
+			const u32 slot = uniformInformation->Slot;
 			const u32 arraySize = std::min(uniformInformation->ArraySize, pipelineUniformInformation->ArraySize);
 
 			for (u32 arrayIndex = 0; arrayIndex < arraySize; arrayIndex++)
 			{
-				const u32 dataIndex = setLayout->GetSequentialResourceIndex(uniformInformation->Slot, arrayIndex);
+				const u32 dataIndex = setLayout->GetSequentialResourceIndex(slot, arrayIndex);
 				if (dataIndex == ~0u)
 					continue;
 
@@ -232,60 +243,121 @@ bool D3D12GpuParameters::TrackResources(const GpuPipelineParameterSetLayout& pip
 				{
 				case GpuParameterType::UniformBuffer:
 				{
-					if (GpuBuffer* const buffer = mUniformBufferData[dataIndex].Buffer.get())
-						resourceTracker.TrackBufferUsage(static_cast<D3D12GpuBuffer*>(buffer)->GetD3D12Buffer(), GpuAccessFlag::Read, mUniformBufferData[dataIndex].Offset);
+					UniformBufferData& data = mUniformBufferData[dataIndex];
+					auto* const buffer = static_cast<D3D12GpuBuffer*>(data.Buffer.get());
+
+					const u32 changeStamp = buffer != nullptr ? buffer->GetChangeStamp() : 0;
+					if (data.ResolvedChangeStamp != changeStamp)
+					{
+						DescriptorBinding* const binding = FindDescriptorBinding(slot);
+						if (binding == nullptr)
+						{
+							// Uniform buffers bound as root CBVs have no descriptor, and read the address of the native buffer at bind, on
+							// any thread
+							if (canWrite)
+								data.ResolvedChangeStamp = changeStamp;
+
+							outRequiresBind = true;
+						}
+						else if (!canWrite)
+							isFlushRequired = true;
+						else
+						{
+							StoreDescriptor(*binding, arrayIndex, ResolveCBV(buffer, data.Offset));
+							outRequiresBind = true;
+						}
+					}
+
+					if (buffer != nullptr)
+						resourceTracker.TrackBufferUsage(buffer->GetD3D12Buffer(), GpuAccessFlag::Read, data.Offset);
 
 					break;
 				}
 				case GpuParameterType::SampledTexture:
 				{
-					if (Texture* const texture = mSampledTextureData[dataIndex].Texture.get())
-					{
-						D3D12Image* const image = static_cast<D3D12Texture*>(texture)->GetD3D12Image();
-						if (image != nullptr)
-						{
-							GpuTextureSubresourceRange subresourceRange = image->GetRange(mSampledTextureData[dataIndex].Surface);
-							// GetRange() reports resource aspects, while sampled depth-stencil views select only the depth plane.
-							if(subresourceRange.AspectMask.IsSet(GpuTextureAspectFlag::Depth))
-								subresourceRange.AspectMask = GpuTextureAspectFlag::Depth;
+					const TextureData& data = mSampledTextureData[dataIndex];
+					auto* const texture = static_cast<D3D12Texture*>(data.Texture.get());
 
-							if(!resourceTracker.TrackShaderImageUsage(image, subresourceRange, GpuAccessFlag::Read))
-								return false;
+					if (data.ResolvedChangeStamp != (texture != nullptr ? texture->GetChangeStamp() : 0))
+					{
+						if (!canWrite)
+							isFlushRequired = true;
+						else if (DescriptorBinding* const binding = FindDescriptorBinding(slot))
+						{
+							StoreDescriptor(*binding, arrayIndex, ResolveSRV(texture, data.Surface));
+							outRequiresBind = true;
 						}
+					}
+
+					D3D12Image* const image = texture != nullptr ? texture->GetD3D12Image() : nullptr;
+					if (image != nullptr)
+					{
+						GpuTextureSubresourceRange subresourceRange = image->GetRange(data.Surface);
+						// GetRange() reports resource aspects, while sampled depth-stencil views select only the depth plane.
+						if(subresourceRange.AspectMask.IsSet(GpuTextureAspectFlag::Depth))
+							subresourceRange.AspectMask = GpuTextureAspectFlag::Depth;
+
+						if(!resourceTracker.TrackShaderImageUsage(image, subresourceRange, GpuAccessFlag::Read))
+							return false;
 					}
 					break;
 				}
 				case GpuParameterType::StorageTexture:
 				{
-					if (Texture* const texture = mStorageTextureData[dataIndex].Texture.get())
-					{
-						D3D12Image* const image = static_cast<D3D12Texture*>(texture)->GetD3D12Image();
-						if (image != nullptr)
-						{
-							// Conservative read-write: UAV image bindings do not declare their access.
-							const GpuTextureSubresourceRange subresourceRange = image->GetRange(mStorageTextureData[dataIndex].Surface);
+					const TextureData& data = mStorageTextureData[dataIndex];
+					auto* const texture = static_cast<D3D12Texture*>(data.Texture.get());
 
-							if(!resourceTracker.TrackShaderImageUsage(image, subresourceRange, GpuAccessFlag::Read | GpuAccessFlag::Write))
-								return false;
+					if (data.ResolvedChangeStamp != (texture != nullptr ? texture->GetChangeStamp() : 0))
+					{
+						if (!canWrite)
+							isFlushRequired = true;
+						else if (DescriptorBinding* const binding = FindDescriptorBinding(slot))
+						{
+							StoreDescriptor(*binding, arrayIndex, ResolveUAV(texture, data.Surface));
+							outRequiresBind = true;
 						}
+					}
+
+					D3D12Image* const image = texture != nullptr ? texture->GetD3D12Image() : nullptr;
+					if (image != nullptr)
+					{
+						// Conservative read-write: UAV image bindings do not declare their access.
+						const GpuTextureSubresourceRange subresourceRange = image->GetRange(data.Surface);
+
+						if(!resourceTracker.TrackShaderImageUsage(image, subresourceRange, GpuAccessFlag::Read | GpuAccessFlag::Write))
+							return false;
 					}
 					break;
 				}
 				case GpuParameterType::StorageBuffer:
 				{
-					if (GpuBuffer* const buffer = mStorageBufferData[dataIndex].Buffer.get())
+					const StorageBufferData& data = mStorageBufferData[dataIndex];
+					auto* const buffer = static_cast<D3D12GpuBuffer*>(data.Buffer.get());
+
+					if (data.ResolvedChangeStamp != (buffer != nullptr ? buffer->GetChangeStamp() : 0))
+					{
+						if (!canWrite)
+							isFlushRequired = true;
+						else if (DescriptorBinding* const binding = FindDescriptorBinding(slot))
+						{
+							StoreDescriptor(*binding, arrayIndex, ResolveStorageBuffer(buffer, *binding, data.View.Format, slot));
+							outRequiresBind = true;
+						}
+					}
+
+					if (buffer != nullptr)
 					{
 						GpuAccessFlags accessFlags = GpuAccessFlag::Read;
 						if (GpuObjectParameterTypeInformation::IsReadWriteBuffer(uniformInformation->ObjectType))
 							accessFlags |= GpuAccessFlag::Write;
 
-						resourceTracker.TrackBufferUsage(static_cast<D3D12GpuBuffer*>(buffer)->GetD3D12Buffer(), accessFlags);
+						resourceTracker.TrackBufferUsage(buffer->GetD3D12Buffer(), accessFlags);
 					}
 					break;
 				}
 				case GpuParameterType::AccelerationStructure:
 				{
-					// Bottom level structures are kept alive by the top level structure
+					// Bottom level structures are kept alive by the top level structure. A structure keeps its view for its whole life.
 					if(GpuAccelerationStructure* const accelerationStructure = mAccelerationStructures[dataIndex].get())
 						resourceTracker.TrackResourceUsage(static_cast<D3D12GpuAccelerationStructure*>(accelerationStructure)->GetD3D12Resource(), GpuAccessFlag::Read);
 
@@ -300,6 +372,16 @@ bool D3D12GpuParameters::TrackResources(const GpuPipelineParameterSetLayout& pip
 			}
 		}
 	}
+
+#if B3D_BUILD_TYPE_DEVELOPMENT
+	if (isFlushRequired)
+	{
+		B3D_LOG(Error, LogRenderBackend, "Parameter set {0} is bound on a thread that does not own it, but textures or buffers it binds changed since it was flushed. "
+			"Flush it with GpuParameterSet::Flush() on the owner thread first.", GetSet());
+	}
+#else
+	(void)isFlushRequired;
+#endif
 
 	return true;
 }
@@ -330,35 +412,66 @@ void D3D12GpuParameters::StoreDescriptor(DescriptorBinding& binding, u32 arrayIn
 		return;
 
 	// A cleared handle makes the GPU-visible copy substitute a null descriptor (see UpdateGPUDescriptors). Resources without a
-	// native resource resolve to one, until RefreshDescriptors() resolves them again once they have one.
-	BoundDescriptor& boundDescriptor = binding.Descriptors[arrayIndex];
-	boundDescriptor.CPUHandle = descriptor.Handle;
-	boundDescriptor.ResourceGeneration = descriptor.ResourceGeneration;
+	// native resource resolve to one, until their change stamp changes once they have one.
+	binding.Descriptors[arrayIndex].CPUHandle = descriptor.Handle;
 	mResourceTable.IsDirty = true;
+
+	if(binding.FirstDataIndex == ~0u)
+		return;
+
+	const u32 dataIndex = binding.FirstDataIndex + arrayIndex;
+	switch(binding.Type)
+	{
+	case GpuParameterType::UniformBuffer:
+		mUniformBufferData[dataIndex].ResolvedChangeStamp = descriptor.ChangeStamp;
+		break;
+	case GpuParameterType::SampledTexture:
+		mSampledTextureData[dataIndex].ResolvedChangeStamp = descriptor.ChangeStamp;
+		break;
+	case GpuParameterType::StorageTexture:
+		mStorageTextureData[dataIndex].ResolvedChangeStamp = descriptor.ChangeStamp;
+		break;
+	case GpuParameterType::StorageBuffer:
+		mStorageBufferData[dataIndex].ResolvedChangeStamp = descriptor.ChangeStamp;
+		break;
+	default:
+		break;
+	}
 }
 
 D3D12GpuParameters::ResolvedDescriptor D3D12GpuParameters::ResolveCBV(const D3D12GpuBuffer* buffer, u32 offset)
 {
+	ResolvedDescriptor output;
 	if(buffer == nullptr)
-		return ResolvedDescriptor();
+		return output;
 
-	return ResolvedDescriptor{ buffer->GetCBVHandle(offset), buffer->GetResourceGeneration() };
+	output.ChangeStamp = buffer->GetChangeStamp();
+	output.Handle = buffer->GetCBVHandle(offset);
+	return output;
 }
 
 D3D12GpuParameters::ResolvedDescriptor D3D12GpuParameters::ResolveSRV(D3D12Texture* texture, const TextureSurface& surface)
 {
+	ResolvedDescriptor output;
 	if(texture == nullptr)
-		return ResolvedDescriptor();
+		return output;
 
-	return ResolvedDescriptor{ texture->GetSRVHandle(surface), texture->GetResourceGeneration() };
+	// See ResolveCBV()
+	output.ChangeStamp = texture->GetChangeStamp();
+	output.Handle = texture->GetSRVHandle(surface);
+	return output;
 }
 
 D3D12GpuParameters::ResolvedDescriptor D3D12GpuParameters::ResolveUAV(D3D12Texture* texture, const TextureSurface& surface)
 {
+	ResolvedDescriptor output;
 	if(texture == nullptr)
-		return ResolvedDescriptor();
+		return output;
 
-	return ResolvedDescriptor{ texture->GetUAVHandle(surface), texture->GetResourceGeneration() };
+	// See ResolveCBV()
+	output.ChangeStamp = texture->GetChangeStamp();
+	output.Handle = texture->GetUAVHandle(surface);
+	return output;
 }
 
 D3D12GpuParameters::ResolvedDescriptor D3D12GpuParameters::ResolveStorageBuffer(const D3D12GpuBuffer* buffer, const DescriptorBinding& binding, GpuBufferFormat format, u32 slot) const
@@ -367,7 +480,7 @@ D3D12GpuParameters::ResolvedDescriptor D3D12GpuParameters::ResolveStorageBuffer(
 		return ResolvedDescriptor();
 
 	ResolvedDescriptor output;
-	output.ResourceGeneration = buffer->GetResourceGeneration();
+	output.ChangeStamp = buffer->GetChangeStamp();
 	if(buffer->GetD3D12Buffer() == nullptr)
 		return output;
 
@@ -388,91 +501,6 @@ D3D12GpuParameters::ResolvedDescriptor D3D12GpuParameters::ResolveStorageBuffer(
 	}
 
 	return output;
-}
-
-bool D3D12GpuParameters::RefreshDescriptors(bool canWrite)
-{
-	bool isStale = false;
-	for(auto& entry : mDescriptorBindings)
-	{
-		DescriptorBinding& binding = entry.second;
-		if(binding.FirstDataIndex == ~0u)
-			continue;
-
-		// Bindings without a resource stay at generation zero, which no resource has once it created its native resource
-		for(u32 arrayIndex = 0; arrayIndex < (u32)binding.Descriptors.size(); arrayIndex++)
-		{
-			const u32 dataIndex = binding.FirstDataIndex + arrayIndex;
-			const u32 resolvedGeneration = binding.Descriptors[arrayIndex].ResourceGeneration;
-			switch(binding.Type)
-			{
-			case GpuParameterType::UniformBuffer:
-			{
-				const auto& data = mUniformBufferData[dataIndex];
-				const auto* buffer = static_cast<const D3D12GpuBuffer*>(data.Buffer.get());
-				if(buffer != nullptr && buffer->GetResourceGeneration() != resolvedGeneration)
-				{
-					if(!canWrite)
-						return true;
-
-					StoreDescriptor(binding, arrayIndex, ResolveCBV(buffer, data.Offset));
-					isStale = true;
-				}
-
-				break;
-			}
-			case GpuParameterType::SampledTexture:
-			{
-				const auto& data = mSampledTextureData[dataIndex];
-				auto* texture = static_cast<D3D12Texture*>(data.Texture.get());
-				if(texture != nullptr && texture->GetResourceGeneration() != resolvedGeneration)
-				{
-					if(!canWrite)
-						return true;
-
-					StoreDescriptor(binding, arrayIndex, ResolveSRV(texture, data.Surface));
-					isStale = true;
-				}
-
-				break;
-			}
-			case GpuParameterType::StorageTexture:
-			{
-				const auto& data = mStorageTextureData[dataIndex];
-				auto* texture = static_cast<D3D12Texture*>(data.Texture.get());
-				if(texture != nullptr && texture->GetResourceGeneration() != resolvedGeneration)
-				{
-					if(!canWrite)
-						return true;
-
-					StoreDescriptor(binding, arrayIndex, ResolveUAV(texture, data.Surface));
-					isStale = true;
-				}
-
-				break;
-			}
-			case GpuParameterType::StorageBuffer:
-			{
-				const auto& data = mStorageBufferData[dataIndex];
-				const auto* buffer = static_cast<const D3D12GpuBuffer*>(data.Buffer.get());
-				if(buffer != nullptr && buffer->GetResourceGeneration() != resolvedGeneration)
-				{
-					if(!canWrite)
-						return true;
-
-					StoreDescriptor(binding, arrayIndex, ResolveStorageBuffer(buffer, binding, data.View.Format, entry.first));
-					isStale = true;
-				}
-
-				break;
-			}
-			default:
-				break;
-			}
-		}
-	}
-
-	return isStale;
 }
 
 void D3D12GpuParameters::UpdateGPUDescriptors()
@@ -560,7 +588,68 @@ void D3D12GpuParameters::Flush(TArrayView<const GpuRenderPassAttachmentUsage> at
 {
 	B3D_ASSERT(IsOwnedByThisThread() && "Parameter sets can only be flushed on the thread that owns their pool.");
 
-	RefreshDescriptors(true);
+	// Binds on other threads can't resolve descriptors, so every descriptor whose texture or buffer changed since it was resolved is
+	// resolved again here. Slots without a resource resolve at stamp zero.
+	for(auto& entry : mDescriptorBindings)
+	{
+		DescriptorBinding& binding = entry.second;
+		if(binding.FirstDataIndex == ~0u)
+			continue;
+
+		for(u32 arrayIndex = 0; arrayIndex < (u32)binding.Descriptors.size(); arrayIndex++)
+		{
+			const u32 dataIndex = binding.FirstDataIndex + arrayIndex;
+			switch(binding.Type)
+			{
+			case GpuParameterType::UniformBuffer:
+			{
+				const UniformBufferData& data = mUniformBufferData[dataIndex];
+				const auto* buffer = static_cast<const D3D12GpuBuffer*>(data.Buffer.get());
+				if(data.ResolvedChangeStamp != (buffer != nullptr ? buffer->GetChangeStamp() : 0))
+					StoreDescriptor(binding, arrayIndex, ResolveCBV(buffer, data.Offset));
+
+				break;
+			}
+			case GpuParameterType::SampledTexture:
+			{
+				const TextureData& data = mSampledTextureData[dataIndex];
+				auto* texture = static_cast<D3D12Texture*>(data.Texture.get());
+				if(data.ResolvedChangeStamp != (texture != nullptr ? texture->GetChangeStamp() : 0))
+					StoreDescriptor(binding, arrayIndex, ResolveSRV(texture, data.Surface));
+
+				break;
+			}
+			case GpuParameterType::StorageTexture:
+			{
+				const TextureData& data = mStorageTextureData[dataIndex];
+				auto* texture = static_cast<D3D12Texture*>(data.Texture.get());
+				if(data.ResolvedChangeStamp != (texture != nullptr ? texture->GetChangeStamp() : 0))
+					StoreDescriptor(binding, arrayIndex, ResolveUAV(texture, data.Surface));
+
+				break;
+			}
+			case GpuParameterType::StorageBuffer:
+			{
+				const StorageBufferData& data = mStorageBufferData[dataIndex];
+				const auto* buffer = static_cast<const D3D12GpuBuffer*>(data.Buffer.get());
+				if(data.ResolvedChangeStamp != (buffer != nullptr ? buffer->GetChangeStamp() : 0))
+					StoreDescriptor(binding, arrayIndex, ResolveStorageBuffer(buffer, binding, data.View.Format, entry.first));
+
+				break;
+			}
+			default:
+				break;
+			}
+		}
+	}
+
+	// Uniform buffers bound as root CBVs have no descriptor to resolve
+	for(const auto& entry : mRootConstantBuffers)
+	{
+		UniformBufferData& data = mUniformBufferData[entry.second.DataIndex];
+		data.ResolvedChangeStamp = data.Buffer != nullptr ? data.Buffer->GetChangeStamp() : 0;
+	}
+
 	UpdateGPUDescriptors();
 }
 
@@ -585,13 +674,11 @@ void D3D12GpuParameters::BindDescriptors(GpuResourceTracker& resourceTracker, co
 	}
 
 	// Only the owner thread writes the set. Other threads, such as those recording a frame graph in parallel, bind it as it was flushed.
+	// PrepareForBind() resolved the descriptors of changed textures and buffers already.
 	if(IsOwnedByThisThread())
-	{
-		RefreshDescriptors(true);
 		UpdateGPUDescriptors();
-	}
 #if B3D_BUILD_TYPE_DEVELOPMENT
-	else if(RefreshDescriptors(false) || mResourceTable.IsDirty || mSamplerTable.IsDirty)
+	else if(mResourceTable.IsDirty || mSamplerTable.IsDirty)
 	{
 		B3D_LOG(Error, LogRenderBackend, "Parameter set {0} is bound on a thread that does not own it, but was not flushed for the bind. Flush it with "
 			"GpuParameterSet::Flush() on the owner thread first.", GetSet());

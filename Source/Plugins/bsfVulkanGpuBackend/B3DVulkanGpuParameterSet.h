@@ -55,12 +55,19 @@ namespace b3d
 
 		protected:
 			/**
-			 * Resolves the native handles of the bound resources, and the layouts of sampled images in a render pass with @p attachments, and
-			 * compares them to what the descriptor set holds. If @p canWrite is true, writes the differences and the earlier Set* calls into
-			 * the descriptor set, or into a new one if a command buffer uses the current one. Returns true if the descriptor set needed
-			 * changes. Caller holds mMutex.
+			 * Brings the descriptor set up to date. Resolves again the elements whose texture or buffer changed since they were resolved (see
+			 * render::Texture::GetChangeStamp()), and the layouts of sampled images in a render pass with @p attachments. If @p canWrite is
+			 * true, writes those and the earlier Set* calls into the descriptor set, or into a new one if a command buffer uses the current
+			 * one. Otherwise changes nothing, and development builds log an error if the descriptor set needed changes. Caller holds mMutex.
+			 *
+			 * @param	attachments			Attachments of the render pass the set is bound in, or empty outside of render passes.
+			 * @param	canWrite			True on the thread that owns the set.
+			 * @param	resourceTracker		If not null, tracks the use of every resource the descriptors reference on it.
+			 * @param	outDynamicOffsets	If not null, receives the set's dynamic buffer offsets in descriptor binding order, appended to any
+			 *								existing offsets. Requires @p resourceTracker.
+			 * @return						False if tracked shader accesses overlap a writable attachment.
 			 */
-			bool UpdateDescriptors(TArrayView<const GpuRenderPassAttachmentUsage> attachments, bool canWrite);
+			bool UpdateDescriptors(TArrayView<const GpuRenderPassAttachmentUsage> attachments, bool canWrite, GpuResourceTracker* resourceTracker, TInlineArray<u32, 4>* outDynamicOffsets);
 
 			/** All GPU param data related to a single descriptor set. */
 			struct SetInformation

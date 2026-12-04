@@ -281,6 +281,8 @@ namespace b3d::render
 
 	void GpuBuffer::Initialize()
 	{
+		NotifyDescriptorsChanged(GpuDescriptorChangeFlag::NativeResource);
+
 		// Before the bindless slots, since shaders may read the buffer through them as soon as they exist
 		if(mInformation.Flags.IsSet(GpuBufferFlag::Virtual) && B3D_ENSURE(GetGpuResource() != nullptr))
 		{
@@ -357,7 +359,10 @@ namespace b3d::render
 
 		mRequestedAllocation = allocation;
 		if(IsInitialized())
+		{
 			RecreateInternalBuffer();
+			NotifyDescriptorsChanged(GpuDescriptorChangeFlag::NativeResource);
+		}
 	}
 
 	void GpuBuffer::Relocate(GpuBuffer& target)
@@ -374,8 +379,20 @@ namespace b3d::render
 		SetCurrentAllocation(allocation);
 		target.SetCurrentAllocation(targetAllocation);
 
-		if(previousNativeResource != nullptr && GetGpuResource() != nullptr)
-			mBindlessSlots.Retarget(*previousNativeResource, *GetGpuResource());
+		NotifyDescriptorsChanged(GpuDescriptorChangeFlag::NativeResource, previousNativeResource);
+		target.NotifyDescriptorsChanged(GpuDescriptorChangeFlag::NativeResource);
+	}
+
+	void GpuBuffer::NotifyDescriptorsChanged(GpuDescriptorChangeFlags flags, IGpuResource* previousNativeResource)
+	{
+		mChangeStamp++;
+
+		if(flags.IsSet(GpuDescriptorChangeFlag::ViewProperties))
+			mBindlessSlots.Refresh();
+
+		IGpuResource* const nativeResource = GetGpuResource();
+		if(flags.IsSet(GpuDescriptorChangeFlag::NativeResource) && previousNativeResource != nullptr && nativeResource != nullptr)
+			mBindlessSlots.Retarget(*previousNativeResource, *nativeResource);
 	}
 
 	void GpuBuffer::SetCurrentAllocation(const GpuAllocation& allocation)

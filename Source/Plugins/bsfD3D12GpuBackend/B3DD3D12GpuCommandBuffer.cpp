@@ -1407,10 +1407,12 @@ bool D3D12GpuCommandBuffer::BindGpuParameterSets(bool isGraphics)
 #endif
 
 		// Compute sets are tracked on every dispatch, graphics sets whenever they are bound
-		if(!parameters->TrackResources(*pipelineSetLayout, mResourceTracker))
+		bool setRequiresBind = false;
+		if(!parameters->PrepareForBind(*pipelineSetLayout, mResourceTracker, setRequiresBind))
 			return false;
 
-		if(requiresBind)
+		// A compute set that is still bound reads the descriptors it was bound with, so changes PrepareForBind() resolved need a bind too
+		if(requiresBind || setRequiresBind)
 			parameters->BindDescriptors(mResourceTracker, mResourceHeap->GetDescriptorHeap(), device.GetDescriptorManager().GetSamplerHeap(), mCommandList.Get(), isGraphics,
 				parameterLayout->GetDescriptorSetLayout(setIndex), dynamicOffsets);
 	}

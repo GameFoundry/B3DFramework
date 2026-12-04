@@ -20,6 +20,7 @@
 #include "GpuBackend/B3DGpuDeviceCapabilities.h"
 #include "GpuBackend/B3DGpuPageMappingQueue.h"
 #include "GpuBackend/B3DGpuPageTable.h"
+#include "GpuBackend/B3DGpuTransferQueue.h"
 #include "GpuBackend/B3DGpuVirtualMemory.h"
 #include "GpuBackend/Allocators/B3DGpuPagePool.h"
 #include "GpuBackend/Allocators/B3DGpuResource.h"
@@ -1134,10 +1135,19 @@ void GpuVirtualMemoryTestSuite::TestVirtualTextureResidentMipLevel()
 			fnCheckSamples("initial", 0.0f, coarsestMipLevelValue, coarsestMipLevelValue, coarsestMipLevelValue);
 
 			// The parameter set sees a new level at its next bind, the bindless slot once the frame ends. Explicit levels of detail are clamped too.
+			const u32 textureChangeStamp = texture->GetChangeStamp();
 			texture->SetResidentMipLevel(2);
+			B3D_TEST_ASSERT(texture->GetChangeStamp() != textureChangeStamp)
 			fnCheckSamples("level 2", 1.0f, 30, 30, coarsestMipLevelValue);
 			heaps.ApplyPendingChanges();
 			fnCheckSamples("level 2 after the frame", 4.0f, 30, 50, 30);
+
+			// The parameter set also reaches a buffer through its new native buffer once the buffer recreates it, without a Set* call. A set
+			// that kept the old native buffer would write the results there, and the new one would read back as something else.
+			const u32 outputChangeStamp = output->GetChangeStamp();
+			B3D_TEST_ASSERT(device->GetTransferQueue().TryRecreateNativeResource(*output))
+			B3D_TEST_ASSERT(output->GetChangeStamp() != outputChangeStamp)
+			fnCheckSamples("level 2 after the output buffer was recreated", 4.0f, 30, 50, 30);
 
 			// The clamp counts from the texture's first mip level, not from the view's
 			parameterSet->SetSampledTexture("InputTexture", texture, TextureSurface(1, 0));

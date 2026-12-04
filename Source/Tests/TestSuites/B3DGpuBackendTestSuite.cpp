@@ -110,6 +110,7 @@ GpuBackendTestSuite::GpuBackendTestSuite()
 	B3D_ADD_TEST(GpuBackendTestSuite::TestCpuWrittenBufferReadback)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestBufferMemory)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestCpuWrittenBufferRelocation)
+	B3D_ADD_TEST(GpuBackendTestSuite::TestResourceChangeStamps)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestTransferQueue)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestCrossQueueTransfers)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestTransientResourceAllocator)
@@ -1796,6 +1797,53 @@ void GpuBackendTestSuite::TestCpuWrittenBufferRelocation()
 			device->WaitUntilIdle();
 		}
 	}, "GpuBackendTestSuite::TestCpuWrittenBufferRelocation", true);
+}
+
+void GpuBackendTestSuite::TestResourceChangeStamps()
+{
+	GpuBackend& backend = GpuBackend::Instance();
+	if(backend.GetDeviceCount() == 0)
+		return;
+
+	const TShared<GpuDevice> device = backend.GetDevice(0);
+	GetRenderThread().PostCommand([this, &device]()
+	{
+		GpuTransferQueue& transferQueue = device->GetTransferQueue();
+
+		// Parameter sets find out through the change stamp that a buffer or texture has a new native resource
+		const TShared<render::GpuBuffer> buffer = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), 16, GpuBufferFlag::None));
+		B3D_TEST_ASSERT(buffer != nullptr)
+		if(buffer != nullptr)
+		{
+			const u32 changeStamp = buffer->GetChangeStamp();
+			B3D_TEST_ASSERT(changeStamp != 0 && changeStamp != kGpuChangeStampUnresolved)
+			B3D_TEST_ASSERT(buffer->GetChangeStamp() == changeStamp)
+
+			B3D_TEST_ASSERT(transferQueue.TryRecreateNativeResource(*buffer))
+			B3D_TEST_ASSERT(buffer->GetChangeStamp() != changeStamp)
+		}
+
+		TextureCreateInformation textureInformation;
+		textureInformation.Name = "Change stamp texture";
+		textureInformation.Width = 4;
+		textureInformation.Height = 4;
+		textureInformation.Format = PF_RGBA8;
+		textureInformation.Usage = TextureUsageFlag::Default;
+
+		const TShared<render::Texture> texture = device->CreateTexture(textureInformation);
+		B3D_TEST_ASSERT(texture != nullptr)
+		if(texture != nullptr)
+		{
+			const u32 changeStamp = texture->GetChangeStamp();
+			B3D_TEST_ASSERT(changeStamp != 0 && changeStamp != kGpuChangeStampUnresolved)
+			B3D_TEST_ASSERT(texture->GetChangeStamp() == changeStamp)
+
+			B3D_TEST_ASSERT(transferQueue.TryRecreateNativeResource(*texture))
+			B3D_TEST_ASSERT(texture->GetChangeStamp() != changeStamp)
+		}
+
+		device->WaitUntilIdle();
+	}, "GpuBackendTestSuite::TestResourceChangeStamps", true);
 }
 
 void GpuBackendTestSuite::TestTransferQueue()

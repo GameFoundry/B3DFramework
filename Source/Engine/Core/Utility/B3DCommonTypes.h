@@ -709,6 +709,17 @@ namespace b3d
 	using GpuObjectCreateFlags = Flags<GpuObjectCreateFlag>;
 	B3D_FLAGS_OPERATORS(GpuObjectCreateFlag)
 
+	/** Describes how a texture or buffer changed, for the native descriptors that were created from it. */
+	enum class GpuDescriptorChangeFlag
+	{
+		None = 0,
+		NativeResource = 1 << 0, /**< The native resource was replaced by another one. */
+		ViewProperties = 1 << 1  /**< A property that views of the resource depend on changed, such as the resident mip level of a virtual texture. */
+	};
+
+	using GpuDescriptorChangeFlags = Flags<GpuDescriptorChangeFlag>;
+	B3D_FLAGS_OPERATORS(GpuDescriptorChangeFlag)
+
 	/**
 	 * Backend-defined type of memory a resource must be placed in, reported in GpuMemoryRequirements. Core code only compares and
 	 * hashes it and passes it back to the memory manager; each backend decides what Value means.
