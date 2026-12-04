@@ -39,7 +39,11 @@ GpuVirtualMemoryTestSuite::GpuVirtualMemoryTestSuite()
 	B3D_ADD_TEST(GpuVirtualMemoryTestSuite::TestVirtualTexture)
 	B3D_ADD_TEST(GpuVirtualMemoryTestSuite::TestVirtualTextureDeviceLayouts)
 	B3D_ADD_TEST(GpuVirtualMemoryTestSuite::TestVirtualTextureContents)
+	// TODO - Re-enable on macOS once Metal clamps sampling to the minLOD of texture views. On macOS 27.2 (Apple M5) views keep their minLOD,
+	// but samples ignore it.
+#if !B3D_PLATFORM_MACOS
 	B3D_ADD_TEST(GpuVirtualMemoryTestSuite::TestVirtualTextureResidentMipLevel)
+#endif
 	B3D_ADD_TEST(GpuVirtualMemoryTestSuite::TestVirtualTextureStorageWrites)
 	B3D_ADD_TEST(GpuVirtualMemoryTestSuite::TestVirtualBufferContents)
 }
