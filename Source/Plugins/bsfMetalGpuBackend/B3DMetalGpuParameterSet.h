@@ -50,14 +50,15 @@ namespace b3d
 		 * Metal implementation of a GPU parameter set backed by an argument buffer.
 		 *
 		 * Each set owns one Tier-2 argument-buffer allocation shared by every shader stage. Bound resources are held by
-		 * the base class; @c PrepareForBind resolves them to Metal handles and writes whichever argument-buffer entries
-		 * changed. The resources must be resident through the device's residency set.
+		 * the base class. A flush, or a bind on the thread that owns the set, resolves them to Metal handles in a CPU copy
+		 * of the argument buffer, and copies it into the argument buffer if any entry changed. The resources must be
+		 * resident through the device's residency set.
 		 *
 		 * Uniform buffers declared with a dynamic offset are not written into the argument buffer; the command buffer
 		 * binds them directly in the encoder's argument table (see @c GetBoundUniformBuffer) so per-draw offset changes
 		 * never touch the argument buffer.
 		 *
-		 * @note	Not thread safe. Used only on the thread that owns the pool it was created from.
+		 * @note	Not thread safe. Written only on the thread that owns the pool it was created from.
 		 */
 		class MetalGpuParameters : public GpuParameterSet
 		{
@@ -67,16 +68,20 @@ namespace b3d
 			 * @param parameterSetLayout	Description and layout of the parameters within the buffer set.
 			 * @param setIndex				Engine-side set index. Also the Metal buffer index the set's argument buffer binds to,
 			 *								declared as @c [[buffer(setIndex)]] in the generated MSL.
-			 * @param pool					Transient pool to sub-allocate the argument buffer from. When @c nullptr
-			 *								the set allocates its own argument buffer through the device's memory manager.
+			 * @param pool					Pool the set is created from. Sets of transient pools sub-allocate their argument buffer
+			 *								from it, and sets of persistent pools allocate their own through the device's memory
+			 *								manager.
 			 */
-			MetalGpuParameters(MetalGpuDevice& gpuDevice, const TShared<GpuPipelineParameterSetLayout>& parameterSetLayout, u32 setIndex, MetalGpuParameterSetPool* pool = nullptr);
+			MetalGpuParameters(MetalGpuDevice& gpuDevice, const TShared<GpuPipelineParameterSetLayout>& parameterSetLayout, u32 setIndex, MetalGpuParameterSetPool& pool);
 			~MetalGpuParameters() override;
 
 			void Initialize() override;
 
 			bool SetUniformBuffer(u32 slot, const TShared<GpuBuffer>& uniformBuffer, u32 arrayIndex = 0, u32 offset = 0) override;
 			bool SetStorageBuffer(u32 slot, const TShared<GpuBuffer>& buffer, u32 arrayIndex = 0, GpuBufferViewInformation view = GpuBufferViewInformation()) override;
+
+			/** Argument buffers hold no image layouts, so @p attachments are ignored. */
+			void Flush(TArrayView<const GpuRenderPassAttachmentUsage> attachments = {}) override;
 
 			/**
 			 * Returns the uniform buffer bound at @p slot together with the offset it was bound with, or null when the
@@ -85,30 +90,17 @@ namespace b3d
 			GpuBuffer* GetBoundUniformBuffer(u32 slot, u32& outOffset) const;
 
 			/**
-			 * Prepares the set for binding by writing the Metal handles of the bound resources into the argument buffer.
-			 * Called by @c MetalGpuCommandBuffer once per draw / dispatch. Only entries whose value changed are written,
-			 * so identical re-binds across frames are no-ops. Resolves only when the descriptor of an element is dirty: a
-			 * @c Set* call changed it, or its buffer or texture changed since it was resolved (see
-			 * render::Texture::GetChangeStamp()).
+			 * Prepares the set for a bind on a command buffer, and tracks the resources the stages of the pipeline read. On the thread that
+			 * owns the set, flushes the set first (see Flush()), which can move the argument buffer to a new allocation.
 			 *
-			 * If the argument buffer is still bound to a recording or in-flight command buffer, the writes go to a fresh
-			 * copy (copy-on-write) and the generation is bumped, so the command buffer binds the new copy.
-			 *
-			 * @return	Current generation, which changes whenever the argument buffer or a resolved resource changes.
-			 */
-			u64 PrepareForBind();
-
-			/**
-			 * Registers every resource bound in this set with a command buffer's resource tracker.
-			 *
-			 * @param	resourceTracker			Tracker of the command buffer the set is bound on.
+			 * @param	resourceTracker			If not null, tracks the use of every resource the stages of the pipeline read on it.
 			 * @param	dynamicOffsetOverrides	Command buffer's per-draw offset overrides for the set, indexed by
 			 *									dynamic-offset index (@c ~0u for none), so uniform-buffer suballocations
 			 *									are tracked at the offset the draw actually reads.
-			 * @param	compute					True when tracking for a dispatch, false for a draw.
+			 * @param	compute					True when binding for a dispatch, false for a draw.
 			 * @return							False if shader accesses overlap a writable attachment.
 			 */
-			bool TrackResources(GpuResourceTracker& resourceTracker, const TInlineArray<u32, 4>& dynamicOffsetOverrides, bool compute) const;
+			bool PrepareForBind(GpuResourceTracker* resourceTracker, const TInlineArray<u32, 4>& dynamicOffsetOverrides, bool compute);
 
 			/**
 			 * Returns the tracked resource owning the argument buffer, or null when the buffer is a slice of a transient
@@ -131,8 +123,8 @@ namespace b3d
 
 			/**
 			 * Returns the Metal resource resolved for the layout's dense @p resourceIndex, or @c nil when the binding has
-			 * no resource or the index is out of range. Maintained by @c PrepareForBind, so command buffers can validate
-			 * the residency of bound resources without re-resolving them.
+			 * no resource or the index is out of range, so command buffers can validate the residency of bound resources
+			 * without re-resolving them.
 			 */
 			id<MTLResource> GetCachedResource(u32 resourceIndex) const;
 
@@ -143,12 +135,24 @@ namespace b3d
 			bool IsArgumentBufferAllocated() const;
 
 		private:
+			/**
+			 * Brings the argument buffer up to date. Resolves the elements that Set* calls changed, and again the elements whose texture or
+			 * buffer changed since they were resolved (see render::Texture::GetChangeStamp()), into mArgumentData. If @p canWrite is true,
+			 * copies mArgumentData into the argument buffer, or into a new one if a command buffer uses the current one. Otherwise changes
+			 * nothing, and development builds log an error if the argument buffer needed changes.
+			 *
+			 * @param	canWrite				True on the thread that owns the set.
+			 * @param	resourceTracker			If not null, tracks the use of every resource that the stages selected by @p compute read
+			 *									on it.
+			 * @param	dynamicOffsetOverrides	See PrepareForBind(). Only read with @p resourceTracker.
+			 * @param	compute					True to track the resources the compute stage reads, false for the graphics stages.
+			 * @return							False if tracked shader accesses overlap a writable attachment.
+			 */
+			bool UpdateDescriptors(bool canWrite, GpuResourceTracker* resourceTracker, const TInlineArray<u32, 4>* dynamicOffsetOverrides, bool compute);
+
 			/** State of a single argument-buffer element (one array entry of one binding). */
 			struct ArgumentElement
 			{
-				/** Value last written to the argument buffer: a GPU address for buffers, a resource ID otherwise. */
-				u64 Value = 0;
-
 				/**
 				 * Resource the element resolved to, for residency validation: the buffer, texture view or texture-buffer view.
 				 * Null for samplers, which need no residency. Not retained.
@@ -176,17 +180,20 @@ namespace b3d
 			TShared<MetalSamplerState> mDefaultSampler;
 			const MetalGpuPipelineParameterSetLayout* mMetalLayout = nullptr;
 
+			/** Transient pool the argument buffer is a slice of. Null for sets of persistent pools, which own their argument buffer. */
 			MetalGpuParameterSetPool* mPool = nullptr;
 
 			/** Per-element state, indexed by MetalArgumentBufferBinding::FirstResourceIndex + array index. */
 			Vector<ArgumentElement> mElements;
 
 			/**
-			 * Generation counter. Bumped whenever PrepareForBind changes a resolved resource, and when it moves the
-			 * argument buffer to a fresh slice (copy-on-write). Starts at 1 so a freshly-default-constructed cache slot
-			 * (value 0) never matches.
+			 * CPU copy of the argument buffer: a GPU address for each buffer entry, and a resource ID for every other entry. Starts zeroed,
+			 * like the argument buffer.
 			 */
-			u64 mGeneration = 1;
+			Vector<u8> mArgumentData;
+
+			/** True if mArgumentData has changes that the argument buffer doesn't have yet. */
+			bool mArgumentDataDirty = false;
 		};
 
 		/** @} */

@@ -687,8 +687,20 @@ namespace b3d
 			}
 		}
 
-		void MetalGpuCommandBuffer::BindParameterSets(bool isGraphics)
+		bool MetalGpuCommandBuffer::BindParameterSets(bool isGraphics)
 		{
+			// Graphics resources are tracked when the bindings change, and compute resources before each dispatch
+			const bool isTrackingRequired = !isGraphics || mGraphicsResourcesRequireTracking;
+
+#if B3D_BUILD_TYPE_DEVELOPMENT
+			if (isGraphics && isTrackingRequired)
+				mDrawAccessValidator.ClearBindings();
+#endif
+
+			const GpuPipelineParameterLayout* const pipelineLayout = isGraphics
+				? (mBoundGraphicsPipeline != nullptr ? mBoundGraphicsPipeline->GetParameterLayout().get() : nullptr)
+				: (mBoundComputePipeline != nullptr ? mBoundComputePipeline->GetParameterLayout().get() : nullptr);
+
 			for (u32 slotIndex = 0; slotIndex < (u32)mBoundParameterSets.Size(); slotIndex++)
 			{
 				const TShared<GpuParameterSet>& slotSet = mBoundParameterSets[slotIndex];
@@ -697,15 +709,26 @@ namespace b3d
 
 				auto& metalParameters = static_cast<MetalGpuParameters&>(*slotSet);
 
-				// Prepare before binding: a copy-on-write can move the argument buffer
-				metalParameters.PrepareForBind();
+				// A set the pipeline declares no resources in is not accessed, even if one remains bound from an earlier draw
+				const GpuPipelineParameterSetLayout* const pipelineSetLayout = pipelineLayout != nullptr && slotIndex < pipelineLayout->GetSetCount() ? pipelineLayout->GetSet(slotIndex).get() : nullptr;
+				const bool isAccessed = pipelineLayout == nullptr || (pipelineSetLayout != nullptr && pipelineSetLayout->GetResourceCount() != 0);
+				const bool isTracked = isTrackingRequired && isAccessed;
+
+				// Prepare before binding: the update can move the argument buffer to a new allocation
+				if (!metalParameters.PrepareForBind(isTracked ? &mResourceTracker : nullptr, mDynamicOffsetOverridesPerSet[slotIndex], !isGraphics))
+					return false;
+
+#if B3D_BUILD_TYPE_DEVELOPMENT
+				if (isGraphics && isTracked && pipelineSetLayout != nullptr)
+					mDrawAccessValidator.AddParameterSet(*slotSet, *pipelineSetLayout);
+#endif
 
 				const MetalGpuPipelineParameterSetLayout* layout = metalParameters.GetMetalLayout();
 				id<MTLBuffer> argumentBuffer = metalParameters.GetArgumentBuffer();
 				if (!layout || argumentBuffer == nil)
 					continue;
 
-				// Defers the release of a heap-placed argument buffer the set replaces (copy-on-write or destruction) until
+				// Defers the release of a heap-placed argument buffer the set replaces (on an update or destruction) until
 				// this command buffer retires. Transient pool slices have no resource and rely on the pool's Reset contract.
 				if (MetalArgumentBuffer* resource = metalParameters.GetArgumentBufferResource())
 					mResourceTracker.TrackResourceUsage(resource, GpuAccessFlag::Read);
@@ -740,6 +763,10 @@ namespace b3d
 				if (stages.IsSet(GpuProgramStageBit::Fragment))
 					mFragmentArgumentTable.SetAddress(address, metalParameters.GetSet());
 			}
+
+			// A dispatch can change the state of the resources that draws read
+			mGraphicsResourcesRequireTracking = !isGraphics;
+			return true;
 		}
 
 		void MetalGpuCommandBuffer::BindBindlessHeaps(bool isGraphics)
@@ -864,44 +891,6 @@ namespace b3d
 			return vertexInput;
 		}
 
-		bool MetalGpuCommandBuffer::TrackShaderResources(bool compute)
-		{
-			if(!compute && !mGraphicsResourcesRequireTracking)
-				return true;
-
-#if B3D_BUILD_TYPE_DEVELOPMENT
-			if(!compute)
-				mDrawAccessValidator.ClearBindings();
-#endif
-
-			const GpuPipelineParameterLayout* const pipelineLayout = compute
-				? (mBoundComputePipeline != nullptr ? mBoundComputePipeline->GetParameterLayout().get() : nullptr)
-				: (mBoundGraphicsPipeline != nullptr ? mBoundGraphicsPipeline->GetParameterLayout().get() : nullptr);
-
-			for(u32 setIndex = 0; setIndex < (u32)mBoundParameterSets.Size(); setIndex++)
-			{
-				const TShared<GpuParameterSet>& parameters = mBoundParameterSets[setIndex];
-				if(parameters == nullptr)
-					continue;
-
-				// A set the pipeline declares no resources in is not accessed, even if one remains bound from an earlier draw
-				const GpuPipelineParameterSetLayout* const setLayout = pipelineLayout != nullptr && setIndex < pipelineLayout->GetSetCount() ? pipelineLayout->GetSet(setIndex).get() : nullptr;
-				if(pipelineLayout != nullptr && (setLayout == nullptr || setLayout->GetResourceCount() == 0))
-					continue;
-
-				if(!static_cast<MetalGpuParameters&>(*parameters).TrackResources(mResourceTracker, mDynamicOffsetOverridesPerSet[setIndex], compute))
-					return false;
-
-#if B3D_BUILD_TYPE_DEVELOPMENT
-				if(!compute && setLayout != nullptr)
-					mDrawAccessValidator.AddParameterSet(*parameters, *setLayout);
-#endif
-			}
-
-			mGraphicsResourcesRequireTracking = compute;
-			return true;
-		}
-
 		void MetalGpuCommandBuffer::SetRenderPipelineState(id<MTLRenderPipelineState> pipeline)
 		{
 			if (pipeline == mCurrentRenderPipeline)
@@ -938,13 +927,12 @@ namespace b3d
 			if (indexBuffer != nullptr)
 				mResourceTracker.TrackBufferUsage(indexBuffer, GpuAccessFlag::Read);
 
-			if(!TrackShaderResources(false))
+			if (!BindParameterSets(true))
 				return false;
 
 			if (mRecordingFailed)
 				return false;
 
-			BindParameterSets(true);
 			BindDynamicUniformBuffers(true);
 			BindBindlessHeaps(true);
 
@@ -1078,7 +1066,7 @@ namespace b3d
 			if (OpenComputeEncoder() == nil)
 				return;
 
-			if(!TrackShaderResources(true))
+			if (!BindParameterSets(false))
 				return;
 
 			if (mRecordingFailed)
@@ -1091,7 +1079,6 @@ namespace b3d
 				RetainUntilComplete(metalPipeline);
 			}
 
-			BindParameterSets(false);
 			BindDynamicUniformBuffers(false);
 			BindBindlessHeaps(false);
 			BindPushConstants(false);

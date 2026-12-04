@@ -65,35 +65,12 @@ namespace b3d
 
 				return true;
 			}
-
-			/** Returns the stages that reference the binding of @p type at @p slot; no stages when the layout has no such binding. */
-			GpuProgramStageBits GetBindingStages(const MetalGpuPipelineParameterSetLayout& layout, GpuParameterType type, u32 slot)
-			{
-				if (const MetalArgumentBufferBinding* binding = layout.FindBinding(type, slot))
-					return binding->Stages;
-
-				if (type == GpuParameterType::UniformBuffer)
-				{
-					if (const MetalDynamicUniformBufferBinding* binding = layout.FindDynamicUniformBufferBinding(slot))
-						return binding->Stages;
-				}
-
-				return GpuProgramStageBit::None;
-			}
-
-			GpuAccessFlags GetStorageBufferAccessFlags(const MetalGpuPipelineParameterSetLayout& layout, u32 slot)
-			{
-				const MetalArgumentBufferBinding* binding = layout.FindBinding(GpuParameterType::StorageBuffer, slot);
-				if (binding != nullptr && GpuObjectParameterTypeInformation::IsReadWriteBuffer(binding->ObjectType))
-					return GpuAccessFlag::Read | GpuAccessFlag::Write;
-
-				return GpuAccessFlag::Read;
-			}
 		} // namespace
 
-		MetalGpuParameters::MetalGpuParameters(MetalGpuDevice& gpuDevice, const TShared<GpuPipelineParameterSetLayout>& parameterSetLayout, u32 setIndex, MetalGpuParameterSetPool* pool)
-			: GpuParameterSet(parameterSetLayout, setIndex), mGpuDevice(gpuDevice), mPool(pool)
+		MetalGpuParameters::MetalGpuParameters(MetalGpuDevice& gpuDevice, const TShared<GpuPipelineParameterSetLayout>& parameterSetLayout, u32 setIndex, MetalGpuParameterSetPool& pool)
+			: GpuParameterSet(parameterSetLayout, setIndex), mGpuDevice(gpuDevice), mPool(pool.GetMode() == GpuParameterSetPoolMode::Transient ? &pool : nullptr)
 		{
+			mOwnerPool = &pool;
 			mMetalLayout = static_cast<const MetalGpuPipelineParameterSetLayout*>(parameterSetLayout.get());
 		}
 
@@ -127,19 +104,19 @@ namespace b3d
 						mArgumentBufferOffset = 0;
 					}
 
-					// Zeroed to match the default ArgumentElement::Value, so the first PrepareForBind writes every entry
-					// whose resolved value is non-zero (dummy buffers and default samplers included).
+					// Zeroed to match the CPU copy, so updates only need to copy it once an entry resolves to a non-zero value
 					if (mArgumentBuffer == nil)
 						B3D_LOG(Error, LogRenderBackend, "Failed to allocate a {0}-byte Metal argument buffer for parameter set {1}.", bufferSize, GetSet());
 					else
 						std::memset((u8*)[mArgumentBuffer contents] + mArgumentBufferOffset, 0, (size_t)bufferSize);
 				}
 
+				mArgumentData.assign((size_t)bufferSize, 0);
 				mElements.assign((size_t)mMetalLayout->GetResourceCount(), ArgumentElement());
 				mDefaultSampler = std::static_pointer_cast<MetalSamplerState>(mGpuDevice.FindOrCreateSamplerState(SamplerStateCreateInformation()));
 			}
 
-			// The first PrepareForBind() writes every entry
+			// The first flush or bind resolves every entry, so empty slots get dummy buffers and the default sampler
 			MarkDescriptorsDirty();
 			GpuParameterSet::Initialize();
 		}
@@ -192,367 +169,309 @@ namespace b3d
 			return mUniformBufferData[sequentialResourceIndex].Buffer.get();
 		}
 
-		u64 MetalGpuParameters::PrepareForBind()
+		void MetalGpuParameters::Flush(TArrayView<const GpuRenderPassAttachmentUsage> attachments)
 		{
-			if (mMetalLayout == nullptr || mArgumentBuffer == nil)
-				return mGeneration;
+			B3D_ASSERT(IsOwnedByThisThread() && "Parameter sets can only be flushed on the thread that owns their pool.");
 
-			const TArray<MetalArgumentBufferBinding>& bindings = mMetalLayout->GetBindings();
-
-			// Set* calls mark the descriptors of the elements they change dirty. Buffers and textures can also change what the argument
-			// buffer must hold without any Set* call: a discard write or a relocation gives them a new backing Metal resource, and the
-			// resident mip level of a virtual texture changes its sampled view. Their change stamp then differs from the one the element
-			// was resolved at. Slots without a resource are resolved at stamp zero. Samplers and acceleration structures keep their Metal
-			// object for their whole life. One changed element resolves every element again.
-			bool isDirty = false;
-			for (const MetalArgumentBufferBinding& binding : bindings)
-			{
-				for (u32 arrayIndex = 0; arrayIndex < binding.ArraySize && !isDirty; arrayIndex++)
-				{
-					const u32 sequentialResourceIndex = mParameterSetLayout->GetSequentialResourceIndex(binding.Slot, arrayIndex);
-
-					switch (binding.Type)
-					{
-					case GpuParameterType::UniformBuffer:
-					{
-						const UniformBufferData& data = mUniformBufferData[sequentialResourceIndex];
-						isDirty = data.ResolvedChangeStamp != (data.Buffer != nullptr ? data.Buffer->GetChangeStamp() : 0);
-						break;
-					}
-					case GpuParameterType::StorageBuffer:
-					{
-						const StorageBufferData& data = mStorageBufferData[sequentialResourceIndex];
-						isDirty = data.ResolvedChangeStamp != (data.Buffer != nullptr ? data.Buffer->GetChangeStamp() : 0);
-						break;
-					}
-					case GpuParameterType::SampledTexture:
-					{
-						const TextureData& data = mSampledTextureData[sequentialResourceIndex];
-						isDirty = data.ResolvedChangeStamp != (data.Texture != nullptr ? data.Texture->GetChangeStamp() : 0);
-						break;
-					}
-					case GpuParameterType::StorageTexture:
-					{
-						const TextureData& data = mStorageTextureData[sequentialResourceIndex];
-						isDirty = data.ResolvedChangeStamp != (data.Texture != nullptr ? data.Texture->GetChangeStamp() : 0);
-						break;
-					}
-					case GpuParameterType::Sampler:
-						isDirty = mSamplerStateData[sequentialResourceIndex].IsDescriptorDirty;
-						break;
-					case GpuParameterType::AccelerationStructure:
-						isDirty = mAccelerationStructureData[sequentialResourceIndex].IsDescriptorDirty;
-						break;
-					default:
-						break;
-					}
-				}
-
-				if (isDirty)
-					break;
-			}
-
-			if (!isDirty)
-				return mGeneration;
-
-			id<MTLBuffer> dummyBuffer = mGpuDevice.GetDummyArgumentBuffer();
-			id<MTLSamplerState> defaultSampler = mDefaultSampler != nullptr ? mDefaultSampler->GetMetalSampler() : nil;
-
-			// Gets writeable argument buffer memory. If the current argument buffer does not exist or is being used, a new buffer is allocated, and buffer generation incremented.
-			const auto fnGetWritableArgumentBytes = [this]() -> u8*
-			{
-				const bool isArgumentBufferBound = mArgumentBufferResource != nullptr ? mArgumentBufferResource->IsBound() : mPool != nullptr;
-				if (isArgumentBufferBound)
-				{
-					const u64 bufferSize = mMetalLayout->GetArgumentBufferSize();
-					const u8* oldBytes = (const u8*)[mArgumentBuffer contents] + mArgumentBufferOffset;
-
-					id<MTLBuffer> newBuffer = nil;
-					MetalArgumentBuffer* newResource = nullptr;
-					u64 newOffset = 0;
-					if (mPool != nullptr)
-					{
-						const u32 alignment = std::max<u32>(1u, mMetalLayout->GetArgumentBufferAlignment());
-						newBuffer = mPool->AcquireArgumentBufferSlice(bufferSize, alignment, newOffset);
-					}
-					else
-					{
-						newResource = CreateArgumentBuffer(mGpuDevice, bufferSize);
-						newBuffer = newResource != nullptr ? newResource->GetMetalBuffer() : nil;
-					}
-
-					if (newBuffer != nil)
-					{
-						std::memcpy((u8*)[newBuffer contents] + newOffset, oldBytes, (size_t)bufferSize);
-
-						if (mArgumentBufferResource != nullptr)
-							mArgumentBufferResource->Destroy();
-
-						mArgumentBuffer = newBuffer;
-						mArgumentBufferResource = newResource;
-						mArgumentBufferOffset = newOffset;
-						++mGeneration;
-					}
-					else
-					{
-						B3D_LOG(Error, LogRenderBackend,
-							"Failed to copy-on-write a {0}-byte Metal argument buffer for parameter set {1}. "
-							"Draws already recorded against it may read corrupted bindings.",
-							mMetalLayout->GetArgumentBufferSize(), GetSet());
-					}
-				}
-
-				return (u8*)[mArgumentBuffer contents] + mArgumentBufferOffset;
-			};
-
-			u8* argumentBytes = nullptr;
-			bool resolvedResourcesChanged = false;
-			for (const MetalArgumentBufferBinding& binding : bindings)
-			{
-				for (u32 arrayIndex = 0; arrayIndex < binding.ArraySize; arrayIndex++)
-				{
-					const u32 sequentialResourceIndex = mParameterSetLayout->GetSequentialResourceIndex(binding.Slot, arrayIndex);
-
-					u64 value = 0;
-					id<MTLResource> resolvedResource = nil;
-					switch (binding.Type)
-					{
-					case GpuParameterType::UniformBuffer:
-					{
-						UniformBufferData& data = mUniformBufferData[sequentialResourceIndex];
-						auto* buffer = static_cast<MetalGpuBuffer*>(data.Buffer.get());
-
-						data.ResolvedChangeStamp = buffer != nullptr ? buffer->GetChangeStamp() : 0;
-						id<MTLBuffer> metalBuffer = buffer != nullptr ? buffer->GetMetalBuffer() : nil;
-
-						if (metalBuffer == nil)
-							metalBuffer = dummyBuffer;
-
-						value = metalBuffer != nil ? (u64)metalBuffer.gpuAddress + data.Offset : 0;
-						resolvedResource = metalBuffer;
-						break;
-					}
-					case GpuParameterType::StorageBuffer:
-					{
-						StorageBufferData& data = mStorageBufferData[sequentialResourceIndex];
-						auto* buffer = static_cast<MetalGpuBuffer*>(data.Buffer.get());
-
-						// See the uniform buffer case
-						data.ResolvedChangeStamp = buffer != nullptr ? buffer->GetChangeStamp() : 0;
-						id<MTLBuffer> metalBuffer = buffer != nullptr ? buffer->GetMetalBuffer() : nil;
-
-						// Typed buffers are read through a texture buffer view, and structured and byte address buffers through a pointer
-						if (GpuObjectParameterTypeInformation::IsTypedBuffer(binding.ObjectType))
-						{
-							const bool writable = binding.ObjectType == GPOT_RWTYPED_BUFFER;
-							id<MTLTexture> view = buffer != nullptr ? buffer->GetTextureBufferView(data.View.Format, data.View.Offset, data.View.Range, writable) : nil;
-
-							value = view != nil ? MetalUtility::GetArgumentValue(view.gpuResourceID) : 0;
-							resolvedResource = view;
-							break;
-						}
-
-						if (metalBuffer == nil)
-							metalBuffer = dummyBuffer;
-
-						value = metalBuffer != nil ? (u64)metalBuffer.gpuAddress + data.View.Offset : 0;
-						resolvedResource = metalBuffer;
-						break;
-					}
-					case GpuParameterType::SampledTexture:
-					case GpuParameterType::StorageTexture:
-					{
-						TextureData& data = binding.Type == GpuParameterType::SampledTexture ? mSampledTextureData[sequentialResourceIndex] : mStorageTextureData[sequentialResourceIndex];
-						auto* texture = static_cast<MetalTexture*>(data.Texture.get());
-						const bool isSampled = binding.Type == GpuParameterType::SampledTexture;
-
-						data.ResolvedChangeStamp = texture != nullptr ? texture->GetChangeStamp() : 0;
-
-						id<MTLTexture> view = nil;
-						if (texture != nullptr)
-							view = isSampled ? texture->GetSampledView(data.Surface) : texture->GetSubresourceView(data.Surface, true);
-
-						value = view != nil ? MetalUtility::GetArgumentValue(view.gpuResourceID) : 0;
-						resolvedResource = view;
-						break;
-					}
-					case GpuParameterType::AccelerationStructure:
-					{
-						AccelerationStructureData& data = mAccelerationStructureData[sequentialResourceIndex];
-						data.IsDescriptorDirty = false;
-
-						auto* accelerationStructure = static_cast<MetalGpuAccelerationStructure*>(data.AccelerationStructure.get());
-						id<MTLAccelerationStructure> metalAccelerationStructure = accelerationStructure != nullptr ? accelerationStructure->GetMetalResource()->GetMetalHandle() : nil;
-
-						// A zero entry reads as a null structure, which rays never hit
-						value = metalAccelerationStructure != nil ? MetalUtility::GetArgumentValue(metalAccelerationStructure.gpuResourceID) : 0;
-						resolvedResource = metalAccelerationStructure;
-						break;
-					}
-					case GpuParameterType::Sampler:
-					{
-						// Samplers are stage-inherent in Metal and never need residency, so they resolve to no resource
-						SamplerStateData& data = mSamplerStateData[sequentialResourceIndex];
-						data.IsDescriptorDirty = false;
-
-						auto* sampler = static_cast<MetalSamplerState*>(data.Sampler.get());
-						id<MTLSamplerState> metalSampler = sampler != nullptr ? sampler->GetMetalSampler() : nil;
-						if (metalSampler == nil)
-							metalSampler = defaultSampler;
-
-						value = metalSampler != nil ? MetalUtility::GetArgumentValue(metalSampler.gpuResourceID) : 0;
-						break;
-					}
-					default:
-						break;
-					}
-
-					ArgumentElement& element = mElements[binding.FirstResourceIndex + arrayIndex];
-
-					if (element.ResolvedResource != resolvedResource)
-					{
-						element.ResolvedResource = resolvedResource;
-						resolvedResourcesChanged = true;
-					}
-
-					if (element.Value == value)
-						continue;
-
-					const u64 byteOffset = binding.ByteOffset + (u64)arrayIndex * binding.ByteStride;
-					if (byteOffset + sizeof(value) > mMetalLayout->GetArgumentBufferSize())
-					{
-						B3D_LOG(Error, LogRenderBackend, "Metal argument-buffer write is outside the reflected layout. Set: {0}, slot: {1}, type: {2}.", GetSet(), binding.Slot, (u32)binding.Type);
-						continue;
-					}
-
-					if (argumentBytes == nullptr)
-						argumentBytes = fnGetWritableArgumentBytes();
-
-					std::memcpy(argumentBytes + byteOffset, &value, sizeof(value));
-					element.Value = value;
-				}
-			}
-
-			// The resolved resource set changed
-			if (resolvedResourcesChanged)
-				++mGeneration;
-
-			return mGeneration;
+			UpdateDescriptors(true, nullptr, nullptr, false);
 		}
 
-		bool MetalGpuParameters::TrackResources(GpuResourceTracker& resourceTracker, const TInlineArray<u32, 4>& dynamicOffsetOverrides, bool compute) const
+		bool MetalGpuParameters::PrepareForBind(GpuResourceTracker* resourceTracker, const TInlineArray<u32, 4>& dynamicOffsetOverrides, bool compute)
+		{
+			// Only the owner thread writes the set. Other threads, such as those recording a frame graph in parallel, bind it as it was flushed.
+			return UpdateDescriptors(IsOwnedByThisThread(), resourceTracker, &dynamicOffsetOverrides, compute);
+		}
+
+		bool MetalGpuParameters::UpdateDescriptors(bool canWrite, GpuResourceTracker* resourceTracker, const TInlineArray<u32, 4>* dynamicOffsetOverrides, bool compute)
 		{
 			if (mMetalLayout == nullptr)
 				return true;
 
 			const MetalGpuPipelineParameterSetLayout& layout = *mMetalLayout;
+			const u64 argumentBufferSize = layout.GetArgumentBufferSize();
 
-			// Walks every binding of @p type in the engine layout (including dynamic-offset uniform buffers, which have
-			// no argument-buffer entry), calling @p fnVisit with the binding's slot and array size. Bindings the stages
-			// of the pipeline never read are skipped.
-			const auto fnForEachBinding = [this, &layout, compute](GpuParameterType type, const auto& fnVisit)
+			// Bindings the stages of the pipeline never read are not tracked
+			GpuProgramStageBits trackedStages = GpuProgramStageBit::Compute;
+			if (!compute)
+				trackedStages = GpuProgramStageBit::Vertex | GpuProgramStageBit::Hull | GpuProgramStageBit::Domain | GpuProgramStageBit::Fragment;
+
+			id<MTLBuffer> dummyBuffer = mGpuDevice.GetDummyArgumentBuffer();
+			id<MTLSamplerState> defaultSampler = mDefaultSampler != nullptr ? mDefaultSampler->GetMetalSampler() : nil;
+
+			// Writes the resolved value of an element into the CPU copy of the argument buffer
+			const auto fnStoreElement = [this, argumentBufferSize](const MetalArgumentBufferBinding& binding, u32 arrayIndex, u64 value, id<MTLResource> resolvedResource)
 			{
-				const u32 bindingCount = mParameterSetLayout->GetBindingCount(type);
-				for (u32 bindingIndex = 0; bindingIndex < bindingCount; bindingIndex++)
-				{
-					const u32 slot = mParameterSetLayout->GetSlot(type, bindingIndex);
-					const GpuProgramStageBits stages = GetBindingStages(layout, type, slot);
-					const bool isUsed = compute
-						? stages.IsSet(GpuProgramStageBit::Compute)
-						: stages.IsSetAny(GpuProgramStageBit::Vertex | GpuProgramStageBit::Hull | GpuProgramStageBit::Domain | GpuProgramStageBit::Fragment);
-					if (!isUsed)
-						continue;
+				mElements[binding.FirstResourceIndex + arrayIndex].ResolvedResource = resolvedResource;
 
-					if (!fnVisit(slot, mParameterSetLayout->GetArraySize(type, bindingIndex)))
-						return false;
+				const u64 byteOffset = binding.ByteOffset + (u64)arrayIndex * binding.ByteStride;
+				if (byteOffset + sizeof(value) > argumentBufferSize)
+				{
+					B3D_LOG(Error, LogRenderBackend, "Metal argument-buffer write is outside the reflected layout. Set: {0}, slot: {1}, type: {2}.", GetSet(), binding.Slot, (u32)binding.Type);
+					return;
 				}
 
-				return true;
+				u8* const entry = mArgumentData.data() + byteOffset;
+				if (std::memcmp(entry, &value, sizeof(value)) == 0)
+					return;
+
+				std::memcpy(entry, &value, sizeof(value));
+				mArgumentDataDirty = true;
 			};
 
-			const bool trackedUniformBuffers = fnForEachBinding(GpuParameterType::UniformBuffer,
-				[&](u32 slot, u32 arraySize)
-				{
-					for (u32 arrayIndex = 0; arrayIndex < arraySize; arrayIndex++)
-					{
-						const UniformBufferData& data = mUniformBufferData[mParameterSetLayout->GetSequentialResourceIndex(slot, arrayIndex)];
-						auto* buffer = static_cast<MetalGpuBuffer*>(data.Buffer.get());
-						MetalBuffer* resource = buffer != nullptr ? buffer->GetMetalResource() : nullptr;
-						if (resource == nullptr)
-							continue;
-
-						u32 offset = data.Offset;
-						const u32 dynamicOffsetIndex = mParameterSetLayout->GetDynamicOffsetIndex(slot, arrayIndex);
-						if (dynamicOffsetIndex < (u32)dynamicOffsetOverrides.Size() && dynamicOffsetOverrides[dynamicOffsetIndex] != ~0u)
-							offset = dynamicOffsetOverrides[dynamicOffsetIndex];
-
-						resourceTracker.TrackBufferUsage(resource, GpuAccessFlag::Read, offset);
-					}
-
-					return true;
-				});
-
-			const bool trackedStorageBuffers = fnForEachBinding(GpuParameterType::StorageBuffer,
-				[&](u32 slot, u32 arraySize)
-				{
-					const GpuAccessFlags accessFlags = GetStorageBufferAccessFlags(layout, slot);
-					for (u32 arrayIndex = 0; arrayIndex < arraySize; arrayIndex++)
-					{
-						const StorageBufferData& data = mStorageBufferData[mParameterSetLayout->GetSequentialResourceIndex(slot, arrayIndex)];
-						auto* buffer = static_cast<MetalGpuBuffer*>(data.Buffer.get());
-						MetalBuffer* resource = buffer != nullptr ? buffer->GetMetalResource() : nullptr;
-						if (resource != nullptr)
-							resourceTracker.TrackBufferUsage(resource, accessFlags, data.View.Offset);
-					}
-
-					return true;
-				});
-
-			const auto fnTrackTextures = [&](GpuParameterType type, const TextureData* textureData, GpuAccessFlags access)
+			// Each element is visited once, and the elements whose descriptors are dirty are resolved into the CPU copy. Set* calls mark the
+			// descriptors of the elements they change dirty. Buffers and textures can also change what the argument buffer must hold without
+			// any Set* call: a discard write or a relocation gives them a new backing Metal resource, and the resident mip level of a virtual
+			// texture changes its sampled view. Their change stamp then differs from the one the element was resolved at. Slots without a
+			// resource resolve at stamp zero. Samplers and acceleration structures keep their Metal object for their whole life. Without
+			// canWrite nothing is resolved, and isFlushRequired records that something should have been.
+			bool isFlushRequired = false;
+			for (const MetalArgumentBufferBinding& binding : layout.GetBindings())
 			{
-				return fnForEachBinding(type,
-					[&](u32 slot, u32 arraySize)
+				const bool isTracked = resourceTracker != nullptr && binding.Stages.IsSetAny(trackedStages);
+				for (u32 arrayIndex = 0; arrayIndex < binding.ArraySize; arrayIndex++)
+				{
+					const u32 sequentialResourceIndex = mParameterSetLayout->GetSequentialResourceIndex(binding.Slot, arrayIndex);
+
+					switch (binding.Type)
 					{
-						for (u32 arrayIndex = 0; arrayIndex < arraySize; arrayIndex++)
+					case GpuParameterType::UniformBuffer:
+					{
+						UniformBufferData& data = mUniformBufferData[sequentialResourceIndex];
+						auto* const buffer = static_cast<MetalGpuBuffer*>(data.Buffer.get());
+
+						const u32 changeStamp = buffer != nullptr ? buffer->GetChangeStamp() : 0;
+						if (data.ResolvedChangeStamp != changeStamp)
 						{
-							const TextureData& data = textureData[mParameterSetLayout->GetSequentialResourceIndex(slot, arrayIndex)];
-							auto* texture = static_cast<MetalTexture*>(data.Texture.get());
-							MetalImage* resource = texture != nullptr ? texture->GetMetalResource() : nullptr;
-							if (resource == nullptr)
-								continue;
+							if (!canWrite)
+								isFlushRequired = true;
+							else
+							{
+								// Slots without a Metal buffer read the dummy buffer
+								id<MTLBuffer> metalBuffer = buffer != nullptr ? buffer->GetMetalBuffer() : nil;
+								if (metalBuffer == nil)
+									metalBuffer = dummyBuffer;
 
-							GpuTextureSubresourceRange range = resource->GetRange(data.Surface);
-							// GetRange() reports resource aspects, while sampling a depth-stencil texture only reads the
-							// depth plane. Keep the tracked range to that plane so a read-only depth attachment can be sampled
-							// while its stencil aspect is still being written.
-							if (type == GpuParameterType::SampledTexture && range.AspectMask.IsSet(GpuTextureAspectFlag::Depth))
-								range.AspectMask = GpuTextureAspectFlag::Depth;
-
-							if (!resourceTracker.TrackShaderImageUsage(resource, range, access))
-								return false;
+								fnStoreElement(binding, arrayIndex, metalBuffer != nil ? (u64)metalBuffer.gpuAddress + data.Offset : 0, metalBuffer);
+								data.ResolvedChangeStamp = changeStamp;
+							}
 						}
 
-						return true;
-					});
-			};
+						MetalBuffer* const resource = buffer != nullptr ? buffer->GetMetalResource() : nullptr;
+						if (isTracked && resource != nullptr)
+							resourceTracker->TrackBufferUsage(resource, GpuAccessFlag::Read, data.Offset);
 
-			// Bottom levels a top level references are kept alive by the top level itself (see GpuAccelerationStructure)
-			const bool trackedAccelerationStructures = fnForEachBinding(GpuParameterType::AccelerationStructure,
-				[&](u32 slot, u32 arraySize)
-				{
-					for (u32 arrayIndex = 0; arrayIndex < arraySize; arrayIndex++)
-					{
-						auto* accelerationStructure = static_cast<MetalGpuAccelerationStructure*>(mAccelerationStructureData[mParameterSetLayout->GetSequentialResourceIndex(slot, arrayIndex)].AccelerationStructure.get());
-						if (accelerationStructure != nullptr)
-							resourceTracker.TrackResourceUsage(accelerationStructure->GetMetalResource(), GpuAccessFlag::Read);
+						break;
 					}
+					case GpuParameterType::StorageBuffer:
+					{
+						StorageBufferData& data = mStorageBufferData[sequentialResourceIndex];
+						auto* const buffer = static_cast<MetalGpuBuffer*>(data.Buffer.get());
 
+						const u32 changeStamp = buffer != nullptr ? buffer->GetChangeStamp() : 0;
+						if (data.ResolvedChangeStamp != changeStamp)
+						{
+							if (!canWrite)
+								isFlushRequired = true;
+							else if (GpuObjectParameterTypeInformation::IsTypedBuffer(binding.ObjectType))
+							{
+								// Typed buffers are read through a texture buffer view, and structured and byte address buffers through a pointer
+								const bool writable = binding.ObjectType == GPOT_RWTYPED_BUFFER;
+								id<MTLTexture> view = buffer != nullptr ? buffer->GetTextureBufferView(data.View.Format, data.View.Offset, data.View.Range, writable) : nil;
+
+								fnStoreElement(binding, arrayIndex, view != nil ? MetalUtility::GetArgumentValue(view.gpuResourceID) : 0, view);
+								data.ResolvedChangeStamp = changeStamp;
+							}
+							else
+							{
+								// See the uniform buffer case
+								id<MTLBuffer> metalBuffer = buffer != nullptr ? buffer->GetMetalBuffer() : nil;
+								if (metalBuffer == nil)
+									metalBuffer = dummyBuffer;
+
+								fnStoreElement(binding, arrayIndex, metalBuffer != nil ? (u64)metalBuffer.gpuAddress + data.View.Offset : 0, metalBuffer);
+								data.ResolvedChangeStamp = changeStamp;
+							}
+						}
+
+						MetalBuffer* const resource = buffer != nullptr ? buffer->GetMetalResource() : nullptr;
+						if (isTracked && resource != nullptr)
+						{
+							const GpuAccessFlags accessFlags = GpuObjectParameterTypeInformation::IsReadWriteBuffer(binding.ObjectType) ? GpuAccessFlag::Read | GpuAccessFlag::Write : GpuAccessFlags(GpuAccessFlag::Read);
+							resourceTracker->TrackBufferUsage(resource, accessFlags, data.View.Offset);
+						}
+						break;
+					}
+					case GpuParameterType::SampledTexture:
+					case GpuParameterType::StorageTexture:
+					{
+						const bool isSampled = binding.Type == GpuParameterType::SampledTexture;
+						TextureData& data = isSampled ? mSampledTextureData[sequentialResourceIndex] : mStorageTextureData[sequentialResourceIndex];
+						auto* const texture = static_cast<MetalTexture*>(data.Texture.get());
+
+						const u32 changeStamp = texture != nullptr ? texture->GetChangeStamp() : 0;
+						if (data.ResolvedChangeStamp != changeStamp)
+						{
+							if (!canWrite)
+								isFlushRequired = true;
+							else
+							{
+								id<MTLTexture> view = nil;
+								if (texture != nullptr)
+									view = isSampled ? texture->GetSampledView(data.Surface) : texture->GetSubresourceView(data.Surface, true);
+
+								fnStoreElement(binding, arrayIndex, view != nil ? MetalUtility::GetArgumentValue(view.gpuResourceID) : 0, view);
+								data.ResolvedChangeStamp = changeStamp;
+							}
+						}
+
+						MetalImage* const resource = texture != nullptr ? texture->GetMetalResource() : nullptr;
+						if (isTracked && resource != nullptr)
+						{
+							GpuTextureSubresourceRange range = resource->GetRange(data.Surface);
+							// GetRange() reports resource aspects, while sampling a depth-stencil texture only reads the depth plane. Keep the
+							// tracked range to that plane so a read-only depth attachment can be sampled while its stencil aspect is still being
+							// written.
+							if (isSampled && range.AspectMask.IsSet(GpuTextureAspectFlag::Depth))
+								range.AspectMask = GpuTextureAspectFlag::Depth;
+
+							const GpuAccessFlags accessFlags = isSampled ? GpuAccessFlags(GpuAccessFlag::Read) : GpuAccessFlag::Read | GpuAccessFlag::Write;
+							if (!resourceTracker->TrackShaderImageUsage(resource, range, accessFlags))
+								return false;
+						}
+						break;
+					}
+					case GpuParameterType::AccelerationStructure:
+					{
+						AccelerationStructureData& data = mAccelerationStructureData[sequentialResourceIndex];
+						auto* const accelerationStructure = static_cast<MetalGpuAccelerationStructure*>(data.AccelerationStructure.get());
+
+						if (data.IsDescriptorDirty)
+						{
+							if (!canWrite)
+								isFlushRequired = true;
+							else
+							{
+								// A zero entry reads as a null structure, which rays never hit
+								id<MTLAccelerationStructure> metalAccelerationStructure = accelerationStructure != nullptr ? accelerationStructure->GetMetalResource()->GetMetalHandle() : nil;
+								fnStoreElement(binding, arrayIndex, metalAccelerationStructure != nil ? MetalUtility::GetArgumentValue(metalAccelerationStructure.gpuResourceID) : 0,
+									metalAccelerationStructure);
+								data.IsDescriptorDirty = false;
+							}
+						}
+
+						// Bottom levels a top level references are kept alive by the top level itself (see GpuAccelerationStructure)
+						if (isTracked && accelerationStructure != nullptr)
+							resourceTracker->TrackResourceUsage(accelerationStructure->GetMetalResource(), GpuAccessFlag::Read);
+
+						break;
+					}
+					case GpuParameterType::Sampler:
+					{
+						// Samplers are stage-inherent in Metal and never need residency or tracking, so they resolve to no resource
+						SamplerStateData& data = mSamplerStateData[sequentialResourceIndex];
+						if (!data.IsDescriptorDirty)
+							break;
+
+						if (!canWrite)
+						{
+							isFlushRequired = true;
+							break;
+						}
+
+						auto* const sampler = static_cast<MetalSamplerState*>(data.Sampler.get());
+						id<MTLSamplerState> metalSampler = sampler != nullptr ? sampler->GetMetalSampler() : nil;
+						if (metalSampler == nil)
+							metalSampler = defaultSampler;
+
+						fnStoreElement(binding, arrayIndex, metalSampler != nil ? MetalUtility::GetArgumentValue(metalSampler.gpuResourceID) : 0, nil);
+						data.IsDescriptorDirty = false;
+						break;
+					}
+					default:
+						break;
+					}
+				}
+			}
+
+			// Uniform buffers with a dynamic offset have no argument-buffer entry. They are read at the offset of the draw.
+			if (resourceTracker != nullptr)
+			{
+				for (const MetalDynamicUniformBufferBinding& binding : layout.GetDynamicUniformBufferBindings())
+				{
+					if (!binding.Stages.IsSetAny(trackedStages))
+						continue;
+
+					const UniformBufferData& data = mUniformBufferData[mParameterSetLayout->GetSequentialResourceIndex(binding.Slot, 0)];
+					auto* const buffer = static_cast<MetalGpuBuffer*>(data.Buffer.get());
+					MetalBuffer* const resource = buffer != nullptr ? buffer->GetMetalResource() : nullptr;
+					if (resource == nullptr)
+						continue;
+
+					u32 offset = data.Offset;
+					if (dynamicOffsetOverrides != nullptr && binding.DynamicOffsetIndex < (u32)dynamicOffsetOverrides->Size() && (*dynamicOffsetOverrides)[binding.DynamicOffsetIndex] != ~0u)
+						offset = (*dynamicOffsetOverrides)[binding.DynamicOffsetIndex];
+
+					resourceTracker->TrackBufferUsage(resource, GpuAccessFlag::Read, offset);
+				}
+			}
+
+			if (!canWrite)
+			{
+#if B3D_BUILD_TYPE_DEVELOPMENT
+				if (isFlushRequired || mArgumentDataDirty)
+				{
+					B3D_LOG(Error, LogRenderBackend, "Parameter set {0} is bound on a thread that does not own it, but was not flushed for the bind. Flush it with "
+						"GpuParameterSet::Flush() on the owner thread first.", GetSet());
+				}
+#else
+				(void)isFlushRequired;
+#endif
+
+				return true;
+			}
+
+			if (!mArgumentDataDirty || mArgumentBuffer == nil)
+				return true;
+
+			// The CPU copy reaches the argument buffer last. An argument buffer that a command buffer uses is replaced by a new one, so recorded
+			// work keeps reading the entries it was recorded with. Transient pool slices have no tracked resource, so they are always replaced.
+			const bool isArgumentBufferBound = mArgumentBufferResource != nullptr ? mArgumentBufferResource->IsBound() : mPool != nullptr;
+			if (isArgumentBufferBound)
+			{
+				id<MTLBuffer> newBuffer = nil;
+				MetalArgumentBuffer* newResource = nullptr;
+				u64 newOffset = 0;
+				if (mPool != nullptr)
+				{
+					const u32 alignment = std::max<u32>(1u, layout.GetArgumentBufferAlignment());
+					newBuffer = mPool->AcquireArgumentBufferSlice(argumentBufferSize, alignment, newOffset);
+				}
+				else
+				{
+					newResource = CreateArgumentBuffer(mGpuDevice, argumentBufferSize);
+					newBuffer = newResource != nullptr ? newResource->GetMetalBuffer() : nil;
+				}
+
+				// The CPU copy stays dirty, so the next flush or bind tries again
+				if (newBuffer == nil)
+				{
+					B3D_LOG(Error, LogRenderBackend, "Failed to allocate a new {0}-byte Metal argument buffer for parameter set {1}. Binds read its previous "
+						"entries.", argumentBufferSize, GetSet());
 					return true;
-				});
+				}
 
-			return trackedUniformBuffers && trackedStorageBuffers && trackedAccelerationStructures
-				&& fnTrackTextures(GpuParameterType::SampledTexture, mSampledTextureData, GpuAccessFlag::Read)
-				&& fnTrackTextures(GpuParameterType::StorageTexture, mStorageTextureData, GpuAccessFlag::Read | GpuAccessFlag::Write);
+				if (mArgumentBufferResource != nullptr)
+					mArgumentBufferResource->Destroy();
+
+				mArgumentBuffer = newBuffer;
+				mArgumentBufferResource = newResource;
+				mArgumentBufferOffset = newOffset;
+			}
+
+			std::memcpy((u8*)[mArgumentBuffer contents] + mArgumentBufferOffset, mArgumentData.data(), (size_t)argumentBufferSize);
+			mArgumentDataDirty = false;
+
+			return true;
 		}
 
 		id<MTLResource> MetalGpuParameters::GetCachedResource(u32 resourceIndex) const

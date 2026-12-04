@@ -30,8 +30,8 @@ namespace b3d
 			void Initialize() override;
 
 			/**
-			 * Binds the packed descriptor tables and sets the root CBVs of bound uniform buffers. On the thread that owns the set, first copies
-			 * changed descriptors into the shader-visible tables. Must follow a call to PrepareForBind() for the same pipeline.
+			 * Binds the packed descriptor tables and sets the root CBVs of bound uniform buffers. Must follow a call to PrepareForBind() for
+			 * the same pipeline.
 			 *
 			 * @param	resourceTracker		Command-buffer tracker that retains the emitted descriptor tables.
 			 * @param	resourceHeap		Shader-visible CBV/SRV/UAV heap bound on the command list.
@@ -48,15 +48,14 @@ namespace b3d
 				ID3D12GraphicsCommandList* commandList, bool isGraphics, const D3D12DescriptorSetLayout& descriptorSetLayout, const UnorderedMap<u32, u32>* dynamicOffsets = nullptr);
 
 			/**
-			 * On the thread that owns the set, resolves the descriptors of elements that Set* calls changed, and again those of textures and
-			 * buffers that changed since they were resolved (see render::Texture::GetChangeStamp()). Then tracks the resources consumed by the
-			 * active pipeline.
+			 * Prepares the set for a bind with BindDescriptors(), and tracks the resources consumed by the active pipeline. On the thread that
+			 * owns the set, flushes the set first (see Flush()).
 			 *
 			 * @param	pipelineSetLayout	Active pipeline's layout for this set. Resources are matched against this
 			 *								layout by slot.
 			 * @param	resourceTracker		Tracker retaining resources and recording their accesses.
 			 * @param	outRequiresBind		Set to true if a change only takes effect once the set is bound again with BindDescriptors(): the
-			 *								call resolved descriptors, or a uniform buffer bound as a root CBV changed.
+			 *								call wrote a descriptor table, or a uniform buffer bound as a root CBV changed.
 			 * @return						False if shader accesses overlap a writable attachment.
 			 */
 			bool PrepareForBind(const GpuPipelineParameterSetLayout& pipelineSetLayout, GpuResourceTracker& resourceTracker, bool& outRequiresBind);
@@ -76,6 +75,23 @@ namespace b3d
 			/** @} */
 
 		private:
+			/**
+			 * Brings the descriptor tables up to date. Resolves the descriptors of elements that Set* calls changed, and again those of
+			 * textures and buffers that changed since they were resolved (see render::Texture::GetChangeStamp()). If @p canWrite is true,
+			 * copies the dirty tables into their shader-visible ranges, packed as the set's own layout packs them, or into new ranges if a
+			 * command buffer uses the current ones. Otherwise changes nothing, and development builds log an error if the tables needed
+			 * changes.
+			 *
+			 * @param	pipelineSetLayout	If not null, only the slots of this layout that the set has with the same type are visited, which
+			 *								are the slots a pipeline with the layout accesses. Otherwise every slot of the set is.
+			 * @param	canWrite			True on the thread that owns the set.
+			 * @param	resourceTracker		If not null, tracks the use of every resource the visited slots reference on it.
+			 * @param	outRequiresBind		Set to true if a change only takes effect once the set is bound again with BindDescriptors(): the
+			 *								call wrote a descriptor table, or a uniform buffer bound as a root CBV changed.
+			 * @return						False if tracked shader accesses overlap a writable attachment.
+			 */
+			bool UpdateDescriptors(const GpuPipelineParameterSetLayout* pipelineSetLayout, bool canWrite, GpuResourceTracker* resourceTracker, bool& outRequiresBind);
+
 			/** Information about a bound resource descriptor (a single array element of a binding). */
 			struct BoundDescriptor
 			{
@@ -105,7 +121,7 @@ namespace b3d
 			struct DescriptorTable
 			{
 				D3D12DescriptorTable* Resource = nullptr; /**< Tracked GPU-visible descriptor range used by recorded commands. Null for empty tables. */
-				bool IsDirty = true; /**< True when the GPU-visible table must be refreshed. */
+				bool IsDirty = false; /**< True when the GPU-visible table must be refreshed. */
 			};
 
 			/**
@@ -158,12 +174,6 @@ namespace b3d
 			 * view if the buffer lacks the requested one. @p buffer may be null.
 			 */
 			ResolvedDescriptor ResolveStorageBuffer(const D3D12GpuBuffer* buffer, const DescriptorBinding& binding, GpuBufferFormat format, u32 slot) const;
-
-			/**
-			 * Copies dirty tables into GPU-visible descriptor ranges, packed as the set's own layout packs them. Reuses a range when no
-			 * command buffer references it; otherwise allocates a new range so recorded work retains its descriptor snapshot.
-			 */
-			void UpdateGPUDescriptors();
 
 			D3D12GpuDevice& mDevice;
 

@@ -49,7 +49,7 @@ namespace b3d
 				mAllocatedSetCount++;
 			}
 
-			MetalGpuParameters* rawParameterSet = new(B3DAllocate<MetalGpuParameters>()) MetalGpuParameters(mDevice, layout, setIndex, isTransient ? this : nullptr);
+			MetalGpuParameters* rawParameterSet = new(B3DAllocate<MetalGpuParameters>()) MetalGpuParameters(mDevice, layout, setIndex, *this);
 
 			TShared<MetalGpuParameters> parameterSet = flags.IsSet(GpuObjectCreateFlag::RenderThreadDestroy) ? B3DMakeSharedFromExisting(rawParameterSet) : GpuDevice::MakeSharedStandalone(rawParameterSet);
 			parameterSet->SetShared(parameterSet);

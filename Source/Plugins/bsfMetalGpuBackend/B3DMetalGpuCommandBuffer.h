@@ -226,9 +226,6 @@ namespace b3d
 			/** Encodes the barriers recorded while no encoder was open at the start of the just opened encoder. */
 			void EmitPendingBarrier();
 
-			/** Tracks graphics resources when bindings change and compute resources before each dispatch. */
-			bool TrackShaderResources(bool compute);
-
 			/** Resets the dynamic offset overrides of the parameter set bound at @p setIndex, so every buffer uses the offset it was bound with. */
 			void ResetDynamicOffsetOverrides(u32 setIndex);
 
@@ -285,8 +282,12 @@ namespace b3d
 			/** Records that a draw was encoded in the open render encoder. */
 			void NotifyDrawEncoded();
 
-			/** Binds the bound parameter sets' argument buffers to the argument tables of the stages that use them. */
-			void BindParameterSets(bool isGraphics);
+			/**
+			 * Prepares the bound parameter sets for the draw or dispatch, and binds their argument buffers to the argument tables of the
+			 * stages that use them. Tracks the resources the sets reference when the bindings changed since the last draw, and before each
+			 * dispatch. Returns false if shader accesses overlap a writable attachment.
+			 */
+			bool BindParameterSets(bool isGraphics);
 
 			/** Binds the bindless heaps that the bound pipeline accesses to the argument tables of its stages. */
 			void BindBindlessHeaps(bool isGraphics);

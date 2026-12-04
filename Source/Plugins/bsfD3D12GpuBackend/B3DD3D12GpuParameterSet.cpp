@@ -112,9 +112,28 @@ void D3D12GpuParameters::Initialize()
 			}
 		}
 	}
+
+	// The first flush or bind writes the tables, with null descriptors in slots without a resource
+	mResourceTable.IsDirty = true;
+	mSamplerTable.IsDirty = true;
+
+	GpuParameterSet::Initialize();
 }
 
 bool D3D12GpuParameters::PrepareForBind(const GpuPipelineParameterSetLayout& pipelineSetLayout, GpuResourceTracker& resourceTracker, bool& outRequiresBind)
+{
+	return UpdateDescriptors(&pipelineSetLayout, IsOwnedByThisThread(), &resourceTracker, outRequiresBind);
+}
+
+void D3D12GpuParameters::Flush(TArrayView<const GpuRenderPassAttachmentUsage> attachments)
+{
+	B3D_ASSERT(IsOwnedByThisThread() && "Parameter sets can only be flushed on the thread that owns their pool.");
+
+	bool requiresBind = false;
+	UpdateDescriptors(nullptr, true, nullptr, requiresBind);
+}
+
+bool D3D12GpuParameters::UpdateDescriptors(const GpuPipelineParameterSetLayout* pipelineSetLayout, bool canWrite, GpuResourceTracker* resourceTracker, bool& outRequiresBind)
 {
 	outRequiresBind = false;
 
@@ -122,29 +141,35 @@ bool D3D12GpuParameters::PrepareForBind(const GpuPipelineParameterSetLayout& pip
 	if (setLayout == nullptr)
 		return true;
 
-	// Only the owner thread writes the set. Other threads, such as those recording a frame graph in parallel, bind it as it was flushed.
-	const bool canWrite = IsOwnedByThisThread();
+	const GpuPipelineParameterSetLayout& visitedLayout = pipelineSetLayout != nullptr ? *pipelineSetLayout : *setLayout;
+
+	// Each element is visited once, and the elements whose descriptors are dirty are resolved into the CPU descriptors of their binding.
+	// Set* calls mark the descriptors of the elements they change dirty. A texture or buffer whose change stamp differs from the one its
+	// element was resolved at has a new native resource or new views, without a Set* call. That happens on discard writes, relocations and
+	// resident mip level changes. Slots without a resource resolve at stamp zero. Samplers and acceleration structures keep their native
+	// object for their whole life, so only Set* calls change them. Without canWrite nothing is resolved, and isFlushRequired records that
+	// something should have been.
 	bool isFlushRequired = false;
 
 	for (u32 typeIndex = 0; typeIndex < (u32)GpuParameterType::Count; typeIndex++)
 	{
 		const GpuParameterType type = (GpuParameterType)typeIndex;
-		const u32 bindingCount = pipelineSetLayout.GetBindingCount(type);
+		const u32 bindingCount = visitedLayout.GetBindingCount(type);
 
 		for (u32 sequentialIndex = 0; sequentialIndex < bindingCount; sequentialIndex++)
 		{
-			const UniformInformation* pipelineUniformInformation = pipelineSetLayout.TryGetUniformInformation(type, sequentialIndex);
-			if (pipelineUniformInformation == nullptr)
+			const UniformInformation* visitedUniformInformation = visitedLayout.TryGetUniformInformation(type, sequentialIndex);
+			if (visitedUniformInformation == nullptr)
 				continue;
 
 			// The parameter set may have been created for a different compatible pipeline. Mirror descriptor binding by
-			// walking the active layout and resolving this set's resource storage by slot.
-			const UniformInformation* uniformInformation = setLayout->TryGetUniformInformation(pipelineUniformInformation->Slot);
+			// walking the visited layout and resolving this set's resource storage by slot.
+			const UniformInformation* uniformInformation = setLayout->TryGetUniformInformation(visitedUniformInformation->Slot);
 			if (uniformInformation == nullptr || uniformInformation->Type != type)
 				continue;
 
 			const u32 slot = uniformInformation->Slot;
-			const u32 arraySize = std::min(uniformInformation->ArraySize, pipelineUniformInformation->ArraySize);
+			const u32 arraySize = std::min(uniformInformation->ArraySize, visitedUniformInformation->ArraySize);
 
 			for (u32 arrayIndex = 0; arrayIndex < arraySize; arrayIndex++)
 			{
@@ -175,14 +200,11 @@ bool D3D12GpuParameters::PrepareForBind(const GpuPipelineParameterSetLayout& pip
 						else if (!canWrite)
 							isFlushRequired = true;
 						else
-						{
 							StoreDescriptor(*binding, arrayIndex, ResolveCBV(buffer, data.Offset));
-							outRequiresBind = true;
-						}
 					}
 
-					if (buffer != nullptr)
-						resourceTracker.TrackBufferUsage(buffer->GetD3D12Buffer(), GpuAccessFlag::Read, data.Offset);
+					if (resourceTracker != nullptr && buffer != nullptr)
+						resourceTracker->TrackBufferUsage(buffer->GetD3D12Buffer(), GpuAccessFlag::Read, data.Offset);
 
 					break;
 				}
@@ -196,21 +218,18 @@ bool D3D12GpuParameters::PrepareForBind(const GpuPipelineParameterSetLayout& pip
 						if (!canWrite)
 							isFlushRequired = true;
 						else if (DescriptorBinding* const binding = FindDescriptorBinding(slot))
-						{
 							StoreDescriptor(*binding, arrayIndex, ResolveSRV(texture, data.Surface));
-							outRequiresBind = true;
-						}
 					}
 
 					D3D12Image* const image = texture != nullptr ? texture->GetD3D12Image() : nullptr;
-					if (image != nullptr)
+					if (resourceTracker != nullptr && image != nullptr)
 					{
 						GpuTextureSubresourceRange subresourceRange = image->GetRange(data.Surface);
 						// GetRange() reports resource aspects, while sampled depth-stencil views select only the depth plane.
 						if(subresourceRange.AspectMask.IsSet(GpuTextureAspectFlag::Depth))
 							subresourceRange.AspectMask = GpuTextureAspectFlag::Depth;
 
-						if(!resourceTracker.TrackShaderImageUsage(image, subresourceRange, GpuAccessFlag::Read))
+						if(!resourceTracker->TrackShaderImageUsage(image, subresourceRange, GpuAccessFlag::Read))
 							return false;
 					}
 					break;
@@ -225,19 +244,16 @@ bool D3D12GpuParameters::PrepareForBind(const GpuPipelineParameterSetLayout& pip
 						if (!canWrite)
 							isFlushRequired = true;
 						else if (DescriptorBinding* const binding = FindDescriptorBinding(slot))
-						{
 							StoreDescriptor(*binding, arrayIndex, ResolveUAV(texture, data.Surface));
-							outRequiresBind = true;
-						}
 					}
 
 					D3D12Image* const image = texture != nullptr ? texture->GetD3D12Image() : nullptr;
-					if (image != nullptr)
+					if (resourceTracker != nullptr && image != nullptr)
 					{
 						// Conservative read-write: UAV image bindings do not declare their access.
 						const GpuTextureSubresourceRange subresourceRange = image->GetRange(data.Surface);
 
-						if(!resourceTracker.TrackShaderImageUsage(image, subresourceRange, GpuAccessFlag::Read | GpuAccessFlag::Write))
+						if(!resourceTracker->TrackShaderImageUsage(image, subresourceRange, GpuAccessFlag::Read | GpuAccessFlag::Write))
 							return false;
 					}
 					break;
@@ -252,19 +268,16 @@ bool D3D12GpuParameters::PrepareForBind(const GpuPipelineParameterSetLayout& pip
 						if (!canWrite)
 							isFlushRequired = true;
 						else if (DescriptorBinding* const binding = FindDescriptorBinding(slot))
-						{
 							StoreDescriptor(*binding, arrayIndex, ResolveStorageBuffer(buffer, *binding, data.View.Format, slot));
-							outRequiresBind = true;
-						}
 					}
 
-					if (buffer != nullptr)
+					if (resourceTracker != nullptr && buffer != nullptr)
 					{
 						GpuAccessFlags accessFlags = GpuAccessFlag::Read;
 						if (GpuObjectParameterTypeInformation::IsReadWriteBuffer(uniformInformation->ObjectType))
 							accessFlags |= GpuAccessFlag::Write;
 
-						resourceTracker.TrackBufferUsage(buffer->GetD3D12Buffer(), accessFlags);
+						resourceTracker->TrackBufferUsage(buffer->GetD3D12Buffer(), accessFlags);
 					}
 					break;
 				}
@@ -276,15 +289,13 @@ bool D3D12GpuParameters::PrepareForBind(const GpuPipelineParameterSetLayout& pip
 						if (!canWrite)
 							isFlushRequired = true;
 						else if (DescriptorBinding* const binding = FindDescriptorBinding(slot))
-						{
 							StoreDescriptor(*binding, arrayIndex, ResolveAccelerationStructure(data.AccelerationStructure.get()));
-							outRequiresBind = true;
-						}
 					}
 
 					// Bottom level structures are kept alive by the top level structure
-					if(GpuAccelerationStructure* const accelerationStructure = data.AccelerationStructure.get())
-						resourceTracker.TrackResourceUsage(static_cast<D3D12GpuAccelerationStructure*>(accelerationStructure)->GetD3D12Resource(), GpuAccessFlag::Read);
+					GpuAccelerationStructure* const accelerationStructure = data.AccelerationStructure.get();
+					if(resourceTracker != nullptr && accelerationStructure != nullptr)
+						resourceTracker->TrackResourceUsage(static_cast<D3D12GpuAccelerationStructure*>(accelerationStructure)->GetD3D12Resource(), GpuAccessFlag::Read);
 
 					break;
 				}
@@ -297,10 +308,7 @@ bool D3D12GpuParameters::PrepareForBind(const GpuPipelineParameterSetLayout& pip
 						if (!canWrite)
 							isFlushRequired = true;
 						else if (const auto bindingIterator = mSamplerBindings.find(slot); bindingIterator != mSamplerBindings.end())
-						{
 							StoreDescriptor(bindingIterator->second, arrayIndex, ResolveSampler(data.Sampler.get()));
-							outRequiresBind = true;
-						}
 					}
 					break;
 				}
@@ -311,15 +319,104 @@ bool D3D12GpuParameters::PrepareForBind(const GpuPipelineParameterSetLayout& pip
 		}
 	}
 
-#if B3D_BUILD_TYPE_DEVELOPMENT
-	if (isFlushRequired)
+	if (!canWrite)
 	{
-		B3D_LOG(Error, LogRenderBackend, "Parameter set {0} is bound on a thread that does not own it, but its bindings, or textures or buffers it binds, "
-			"changed since it was flushed. Flush it with GpuParameterSet::Flush() on the owner thread first.", GetSet());
-	}
+#if B3D_BUILD_TYPE_DEVELOPMENT
+		if (isFlushRequired || mResourceTable.IsDirty || mSamplerTable.IsDirty)
+		{
+			B3D_LOG(Error, LogRenderBackend, "Parameter set {0} is bound on a thread that does not own it, but was not flushed for the bind. Flush it with "
+				"GpuParameterSet::Flush() on the owner thread first.", GetSet());
+		}
 #else
-	(void)isFlushRequired;
+		(void)isFlushRequired;
 #endif
+
+		return true;
+	}
+
+	if (!mResourceTable.IsDirty && !mSamplerTable.IsDirty)
+		return true;
+
+	// The CPU descriptors reach the shader-visible tables last. Dirty tables are updated in place only after all command buffers referencing
+	// their current range have completed. Otherwise a new range preserves the descriptor snapshot seen by already recorded work. Either way
+	// the set must be bound again.
+	outRequiresBind = true;
+
+	D3D12DescriptorManager& descriptorManager = mDevice.GetDescriptorManager();
+
+	auto fnGetNullDescriptor = [&descriptorManager](const D3D12DescriptorBindingLayout& bindingLayout)
+	{
+		switch(bindingLayout.Type)
+		{
+		case GpuParameterType::UniformBuffer:
+			return descriptorManager.GetNullCBVHandle();
+		case GpuParameterType::SampledTexture:
+			return descriptorManager.GetNullSRVHandle(bindingLayout.ObjectType);
+		case GpuParameterType::StorageTexture:
+			return descriptorManager.GetNullUAVHandle(bindingLayout.ObjectType);
+		case GpuParameterType::StorageBuffer:
+			return GpuObjectParameterTypeInformation::IsReadWriteBuffer(bindingLayout.ObjectType) ? descriptorManager.GetNullUAVHandle(bindingLayout.ObjectType) : descriptorManager.GetNullSRVHandle(bindingLayout.ObjectType);
+		case GpuParameterType::Sampler:
+			return descriptorManager.GetDefaultSamplerCPUHandle();
+		case GpuParameterType::AccelerationStructure:
+			return descriptorManager.GetNullSRVHandle(bindingLayout.ObjectType);
+		default:
+			return D3D12_CPU_DESCRIPTOR_HANDLE{ 0 };
+		}
+	};
+
+	auto fnUpdateTable = [&descriptorManager, &fnGetNullDescriptor](DescriptorTable& table, const D3D12DescriptorTableLayout& tableLayout,
+		const UnorderedMap<u32, DescriptorBinding>& bindings, D3D12DescriptorHeapType heapType)
+	{
+		if(!table.IsDirty)
+			return;
+
+		if(tableLayout.DescriptorCount == 0)
+		{
+			table.IsDirty = false;
+			return;
+		}
+
+		const bool canReuseTable = table.Resource != nullptr && table.Resource->GetDescriptorCount() == tableLayout.DescriptorCount && !table.Resource->IsBound();
+		D3D12DescriptorTable* descriptorTable = canReuseTable ? table.Resource : descriptorManager.AllocateGPUDescriptorTable(heapType, tableLayout.DescriptorCount);
+		if(descriptorTable == nullptr)
+			return;
+
+		FrameAllocatorScope frameScope;
+		FrameVector<D3D12_CPU_DESCRIPTOR_HANDLE> sourceHandles(tableLayout.DescriptorCount, D3D12_CPU_DESCRIPTOR_HANDLE{ 0 });
+
+		for(const D3D12DescriptorBindingLayout& bindingLayout : tableLayout.Bindings)
+		{
+			const auto bindingIterator = bindings.find(bindingLayout.Slot);
+			const DescriptorBinding* binding = bindingIterator != bindings.end() ? &bindingIterator->second : nullptr;
+			const D3D12_CPU_DESCRIPTOR_HANDLE nullDescriptor = binding != nullptr ? binding->NullDescriptorHandle : fnGetNullDescriptor(bindingLayout);
+
+			for(u32 arrayIndex = 0; arrayIndex < bindingLayout.DescriptorCount; arrayIndex++)
+			{
+				D3D12_CPU_DESCRIPTOR_HANDLE sourceHandle = nullDescriptor;
+				if(binding != nullptr && arrayIndex < binding->Descriptors.size() && binding->Descriptors[arrayIndex].CPUHandle.ptr != 0)
+					sourceHandle = binding->Descriptors[arrayIndex].CPUHandle;
+
+				B3D_ASSERT(sourceHandle.ptr != 0);
+				sourceHandles[bindingLayout.TableOffset + arrayIndex] = sourceHandle;
+			}
+		}
+
+		for(const D3D12_CPU_DESCRIPTOR_HANDLE sourceHandle : sourceHandles)
+			B3D_ASSERT(sourceHandle.ptr != 0);
+
+		descriptorManager.WriteTable(*descriptorTable, TArrayView<const D3D12_CPU_DESCRIPTOR_HANDLE>(sourceHandles.data(), sourceHandles.size()));
+
+		if(!canReuseTable && table.Resource != nullptr)
+			table.Resource->Destroy();
+
+		table.Resource = descriptorTable;
+		table.IsDirty = false;
+	};
+
+	const D3D12DescriptorSetLayout& descriptorSetLayout = static_cast<const D3D12GpuPipelineParameterSetLayout&>(*setLayout).GetDescriptorSetLayout();
+	fnUpdateTable(mResourceTable, descriptorSetLayout.ResourceTable, mDescriptorBindings, D3D12DescriptorHeapType::CBV_SRV_UAV);
+	fnUpdateTable(mSamplerTable, descriptorSetLayout.SamplerTable, mSamplerBindings, D3D12DescriptorHeapType::Sampler);
 
 	return true;
 }
@@ -335,7 +432,7 @@ void D3D12GpuParameters::StoreDescriptor(DescriptorBinding& binding, u32 arrayIn
 	if(arrayIndex >= binding.Descriptors.size())
 		return;
 
-	// A cleared handle makes the GPU-visible copy substitute a null descriptor, or the default sampler (see UpdateGPUDescriptors).
+	// A cleared handle makes the GPU-visible copy substitute a null descriptor, or the default sampler (see UpdateDescriptors()).
 	// Resources without a native resource resolve to one, until their change stamp changes once they have one.
 	binding.Descriptors[arrayIndex].CPUHandle = descriptor.Handle;
 	if(binding.Type == GpuParameterType::Sampler)
@@ -454,179 +551,6 @@ D3D12GpuParameters::ResolvedDescriptor D3D12GpuParameters::ResolveStorageBuffer(
 	return output;
 }
 
-void D3D12GpuParameters::UpdateGPUDescriptors()
-{
-	// Dirty tables are updated in place only after all command buffers referencing their current range have completed.
-	// Otherwise a new range preserves the descriptor snapshot seen by already recorded work.
-	D3D12DescriptorManager& descriptorManager = mDevice.GetDescriptorManager();
-
-	auto fnGetNullDescriptor = [&descriptorManager](const D3D12DescriptorBindingLayout& bindingLayout)
-	{
-		switch(bindingLayout.Type)
-		{
-		case GpuParameterType::UniformBuffer:
-			return descriptorManager.GetNullCBVHandle();
-		case GpuParameterType::SampledTexture:
-			return descriptorManager.GetNullSRVHandle(bindingLayout.ObjectType);
-		case GpuParameterType::StorageTexture:
-			return descriptorManager.GetNullUAVHandle(bindingLayout.ObjectType);
-		case GpuParameterType::StorageBuffer:
-			return GpuObjectParameterTypeInformation::IsReadWriteBuffer(bindingLayout.ObjectType) ? descriptorManager.GetNullUAVHandle(bindingLayout.ObjectType) : descriptorManager.GetNullSRVHandle(bindingLayout.ObjectType);
-		case GpuParameterType::Sampler:
-			return descriptorManager.GetDefaultSamplerCPUHandle();
-		case GpuParameterType::AccelerationStructure:
-			return descriptorManager.GetNullSRVHandle(bindingLayout.ObjectType);
-		default:
-			return D3D12_CPU_DESCRIPTOR_HANDLE{ 0 };
-		}
-	};
-
-	auto fnUpdateTable = [&descriptorManager, &fnGetNullDescriptor](DescriptorTable& table, const D3D12DescriptorTableLayout& tableLayout,
-		const UnorderedMap<u32, DescriptorBinding>& bindings, D3D12DescriptorHeapType heapType)
-	{
-		if(!table.IsDirty)
-			return;
-
-		if(tableLayout.DescriptorCount == 0)
-		{
-			table.IsDirty = false;
-			return;
-		}
-
-		const bool canReuseTable = table.Resource != nullptr && table.Resource->GetDescriptorCount() == tableLayout.DescriptorCount && !table.Resource->IsBound();
-		D3D12DescriptorTable* descriptorTable = canReuseTable ? table.Resource : descriptorManager.AllocateGPUDescriptorTable(heapType, tableLayout.DescriptorCount);
-		if(descriptorTable == nullptr)
-			return;
-
-		FrameAllocatorScope frameScope;
-		FrameVector<D3D12_CPU_DESCRIPTOR_HANDLE> sourceHandles(tableLayout.DescriptorCount, D3D12_CPU_DESCRIPTOR_HANDLE{ 0 });
-
-		for(const D3D12DescriptorBindingLayout& bindingLayout : tableLayout.Bindings)
-		{
-			const auto bindingIterator = bindings.find(bindingLayout.Slot);
-			const DescriptorBinding* binding = bindingIterator != bindings.end() ? &bindingIterator->second : nullptr;
-			const D3D12_CPU_DESCRIPTOR_HANDLE nullDescriptor = binding != nullptr ? binding->NullDescriptorHandle : fnGetNullDescriptor(bindingLayout);
-
-			for(u32 arrayIndex = 0; arrayIndex < bindingLayout.DescriptorCount; arrayIndex++)
-			{
-				D3D12_CPU_DESCRIPTOR_HANDLE sourceHandle = nullDescriptor;
-				if(binding != nullptr && arrayIndex < binding->Descriptors.size() && binding->Descriptors[arrayIndex].CPUHandle.ptr != 0)
-					sourceHandle = binding->Descriptors[arrayIndex].CPUHandle;
-
-				B3D_ASSERT(sourceHandle.ptr != 0);
-				sourceHandles[bindingLayout.TableOffset + arrayIndex] = sourceHandle;
-			}
-		}
-
-		for(const D3D12_CPU_DESCRIPTOR_HANDLE sourceHandle : sourceHandles)
-			B3D_ASSERT(sourceHandle.ptr != 0);
-
-		descriptorManager.WriteTable(*descriptorTable, TArrayView<const D3D12_CPU_DESCRIPTOR_HANDLE>(sourceHandles.data(), sourceHandles.size()));
-
-		if(!canReuseTable && table.Resource != nullptr)
-			table.Resource->Destroy();
-
-		table.Resource = descriptorTable;
-		table.IsDirty = false;
-	};
-
-	const D3D12DescriptorSetLayout& descriptorSetLayout = static_cast<const D3D12GpuPipelineParameterSetLayout&>(*mParameterSetLayout).GetDescriptorSetLayout();
-	fnUpdateTable(mResourceTable, descriptorSetLayout.ResourceTable, mDescriptorBindings, D3D12DescriptorHeapType::CBV_SRV_UAV);
-	fnUpdateTable(mSamplerTable, descriptorSetLayout.SamplerTable, mSamplerBindings, D3D12DescriptorHeapType::Sampler);
-}
-
-void D3D12GpuParameters::Flush(TArrayView<const GpuRenderPassAttachmentUsage> attachments)
-{
-	B3D_ASSERT(IsOwnedByThisThread() && "Parameter sets can only be flushed on the thread that owns their pool.");
-
-	// Binds on other threads can't resolve descriptors, so every element that a Set* call changed, or whose texture or buffer changed
-	// since it was resolved, is resolved here. Slots without a resource resolve at stamp zero. Samplers and acceleration structures keep
-	// their native object for their whole life, so only Set* calls change them.
-	for(auto& entry : mDescriptorBindings)
-	{
-		DescriptorBinding& binding = entry.second;
-		if(binding.FirstDataIndex == ~0u)
-			continue;
-
-		for(u32 arrayIndex = 0; arrayIndex < (u32)binding.Descriptors.size(); arrayIndex++)
-		{
-			const u32 dataIndex = binding.FirstDataIndex + arrayIndex;
-			switch(binding.Type)
-			{
-			case GpuParameterType::UniformBuffer:
-			{
-				const UniformBufferData& data = mUniformBufferData[dataIndex];
-				const auto* buffer = static_cast<const D3D12GpuBuffer*>(data.Buffer.get());
-				if(data.ResolvedChangeStamp != (buffer != nullptr ? buffer->GetChangeStamp() : 0))
-					StoreDescriptor(binding, arrayIndex, ResolveCBV(buffer, data.Offset));
-
-				break;
-			}
-			case GpuParameterType::SampledTexture:
-			{
-				const TextureData& data = mSampledTextureData[dataIndex];
-				auto* texture = static_cast<D3D12Texture*>(data.Texture.get());
-				if(data.ResolvedChangeStamp != (texture != nullptr ? texture->GetChangeStamp() : 0))
-					StoreDescriptor(binding, arrayIndex, ResolveSRV(texture, data.Surface));
-
-				break;
-			}
-			case GpuParameterType::StorageTexture:
-			{
-				const TextureData& data = mStorageTextureData[dataIndex];
-				auto* texture = static_cast<D3D12Texture*>(data.Texture.get());
-				if(data.ResolvedChangeStamp != (texture != nullptr ? texture->GetChangeStamp() : 0))
-					StoreDescriptor(binding, arrayIndex, ResolveUAV(texture, data.Surface));
-
-				break;
-			}
-			case GpuParameterType::StorageBuffer:
-			{
-				const StorageBufferData& data = mStorageBufferData[dataIndex];
-				const auto* buffer = static_cast<const D3D12GpuBuffer*>(data.Buffer.get());
-				if(data.ResolvedChangeStamp != (buffer != nullptr ? buffer->GetChangeStamp() : 0))
-					StoreDescriptor(binding, arrayIndex, ResolveStorageBuffer(buffer, binding, data.View.Format, entry.first));
-
-				break;
-			}
-			case GpuParameterType::AccelerationStructure:
-			{
-				const AccelerationStructureData& data = mAccelerationStructureData[dataIndex];
-				if(data.IsDescriptorDirty)
-					StoreDescriptor(binding, arrayIndex, ResolveAccelerationStructure(data.AccelerationStructure.get()));
-
-				break;
-			}
-			default:
-				break;
-			}
-		}
-	}
-
-	for(auto& entry : mSamplerBindings)
-	{
-		DescriptorBinding& binding = entry.second;
-		if(binding.FirstDataIndex == ~0u)
-			continue;
-
-		for(u32 arrayIndex = 0; arrayIndex < (u32)binding.Descriptors.size(); arrayIndex++)
-		{
-			const SamplerStateData& data = mSamplerStateData[binding.FirstDataIndex + arrayIndex];
-			if(data.IsDescriptorDirty)
-				StoreDescriptor(binding, arrayIndex, ResolveSampler(data.Sampler.get()));
-		}
-	}
-
-	// Uniform buffers bound as root CBVs have no descriptor to resolve
-	for(const auto& entry : mRootConstantBuffers)
-	{
-		UniformBufferData& data = mUniformBufferData[entry.second.DataIndex];
-		data.ResolvedChangeStamp = data.Buffer != nullptr ? data.Buffer->GetChangeStamp() : 0;
-	}
-
-	UpdateGPUDescriptors();
-}
-
 void D3D12GpuParameters::BindDescriptors(GpuResourceTracker& resourceTracker, const D3D12DescriptorHeap& resourceHeap, const D3D12DescriptorHeap& samplerHeap,
 	ID3D12GraphicsCommandList* commandList, bool isGraphics, const D3D12DescriptorSetLayout& descriptorSetLayout, const UnorderedMap<u32, u32>* dynamicOffsets)
 {
@@ -646,18 +570,6 @@ void D3D12GpuParameters::BindDescriptors(GpuResourceTracker& resourceTracker, co
 	{
 		return;
 	}
-
-	// Only the owner thread writes the set. Other threads, such as those recording a frame graph in parallel, bind it as it was flushed.
-	// PrepareForBind() resolved the changed descriptors already.
-	if(IsOwnedByThisThread())
-		UpdateGPUDescriptors();
-#if B3D_BUILD_TYPE_DEVELOPMENT
-	else if(mResourceTable.IsDirty || mSamplerTable.IsDirty)
-	{
-		B3D_LOG(Error, LogRenderBackend, "Parameter set {0} is bound on a thread that does not own it, but was not flushed for the bind. Flush it with "
-			"GpuParameterSet::Flush() on the owner thread first.", GetSet());
-	}
-#endif
 
 	for(const D3D12RootConstantBufferLayout& rootBufferLayout : descriptorSetLayout.RootConstantBuffers)
 	{
