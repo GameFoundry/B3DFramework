@@ -78,6 +78,7 @@ namespace b3d
 			UnorderedMap<u32, id<MTLTexture>> mShaderReadViews;
 
 			/** Lazily-created subresource-range view cache, keyed by the packed explicit surface and resident mip level. */
+			// TODO: Consider cleaning this up, especially for virtual textures each resident mip adds a new view
 			UnorderedMap<u64, id<MTLTexture>> mSubresourceViews;
 
 			/**
