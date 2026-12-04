@@ -526,17 +526,30 @@ namespace b3d
 
 			/**
 			 * Change stamp of Buffer (see render::GpuBuffer::GetChangeStamp()) that the native descriptor of the element was resolved at.
-			 * Zero if it was resolved without a buffer, and kGpuChangeStampUnresolved if it must be resolved again. Maintained by the
-			 * render backends, and unused on the main thread.
+			 * Zero if it was resolved without a buffer, and kGpuChangeStampUnresolved if the descriptor is dirty and must be resolved again.
+			 * Set* calls that change the element mark its descriptor dirty, and the render backends record the stamp when they resolve it.
+			 * Unused on the main thread.
 			 */
 			u32 ResolvedChangeStamp = 0;
+		};
+
+		/** Data for a single bound sampler state. */
+		struct SamplerStateData
+		{
+			TShared<SamplerState> Sampler;
+
+			/**
+			 * True if the native descriptor of the element must be resolved again. Set* calls that change the element set it, and the
+			 * render backends clear it when they resolve the element. Unused on the main thread.
+			 */
+			bool IsDescriptorDirty = false;
 		};
 
 		UniformBufferData* mUniformBufferData = nullptr;
 		TextureData* mSampledTextureData = nullptr;
 		TextureData* mStorageTextureData = nullptr;
 		StorageBufferData* mStorageBufferData = nullptr;
-		TShared<SamplerState>* mSamplerStates = nullptr;
+		SamplerStateData* mSamplerStateData = nullptr;
 	};
 
 	/** @} */
@@ -764,10 +777,20 @@ namespace b3d
 			/** Returns true if the calling thread owns the set's pool, and may therefore write the set. */
 			bool IsOwnedByThisThread() const { return mOwnerPool == nullptr || mOwnerPool->GetOwnerThread() == B3D_CURRENT_THREAD_ID; }
 
+			/** Marks the native descriptors of every element of the set dirty, so the next flush or bind resolves all of them again. */
+			void MarkDescriptorsDirty();
+
+			/** Data for a single bound acceleration structure. */
+			struct AccelerationStructureData
+			{
+				TShared<GpuAccelerationStructure> AccelerationStructure;
+				bool IsDescriptorDirty = false; /**< Same as SamplerStateData::IsDescriptorDirty. */
+			};
+
 			GpuParameterSetPool* mOwnerPool = nullptr;
 
 			/** Bound acceleration structures, indexed by sequential resource index. */
-			Vector<TShared<GpuAccelerationStructure>> mAccelerationStructures;
+			Vector<AccelerationStructureData> mAccelerationStructureData;
 		};
 
 		template<class VisitFunction>

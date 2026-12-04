@@ -139,6 +139,8 @@ namespace b3d
 				mDefaultSampler = std::static_pointer_cast<MetalSamplerState>(mGpuDevice.FindOrCreateSamplerState(SamplerStateCreateInformation()));
 			}
 
+			// The first PrepareForBind() writes every entry
+			MarkDescriptorsDirty();
 			GpuParameterSet::Initialize();
 		}
 
@@ -158,29 +160,7 @@ namespace b3d
 			if (!ValidateBufferRange(uniformBuffer, offset, uniformBuffer != nullptr ? uniformBuffer->GetSuballocationSize() : 0, "uniform-buffer"))
 				return false;
 
-			if (!GpuParameterSet::SetUniformBuffer(slot, uniformBuffer, arrayIndex, offset))
-				return false;
-
-			mBindingsDirty = true;
-			return true;
-		}
-
-		bool MetalGpuParameters::SetSampledTexture(u32 slot, const TShared<Texture>& texture, const TextureSurface& surface, u32 arrayIndex)
-		{
-			if (!GpuParameterSet::SetSampledTexture(slot, texture, surface, arrayIndex))
-				return false;
-
-			mBindingsDirty = true;
-			return true;
-		}
-
-		bool MetalGpuParameters::SetStorageTexture(u32 slot, const TShared<Texture>& texture, const TextureSurface& surface, u32 arrayIndex)
-		{
-			if (!GpuParameterSet::SetStorageTexture(slot, texture, surface, arrayIndex))
-				return false;
-
-			mBindingsDirty = true;
-			return true;
+			return GpuParameterSet::SetUniformBuffer(slot, uniformBuffer, arrayIndex, offset);
 		}
 
 		bool MetalGpuParameters::SetStorageBuffer(u32 slot, const TShared<GpuBuffer>& buffer, u32 arrayIndex, GpuBufferViewInformation view)
@@ -196,29 +176,7 @@ namespace b3d
 			if (!ValidateBufferRange(buffer, view.Offset, view.Range, "storage-buffer"))
 				return false;
 
-			if (!GpuParameterSet::SetStorageBuffer(slot, buffer, arrayIndex, view))
-				return false;
-
-			mBindingsDirty = true;
-			return true;
-		}
-
-		bool MetalGpuParameters::SetSamplerState(u32 slot, const TShared<SamplerState>& sampler, u32 arrayIndex)
-		{
-			if (!GpuParameterSet::SetSamplerState(slot, sampler, arrayIndex))
-				return false;
-
-			mBindingsDirty = true;
-			return true;
-		}
-
-		bool MetalGpuParameters::SetAccelerationStructure(u32 slot, const TShared<GpuAccelerationStructure>& accelerationStructure, u32 arrayIndex)
-		{
-			if (!GpuParameterSet::SetAccelerationStructure(slot, accelerationStructure, arrayIndex))
-				return false;
-
-			mBindingsDirty = true;
-			return true;
+			return GpuParameterSet::SetStorageBuffer(slot, buffer, arrayIndex, view);
 		}
 
 		GpuBuffer* MetalGpuParameters::GetBoundUniformBuffer(u32 slot, u32& outOffset) const
@@ -241,59 +199,61 @@ namespace b3d
 
 			const TArray<MetalArgumentBufferBinding>& bindings = mMetalLayout->GetBindings();
 
-			// Buffers and textures can change what the argument buffer must hold without any Set* call: a discard write or a
-			// relocation gives them a new backing Metal resource, and the resident mip level of a virtual texture changes its
-			// sampled view. Their change stamp then differs from the one the element was resolved at. Slots without a resource
-			// are resolved at stamp zero. Samplers and acceleration structures keep their Metal object for their whole life.
-			if (!mBindingsDirty)
+			// Set* calls mark the descriptors of the elements they change dirty. Buffers and textures can also change what the argument
+			// buffer must hold without any Set* call: a discard write or a relocation gives them a new backing Metal resource, and the
+			// resident mip level of a virtual texture changes its sampled view. Their change stamp then differs from the one the element
+			// was resolved at. Slots without a resource are resolved at stamp zero. Samplers and acceleration structures keep their Metal
+			// object for their whole life. One changed element resolves every element again.
+			bool isDirty = false;
+			for (const MetalArgumentBufferBinding& binding : bindings)
 			{
-				for (const MetalArgumentBufferBinding& binding : bindings)
+				for (u32 arrayIndex = 0; arrayIndex < binding.ArraySize && !isDirty; arrayIndex++)
 				{
-					if (binding.Type == GpuParameterType::Sampler || binding.Type == GpuParameterType::AccelerationStructure)
-						continue;
+					const u32 sequentialResourceIndex = mParameterSetLayout->GetSequentialResourceIndex(binding.Slot, arrayIndex);
 
-					for (u32 arrayIndex = 0; arrayIndex < binding.ArraySize && !mBindingsDirty; arrayIndex++)
+					switch (binding.Type)
 					{
-						const u32 sequentialResourceIndex = mParameterSetLayout->GetSequentialResourceIndex(binding.Slot, arrayIndex);
-
-						switch (binding.Type)
-						{
-						case GpuParameterType::UniformBuffer:
-						{
-							const UniformBufferData& data = mUniformBufferData[sequentialResourceIndex];
-							mBindingsDirty = data.ResolvedChangeStamp != (data.Buffer != nullptr ? data.Buffer->GetChangeStamp() : 0);
-							break;
-						}
-						case GpuParameterType::StorageBuffer:
-						{
-							const StorageBufferData& data = mStorageBufferData[sequentialResourceIndex];
-							mBindingsDirty = data.ResolvedChangeStamp != (data.Buffer != nullptr ? data.Buffer->GetChangeStamp() : 0);
-							break;
-						}
-						case GpuParameterType::SampledTexture:
-						{
-							const TextureData& data = mSampledTextureData[sequentialResourceIndex];
-							mBindingsDirty = data.ResolvedChangeStamp != (data.Texture != nullptr ? data.Texture->GetChangeStamp() : 0);
-							break;
-						}
-						case GpuParameterType::StorageTexture:
-						{
-							const TextureData& data = mStorageTextureData[sequentialResourceIndex];
-							mBindingsDirty = data.ResolvedChangeStamp != (data.Texture != nullptr ? data.Texture->GetChangeStamp() : 0);
-							break;
-						}
-						default:
-							break;
-						}
-					}
-
-					if (mBindingsDirty)
+					case GpuParameterType::UniformBuffer:
+					{
+						const UniformBufferData& data = mUniformBufferData[sequentialResourceIndex];
+						isDirty = data.ResolvedChangeStamp != (data.Buffer != nullptr ? data.Buffer->GetChangeStamp() : 0);
 						break;
+					}
+					case GpuParameterType::StorageBuffer:
+					{
+						const StorageBufferData& data = mStorageBufferData[sequentialResourceIndex];
+						isDirty = data.ResolvedChangeStamp != (data.Buffer != nullptr ? data.Buffer->GetChangeStamp() : 0);
+						break;
+					}
+					case GpuParameterType::SampledTexture:
+					{
+						const TextureData& data = mSampledTextureData[sequentialResourceIndex];
+						isDirty = data.ResolvedChangeStamp != (data.Texture != nullptr ? data.Texture->GetChangeStamp() : 0);
+						break;
+					}
+					case GpuParameterType::StorageTexture:
+					{
+						const TextureData& data = mStorageTextureData[sequentialResourceIndex];
+						isDirty = data.ResolvedChangeStamp != (data.Texture != nullptr ? data.Texture->GetChangeStamp() : 0);
+						break;
+					}
+					case GpuParameterType::Sampler:
+						isDirty = mSamplerStateData[sequentialResourceIndex].IsDescriptorDirty;
+						break;
+					case GpuParameterType::AccelerationStructure:
+						isDirty = mAccelerationStructureData[sequentialResourceIndex].IsDescriptorDirty;
+						break;
+					default:
+						break;
+					}
 				}
 
-				if (!mBindingsDirty)
-					return mGeneration;
+				if (isDirty)
+					break;
 			}
+
+			if (!isDirty)
+				return mGeneration;
 
 			id<MTLBuffer> dummyBuffer = mGpuDevice.GetDummyArgumentBuffer();
 			id<MTLSamplerState> defaultSampler = mDefaultSampler != nullptr ? mDefaultSampler->GetMetalSampler() : nil;
@@ -418,7 +378,10 @@ namespace b3d
 					}
 					case GpuParameterType::AccelerationStructure:
 					{
-						auto* accelerationStructure = static_cast<MetalGpuAccelerationStructure*>(mAccelerationStructures[sequentialResourceIndex].get());
+						AccelerationStructureData& data = mAccelerationStructureData[sequentialResourceIndex];
+						data.IsDescriptorDirty = false;
+
+						auto* accelerationStructure = static_cast<MetalGpuAccelerationStructure*>(data.AccelerationStructure.get());
 						id<MTLAccelerationStructure> metalAccelerationStructure = accelerationStructure != nullptr ? accelerationStructure->GetMetalResource()->GetMetalHandle() : nil;
 
 						// A zero entry reads as a null structure, which rays never hit
@@ -429,7 +392,10 @@ namespace b3d
 					case GpuParameterType::Sampler:
 					{
 						// Samplers are stage-inherent in Metal and never need residency, so they resolve to no resource
-						auto* sampler = static_cast<MetalSamplerState*>(mSamplerStates[sequentialResourceIndex].get());
+						SamplerStateData& data = mSamplerStateData[sequentialResourceIndex];
+						data.IsDescriptorDirty = false;
+
+						auto* sampler = static_cast<MetalSamplerState*>(data.Sampler.get());
 						id<MTLSamplerState> metalSampler = sampler != nullptr ? sampler->GetMetalSampler() : nil;
 						if (metalSampler == nil)
 							metalSampler = defaultSampler;
@@ -470,8 +436,6 @@ namespace b3d
 			// The resolved resource set changed
 			if (resolvedResourcesChanged)
 				++mGeneration;
-
-			mBindingsDirty = false;
 
 			return mGeneration;
 		}
@@ -578,7 +542,7 @@ namespace b3d
 				{
 					for (u32 arrayIndex = 0; arrayIndex < arraySize; arrayIndex++)
 					{
-						auto* accelerationStructure = static_cast<MetalGpuAccelerationStructure*>(mAccelerationStructures[mParameterSetLayout->GetSequentialResourceIndex(slot, arrayIndex)].get());
+						auto* accelerationStructure = static_cast<MetalGpuAccelerationStructure*>(mAccelerationStructureData[mParameterSetLayout->GetSequentialResourceIndex(slot, arrayIndex)].AccelerationStructure.get());
 						if (accelerationStructure != nullptr)
 							resourceTracker.TrackResourceUsage(accelerationStructure->GetMetalResource(), GpuAccessFlag::Read);
 					}

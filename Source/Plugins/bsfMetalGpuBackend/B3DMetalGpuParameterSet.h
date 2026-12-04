@@ -73,14 +73,10 @@ namespace b3d
 			MetalGpuParameters(MetalGpuDevice& gpuDevice, const TShared<GpuPipelineParameterSetLayout>& parameterSetLayout, u32 setIndex, MetalGpuParameterSetPool* pool = nullptr);
 			~MetalGpuParameters() override;
 
-			bool SetUniformBuffer(u32 slot, const TShared<GpuBuffer>& uniformBuffer, u32 arrayIndex = 0, u32 offset = 0) override;
-			bool SetSampledTexture(u32 slot, const TShared<Texture>& texture, const TextureSurface& surface = TextureSurface::kComplete, u32 arrayIndex = 0) override;
-			bool SetStorageTexture(u32 slot, const TShared<Texture>& texture, const TextureSurface& surface, u32 arrayIndex = 0) override;
-			bool SetStorageBuffer(u32 slot, const TShared<GpuBuffer>& buffer, u32 arrayIndex = 0, GpuBufferViewInformation view = GpuBufferViewInformation()) override;
-			bool SetSamplerState(u32 slot, const TShared<SamplerState>& sampler, u32 arrayIndex = 0) override;
-			bool SetAccelerationStructure(u32 slot, const TShared<GpuAccelerationStructure>& accelerationStructure, u32 arrayIndex = 0) override;
-
 			void Initialize() override;
+
+			bool SetUniformBuffer(u32 slot, const TShared<GpuBuffer>& uniformBuffer, u32 arrayIndex = 0, u32 offset = 0) override;
+			bool SetStorageBuffer(u32 slot, const TShared<GpuBuffer>& buffer, u32 arrayIndex = 0, GpuBufferViewInformation view = GpuBufferViewInformation()) override;
 
 			/**
 			 * Returns the uniform buffer bound at @p slot together with the offset it was bound with, or null when the
@@ -91,8 +87,9 @@ namespace b3d
 			/**
 			 * Prepares the set for binding by writing the Metal handles of the bound resources into the argument buffer.
 			 * Called by @c MetalGpuCommandBuffer once per draw / dispatch. Only entries whose value changed are written,
-			 * so identical re-binds across frames are no-ops. When no @c Set* call happened since the last prepare, only
-			 * checks whether any bound buffer or texture changed since it was resolved (see render::Texture::GetChangeStamp()).
+			 * so identical re-binds across frames are no-ops. Resolves only when the descriptor of an element is dirty: a
+			 * @c Set* call changed it, or its buffer or texture changed since it was resolved (see
+			 * render::Texture::GetChangeStamp()).
 			 *
 			 * If the argument buffer is still bound to a recording or in-flight command buffer, the writes go to a fresh
 			 * copy (copy-on-write) and the generation is bumped, so the command buffer binds the new copy.
@@ -183,12 +180,6 @@ namespace b3d
 
 			/** Per-element state, indexed by MetalArgumentBufferBinding::FirstResourceIndex + array index. */
 			Vector<ArgumentElement> mElements;
-
-			/**
-			 * Set by every @c Set* call. PrepareForBind resolves every element while it is set, and otherwise only
-			 * compares the change stamps of the bound buffers and textures with the ones their elements were resolved at.
-			 */
-			bool mBindingsDirty = true;
 
 			/**
 			 * Generation counter. Bumped whenever PrepareForBind changes a resolved resource, and when it moves the

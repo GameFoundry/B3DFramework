@@ -29,12 +29,6 @@ namespace b3d
 			VulkanGpuParameterSet(VulkanGpuDevice& gpuDevice, const TShared<GpuPipelineParameterSetLayout>& parameterSetLayout, u32 set, VulkanGpuParameterSetPool& pool);
 			~VulkanGpuParameterSet() override;
 
-			bool SetUniformBuffer(u32 slot, const TShared<GpuBuffer>& uniformBuffer, u32 arrayIndex = 0, u32 offset = 0) override;
-			bool SetSampledTexture(u32 slot, const TShared<Texture>& texture, const TextureSurface& surface = TextureSurface::kComplete, u32 arrayIndex = 0) override;
-			bool SetStorageTexture(u32 slot, const TShared<Texture>& texture, const TextureSurface& surface, u32 arrayIndex = 0) override;
-			bool SetStorageBuffer(u32 slot, const TShared<GpuBuffer>& buffer, u32 arrayIndex = 0, GpuBufferViewInformation view = GpuBufferViewInformation()) override;
-			bool SetSamplerState(u32 slot, const TShared<SamplerState>& sampler, u32 arrayIndex = 0) override;
-			bool SetAccelerationStructure(u32 slot, const TShared<GpuAccelerationStructure>& accelerationStructure, u32 arrayIndex = 0) override;
 			void Flush(TArrayView<const GpuRenderPassAttachmentUsage> attachments = {}) override;
 
 			/**
@@ -55,10 +49,11 @@ namespace b3d
 
 		protected:
 			/**
-			 * Brings the descriptor set up to date. Resolves again the elements whose texture or buffer changed since they were resolved (see
-			 * render::Texture::GetChangeStamp()), and the layouts of sampled images in a render pass with @p attachments. If @p canWrite is
-			 * true, writes those and the earlier Set* calls into the descriptor set, or into a new one if a command buffer uses the current
-			 * one. Otherwise changes nothing, and development builds log an error if the descriptor set needed changes. Caller holds mMutex.
+			 * Brings the descriptor set up to date. Resolves the elements that Set* calls changed, again the elements whose texture or buffer
+			 * changed since they were resolved (see render::Texture::GetChangeStamp()), and the layouts of sampled images in a render pass with
+			 * @p attachments. If @p canWrite is true, writes those into the descriptor set, or into a new one if a command buffer uses the
+			 * current one. Otherwise changes nothing, and development builds log an error if the descriptor set needed changes. Caller holds
+			 * mMutex.
 			 *
 			 * @param	attachments			Attachments of the render pass the set is bound in, or empty outside of render passes.
 			 * @param	canWrite			True on the thread that owns the set.
@@ -94,7 +89,6 @@ namespace b3d
 			TArrayView<VkImage> mStorageImages;
 			TArrayView<VkBuffer> mUniformBuffers;
 			TArrayView<VkBuffer> mBuffers;
-			TArrayView<VkSampler> mSamplers;
 			TArrayView<VkAccelerationStructureKHR> mAccelerationStructures;
 
 			GroupAllocator mAllocator;

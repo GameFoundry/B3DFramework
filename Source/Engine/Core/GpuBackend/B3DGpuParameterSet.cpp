@@ -70,7 +70,7 @@ TGpuParameterSet<IsRenderProxy>::TGpuParameterSet(const TShared<GpuPipelineParam
 	const u32 uniformBufferEntrySize = Math::RoundToMultiple((u32)sizeof(UniformBufferData), 16u);
 	const u32 textureEntrySize = Math::RoundToMultiple((u32)sizeof(TextureData), 16u);
 	const u32 storageBufferEntrySize = Math::RoundToMultiple((u32)sizeof(StorageBufferData), 16u);
-	const u32 samplerStateEntrySize = Math::RoundToMultiple((u32)sizeof(TShared<SamplerState>), 16u);
+	const u32 samplerStateEntrySize = Math::RoundToMultiple((u32)sizeof(SamplerStateData), 16u);
 
 	const u32 uniformBufferBufferSize = uniformBufferEntrySize * uniformBufferCount;
 	const u32 sampledTexturesBufferSize = textureEntrySize * sampledTextureCount;
@@ -109,9 +109,9 @@ TGpuParameterSet<IsRenderProxy>::TGpuParameterSet(const TShared<GpuPipelineParam
 		new(&mStorageBufferData[i]) StorageBufferData();
 
 	data += storageBufferBufferSize;
-	mSamplerStates = (TShared<SamplerState>*)data;
+	mSamplerStateData = (SamplerStateData*)data;
 	for(u32 i = 0; i < samplerCount; i++)
-		new(&mSamplerStates[i]) TShared<SamplerState>();
+		new(&mSamplerStateData[i]) SamplerStateData();
 
 	data += samplerStatesBufferSize;
 }
@@ -144,7 +144,7 @@ TGpuParameterSet<IsRenderProxy>::~TGpuParameterSet()
 		mStorageBufferData[i].~StorageBufferData();
 
 	for(u32 i = 0; i < samplerCount; i++)
-		mSamplerStates[i].~TShared<SamplerState>();
+		mSamplerStateData[i].~SamplerStateData();
 
 	// Everything is allocated in a single block, so it's enough to free the first element
 	B3DFree(mUniformBufferData);
@@ -160,8 +160,18 @@ bool TGpuParameterSet<IsRenderProxy>::SetUniformBuffer(u32 slot, const UniformBu
 		return false;
 	}
 
-	mUniformBufferData[sequentialResourceIndex].Buffer = buffer;
-	mUniformBufferData[sequentialResourceIndex].Offset = offset;
+	UniformBufferData& data = mUniformBufferData[sequentialResourceIndex];
+	if constexpr(IsRenderProxy)
+	{
+		// The render backend resolves the native descriptor on the next flush or bind. Buffers with a dynamic offset get their offset
+		// when the set is bound, outside of the descriptor.
+		const bool isDynamic = mParameterSetLayout->GetDynamicOffsetIndex(slot, arrayIndex) != ~0u;
+		if(data.Buffer != buffer || (!isDynamic && data.Offset != offset))
+			data.ResolvedChangeStamp = kGpuChangeStampUnresolved;
+	}
+
+	data.Buffer = buffer;
+	data.Offset = offset;
 
 	MarkRenderProxyDataDirtyInternal();
 	return true;
@@ -329,7 +339,7 @@ TShared<SamplerState> TGpuParameterSet<IsRenderProxy>::GetSamplerState(u32 slot,
 	if(sequentialArrayIndex == ~0u)
 		return nullptr;
 
-	return mSamplerStates[sequentialArrayIndex];
+	return mSamplerStateData[sequentialArrayIndex].Sampler;
 }
 
 template <bool IsRenderProxy>
@@ -403,8 +413,16 @@ bool TGpuParameterSet<IsRenderProxy>::SetSampledTexture(u32 slot, const TextureT
 	if(!ValidateTextureView(slot, texture, surface, false))
 		return false;
 
-	mSampledTextureData[sequentialArrayIndex].Texture = texture;
-	mSampledTextureData[sequentialArrayIndex].Surface = surface;
+	TextureData& data = mSampledTextureData[sequentialArrayIndex];
+	if constexpr(IsRenderProxy)
+	{
+		// See SetUniformBuffer()
+		if(data.Texture != texture || data.Surface != surface)
+			data.ResolvedChangeStamp = kGpuChangeStampUnresolved;
+	}
+
+	data.Texture = texture;
+	data.Surface = surface;
 
 	MarkResourcesDirtyInternal();
 	MarkRenderProxyDataDirtyInternal();
@@ -425,8 +443,16 @@ bool TGpuParameterSet<IsRenderProxy>::SetStorageTexture(u32 slot, const TextureT
 	if(!ValidateTextureView(slot, texture, surface, true))
 		return false;
 
-	mStorageTextureData[sequentialArrayIndex].Texture = texture;
-	mStorageTextureData[sequentialArrayIndex].Surface = surface;
+	TextureData& data = mStorageTextureData[sequentialArrayIndex];
+	if constexpr(IsRenderProxy)
+	{
+		// See SetUniformBuffer()
+		if(data.Texture != texture || data.Surface != surface)
+			data.ResolvedChangeStamp = kGpuChangeStampUnresolved;
+	}
+
+	data.Texture = texture;
+	data.Surface = surface;
 
 	MarkResourcesDirtyInternal();
 	MarkRenderProxyDataDirtyInternal();
@@ -456,8 +482,16 @@ bool TGpuParameterSet<IsRenderProxy>::SetStorageBuffer(u32 slot, const BufferTyp
 		}
 	}
 
-	mStorageBufferData[sequentialArrayIndex].Buffer = buffer;
-	mStorageBufferData[sequentialArrayIndex].View = view;
+	StorageBufferData& data = mStorageBufferData[sequentialArrayIndex];
+	if constexpr(IsRenderProxy)
+	{
+		// See SetUniformBuffer()
+		if(data.Buffer != buffer || data.View.Offset != view.Offset || data.View.Range != view.Range || data.View.Format != view.Format)
+			data.ResolvedChangeStamp = kGpuChangeStampUnresolved;
+	}
+
+	data.Buffer = buffer;
+	data.View = view;
 
 	MarkResourcesDirtyInternal();
 	MarkRenderProxyDataDirtyInternal();
@@ -475,7 +509,15 @@ bool TGpuParameterSet<IsRenderProxy>::SetSamplerState(u32 slot, const TShared<Sa
 		return false;
 	}
 
-	mSamplerStates[sequentialArrayIndex] = sampler;
+	SamplerStateData& data = mSamplerStateData[sequentialArrayIndex];
+	if constexpr(IsRenderProxy)
+	{
+		// See SetUniformBuffer()
+		if(data.Sampler != sampler)
+			data.IsDescriptorDirty = true;
+	}
+
+	data.Sampler = sampler;
 
 	MarkResourcesDirtyInternal();
 	MarkRenderProxyDataDirtyInternal();
@@ -630,7 +672,7 @@ RenderProxySyncPacket* GpuParameterSet::CreateRenderProxySyncPacket(FrameAllocat
 	syncPacket->SamplerStates.reserve(samplerCount);
 
 	for(u32 i = 0; i < samplerCount; i++)
-		syncPacket->SamplerStates.push_back(mSamplerStates[i]);
+		syncPacket->SamplerStates.push_back(mSamplerStateData[i].Sampler);
 
 	return syncPacket;
 }
@@ -658,7 +700,7 @@ namespace b3d { namespace render
 GpuParameterSet::GpuParameterSet(const TShared<GpuPipelineParameterSetLayout>& parameterSetLayout, u32 setIndex)
 	: TGpuParameterSet(parameterSetLayout, setIndex)
 {
-	mAccelerationStructures.resize(mParameterSetLayout->GetResourceCount(GpuParameterType::AccelerationStructure));
+	mAccelerationStructureData.resize(mParameterSetLayout->GetResourceCount(GpuParameterType::AccelerationStructure));
 }
 
 TShared<GpuParameterSet> GpuParameterSet::GetSelf() const
@@ -682,7 +724,13 @@ bool GpuParameterSet::SetAccelerationStructure(u32 slot, const TShared<GpuAccele
 		return false;
 	}
 
-	mAccelerationStructures[sequentialResourceIndex] = accelerationStructure;
+	AccelerationStructureData& data = mAccelerationStructureData[sequentialResourceIndex];
+
+	// See TGpuParameterSet::SetUniformBuffer()
+	if(data.AccelerationStructure != accelerationStructure)
+		data.IsDescriptorDirty = true;
+
+	data.AccelerationStructure = accelerationStructure;
 	return true;
 }
 
@@ -701,10 +749,37 @@ bool GpuParameterSet::SetAccelerationStructure(const StringView& name, const TSh
 TShared<GpuAccelerationStructure> GpuParameterSet::GetAccelerationStructure(u32 slot, u32 arrayIndex) const
 {
 	const u32 sequentialResourceIndex = mParameterSetLayout->GetSequentialResourceIndex(slot, arrayIndex);
-	if(sequentialResourceIndex == ~0u || sequentialResourceIndex >= (u32)mAccelerationStructures.size())
+	if(sequentialResourceIndex == ~0u || sequentialResourceIndex >= (u32)mAccelerationStructureData.size())
 		return nullptr;
 
-	return mAccelerationStructures[sequentialResourceIndex];
+	return mAccelerationStructureData[sequentialResourceIndex].AccelerationStructure;
+}
+
+void GpuParameterSet::MarkDescriptorsDirty()
+{
+	const u32 uniformBufferCount = mParameterSetLayout->GetResourceCount(GpuParameterType::UniformBuffer);
+	const u32 sampledTextureCount = mParameterSetLayout->GetResourceCount(GpuParameterType::SampledTexture);
+	const u32 storageTextureCount = mParameterSetLayout->GetResourceCount(GpuParameterType::StorageTexture);
+	const u32 storageBufferCount = mParameterSetLayout->GetResourceCount(GpuParameterType::StorageBuffer);
+	const u32 samplerCount = mParameterSetLayout->GetResourceCount(GpuParameterType::Sampler);
+
+	for(u32 i = 0; i < uniformBufferCount; i++)
+		mUniformBufferData[i].ResolvedChangeStamp = kGpuChangeStampUnresolved;
+
+	for(u32 i = 0; i < sampledTextureCount; i++)
+		mSampledTextureData[i].ResolvedChangeStamp = kGpuChangeStampUnresolved;
+
+	for(u32 i = 0; i < storageTextureCount; i++)
+		mStorageTextureData[i].ResolvedChangeStamp = kGpuChangeStampUnresolved;
+
+	for(u32 i = 0; i < storageBufferCount; i++)
+		mStorageBufferData[i].ResolvedChangeStamp = kGpuChangeStampUnresolved;
+
+	for(u32 i = 0; i < samplerCount; i++)
+		mSamplerStateData[i].IsDescriptorDirty = true;
+
+	for(AccelerationStructureData& data : mAccelerationStructureData)
+		data.IsDescriptorDirty = true;
 }
 
 void GpuParameterSet::SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator)
@@ -725,7 +800,6 @@ void GpuParameterSet::SyncFromCoreObject(const CoreSyncData& data, FrameAllocato
 		{
 			mUniformBufferData[i].Buffer = syncPacket->UniformBuffers[i];
 			mUniformBufferData[i].Offset = syncPacket->UniformBufferOffsets[i];
-			mUniformBufferData[i].ResolvedChangeStamp = kGpuChangeStampUnresolved;
 		}
 	}
 
@@ -735,7 +809,6 @@ void GpuParameterSet::SyncFromCoreObject(const CoreSyncData& data, FrameAllocato
 		{
 			mSampledTextureData[i].Texture = syncPacket->SampledTextures[i];
 			mSampledTextureData[i].Surface = syncPacket->SampledTextureSurfaces[i];
-			mSampledTextureData[i].ResolvedChangeStamp = kGpuChangeStampUnresolved;
 		}
 	}
 
@@ -745,7 +818,6 @@ void GpuParameterSet::SyncFromCoreObject(const CoreSyncData& data, FrameAllocato
 		{
 			mStorageTextureData[i].Texture = syncPacket->StorageTextures[i];
 			mStorageTextureData[i].Surface = syncPacket->StorageTextureSurfaces[i];
-			mStorageTextureData[i].ResolvedChangeStamp = kGpuChangeStampUnresolved;
 		}
 	}
 
@@ -755,16 +827,16 @@ void GpuParameterSet::SyncFromCoreObject(const CoreSyncData& data, FrameAllocato
 		{
 			mStorageBufferData[i].Buffer = syncPacket->StorageBuffers[i];
 			mStorageBufferData[i].View = syncPacket->StorageBufferViews[i];
-			mStorageBufferData[i].ResolvedChangeStamp = kGpuChangeStampUnresolved;
 		}
 	}
 
 	if(B3D_ENSURE(syncPacket->SamplerStates.size() == samplerCount))
 	{
 		for(u32 i = 0; i < samplerCount; i++)
-		{
-			mSamplerStates[i] = syncPacket->SamplerStates[i];
-		}
+			mSamplerStateData[i].Sampler = syncPacket->SamplerStates[i];
 	}
+
+	// A sync replaces the elements without Set* calls
+	MarkDescriptorsDirty();
 }
 }}
