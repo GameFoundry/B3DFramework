@@ -540,15 +540,11 @@ void Mesh::ReadData(MeshData& meshData, const TShared<GpuCommandBuffer>& command
 
 	if(mVertexData)
 	{
-		auto vertexBuffers = mVertexData->GetBuffers();
-
-		u32 streamIndex = 0;
-		for(auto iterator = vertexBuffers.begin(); iterator != vertexBuffers.end(); ++iterator)
+		// The buffers are in an unordered map, so each is read into the stream its key names, not the one its position would suggest
+		for(const auto& [streamIndex, vertexBuffer] : mVertexData->GetBuffers())
 		{
 			if(!meshData.GetVertexDescription()->HasStream(streamIndex))
 				continue;
-
-			TShared<GpuBuffer> vertexBuffer = iterator->second;
 
 			const GpuBufferInformation& vertexBufferInformation = vertexBuffer->GetInformation();
 			B3D_ENSURE(vertexBufferInformation.Type == GpuBufferType::Vertex);
@@ -576,8 +572,6 @@ void Mesh::ReadData(MeshData& meshData, const TShared<GpuCommandBuffer>& command
 
 			u8* destination = meshData.GetStreamData(streamIndex);
 			GpuBufferUtility::Read(vertexBuffer, 0, bufferSize, destination);
-
-			streamIndex++;
 		}
 	}
 }

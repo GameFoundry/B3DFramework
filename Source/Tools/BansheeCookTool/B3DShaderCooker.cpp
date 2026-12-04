@@ -116,8 +116,10 @@ ShaderCooker::CookItemResult ShaderCooker::CookItem(const ShaderCookItem& item, 
 
 		if(programWithoutBytecode != nullptr)
 		{
-			B3D_LOG(Error, LogResources, "Shader cook failed for variation \"{0}\" of \"{1}\" (language \"{2}\"): its {3} program produced no bytecode.",
-				variationParameters.CreateVariationName(), item.Name, language, GetProgramTypeName(programWithoutBytecode->Type));
+			// The bytecode compiler's messages hold the native compiler's output, which is the only record of why it failed
+			const String compilerMessages = programWithoutBytecode->Bytecode != nullptr ? programWithoutBytecode->Bytecode->Messages : String();
+			B3D_LOG(Error, LogResources, "Shader cook failed for variation \"{0}\" of \"{1}\" (language \"{2}\"): its {3} program produced no bytecode.\n{4}",
+				variationParameters.CreateVariationName(), item.Name, language, GetProgramTypeName(programWithoutBytecode->Type), compilerMessages);
 			anyVariationFailed = true;
 			continue;
 		}

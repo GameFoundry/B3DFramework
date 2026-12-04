@@ -777,19 +777,20 @@ void GpuVirtualMemoryTestSuite::TestVirtualTextureDeviceLayouts()
 		TextureType Type;
 		PixelFormat Format;
 		Vector3I TileSize;
+		Vector3I SliceTileSize; /**< Tile shape of devices that tile 3D textures one depth slice at a time. */
 	};
 
 	// The standard sparse block shapes of single-sample 2D and 3D textures. Some devices have no block-compressed virtual 3D textures, so
-	// only uncompressed 3D textures are checked.
+	// only uncompressed 3D textures are checked. Metal tiles 3D textures one depth slice at a time, in the shape of 2D tiles.
 	const TileSizeCase tileSizeCases[] =
 	{
-		{ TEX_TYPE_2D, PF_RGBA8, Vector3I(128, 128, 1) },
-		{ TEX_TYPE_2D, PF_RG8, Vector3I(256, 128, 1) },
-		{ TEX_TYPE_2D, PF_BC1, Vector3I(512, 256, 1) },
-		{ TEX_TYPE_2D, PF_BC7, Vector3I(256, 256, 1) },
-		{ TEX_TYPE_3D, PF_RGBA8, Vector3I(32, 32, 16) },
-		{ TEX_TYPE_3D, PF_RG8, Vector3I(32, 32, 32) },
-		{ TEX_TYPE_3D, PF_RGBA16F, Vector3I(32, 16, 16) },
+		{ TEX_TYPE_2D, PF_RGBA8, Vector3I(128, 128, 1), Vector3I(128, 128, 1) },
+		{ TEX_TYPE_2D, PF_RG8, Vector3I(256, 128, 1), Vector3I(256, 128, 1) },
+		{ TEX_TYPE_2D, PF_BC1, Vector3I(512, 256, 1), Vector3I(512, 256, 1) },
+		{ TEX_TYPE_2D, PF_BC7, Vector3I(256, 256, 1), Vector3I(256, 256, 1) },
+		{ TEX_TYPE_3D, PF_RGBA8, Vector3I(32, 32, 16), Vector3I(128, 128, 1) },
+		{ TEX_TYPE_3D, PF_RG8, Vector3I(32, 32, 32), Vector3I(256, 128, 1) },
+		{ TEX_TYPE_3D, PF_RGBA16F, Vector3I(32, 16, 16), Vector3I(128, 64, 1) },
 	};
 
 	// Arrays whose mip levels are smaller than a tile need SupportsMipmappedTextureArrays
@@ -822,7 +823,7 @@ void GpuVirtualMemoryTestSuite::TestVirtualTextureDeviceLayouts()
 
 			const GpuVirtualTextureLayout& layout = *texture->GetVirtualLayout();
 			const Vector3I& tileSize = layout.GetTileSize();
-			B3D_TEST_ASSERT_MSG(tileSize == tileSizeCase.TileSize, StringUtility::Format("Tiles of {0}D textures of format {1} are {2}x{3}x{4}.", is3D ? 3 : 2, (u32)tileSizeCase.Format, tileSize.X, tileSize.Y, tileSize.Z))
+			B3D_TEST_ASSERT_MSG(tileSize == tileSizeCase.TileSize || tileSize == tileSizeCase.SliceTileSize, StringUtility::Format("Tiles of {0}D textures of format {1} are {2}x{3}x{4}.", is3D ? 3 : 2, (u32)tileSizeCase.Format, tileSize.X, tileSize.Y, tileSize.Z))
 			B3D_TEST_ASSERT(layout.GetSize() == Vector3I((i32)createInformation.Width, (i32)createInformation.Height, (i32)createInformation.Depth))
 			B3D_TEST_ASSERT(layout.GetMipLevelCount() == createInformation.MipMapCount + 1 && layout.GetArrayLayerCount() == createInformation.ArraySliceCount)
 			B3D_TEST_ASSERT(layout.GetFirstTailMipLevel() <= layout.GetMipLevelCount() && layout.HasTail() == (layout.GetFirstTailMipLevel() < layout.GetMipLevelCount()))
