@@ -114,4 +114,44 @@ namespace b3d
 			return B3DMakeShared<UnitTestSerializationObjectB>();
 		}
 	};
+
+	class UnitTestInterfaceObjectARTTI : public TRTTIType<UnitTestInterfaceObjectA, IReflectable, UnitTestInterfaceObjectARTTI, IUnitTestInterfaceA>
+	{
+	public:
+		const String& GetRttiName() override
+		{
+			static String name = "UnitTestInterfaceObjectA";
+			return name;
+		}
+
+		u32 GetRttiId() const override
+		{
+			return TID_UnitTestInterfaceObjectA;
+		}
+
+		TShared<IReflectable> NewRttiObject() override
+		{
+			return B3DMakeShared<UnitTestInterfaceObjectA>();
+		}
+	};
+
+	class UnitTestInterfaceObjectBRTTI : public TRTTIType<UnitTestInterfaceObjectB, UnitTestInterfaceObjectA, UnitTestInterfaceObjectBRTTI, IUnitTestInterfaceB>
+	{
+	public:
+		const String& GetRttiName() override
+		{
+			static String name = "UnitTestInterfaceObjectB";
+			return name;
+		}
+
+		u32 GetRttiId() const override
+		{
+			return TID_UnitTestInterfaceObjectB;
+		}
+
+		TShared<IReflectable> NewRttiObject() override
+		{
+			return B3DMakeShared<UnitTestInterfaceObjectB>();
+		}
+	};
 }

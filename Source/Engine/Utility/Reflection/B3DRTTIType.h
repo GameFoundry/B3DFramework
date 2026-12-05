@@ -140,6 +140,13 @@ namespace b3d
 		/** Returns true if current RTTI class is derived from @p base. (Or if it is the same type as base) */
 		virtual bool IsDerivedFrom(const RTTIType* base) const = 0;
 
+		/**
+		 * Returns @p object as the interface with ID @p interfaceId, or null if the object's class doesn't implement it. Looks in the
+		 * interfaces listed by this type, then in those of its base types. @p object must be of this type, or of a type derived
+		 * from it.
+		 */
+		virtual void* CastToInterface(IReflectable& object, u32 interfaceId) const = 0;
+
 		/** Creates a new instance of the class owning this RTTI type. */
 		virtual TShared<IReflectable> NewRttiObject() = 0;
 
@@ -296,8 +303,12 @@ namespace b3d
 	 *
 	 * This class will provide a way to register individual fields in the class, together with ways to read and write them,
 	 * as well a providing information about class hierarchy, and run-time type checking.
+	 *
+	 * @p Interfaces lists the interfaces the class implements, so IReflectable::AsInterface() can return them. The class must derive
+	 * from each of them, and each must declare its ID as a public `static constexpr u32 kRttiInterfaceId`, taken from a type ID enum.
+	 * Interfaces listed by a base type don't need to be listed again.
 	 */
-	template <typename Type, typename BaseType, typename MyRTTIType>
+	template <typename Type, typename BaseType, typename MyRTTIType, typename... Interfaces>
 	class TRTTIType : public RTTIType
 	{
 	protected:
@@ -358,6 +369,25 @@ namespace b3d
 			}
 
 			return false;
+		}
+
+		void* CastToInterface(IReflectable& object, u32 interfaceId) const override
+		{
+			void* result = nullptr;
+			if constexpr(sizeof...(Interfaces) > 0)
+			{
+				static_assert((std::is_base_of_v<Interfaces, Type> && ...), "The class must derive from each of its interfaces.");
+
+				// Cast to the class first: only it knows where each interface sits within the object
+				Type& typedObject = static_cast<Type&>(object);
+				(void)((interfaceId == Interfaces::kRttiInterfaceId && (result = static_cast<Interfaces*>(&typedObject)) != nullptr) || ...);
+			}
+
+			if(result != nullptr)
+				return result;
+
+			const RTTIType* const baseType = GetBaseClass();
+			return baseType != nullptr ? baseType->CastToInterface(object, interfaceId) : nullptr;
 		}
 
 		void RegisterDerivedClassInternal(RTTIType* derivedClass) override
@@ -462,11 +492,11 @@ namespace b3d
 		static Type* DefaultObject;
 	};
 
-	template <typename Type, typename BaseType, typename MyRTTIType>
-	InitRTTIOnStart<Type, BaseType> TRTTIType<Type, BaseType, MyRTTIType>::initOnStart;
+	template <typename Type, typename BaseType, typename MyRTTIType, typename... Interfaces>
+	InitRTTIOnStart<Type, BaseType> TRTTIType<Type, BaseType, MyRTTIType, Interfaces...>::initOnStart;
 
-	template <typename Type, typename BaseType, typename MyRTTIType>
-	Type* TRTTIType<Type, BaseType, MyRTTIType>::DefaultObject = nullptr;
+	template <typename Type, typename BaseType, typename MyRTTIType, typename... Interfaces>
+	Type* TRTTIType<Type, BaseType, MyRTTIType, Interfaces...>::DefaultObject = nullptr;
 
 	/** Provides information about the operation being performed on RTTIType objects. */
 	struct B3D_EXPORT RTTIOperationContext : IReflectable
@@ -534,6 +564,34 @@ namespace b3d
 			return std::static_pointer_cast<T>(object);
 
 		return nullptr;
+	}
+
+	/** Returns @p object as interface @p T, or null if @p object is null or its class doesn't implement @p T. */
+	template <class T>
+	T* B3DRTTIInterfaceCast(IReflectable* object)
+	{
+		return object != nullptr ? object->AsInterface<T>() : nullptr;
+	}
+
+	/** @copydoc B3DRTTIInterfaceCast(IReflectable*) */
+	template <class T>
+	const T* B3DRTTIInterfaceCast(const IReflectable* object)
+	{
+		return object != nullptr ? object->AsInterface<T>() : nullptr;
+	}
+
+	/**
+	 * Returns @p object as interface @p T, or null if @p object is null or its class doesn't implement @p T. The returned pointer shares
+	 * ownership of @p object.
+	 */
+	template <class T>
+	TShared<T> B3DRTTIInterfaceCast(const TShared<IReflectable>& object)
+	{
+		T* const result = B3DRTTIInterfaceCast<T>(object.get());
+		if(result == nullptr)
+			return nullptr;
+
+		return TShared<T>(object, result);
 	}
 
 	/** @} */

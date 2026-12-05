@@ -9,6 +9,8 @@
 #include "Math/B3DComplex.h"
 #include "Math/B3DMath.h"
 #include "Reflection/B3DRTTIIterator.h"
+#include "Reflection/B3DRTTIType.h"
+#include "B3DUnitTestSerializableObjects.h"
 #include "String/B3DHashedString.h"
 #include "Threading/B3DSignal.h"
 #include "Threading/B3DThreadPool.h"
@@ -258,6 +260,7 @@ UtilityTestSuite::UtilityTestSuite()
 	B3D_ADD_TEST(UtilityTestSuite::TestVarInt)
 	B3D_ADD_TEST(UtilityTestSuite::TestBitStream)
 	B3D_ADD_TEST(UtilityTestSuite::TestRTTIIterator)
+	B3D_ADD_TEST(UtilityTestSuite::TestRTTIInterfaces)
 	B3D_ADD_TEST(UtilityTestSuite::TestMPSCQueue)
 	B3D_ADD_TEST(UtilityTestSuite::TestSPSCQueue)
 	B3D_ADD_TEST(UtilityTestSuite::TestSingleConsumerQueueShutdown)
@@ -1352,6 +1355,68 @@ void UtilityTestSuite::TestRTTIIterator()
 	B3D_TEST_ASSERT((*rttiMapIterator).second == 66666)
 	B3D_TEST_ASSERT((*rttiMapIterator).second == mapValues[1200])
 	B3D_TEST_ASSERT(rttiMapIterator.GetElementCount() == 9)
+}
+
+void UtilityTestSuite::TestRTTIInterfaces()
+{
+	// Interface registered by the object's own type, as a second base class
+	{
+		UnitTestInterfaceObjectA object;
+		IReflectable* reflectable = &object;
+
+		IUnitTestInterfaceA* const interfaceA = reflectable->AsInterface<IUnitTestInterfaceA>();
+		B3D_TEST_ASSERT(interfaceA == static_cast<IUnitTestInterfaceA*>(&object));
+		B3D_TEST_ASSERT(interfaceA->GetInterfaceAValue() == 11);
+
+		// Interface the class doesn't implement
+		B3D_TEST_ASSERT(reflectable->AsInterface<IUnitTestInterfaceB>() == nullptr);
+
+		// Const form
+		const IReflectable* constReflectable = &object;
+		const IUnitTestInterfaceA* const constInterfaceA = constReflectable->AsInterface<IUnitTestInterfaceA>();
+		B3D_TEST_ASSERT(constInterfaceA == static_cast<const IUnitTestInterfaceA*>(&object));
+	}
+
+	// Interfaces registered by the object's own type and by its base type
+	{
+		UnitTestInterfaceObjectB object;
+		IReflectable* reflectable = &object;
+
+		IUnitTestInterfaceA* const interfaceA = reflectable->AsInterface<IUnitTestInterfaceA>();
+		B3D_TEST_ASSERT(interfaceA == static_cast<IUnitTestInterfaceA*>(&object));
+		B3D_TEST_ASSERT(interfaceA->GetInterfaceAValue() == 11);
+
+		IUnitTestInterfaceB* const interfaceB = reflectable->AsInterface<IUnitTestInterfaceB>();
+		B3D_TEST_ASSERT(interfaceB == static_cast<IUnitTestInterfaceB*>(&object));
+		B3D_TEST_ASSERT(interfaceB->GetInterfaceBValue() == 22);
+	}
+
+	// B3DRTTIInterfaceCast
+	{
+		IReflectable* nullObject = nullptr;
+		B3D_TEST_ASSERT(B3DRTTIInterfaceCast<IUnitTestInterfaceA>(nullObject) == nullptr);
+
+		const IReflectable* constNullObject = nullptr;
+		B3D_TEST_ASSERT(B3DRTTIInterfaceCast<IUnitTestInterfaceA>(constNullObject) == nullptr);
+
+		const TShared<IReflectable> nullSharedObject;
+		B3D_TEST_ASSERT(B3DRTTIInterfaceCast<IUnitTestInterfaceA>(nullSharedObject) == nullptr);
+
+		const TShared<UnitTestInterfaceObjectB> objectB = B3DMakeShared<UnitTestInterfaceObjectB>();
+		const TShared<IReflectable> reflectableB = objectB;
+		B3D_TEST_ASSERT(B3DRTTIInterfaceCast<IUnitTestInterfaceB>(reflectableB.get()) == static_cast<IUnitTestInterfaceB*>(objectB.get()));
+
+		const long useCountBefore = objectB.use_count();
+		{
+			const TShared<IUnitTestInterfaceB> sharedInterfaceB = B3DRTTIInterfaceCast<IUnitTestInterfaceB>(reflectableB);
+			B3D_TEST_ASSERT(sharedInterfaceB.get() == static_cast<IUnitTestInterfaceB*>(objectB.get()));
+			B3D_TEST_ASSERT(objectB.use_count() == useCountBefore + 1);
+		}
+		B3D_TEST_ASSERT(objectB.use_count() == useCountBefore);
+
+		const TShared<IReflectable> reflectableA = B3DMakeShared<UnitTestInterfaceObjectA>();
+		B3D_TEST_ASSERT(B3DRTTIInterfaceCast<IUnitTestInterfaceB>(reflectableA) == nullptr);
+	}
 }
 
 void UtilityTestSuite::TestMPSCQueue()

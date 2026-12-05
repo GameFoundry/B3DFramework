@@ -100,4 +100,56 @@ namespace b3d
 		static RTTIType* GetRttiStatic();
 		RTTIType* GetRtti() const override;
 	};
+
+	/** Interface registered with RTTI by UnitTestInterfaceObjectA. */
+	class IUnitTestInterfaceA
+	{
+	public:
+		static constexpr u32 kRttiInterfaceId = TID_IUnitTestInterfaceA;
+
+		virtual ~IUnitTestInterfaceA() = default;
+
+		/** Returns a value unique to this interface. */
+		virtual u32 GetInterfaceAValue() const = 0;
+	};
+
+	/** Interface registered with RTTI by UnitTestInterfaceObjectB. */
+	class IUnitTestInterfaceB
+	{
+	public:
+		static constexpr u32 kRttiInterfaceId = TID_IUnitTestInterfaceB;
+
+		virtual ~IUnitTestInterfaceB() = default;
+
+		/** Returns a value unique to this interface. */
+		virtual u32 GetInterfaceBValue() const = 0;
+	};
+
+	/** Reflectable object implementing IUnitTestInterfaceA as a second base class, so the interface's address differs from the object's. */
+	struct UnitTestInterfaceObjectA : IReflectable, IUnitTestInterfaceA
+	{
+		u32 GetInterfaceAValue() const override { return 11; }
+
+		/************************************************************************/
+		/* 								RTTI		                     		*/
+		/************************************************************************/
+	public:
+		friend class UnitTestInterfaceObjectARTTI;
+		static RTTIType* GetRttiStatic();
+		RTTIType* GetRtti() const override;
+	};
+
+	/** Reflectable object implementing IUnitTestInterfaceB, and IUnitTestInterfaceA through its base class. */
+	struct UnitTestInterfaceObjectB : UnitTestInterfaceObjectA, IUnitTestInterfaceB
+	{
+		u32 GetInterfaceBValue() const override { return 22; }
+
+		/************************************************************************/
+		/* 								RTTI		                     		*/
+		/************************************************************************/
+	public:
+		friend class UnitTestInterfaceObjectBRTTI;
+		static RTTIType* GetRttiStatic();
+		RTTIType* GetRtti() const override;
+	};
 } // namespace b3d

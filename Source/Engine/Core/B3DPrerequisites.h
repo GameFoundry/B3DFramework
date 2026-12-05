@@ -835,6 +835,10 @@ namespace b3d
 		TID_ShaderRegistryMetaData = 1298,
 		TID_ShaderEntryPoint = 1299,
 		TID_MorphShapeDeltas = 1300,
+		TID_UnitTestInterfaceObjectA = 1301,
+		TID_UnitTestInterfaceObjectB = 1302,
+		TID_IUnitTestInterfaceA = 1303,
+		TID_IUnitTestInterfaceB = 1304,
 
 		// Moved from Engine layer
 		TID_Camera = 30000,

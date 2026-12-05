@@ -25,6 +25,7 @@ namespace b3d
 		void TestVarInt();
 		void TestBitStream();
 		void TestRTTIIterator();
+		void TestRTTIInterfaces();
 		void TestMPSCQueue();
 		void TestSPSCQueue();
 		void TestSingleConsumerQueueShutdown();

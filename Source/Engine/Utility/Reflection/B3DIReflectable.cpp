@@ -52,6 +52,12 @@ bool IReflectable::IsDerivedFrom(const RTTIType* type, const RTTIType* base)
 	return type->IsDerivedFrom(base);
 }
 
+void* IReflectable::CastToInterface(u32 interfaceId) const
+{
+	// The const AsInterface() overload restores constness on the returned interface
+	return GetRtti()->CastToInterface(const_cast<IReflectable&>(*this), interfaceId);
+}
+
 u32 IReflectable::GetTypeId() const
 {
 	return GetRtti()->GetRttiId();

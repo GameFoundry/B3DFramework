@@ -25,6 +25,26 @@ namespace b3d
 		return GetRttiStatic();
 	}
 
+	RTTIType* UnitTestInterfaceObjectA::GetRttiStatic()
+	{
+		return UnitTestInterfaceObjectARTTI::Instance();
+	}
+
+	RTTIType* UnitTestInterfaceObjectA::GetRtti() const
+	{
+		return GetRttiStatic();
+	}
+
+	RTTIType* UnitTestInterfaceObjectB::GetRttiStatic()
+	{
+		return UnitTestInterfaceObjectBRTTI::Instance();
+	}
+
+	RTTIType* UnitTestInterfaceObjectB::GetRtti() const
+	{
+		return GetRttiStatic();
+	}
+
 	TShared<UnitTestSerializationObjectA> UnitTestSerializationObjectA::CreateVariantA()
 	{
 		return B3DMakeShared<UnitTestSerializationObjectA>();

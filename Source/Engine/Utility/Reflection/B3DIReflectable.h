@@ -87,6 +87,23 @@ namespace b3d
 			return IsDerivedFrom(T::GetRttiStatic());
 		}
 
+		/**
+		 * Returns this object as interface @p T, or null if its class doesn't implement it (see TRTTIType).
+		 * @p T declares its ID as `static constexpr u32 kRttiInterfaceId`.
+		 */
+		template <class T>
+		T* AsInterface()
+		{
+			return static_cast<T*>(CastToInterface(T::kRttiInterfaceId));
+		}
+
+		/** @copydoc AsInterface() */
+		template <class T>
+		const T* AsInterface() const
+		{
+			return static_cast<const T*>(CastToInterface(T::kRttiInterfaceId));
+		}
+
 		/** Creates an empty instance of a class from a type identifier. */
 		static TShared<IReflectable> CreateInstanceFromTypeId(u32 rttiTypeId);
 
@@ -119,6 +136,9 @@ namespace b3d
 		/** @} */
 
 	private:
+		/** Returns this object as the interface with ID @p interfaceId, or null if its class doesn't implement it. */
+		void* CastToInterface(u32 interfaceId) const;
+
 		B3D_SCRIPT_EXPORT(Exclude(true))
 		ReflectableObjectFlags mReflectableObjectFlags;
 

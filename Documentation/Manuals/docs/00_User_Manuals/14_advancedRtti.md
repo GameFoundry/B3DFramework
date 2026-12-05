@@ -191,6 +191,50 @@ public:
 
 > By using manual field definitions, you gain full control over how data is accessed and stored during serialization.
 
+# Interfaces
+
+A reflectable class can implement interfaces that are not themselves reflectable. The engine is built without C++ RTTI, so `dynamic_cast` isn't available, and **IReflectable::As<T>()** only works for reflectable types. Instead, the class's RTTI type lists each interface it implements, and an object is cast to an interface through its RTTI.
+
+An interface declares its ID as a public `static constexpr u32 kRttiInterfaceId`. Take the ID from a type ID enum, the same way as for a class, so it can't clash with another class or interface:
+
+~~~~~~~~~~~~~{.cpp}
+class IMyInterface
+{
+public:
+	static constexpr u32 kRttiInterfaceId = TID_IMyInterface;
+
+	virtual ~IMyInterface() = default;
+	virtual void DoSomething() = 0;
+};
+
+class MyComponent : public Component, public IMyInterface
+{
+	void DoSomething() override;
+
+	// ... RTTI ...
+};
+~~~~~~~~~~~~~
+
+The RTTI type lists its interfaces as extra template parameters of **TRTTIType**, after the RTTI type itself. The class must derive from each of them. Types derived from **MyComponent** don't list the interface again, because the lookup also searches the base types.
+
+~~~~~~~~~~~~~{.cpp}
+class MyComponentRTTI : public TRTTIType<MyComponent, Component, MyComponentRTTI, IMyInterface>
+{
+	// ... fields, GetRttiName, GetRttiId, NewRttiObject ...
+};
+~~~~~~~~~~~~~
+
+Cast an object to the interface with **IReflectable::AsInterface<T>()**, or with **B3DRTTIInterfaceCast<T>()**, which also accepts null objects and shared pointers. Both return null if the object's class doesn't implement the interface. The shared pointer form shares ownership of the object.
+
+~~~~~~~~~~~~~{.cpp}
+IReflectable* object = ...;
+if(IMyInterface* myInterface = object->AsInterface<IMyInterface>())
+	myInterface->DoSomething();
+
+TShared<IReflectable> sharedObject = ...;
+TShared<IMyInterface> sharedInterface = B3DRTTIInterfaceCast<IMyInterface>(sharedObject);
+~~~~~~~~~~~~~
+
 # Plain types vs IReflectable types
 
 The RTTI system supports two main categories of serializable data: **plain types** and **IReflectable types**. Understanding the differences between them is crucial for choosing the right approach for your data.
