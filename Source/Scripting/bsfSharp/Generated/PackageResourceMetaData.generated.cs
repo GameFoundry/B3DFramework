@@ -43,6 +43,22 @@ namespace b3d
 			set { Internal_SetId(mCachedPtr, ref value); }
 		}
 
+		/// <summary>
+		/// If not empty, the resource is a subresource of the resource with this ID, which may be stored in another package.
+		/// </summary>
+		[ShowInInspector]
+		[NativeWrapper]
+		public UUID ParentId
+		{
+			get
+			{
+				UUID temp;
+				Internal_GetParentId(mCachedPtr, out temp);
+				return temp;
+			}
+			set { Internal_SetParentId(mCachedPtr, ref value); }
+		}
+
 		/// <summary>RTTI type ID of the resource contained.</summary>
 		[ShowInInspector]
 		[NativeWrapper]
@@ -116,6 +132,10 @@ namespace b3d
 		private static extern void Internal_GetId(IntPtr thisPtr, out UUID __output);
 		[MethodImpl(MethodImplOptions.InternalCall)]
 		private static extern void Internal_SetId(IntPtr thisPtr, ref UUID value);
+		[MethodImpl(MethodImplOptions.InternalCall)]
+		private static extern void Internal_GetParentId(IntPtr thisPtr, out UUID __output);
+		[MethodImpl(MethodImplOptions.InternalCall)]
+		private static extern void Internal_SetParentId(IntPtr thisPtr, ref UUID value);
 		[MethodImpl(MethodImplOptions.InternalCall)]
 		private static extern int Internal_GetTypeId(IntPtr thisPtr);
 		[MethodImpl(MethodImplOptions.InternalCall)]

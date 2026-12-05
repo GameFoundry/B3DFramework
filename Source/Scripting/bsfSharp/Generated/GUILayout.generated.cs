@@ -13,9 +13,14 @@ namespace b3d
 	/// <summary>
 	/// Base class for layout GUI element. Layout element positions and sizes any child elements according to element styles 
 	/// and layout options.
+	///
+	/// A layout without a style class only arranges its children: it draws nothing, receives no input, is never registered 
+	/// with the parent widget and never consults the style sheet (see IsLayoutOnly()). Giving it a style class, or making it 
+	/// interactive, turns it into a `container` element in the style sheet, which draws a background, border, radius and 
+	/// shadow, insets its children by its padding and border, and can be restyled per state.
 	/// </summary>
 	[ShowInInspector]
-	public partial class GUILayout : GUIElement
+	public partial class GUILayout : GUIInteractable
 	{
 		private GUILayout(bool __dummy0) { }
 		protected GUILayout() { }
@@ -40,6 +45,41 @@ namespace b3d
 		{
 			set { Internal_SetEnableCulling(mCachedPtr, value); }
 		}
+
+		/// <summary>
+		/// Makes the layout take part in pointer hit-testing, so that it tracks the `:hover`, `:active` and `:focus` states and 
+		/// raises OnClick, OnDoubleClick and OnContextMenu. Elements inside the layout are offered pointer events first, and the 
+		/// layout only receives the clicks none of them handled.
+		/// </summary>
+		[ShowInInspector]
+		[NativeWrapper]
+		public bool Interactive
+		{
+			get { return Internal_IsInteractive(mCachedPtr); }
+			set { Internal_SetInteractive(mCachedPtr, value); }
+		}
+
+		/// <summary>Toggles the `:checked` state of the layout, whether or not it is interactive.</summary>
+		[ShowInInspector]
+		[NativeWrapper]
+		public bool Checked
+		{
+			get { return Internal_IsChecked(mCachedPtr); }
+			set { Internal_SetChecked(mCachedPtr, value); }
+		}
+
+		/// <summary>Triggered when an interactive layout is clicked, unless an element inside it handled the click.</summary>
+		public event Action OnClick;
+
+		/// <summary>
+		/// Triggered when an interactive layout is double clicked, unless an element inside it handled the click.
+		/// </summary>
+		public event Action OnDoubleClick;
+
+		/// <summary>
+		/// Triggered when an interactive layout is right clicked, unless an element inside it handled the click.
+		/// </summary>
+		public event Action OnContextMenu;
 
 		/// <summary>Adds a new element to the layout after all existing elements.</summary>
 		public void AddElement(GUIElement element)
@@ -93,6 +133,26 @@ namespace b3d
 		private static extern void Internal_Clear(IntPtr thisPtr);
 		[MethodImpl(MethodImplOptions.InternalCall)]
 		private static extern void Internal_SetEnableCulling(IntPtr thisPtr, bool enable);
+		[MethodImpl(MethodImplOptions.InternalCall)]
+		private static extern void Internal_SetInteractive(IntPtr thisPtr, bool interactive);
+		[MethodImpl(MethodImplOptions.InternalCall)]
+		private static extern bool Internal_IsInteractive(IntPtr thisPtr);
+		[MethodImpl(MethodImplOptions.InternalCall)]
+		private static extern void Internal_SetChecked(IntPtr thisPtr, bool value);
+		[MethodImpl(MethodImplOptions.InternalCall)]
+		private static extern bool Internal_IsChecked(IntPtr thisPtr);
+		private void Internal_OnClick()
+		{
+			OnClick?.Invoke();
+		}
+		private void Internal_OnDoubleClick()
+		{
+			OnDoubleClick?.Invoke();
+		}
+		private void Internal_OnContextMenu()
+		{
+			OnContextMenu?.Invoke();
+		}
 	}
 
 	/** @} */

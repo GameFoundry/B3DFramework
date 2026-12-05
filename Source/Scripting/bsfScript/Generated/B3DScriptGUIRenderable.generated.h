@@ -4,6 +4,7 @@
 
 #include "B3DScriptEnginePrerequisites.h"
 #include "B3DScriptGUIElementWrapper.h"
+#include "../../../Engine/Core/GUI/B3DGUIContent.h"
 #include "../../../Engine/Utility/Image/B3DColor.h"
 
 namespace b3d { class GUIRenderable; }
@@ -31,6 +32,12 @@ namespace b3d
 	private:
 		static MonoString* InternalGetStyleSheetClass(ScriptGUIRenderableWrapperBase* self);
 		static void InternalSetStyleSheetClass(ScriptGUIRenderableWrapperBase* self, MonoString* styleClass);
+		static bool InternalHasStyleClass(ScriptGUIRenderableWrapperBase* self, MonoString* styleClass);
+		static void InternalAddStyleClass(ScriptGUIRenderableWrapperBase* self, MonoString* styleClass);
+		static void InternalRemoveStyleClass(ScriptGUIRenderableWrapperBase* self, MonoString* styleClass);
+		static void InternalToggleStyleClass(ScriptGUIRenderableWrapperBase* self, MonoString* styleClass, bool enabled);
+		static void InternalClearStyleClasses(ScriptGUIRenderableWrapperBase* self);
+		static GUIElementState InternalGetStateFlags(ScriptGUIRenderableWrapperBase* self);
 		static void InternalSetTint(ScriptGUIRenderableWrapperBase* self, Color* color);
 		static void InternalGetTint(ScriptGUIRenderableWrapperBase* self, Color* __output);
 	};

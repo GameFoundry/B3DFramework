@@ -31,6 +31,8 @@ namespace b3d
 		static void InternalSetPath(ScriptPackageResourceMetaData* self, MonoString* value);
 		static void InternalGetId(ScriptPackageResourceMetaData* self, UUID* __output);
 		static void InternalSetId(ScriptPackageResourceMetaData* self, UUID* value);
+		static void InternalGetParentId(ScriptPackageResourceMetaData* self, UUID* __output);
+		static void InternalSetParentId(ScriptPackageResourceMetaData* self, UUID* value);
 		static uint32_t InternalGetTypeId(ScriptPackageResourceMetaData* self);
 		static void InternalSetTypeId(ScriptPackageResourceMetaData* self, uint32_t value);
 		static MonoArray* InternalGetDependencies(ScriptPackageResourceMetaData* self);

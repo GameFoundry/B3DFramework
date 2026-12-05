@@ -11,6 +11,11 @@ namespace b3d
 	{
 		None = 0,
 		/// <summary>Resource entry represents a folder and has no associated resource data.</summary>
-		Folder = 1
+		Folder = 1,
+		/// <summary>
+		/// Resource data is always stored uncompressed, no matter which options the package is saved with. See 
+		/// Resource::IsCompressible().
+		/// </summary>
+		DontCompress = 2
 	}
 }

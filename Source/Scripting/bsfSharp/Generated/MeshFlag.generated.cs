@@ -16,8 +16,7 @@ namespace b3d
 		/// <summary>
 		/// Mesh can be used as ray tracing geometry: its triangle list sub-meshes can be built into a bottom level acceleration 
 		/// structure, and ray tracing shaders can read its vertices and indices. Has no effect on Dynamic meshes, or on devices 
-		/// without acceleration structures. Leave it out to save the small cost of ray tracing support on meshes that rays never 
-		/// hit.
+		/// without acceleration structures.
 		/// </summary>
 		SupportsRayTracing = 16,
 		/// <summary>

@@ -34,10 +34,7 @@ namespace b3d
 			set { Internal_SetCpuCached(mCachedPtr, value); }
 		}
 
-		/// <summary>
-		/// Determines whether the mesh can be used as ray tracing geometry. See MeshFlag::SupportsRayTracing. Turn it off for 
-		/// meshes that rays never hit.
-		/// </summary>
+		/// <summary>Determines whether the mesh can be used as ray tracing geometry. See MeshFlag::SupportsRayTracing.</summary>
 		[ShowInInspector]
 		[NativeWrapper]
 		public bool SupportsRayTracing

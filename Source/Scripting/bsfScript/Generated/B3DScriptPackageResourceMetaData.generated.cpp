@@ -30,6 +30,8 @@ namespace b3d
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_SetPath", (void*)&ScriptPackageResourceMetaData::InternalSetPath);
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_GetId", (void*)&ScriptPackageResourceMetaData::InternalGetId);
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_SetId", (void*)&ScriptPackageResourceMetaData::InternalSetId);
+		sInteropMetaData.ScriptClass->AddInternalCall("Internal_GetParentId", (void*)&ScriptPackageResourceMetaData::InternalGetParentId);
+		sInteropMetaData.ScriptClass->AddInternalCall("Internal_SetParentId", (void*)&ScriptPackageResourceMetaData::InternalSetParentId);
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_GetTypeId", (void*)&ScriptPackageResourceMetaData::InternalGetTypeId);
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_SetTypeId", (void*)&ScriptPackageResourceMetaData::InternalSetTypeId);
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_GetDependencies", (void*)&ScriptPackageResourceMetaData::InternalGetDependencies);
@@ -129,6 +131,30 @@ namespace b3d
 			return;
 
 		static_cast<PackageResourceMetaData*>(self->GetNativeObject())->Id = *value;
+	}
+
+	void ScriptPackageResourceMetaData::InternalGetParentId(ScriptPackageResourceMetaData* self, UUID* __output)
+	{
+		UUID tmp__output;
+		if(!self->IsNativeObjectValid())
+		{
+			*__output = {};
+			return;
+		}
+
+		tmp__output = static_cast<PackageResourceMetaData*>(self->GetNativeObject())->ParentId;
+
+		*__output = tmp__output;
+
+
+	}
+
+	void ScriptPackageResourceMetaData::InternalSetParentId(ScriptPackageResourceMetaData* self, UUID* value)
+	{
+		if(!self->IsNativeObjectValid())
+			return;
+
+		static_cast<PackageResourceMetaData*>(self->GetNativeObject())->ParentId = *value;
 	}
 
 	uint32_t ScriptPackageResourceMetaData::InternalGetTypeId(ScriptPackageResourceMetaData* self)

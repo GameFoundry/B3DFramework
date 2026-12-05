@@ -101,37 +101,6 @@
 			<doc>Determines the minimum interval allowed between the generated particles. 0 specifies the particles can be generated anywhere on the shape.</doc>
 		</field>
 	</struct>
-	<class native="Viewport" script="Viewport">
-		<doc>Viewport determines to which RenderTarget should rendering be performed. It allows you to render to a sub-region of the target by specifying the area rectangle, and determines which of the target&apos;s surfaces get cleared before rendering to that region.</doc>
-		<ctor>
-			<doc>Creates a new viewport.</doc>
-			<param name="target" type="RenderTarget">
-			</param>
-			<param name="x" type="float">
-			</param>
-			<param name="y" type="float">
-			</param>
-			<param name="width" type="float">
-			</param>
-			<param name="height" type="float">
-			</param>
-		</ctor>
-		<property name="Target" type="RenderTarget" getter="GetTarget" setter="SetTarget" static="false">
-			<doc>Determines the render target the viewport is associated with.</doc>
-		</property>
-		<property name="Area" type="TArea2&lt;float,float&gt;" getter="GetArea" setter="SetArea" static="false">
-			<doc>Determines the area that the viewport covers. Coordinates are in normalized [0, 1] range.</doc>
-		</property>
-		<property name="PixelArea" type="TArea2&lt;int,int&gt;" getter="GetPixelArea" setter="" static="false">
-			<doc>Returns the area of the render target covered by the viewport, in pixels.</doc>
-		</property>
-		<property name="ClearFlags" type="ClearFlags" getter="GetClearFlags" setter="SetClearFlags" static="false">
-			<doc>Determines which portions of the render target should be cleared before rendering to this viewport is performed.</doc>
-		</property>
-		<property name="BackgroundColor" type="Color" getter="GetBackgroundColor" setter="SetBackgroundColor" static="false">
-			<doc>Determines the background color drawn where nothing else covers the view.</doc>
-		</property>
-	</class>
 	<enum native="AreaComponent" script="AreaComponent">
 		<doc>Names of individual components of an area.</doc>
 		<enumentry native="Width" script="Width">
@@ -516,8 +485,38 @@
 	</enum>
 	<class native="GUIRenderable" script="GUIRenderable">
 		<doc>Represents a GUI element that can be rendered (i.e. has a visual representation). Renderable element can have a particular style, and provides one or multiple render elements to be drawn.</doc>
+		<method native="HasStyleClass" script="HasStyleClass" static="false">
+			<doc>Checks if the element carries the provided style class.</doc>
+			<param name="styleClass" type="string">
+			</param>
+			<returns type="bool">
+			</returns>
+		</method>
+		<method native="AddStyleClass" script="AddStyleClass" static="false">
+			<doc>Adds a style class to the element, restyling it. Does nothing if the class is already present.</doc>
+			<param name="styleClass" type="string">
+			</param>
+		</method>
+		<method native="RemoveStyleClass" script="RemoveStyleClass" static="false">
+			<doc>Removes a style class from the element, restyling it. Does nothing if the class is not present.</doc>
+			<param name="styleClass" type="string">
+			</param>
+		</method>
+		<method native="ToggleStyleClass" script="ToggleStyleClass" static="false">
+			<doc>Adds or removes a style class depending on <paramref name="enabled"/>.</doc>
+			<param name="styleClass" type="string">
+			</param>
+			<param name="enabled" type="bool">
+			</param>
+		</method>
+		<method native="ClearStyleClasses" script="ClearStyleClasses" static="false">
+			<doc>Removes all style classes from the element.</doc>
+		</method>
 		<property name="StyleSheetClass" type="string" getter="GetStyleSheetClass" setter="SetStyleSheetClass" static="false">
-			<doc>Sets new style class to be used by the element.</doc>
+			<doc>Replaces all style classes of the element with a single new one. An empty string clears all classes.</doc>
+		</property>
+		<property name="StateFlags" type="GUIElementState" getter="GetStateFlags" setter="" static="false">
+			<doc>Returns the set of states the GUI element is currently in.</doc>
 		</property>
 		<property name="Tint" type="Color" getter="GetTint" setter="SetTint" static="false">
 			<doc>Sets the tint of the GUI element.</doc>
@@ -1674,13 +1673,6 @@ Be aware that this value will be ignored if GUI element is part of a layout sinc
 		<field name="W" type="double">
 		</field>
 	</struct>
-	<enum native="SizeComponent" script="SizeComponent">
-		<doc>Names of individual components of a size.</doc>
-		<enumentry native="Width" script="Width">
-		</enumentry>
-		<enumentry native="Height" script="Height">
-		</enumentry>
-	</enum>
 	<class native="ManagedResourceMetaData" script="ManagedResourceMetaData">
 		<doc>Resource meta-data for user-defined managed resources.</doc>
 		<property name="TypeNamespace" type="string" getter="GetTypeNamespace" setter="SetTypeNamespace" static="false">
@@ -1688,6 +1680,13 @@ Be aware that this value will be ignored if GUI element is part of a layout sinc
 		<property name="TypeName" type="string" getter="GetTypeName" setter="SetTypeName" static="false">
 		</property>
 	</class>
+	<enum native="SizeComponent" script="SizeComponent">
+		<doc>Names of individual components of a size.</doc>
+		<enumentry native="Width" script="Width">
+		</enumentry>
+		<enumentry native="Height" script="Height">
+		</enumentry>
+	</enum>
 	<struct native="TPlane&lt;float&gt;" script="Plane">
 		<doc>A plane represented by a normal and a distance.</doc>
 		<field name="Normal" type="Vector3">
@@ -1724,9 +1723,6 @@ Be aware that this value will be ignored if GUI element is part of a layout sinc
 			<param name="zLimitAngle" type="Radian">
 				<doc>Z angle of the cone. Movement is constrainted between 0 and this angle on the Z axis.</doc>
 			</param>
-			<param name="contactDist" type="float">
-				<doc>Distance from the limit at which it becomes active. Allows the solver to activate earlier than the limit is reached to avoid breaking the limit. Specify -1 for the default.</doc>
-			</param>
 		</ctor>
 		<ctor>
 			<doc>Constructs a soft limit. Once the limit is reached the bodies will bounce back according to the resitution parameter and will be pulled back towards the limit by the provided spring.</doc>
@@ -1748,9 +1744,6 @@ Be aware that this value will be ignored if GUI element is part of a layout sinc
 		</field>
 		<field name="ZLimitAngle" type="Radian">
 			<doc>Z angle of the cone. Movement is constrainted between 0 and this angle on the Z axis.</doc>
-		</field>
-		<field name="ContactDist" type="float">
-			<doc>Distance from the limit at which it becomes active. Allows the solver to activate earlier than the limit is reached to avoid breaking the limit.</doc>
 		</field>
 		<field name="Restitution" type="float">
 			<doc>Controls how do objects react when the limit is reached, values closer to zero specify non-ellastic collision, while those closer to one specify more ellastic (i.e bouncy) collision. Must be in [0, 1] range.</doc>
@@ -2499,6 +2492,96 @@ Use {0}, {1}, etc. in the string value for values that might change dynamically.
 			</param>
 		</method>
 	</class>
+	<enum native="TextureViewType" script="TextureViewType">
+		<doc>Type of view through which GPU programs access a texture. See TextureSurface::ViewType.</doc>
+		<enumentry native="Default" script="Default">
+			<doc>Follows from the texture: textures with more than one array slice are viewed as arrays, and cube maps as cubes, or as cube arrays if they have more than one. Storage views of cube maps are 2D arrays, as cube views cannot be written to.</doc>
+		</enumentry>
+		<enumentry native="TextureCube" script="TextureCube">
+			<doc>First cube of a cube map. Not supported by storage views.</doc>
+		</enumentry>
+		<enumentry native="Texture1D" script="Texture1D">
+			<doc>Single slice of a one dimensional texture. Can only view the first slice.</doc>
+		</enumentry>
+		<enumentry native="TextureCubeArray" script="TextureCubeArray">
+			<doc>Range of whole cubes of a cube map. Not supported by storage views.</doc>
+		</enumentry>
+		<enumentry native="Texture2D" script="Texture2D">
+			<doc>Single slice of a two dimensional texture or a cube map. Can only view the first slice.</doc>
+		</enumentry>
+		<enumentry native="Texture1DArray" script="Texture1DArray">
+			<doc>Range of slices of a one dimensional texture.</doc>
+		</enumentry>
+		<enumentry native="Texture3D" script="Texture3D">
+			<doc>Three dimensional texture.</doc>
+		</enumentry>
+		<enumentry native="Texture2DArray" script="Texture2DArray">
+			<doc>Range of slices of a two dimensional texture, or faces of a cube map.</doc>
+		</enumentry>
+	</enum>
+	<enum native="TangentModeBits" script="TangentMode">
+		<doc>Flags that are used for describing how are tangents calculated for a specific keyframe in an animation curve. Modes for &quot;in&quot; and &quot;out&quot; tangents can be combined.</doc>
+		<enumentry native="Auto" script="Auto">
+			<doc>Both tangents are calculated automatically based on the two surrounding keyframes.</doc>
+		</enumentry>
+		<enumentry native="InAuto" script="InAuto">
+			<doc>Left tangent is calculated automatically based on the two surrounding keyframes.</doc>
+		</enumentry>
+		<enumentry native="InStep" script="InStep">
+			<doc>Tangent is infinite, ensuring there is a instantaneus jump between previous and current keyframe value.</doc>
+		</enumentry>
+		<enumentry native="OutAuto" script="OutAuto">
+			<doc>Right tangents are calculated automatically based on the two surrounding keyframes.</doc>
+		</enumentry>
+		<enumentry native="InFree" script="InFree">
+			<doc>Left tangent is manually adjusted by the user.</doc>
+		</enumentry>
+		<enumentry native="InLinear" script="InLinear">
+			<doc>Tangent is calculated automatically based on the previous keyframe.</doc>
+		</enumentry>
+		<enumentry native="OutFree" script="OutFree">
+			<doc>Right tangent is manually adjusted by the user.</doc>
+		</enumentry>
+		<enumentry native="OutLinear" script="OutLinear">
+			<doc>Tangent is calculated automatically based on the next keyframe.</doc>
+		</enumentry>
+		<enumentry native="OutStep" script="OutStep">
+			<doc>Tangent is infinite, ensuring there is a instantaneus jump between current and next keyframe value.</doc>
+		</enumentry>
+		<enumentry native="Free" script="Free">
+			<doc>Both tangents are manually adjusted by the user.</doc>
+		</enumentry>
+	</enum>
+	<class native="GUISlider" script="GUISlider">
+		<doc>A slider with a draggable handle that can be vertical or horizontal.</doc>
+		<method native="SetRange" script="SetRange" static="false">
+			<doc>Sets a minimum and maximum allow values in the input field. Set to large negative/positive values if you don&apos;t require clamping.</doc>
+			<param name="minimum" type="float">
+			</param>
+			<param name="maximum" type="float">
+			</param>
+		</method>
+		<property name="HandlePositionInPercent" type="float" getter="GetHandlePositionInPercent" setter="SetHandlePositionInPercent" static="false">
+			<doc>Current position of the slider handle, in percent ranging [0.0f, 1.0f].</doc>
+		</property>
+		<property name="HandlePositionInRange" type="float" getter="GetHandlePositionInRange" setter="SetHandlePositionInRange" static="false">
+			<doc>Current position of the slider handle, scaled within the current minimum and maximum range, rounded up to nearest step increment. If no range is provided, the range is [0, 1].</doc>
+		</property>
+		<property name="RangeMinimum" type="float" getter="GetRangeMinimum" setter="" static="false">
+			<doc>Returns the minimum value of the slider</doc>
+		</property>
+		<property name="RangeMaximum" type="float" getter="GetRangeMaximum" setter="" static="false">
+			<doc>Returns the maximum value of the slider</doc>
+		</property>
+		<property name="Step" type="float" getter="GetStep" setter="SetStep" static="false">
+			<doc>Step that defines the minimal increment the value can be increased/decreased by. Set to zero to have no step.</doc>
+		</property>
+		<event native="OnChanged" script="OnChanged" static="false">
+			<doc>Triggered when the user changes the value of the slider.</doc>
+			<param name="p0" type="float">
+			</param>
+		</event>
+	</class>
 	<struct native="TextureSurface" script="TextureSurface">
 		<doc>References a subset of surfaces within a texture.</doc>
 		<ctor>
@@ -2510,7 +2593,7 @@ Use {0}, {1}, etc. in the string value for values that might change dynamically.
 			</param>
 			<param name="faceCount" type="int">
 			</param>
-			<param name="isBoundAs2DArray" type="bool">
+			<param name="viewType" type="TextureViewType">
 			</param>
 		</ctor>
 		<field name="MipLevel" type="int">
@@ -2525,8 +2608,8 @@ Use {0}, {1}, etc. in the string value for values that might change dynamically.
 		<field name="FaceCount" type="int">
 			<doc>Number of faces to reference, if the texture has more than one.</doc>
 		</field>
-		<field name="IsBoundAs2DArray" type="bool">
-			<doc>Forces a cubemap or a 3D texture to be bound as a 2D texture array.</doc>
+		<field name="ViewType" type="TextureViewType">
+			<doc>Type of view GPU programs access the surface through. Must match the type of the parameter the surface is bound to. See TextureProperties::ValidateSurface() for the surfaces each type can view.</doc>
 		</field>
 	</struct>
 	<class native="MorphShapes" script="MorphShapes">
@@ -3108,11 +3191,14 @@ Whether or not an audio source is spatial is controlled by the assigned AudioCli
 	</struct>
 	<enum native="MeshFlag" script="MeshFlag">
 		<doc>Flags that control Mesh behaviour.</doc>
+		<enumentry native="SupportsRayTracing" script="SupportsRayTracing">
+			<doc>Mesh can be used as ray tracing geometry: its triangle list sub-meshes can be built into a bottom level acceleration structure, and ray tracing shaders can read its vertices and indices. Has no effect on Dynamic meshes, or on devices without acceleration structures.</doc>
+		</enumentry>
 		<enumentry native="Static" script="Static">
 			<doc>Mesh is not going to change ever, or is going to change rarely. Mesh vertex &amp; index buffers will be allocated in GPU memory.</doc>
 		</enumentry>
 		<enumentry native="Dynamic" script="Dynamic">
-			<doc>Mesh is going to change often (e.g. every frame). Mesh vertex &amp; index buffers will be allocated in CPU memory which is GPU accessible.</doc>
+			<doc>Mesh is going to change often (e.g. every frame). Mesh vertex &amp; index buffers will be allocated in memory the CPU writes directly. Ignored with UnorderedAccess.</doc>
 		</enumentry>
 		<enumentry native="UnorderedAccess" script="UnorderedAccess">
 			<doc>Mesh vertex and input buffers can be bound for unordered access (i.e. structured storage buffers) in the shaders. Provide this your shader is manually pulling vertex/index data in the shader.</doc>
@@ -3699,6 +3785,37 @@ Whether or not an audio source is spatial is controlled by the assigned AudioCli
 		<field name="ToggleGroup" type="GUIToggleGroup">
 		</field>
 	</struct>
+	<class native="Viewport" script="Viewport">
+		<doc>Viewport determines to which RenderTarget should rendering be performed. It allows you to render to a sub-region of the target by specifying the area rectangle, and determines which of the target&apos;s surfaces get cleared before rendering to that region.</doc>
+		<ctor>
+			<doc>Creates a new viewport.</doc>
+			<param name="target" type="RenderTarget">
+			</param>
+			<param name="x" type="float">
+			</param>
+			<param name="y" type="float">
+			</param>
+			<param name="width" type="float">
+			</param>
+			<param name="height" type="float">
+			</param>
+		</ctor>
+		<property name="Target" type="RenderTarget" getter="GetTarget" setter="SetTarget" static="false">
+			<doc>Determines the render target the viewport is associated with.</doc>
+		</property>
+		<property name="Area" type="TArea2&lt;float,float&gt;" getter="GetArea" setter="SetArea" static="false">
+			<doc>Determines the area that the viewport covers. Coordinates are in normalized [0, 1] range.</doc>
+		</property>
+		<property name="PixelArea" type="TArea2&lt;int,int&gt;" getter="GetPixelArea" setter="" static="false">
+			<doc>Returns the area of the render target covered by the viewport, in pixels.</doc>
+		</property>
+		<property name="ClearFlags" type="ClearFlags" getter="GetClearFlags" setter="SetClearFlags" static="false">
+			<doc>Determines which portions of the render target should be cleared before rendering to this viewport is performed.</doc>
+		</property>
+		<property name="BackgroundColor" type="Color" getter="GetBackgroundColor" setter="SetBackgroundColor" static="false">
+			<doc>Determines the background color drawn where nothing else covers the view.</doc>
+		</property>
+	</class>
 	<struct native="PlaneColliderShapeInformation" script="PlaneColliderShapeInformation">
 		<doc>Information describing a plane collider shape that extends infinitely in the X/Z axes.</doc>
 		<ctor>
@@ -4132,69 +4249,6 @@ This object is intended to remain static in the world. You /can/ move it, but it
 		<enumentry native="Out" script="Out">
 		</enumentry>
 	</enum>
-	<enum native="TangentModeBits" script="TangentMode">
-		<doc>Flags that are used for describing how are tangents calculated for a specific keyframe in an animation curve. Modes for &quot;in&quot; and &quot;out&quot; tangents can be combined.</doc>
-		<enumentry native="Auto" script="Auto">
-			<doc>Both tangents are calculated automatically based on the two surrounding keyframes.</doc>
-		</enumentry>
-		<enumentry native="InAuto" script="InAuto">
-			<doc>Left tangent is calculated automatically based on the two surrounding keyframes.</doc>
-		</enumentry>
-		<enumentry native="InStep" script="InStep">
-			<doc>Tangent is infinite, ensuring there is a instantaneus jump between previous and current keyframe value.</doc>
-		</enumentry>
-		<enumentry native="OutAuto" script="OutAuto">
-			<doc>Right tangents are calculated automatically based on the two surrounding keyframes.</doc>
-		</enumentry>
-		<enumentry native="InFree" script="InFree">
-			<doc>Left tangent is manually adjusted by the user.</doc>
-		</enumentry>
-		<enumentry native="InLinear" script="InLinear">
-			<doc>Tangent is calculated automatically based on the previous keyframe.</doc>
-		</enumentry>
-		<enumentry native="OutFree" script="OutFree">
-			<doc>Right tangent is manually adjusted by the user.</doc>
-		</enumentry>
-		<enumentry native="OutLinear" script="OutLinear">
-			<doc>Tangent is calculated automatically based on the next keyframe.</doc>
-		</enumentry>
-		<enumentry native="OutStep" script="OutStep">
-			<doc>Tangent is infinite, ensuring there is a instantaneus jump between current and next keyframe value.</doc>
-		</enumentry>
-		<enumentry native="Free" script="Free">
-			<doc>Both tangents are manually adjusted by the user.</doc>
-		</enumentry>
-	</enum>
-	<class native="GUISlider" script="GUISlider">
-		<doc>A slider with a draggable handle that can be vertical or horizontal.</doc>
-		<method native="SetRange" script="SetRange" static="false">
-			<doc>Sets a minimum and maximum allow values in the input field. Set to large negative/positive values if you don&apos;t require clamping.</doc>
-			<param name="minimum" type="float">
-			</param>
-			<param name="maximum" type="float">
-			</param>
-		</method>
-		<property name="HandlePositionInPercent" type="float" getter="GetHandlePositionInPercent" setter="SetHandlePositionInPercent" static="false">
-			<doc>Current position of the slider handle, in percent ranging [0.0f, 1.0f].</doc>
-		</property>
-		<property name="HandlePositionInRange" type="float" getter="GetHandlePositionInRange" setter="SetHandlePositionInRange" static="false">
-			<doc>Current position of the slider handle, scaled within the current minimum and maximum range, rounded up to nearest step increment. If no range is provided, the range is [0, 1].</doc>
-		</property>
-		<property name="RangeMinimum" type="float" getter="GetRangeMinimum" setter="" static="false">
-			<doc>Returns the minimum value of the slider</doc>
-		</property>
-		<property name="RangeMaximum" type="float" getter="GetRangeMaximum" setter="" static="false">
-			<doc>Returns the maximum value of the slider</doc>
-		</property>
-		<property name="Step" type="float" getter="GetStep" setter="SetStep" static="false">
-			<doc>Step that defines the minimal increment the value can be increased/decreased by. Set to zero to have no step.</doc>
-		</property>
-		<event native="OnChanged" script="OnChanged" static="false">
-			<doc>Triggered when the user changes the value of the slider.</doc>
-			<param name="p0" type="float">
-			</param>
-		</event>
-	</class>
 	<struct native="BlendClipInfo" script="BlendClipInfo">
 		<doc>Represents an animation clip used in 1D blending. Each clip has a position on the number line.</doc>
 		<ctor>
@@ -4234,7 +4288,7 @@ This object is intended to remain static in the world. You /can/ move it, but it
 		</field>
 	</struct>
 	<class native="MorphShape" script="MorphShape">
-		<doc>Name and weight of a single shape in a morph target animation. Each shape internally represents a set of vertices that describe the morph shape.</doc>
+		<doc>Name and weight of a single shape in a morph target animation. The vertices the shape moves are part of the mesh&apos;s MorphShapeDeltas.</doc>
 		<property name="Name" type="string" getter="GetName" setter="" static="false">
 			<doc>Returns the name of the shape.</doc>
 		</property>
@@ -5519,8 +5573,6 @@ Does not account for gravity, you must apply it manually.</doc>
 	<struct native="LimitCommon" script="LimitCommon">
 		<doc>Contains common values used by all Joint limit types.</doc>
 		<ctor>
-			<param name="contactDist" type="float">
-			</param>
 		</ctor>
 		<ctor>
 			<param name="spring" type="Spring">
@@ -5528,9 +5580,6 @@ Does not account for gravity, you must apply it manually.</doc>
 			<param name="restitution" type="float">
 			</param>
 		</ctor>
-		<field name="ContactDist" type="float">
-			<doc>Distance from the limit at which it becomes active. Allows the solver to activate earlier than the limit is reached to avoid breaking the limit.</doc>
-		</field>
 		<field name="Restitution" type="float">
 			<doc>Controls how do objects react when the limit is reached, values closer to zero specify non-ellastic collision, while those closer to one specify more ellastic (i.e bouncy) collision. Must be in [0, 1] range.</doc>
 		</field>
@@ -5569,9 +5618,6 @@ Does not account for gravity, you must apply it manually.</doc>
 			<param name="upper" type="float">
 				<doc>Upper distance of the limit. Must be more than <paramref name="lower"/>.</doc>
 			</param>
-			<param name="contactDist" type="float">
-				<doc>Distance from the limit at which it becomes active. Allows the solver to activate earlier than the limit is reached to avoid breaking the limit. Specify -1 for the default.</doc>
-			</param>
 		</ctor>
 		<ctor>
 			<doc>Constructs a soft limit. Once the limit is reached the bodies will bounce back according to the resitution parameter and will be pulled back towards the limit by the provided spring.</doc>
@@ -5593,9 +5639,6 @@ Does not account for gravity, you must apply it manually.</doc>
 		</field>
 		<field name="Upper" type="float">
 			<doc>Upper distance of the limit. Must be more than #lower.</doc>
-		</field>
-		<field name="ContactDist" type="float">
-			<doc>Distance from the limit at which it becomes active. Allows the solver to activate earlier than the limit is reached to avoid breaking the limit.</doc>
 		</field>
 		<field name="Restitution" type="float">
 			<doc>Controls how do objects react when the limit is reached, values closer to zero specify non-ellastic collision, while those closer to one specify more ellastic (i.e bouncy) collision. Must be in [0, 1] range.</doc>
@@ -5688,9 +5731,6 @@ Does not account for gravity, you must apply it manually.</doc>
 			<param name="extent" type="float">
 				<doc>Distance at which the limit becomes active.</doc>
 			</param>
-			<param name="contactDist" type="float">
-				<doc>Distance from the limit at which it becomes active. Allows the solver to activate earlier than the limit is reached to avoid breaking the limit. Specify -1 for the default.</doc>
-			</param>
 		</ctor>
 		<ctor>
 			<doc>Constructs a soft limit. Once the limit is reached the bodies will bounce back according to the resitution parameter and will be pulled back towards the limit by the provided spring.</doc>
@@ -5706,9 +5746,6 @@ Does not account for gravity, you must apply it manually.</doc>
 		</ctor>
 		<field name="Extent" type="float">
 			<doc>Distance at which the limit becomes active.</doc>
-		</field>
-		<field name="ContactDist" type="float">
-			<doc>Distance from the limit at which it becomes active. Allows the solver to activate earlier than the limit is reached to avoid breaking the limit.</doc>
 		</field>
 		<field name="Restitution" type="float">
 			<doc>Controls how do objects react when the limit is reached, values closer to zero specify non-ellastic collision, while those closer to one specify more ellastic (i.e bouncy) collision. Must be in [0, 1] range.</doc>
@@ -5729,9 +5766,6 @@ Does not account for gravity, you must apply it manually.</doc>
 			</param>
 			<param name="upper" type="Radian">
 				<doc>Upper angle of the limit. Must be more than <paramref name="lower"/>.</doc>
-			</param>
-			<param name="contactDist" type="float">
-				<doc>Distance from the limit at which it becomes active. Allows the solver to activate earlier than the limit is reached to avoid breaking the limit. Specify -1 for the default.</doc>
 			</param>
 		</ctor>
 		<ctor>
@@ -5754,9 +5788,6 @@ Does not account for gravity, you must apply it manually.</doc>
 		</field>
 		<field name="Upper" type="Radian">
 			<doc>Upper angle of the limit. Must be less than #lower.</doc>
-		</field>
-		<field name="ContactDist" type="float">
-			<doc>Distance from the limit at which it becomes active. Allows the solver to activate earlier than the limit is reached to avoid breaking the limit.</doc>
 		</field>
 		<field name="Restitution" type="float">
 			<doc>Controls how do objects react when the limit is reached, values closer to zero specify non-ellastic collision, while those closer to one specify more ellastic (i.e bouncy) collision. Must be in [0, 1] range.</doc>
@@ -5865,6 +5896,18 @@ Does not account for gravity, you must apply it manually.</doc>
 			<doc>Axis will be constrained by the specified limits.</doc>
 		</enumentry>
 		<enumentry native="Count" script="Count">
+		</enumentry>
+	</enum>
+	<class native="ParticleEmitterShape" script="ParticleEmitterShape">
+		<doc>Base class from all emitter shapes. Emitter shapes determine the position and direction of newly created particles.</doc>
+	</class>
+	<enum native="D6JointAngularDriveMode" script="D6JointAngularDriveMode">
+		<doc>Determines how the angular drives of a D6 joint rotate the bodies towards the drive target.</doc>
+		<enumentry native="SwingTwist" script="SwingTwist">
+			<doc>Each angular axis is driven separately, using the Twist, SwingY and SwingZ drives.</doc>
+		</enumentry>
+		<enumentry native="SLERP" script="SLERP">
+			<doc>All angular axes are driven together along the shortest rotation, using the SLERP drive. Has no effect unless the Twist, SwingY and SwingZ axes are all unlocked.</doc>
 		</enumentry>
 	</enum>
 	<class native="Input" script="Input">
@@ -5992,25 +6035,28 @@ Does not account for gravity, you must apply it manually.</doc>
 	<enum native="D6JointDriveType" script="D6JointDriveType">
 		<doc>Type of drives that can be used for moving or rotating bodies attached to the joint.</doc>
 		<enumentry native="SLERP" script="SLERP">
-			<doc>Rotation using spherical linear interpolation. Uses the SLERP angular drive mode which performs rotation by interpolating the quaternion values directly over the shortest path (applies to all three axes, which they all must be unlocked).</doc>
+			<doc>Rotation around all three axes at once. Only active with D6JointAngularDriveMode::SLERP.</doc>
 		</enumentry>
 		<enumentry native="X" script="X">
-			<doc>Linear movement on the X axis using the linear drive model.</doc>
+			<doc>Linear movement on the X axis.</doc>
 		</enumentry>
 		<enumentry native="Count" script="Count">
-			<doc>Rotation using spherical linear interpolation. Uses the SLERP angular drive mode which performs rotation by interpolating the quaternion values directly over the shortest path (applies to all three axes, which they all must be unlocked).</doc>
+			<doc>Rotation around all three axes at once. Only active with D6JointAngularDriveMode::SLERP.</doc>
 		</enumentry>
 		<enumentry native="Y" script="Y">
-			<doc>Linear movement on the Y axis using the linear drive model.</doc>
+			<doc>Linear movement on the Y axis.</doc>
 		</enumentry>
 		<enumentry native="Z" script="Z">
-			<doc>Linear movement on the Z axis using the linear drive model.</doc>
+			<doc>Linear movement on the Z axis.</doc>
 		</enumentry>
-		<enumentry native="Swing" script="Swing">
-			<doc>Rotation around the Y axis using the twist/swing angular drive model. Should not be used together with SLERP mode.</doc>
+		<enumentry native="SwingY" script="SwingY">
+			<doc>Rotation around the Y axis. Only active with D6JointAngularDriveMode::SwingTwist.</doc>
 		</enumentry>
 		<enumentry native="Twist" script="Twist">
-			<doc>Rotation around the Z axis using the twist/swing angular drive model. Should not be used together with SLERP mode.</doc>
+			<doc>Rotation around the X axis. Only active with D6JointAngularDriveMode::SwingTwist.</doc>
+		</enumentry>
+		<enumentry native="SwingZ" script="SwingZ">
+			<doc>Rotation around the Z axis. Only active with D6JointAngularDriveMode::SwingTwist.</doc>
 		</enumentry>
 	</enum>
 	<struct native="D6JointDrive" script="D6JointDrive">
@@ -6049,7 +6095,7 @@ Angular degrees of freedom are partitioned as twist (around X axis) and swing (a
 			</returns>
 		</method>
 		<method native="SetDrive" script="SetDrive" static="false">
-			<doc>Determines a drive that will attempt to move the specified degree(s) of freedom to the wanted position and velocity.</doc>
+			<doc>Determines a drive that will attempt to move the specified degree(s) of freedom to the wanted position and velocity. Angular drives only apply if they belong to the mode chosen by SetAngularDriveMode().</doc>
 			<param name="type" type="D6JointDriveType">
 			</param>
 			<param name="drive" type="D6JointDrive">
@@ -6092,6 +6138,9 @@ Angular degrees of freedom are partitioned as twist (around X axis) and swing (a
 		</property>
 		<property name="LimitSwing" type="LimitConeRange" getter="GetLimitSwing" setter="SetLimitSwing" static="false">
 			<doc>Determines the cone limit used for constraining the swing (rotation around Y and Z) degree of freedom.</doc>
+		</property>
+		<property name="AngularDriveMode" type="D6JointAngularDriveMode" getter="GetAngularDriveMode" setter="SetAngularDriveMode" static="false">
+			<doc>Determines how the angular drives rotate the bodies towards the drive target. Drives that belong to the other mode keep their values but have no effect, so drives and the mode can be set in any order.</doc>
 		</property>
 		<property name="DrivePosition" type="Vector3" getter="GetDrivePosition" setter="" static="false">
 			<doc>Returns the drive&apos;s target position relative to the joint&apos;s first body.</doc>
@@ -7812,7 +7861,8 @@ Optionally if the parameter is an array you may provide an array index you which
 		</property>
 	</class>
 	<enum native="VertexLayout" script="VertexLayout">
-		<doc>Available vertex layouts that specify what data is provided per-vertex in a mesh. Combinations other than those provided are allowed.</doc>
+		<doc>Available vertex layouts that specify what data is provided per-vertex in a mesh. Combinations other than those provided are allowed.
+Attributes are split into up to three vertex streams: positions in stream 0; normals, tangents, blend indices and blend weights in stream 1; texture coordinates and colors in the last stream. If the layout has no normals, tangents or bone weights, there is no stream for them and texture coordinates and colors move to stream 1.</doc>
 		<enumentry native="Tangent" script="Tangent">
 		</enumentry>
 		<enumentry native="PNU" script="PNU">
@@ -7910,6 +7960,9 @@ Optionally if the parameter is an array you may provide an array index you which
 		<property name="CpuCached" type="bool" getter="GetCpuCached" setter="SetCpuCached" static="false">
 			<doc>Determines whether the texture data is also stored in CPU memory.</doc>
 		</property>
+		<property name="SupportsRayTracing" type="bool" getter="GetSupportsRayTracing" setter="SetSupportsRayTracing" static="false">
+			<doc>Determines whether the mesh can be used as ray tracing geometry. See MeshFlag::SupportsRayTracing.</doc>
+		</property>
 		<property name="ImportNormals" type="bool" getter="GetImportNormals" setter="SetImportNormals" static="false">
 			<doc>Determines should mesh normals be imported if available.</doc>
 		</property>
@@ -7951,6 +8004,9 @@ Optionally if the parameter is an array you may provide an array index you which
 		<enumentry native="Folder" script="Folder">
 			<doc>Resource entry represents a folder and has no associated resource data.</doc>
 		</enumentry>
+		<enumentry native="DontCompress" script="DontCompress">
+			<doc>Resource data is always stored uncompressed, no matter which options the package is saved with. See Resource::IsCompressible().</doc>
+		</enumentry>
 	</enum>
 	<class native="PackageResourceMetaData" script="PackageResourceMetaData">
 		<doc>Contains meta-data for a resource stored in a Package.</doc>
@@ -7962,6 +8018,9 @@ Optionally if the parameter is an array you may provide an array index you which
 		</property>
 		<property name="Id" type="UUID" getter="GetId" setter="SetId" static="false">
 			<doc>Unique ID of the resource.</doc>
+		</property>
+		<property name="ParentId" type="UUID" getter="GetParentId" setter="SetParentId" static="false">
+			<doc>If not empty, the resource is a subresource of the resource with this ID, which may be stored in another package.</doc>
 		</property>
 		<property name="TypeId" type="int" getter="GetTypeId" setter="SetTypeId" static="false">
 			<doc>RTTI type ID of the resource contained.</doc>
@@ -8572,7 +8631,8 @@ Optionally if the parameter is an array you may provide an array index you which
 		</field>
 	</struct>
 	<class native="GUILayout" script="GUILayout">
-		<doc>Base class for layout GUI element. Layout element positions and sizes any child elements according to element styles and layout options.</doc>
+		<doc>Base class for layout GUI element. Layout element positions and sizes any child elements according to element styles and layout options.
+A layout without a style class only arranges its children: it draws nothing, receives no input, is never registered with the parent widget and never consults the style sheet (see IsLayoutOnly()). Giving it a style class, or making it interactive, turns it into a `container` element in the style sheet, which draws a background, border, radius and shadow, insets its children by its padding and border, and can be restyled per state.</doc>
 		<method native="AddElement" script="AddElement" static="false">
 			<doc>Adds a new element to the layout after all existing elements.</doc>
 			<param name="element" type="GUIElement">
@@ -8611,6 +8671,21 @@ Optionally if the parameter is an array you may provide an array index you which
 		<property name="EnableCulling" type="bool" getter="" setter="SetEnableCulling" static="false">
 			<doc>Enables/disables culling of child elements. If culling is enabled all child elements that are fully outside of the parent visible bounds will be marked as culled. Culled elements will never have their contents or mesh updated, their absolute coordinate will not be updated and they wont be drawn This is useful for layouts with a large amount of children, but comes with an overhead so it is disabled by default. Note this has no impact on layout update, which may still be expensive with many elements.</doc>
 		</property>
+		<property name="Interactive" type="bool" getter="IsInteractive" setter="SetInteractive" static="false">
+			<doc>Makes the layout take part in pointer hit-testing, so that it tracks the `:hover`, `:active` and `:focus` states and raises OnClick, OnDoubleClick and OnContextMenu. Elements inside the layout are offered pointer events first, and the layout only receives the clicks none of them handled.</doc>
+		</property>
+		<property name="Checked" type="bool" getter="IsChecked" setter="SetChecked" static="false">
+			<doc>Toggles the `:checked` state of the layout, whether or not it is interactive.</doc>
+		</property>
+		<event native="OnClick" script="OnClick" static="false">
+			<doc>Triggered when an interactive layout is clicked, unless an element inside it handled the click.</doc>
+		</event>
+		<event native="OnDoubleClick" script="OnDoubleClick" static="false">
+			<doc>Triggered when an interactive layout is double clicked, unless an element inside it handled the click.</doc>
+		</event>
+		<event native="OnContextMenu" script="OnContextMenu" static="false">
+			<doc>Triggered when an interactive layout is right clicked, unless an element inside it handled the click.</doc>
+		</event>
 	</class>
 	<enum native="InputAxis" script="InputAxis">
 		<doc>Common input axis types.</doc>
@@ -10993,9 +11068,6 @@ If this is disabled, then color grading and white balancing will not be enabled 
 		</property>
 		<property name="MeshData" type="RendererMeshData" getter="GetMeshData" setter="" static="false">
 		</property>
-	</class>
-	<class native="ParticleEmitterShape" script="ParticleEmitterShape">
-		<doc>Base class from all emitter shapes. Emitter shapes determine the position and direction of newly created particles.</doc>
 	</class>
 	<enum native="ParticleEmitterConeType" script="ParticleEmitterConeType">
 		<doc>Determines the emission type for the cone particle emitter shape.</doc>

@@ -11,8 +11,8 @@ namespace b3d
 	 */
 
 	/// <summary>
-	/// Name and weight of a single shape in a morph target animation. Each shape internally represents a set of vertices that 
-	/// describe the morph shape.
+	/// Name and weight of a single shape in a morph target animation. The vertices the shape moves are part of the 
+	/// mesh&apos;s MorphShapeDeltas.
 	/// </summary>
 	[ShowInInspector]
 	public partial class MorphShape : ScriptObject

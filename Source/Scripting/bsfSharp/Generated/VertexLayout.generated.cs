@@ -13,6 +13,10 @@ namespace b3d
 	/// <summary>
 	/// Available vertex layouts that specify what data is provided per-vertex in a mesh. Combinations other than those 
 	/// provided are allowed.
+	///
+	/// Attributes are split into up to three vertex streams: positions in stream 0; normals, tangents, blend indices and 
+	/// blend weights in stream 1; texture coordinates and colors in the last stream. If the layout has no normals, tangents 
+	/// or bone weights, there is no stream for them and texture coordinates and colors move to stream 1.
 	/// </summary>
 	public enum VertexLayout
 	{

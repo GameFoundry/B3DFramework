@@ -35,8 +35,8 @@ namespace b3d
 		/// <summary>Number of faces to reference, if the texture has more than one.</summary>
 		public int FaceCount;
 		/// <summary>
-		/// Type of view GPU programs access the surface through. Must match the type of the parameter the surface is bound to. See 
-		/// TextureProperties::ValidateSurface() for the surfaces each type can view.
+		/// Type of view GPU programs access the surface through. Must match the type of the parameter the surface is bound to. 
+		/// See TextureProperties::ValidateSurface() for the surfaces each type can view.
 		/// </summary>
 		public TextureViewType ViewType;
 	}

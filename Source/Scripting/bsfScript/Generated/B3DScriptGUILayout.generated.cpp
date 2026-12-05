@@ -9,6 +9,39 @@
 
 namespace b3d
 {
+	ScriptGUILayoutWrapperBase::OnClickThunkDefinition ScriptGUILayoutWrapperBase::OnClickThunk; 
+	ScriptGUILayoutWrapperBase::OnDoubleClickThunkDefinition ScriptGUILayoutWrapperBase::OnDoubleClickThunk; 
+	ScriptGUILayoutWrapperBase::OnContextMenuThunkDefinition ScriptGUILayoutWrapperBase::OnContextMenuThunk; 
+
+	void ScriptGUILayoutWrapperBase::OnClick()
+	{
+		MonoUtil::InvokeThunk(OnClickThunk, GetScriptObject());
+	}
+
+	void ScriptGUILayoutWrapperBase::OnDoubleClick()
+	{
+		MonoUtil::InvokeThunk(OnDoubleClickThunk, GetScriptObject());
+	}
+
+	void ScriptGUILayoutWrapperBase::OnContextMenu()
+	{
+		MonoUtil::InvokeThunk(OnContextMenuThunk, GetScriptObject());
+	}
+
+	void ScriptGUILayoutWrapperBase::RegisterEvents()
+	{
+		OnClickConnection = static_cast<GUILayout*>(GetNativeObject())->OnClick.Connect([this]() { OnClick(); });
+		OnDoubleClickConnection = static_cast<GUILayout*>(GetNativeObject())->OnDoubleClick.Connect([this]() { OnDoubleClick(); });
+		OnContextMenuConnection = static_cast<GUILayout*>(GetNativeObject())->OnContextMenu.Connect([this]() { OnContextMenu(); });
+		ScriptGUIInteractableWrapperBase::RegisterEvents();
+	}
+	void ScriptGUILayoutWrapperBase::UnregisterEvents()
+	{
+		OnClickConnection.Disconnect();
+		OnDoubleClickConnection.Disconnect();
+		OnContextMenuConnection.Disconnect();
+		ScriptGUIInteractableWrapperBase::UnregisterEvents();
+	}
 	ScriptGUILayout::ScriptGUILayout(GUILayout* nativeObject)
 		:TScriptGUIElementWrapper(nativeObject)
 	{
@@ -30,7 +63,14 @@ namespace b3d
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_GetChild", (void*)&ScriptGUILayout::InternalGetChild);
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_Clear", (void*)&ScriptGUILayout::InternalClear);
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_SetEnableCulling", (void*)&ScriptGUILayout::InternalSetEnableCulling);
+		sInteropMetaData.ScriptClass->AddInternalCall("Internal_SetInteractive", (void*)&ScriptGUILayout::InternalSetInteractive);
+		sInteropMetaData.ScriptClass->AddInternalCall("Internal_IsInteractive", (void*)&ScriptGUILayout::InternalIsInteractive);
+		sInteropMetaData.ScriptClass->AddInternalCall("Internal_SetChecked", (void*)&ScriptGUILayout::InternalSetChecked);
+		sInteropMetaData.ScriptClass->AddInternalCall("Internal_IsChecked", (void*)&ScriptGUILayout::InternalIsChecked);
 
+		OnClickThunk = (OnClickThunkDefinition)sInteropMetaData.ScriptClass->GetMethodExact("Internal_OnClick", "")->GetThunk();
+		OnDoubleClickThunk = (OnDoubleClickThunkDefinition)sInteropMetaData.ScriptClass->GetMethodExact("Internal_OnDoubleClick", "")->GetThunk();
+		OnContextMenuThunk = (OnContextMenuThunkDefinition)sInteropMetaData.ScriptClass->GetMethodExact("Internal_OnContextMenu", "")->GetThunk();
 	}
 
 	MonoObject* ScriptGUILayout::CreateScriptObject(bool construct)
@@ -132,5 +172,49 @@ namespace b3d
 			return;
 
 		static_cast<GUILayout*>(self->GetNativeObject())->SetEnableCulling(enable);
+	}
+
+	void ScriptGUILayout::InternalSetInteractive(ScriptGUILayoutWrapperBase* self, bool interactive)
+	{
+		if(!self->IsNativeObjectValid())
+			return;
+
+		static_cast<GUILayout*>(self->GetNativeObject())->SetInteractive(interactive);
+	}
+
+	bool ScriptGUILayout::InternalIsInteractive(ScriptGUILayoutWrapperBase* self)
+	{
+		bool tmp__output;
+		if(!self->IsNativeObjectValid())
+			return {};
+
+		tmp__output = static_cast<GUILayout*>(self->GetNativeObject())->IsInteractive();
+
+		bool __output;
+		__output = tmp__output;
+
+		return __output;
+	}
+
+	void ScriptGUILayout::InternalSetChecked(ScriptGUILayoutWrapperBase* self, bool value)
+	{
+		if(!self->IsNativeObjectValid())
+			return;
+
+		static_cast<GUILayout*>(self->GetNativeObject())->SetChecked(value);
+	}
+
+	bool ScriptGUILayout::InternalIsChecked(ScriptGUILayoutWrapperBase* self)
+	{
+		bool tmp__output;
+		if(!self->IsNativeObjectValid())
+			return {};
+
+		tmp__output = static_cast<GUILayout*>(self->GetNativeObject())->IsChecked();
+
+		bool __output;
+		__output = tmp__output;
+
+		return __output;
 	}
 }

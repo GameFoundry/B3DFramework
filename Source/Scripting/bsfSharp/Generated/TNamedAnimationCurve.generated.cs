@@ -42,7 +42,7 @@ namespace b3d
 		public NamedFloatCurve(string name, AnimationCurveFlags flags, AnimationCurve curve)
 		{
 			this.Name = name;
-			this.Flags = (AnimationCurveFlags)0;
+			this.Flags = flags;
 			this.Curve = curve;
 		}
 
@@ -92,7 +92,7 @@ namespace b3d
 		public NamedVector3Curve(string name, AnimationCurveFlags flags, Vector3Curve curve)
 		{
 			this.Name = name;
-			this.Flags = (AnimationCurveFlags)0;
+			this.Flags = flags;
 			this.Curve = curve;
 		}
 
@@ -142,7 +142,7 @@ namespace b3d
 		public NamedVector2Curve(string name, AnimationCurveFlags flags, Vector2Curve curve)
 		{
 			this.Name = name;
-			this.Flags = (AnimationCurveFlags)0;
+			this.Flags = flags;
 			this.Curve = curve;
 		}
 
@@ -192,7 +192,7 @@ namespace b3d
 		public NamedQuaternionCurve(string name, AnimationCurveFlags flags, QuaternionCurve curve)
 		{
 			this.Name = name;
-			this.Flags = (AnimationCurveFlags)0;
+			this.Flags = flags;
 			this.Curve = curve;
 		}
 
@@ -242,7 +242,7 @@ namespace b3d
 		public NamedIntegerCurve(string name, AnimationCurveFlags flags, IntegerCurve curve)
 		{
 			this.Name = name;
-			this.Flags = (AnimationCurveFlags)0;
+			this.Flags = flags;
 			this.Curve = curve;
 		}
 

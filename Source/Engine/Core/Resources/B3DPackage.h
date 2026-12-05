@@ -50,6 +50,9 @@ namespace b3d
 		UUID Id; /**< Unique ID of the resource. */
 
 		B3D_SCRIPT_EXPORT()
+		UUID ParentId; /**< If not empty, the resource is a subresource of the resource with this ID, which may be stored in another package. */
+
+		B3D_SCRIPT_EXPORT()
 		u32 TypeId = 0; /**< RTTI type ID of the resource contained. */
 
 		B3D_SCRIPT_EXPORT()
@@ -314,11 +317,18 @@ namespace b3d
 		/** Returns the load progress of the resource. Only relevant of GetResourceLoadState returns the in-progress state. */
 		float GetResourceLoadProgress(const UUID& id) const;
 
-		/** Registers a new resource with the package at the specified path. Paths are case sensitive. Empty entries are treated as folders. */
-		void AddResource(const Path& path, const HResource& resource);
+		/**
+		 * Registers a new resource with the package at the specified path. Paths are case sensitive. Empty entries are treated as folders.
+		 *
+		 * @param	path		Path of the resource within the package.
+		 * @param	resource	Resource to add, or null to add a folder.
+		 * @param	parentId	If not empty, the resource is added as a subresource of the resource with this ID.
+		 *						Must be empty for folders, and must not be the resource's own ID.
+		 */
+		void AddResource(const Path& path, const HResource& resource, const UUID& parentId = UUID::kEmpty);
 
-		/** Registers a new resource with the package at the specified path. Paths are case sensitive. Empty entries are treated as folders. */
-		void AddResource(const Path& path, const TShared<Resource>& resource);
+		/** @copydoc AddResource(const Path&, const HResource&, const UUID&) */
+		void AddResource(const Path& path, const TShared<Resource>& resource, const UUID& parentId = UUID::kEmpty);
 
 		/** Removes one or multiple resources from the provided path. Paths are case sensitive. If the path represents a folder and @p recursive is true, all resources within the folder will be removed. */
 		void RemoveResource(const Path& path, bool recursive);
