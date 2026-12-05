@@ -839,6 +839,7 @@ namespace b3d
 		TID_UnitTestInterfaceObjectB = 1302,
 		TID_IUnitTestInterfaceA = 1303,
 		TID_IUnitTestInterfaceB = 1304,
+		TID_UnitTestPackageUserMetaData = 1305,
 
 		// Moved from Engine layer
 		TID_Camera = 30000,

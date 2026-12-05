@@ -2,6 +2,7 @@
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #pragma once
 #include "B3DPrerequisites.h"
+#include "Resources/B3DPackage.h"
 
 
 namespace b3d
@@ -149,6 +150,25 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class UnitTestInterfaceObjectBRTTI;
+		static RTTIType* GetRttiStatic();
+		RTTIType* GetRtti() const override;
+	};
+
+	/** Package resource user meta-data holding a value of any size, so tests can change and grow a package's meta-data. */
+	struct UnitTestPackageUserMetaData : PackageResourceUserMetaData
+	{
+		UnitTestPackageUserMetaData() = default;
+		UnitTestPackageUserMetaData(String value)
+			: Value(std::move(value))
+		{ }
+
+		String Value;
+
+		/************************************************************************/
+		/* 								RTTI		                     		*/
+		/************************************************************************/
+	public:
+		friend class UnitTestPackageUserMetaDataRTTI;
 		static RTTIType* GetRttiStatic();
 		RTTIType* GetRtti() const override;
 	};

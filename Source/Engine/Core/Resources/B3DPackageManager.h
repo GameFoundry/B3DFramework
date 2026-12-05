@@ -201,10 +201,10 @@ namespace b3d
 		 *
 		 * @note	If a package at @p destinationPath is already loaded, OnPackageFileWillChange is triggered before the file is replaced. Any stream
 		 *			still open on that file afterwards makes the save fail on platforms that enforce file sharing on removal.
-		 * @note	If the package you are trying to save is managed by the package manager, then a read lock for the package must be acquired.
-		 *			If this is a brand new package not yet registered with the package manager, package can be provided as is, as long as you ensure
-		 *			no other operations are being performed on the package.
-		 *			If a read lock for a package is acquired, the save operation at that same location will result in a deadlock.
+		 * @note	@p package must not be tracked by the package manager, or the save fails. To change a tracked package, clone it while holding a
+		 *			read lock (see Package::Clone()), release the lock, change the clone and save the clone. A brand new package can be provided as
+		 *			is, as long as you ensure no other operations are being performed on it.
+		 *			If a read lock for a package is held, the save operation at that same location will result in a deadlock.
 		 */
 		TUnique<PackageWriteLock> SavePackage(const TShared<Package>& package, const Path& destinationPath, const PackageManagerSavePackageOptions& options);
 
@@ -314,14 +314,14 @@ namespace b3d
 
 	private:
 		/**
-		 * Registers all required resource path/id mappings for all resources in the package. Package read or write lock must be acquired, and
-		 * package manager mutex must be locked by the caller.
+		 * Registers all required resource path/id mappings for all resources in the package, and marks the package as tracked (see
+		 * Package::SetIsTrackedByPackageManager()). Package read or write lock must be acquired, and package manager mutex must be locked by the caller.
 		 */
 		void LoadPackageResourceInformation(Package& package, const Path& physicalPackagePath, const Path& virtualPathPrefix);
 
 		/**
-		 * Clears all resource path/id mappings for all resources in the package. Package read or write lock must be acquired, and
-		 * package manager mutex must be locked by the caller.
+		 * Clears all resource path/id mappings for all resources in the package, and marks the package as no longer tracked. Package read or
+		 * write lock must be acquired, and package manager mutex must be locked by the caller.
 		 */
 		void ClearPackageResourceInformation(Package& package, const Path& virtualPathPrefix);
 

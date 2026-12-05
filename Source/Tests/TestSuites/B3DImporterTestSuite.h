@@ -61,6 +61,10 @@ namespace b3d
 		void TestPackageSubresourceInvalidParent();
 		/** Verifies the package manager finds a parent's subresources across registered packages, and follows packages being saved and unloaded. */
 		void TestPackageManagerSubresourceLookup();
+		/** Verifies a package tracked by the package manager rejects changes other than to user meta-data, while its clones and untracked packages accept them. */
+		void TestPackageTrackedRejectsChanges();
+		/** Verifies the package manager refuses to save a package it tracks, and saves a clone of it. */
+		void TestPackageManagerSaveRejectsTrackedPackage();
 
 		/** Checks if a file can be opened for writing, which requires nothing else to have it open. */
 		bool CanOpenForWriting(const Path& path);

@@ -46,6 +46,7 @@
 #include "Utility/B3DPersistentCache.h"
 #include "Utility/B3DScopeGuard.h"
 #include "B3DApplication.h"
+#include "B3DUnitTestSerializableObjects.h"
 
 #include <atomic>
 #include <chrono>
@@ -1314,6 +1315,8 @@ ImporterTestSuite::ImporterTestSuite()
 	B3D_ADD_TEST(ImporterTestSuite::TestPackageSubresourceParent)
 	B3D_ADD_TEST(ImporterTestSuite::TestPackageSubresourceInvalidParent)
 	B3D_ADD_TEST(ImporterTestSuite::TestPackageManagerSubresourceLookup)
+	B3D_ADD_TEST(ImporterTestSuite::TestPackageTrackedRejectsChanges)
+	B3D_ADD_TEST(ImporterTestSuite::TestPackageManagerSaveRejectsTrackedPackage)
 #endif
 	B3D_ADD_TEST(ImporterTestSuite::TestGpuCompress_BC6H_Psnr)
 	B3D_ADD_TEST(ImporterTestSuite::TestGpuMipmaps_BoxFilter)
@@ -2476,7 +2479,6 @@ void ImporterTestSuite::TestAudioClipFollowsPackageFile()
 	const Path movedPackagePath = Path::Combine(folder, String("moved") + Package::kPackageExtension);
 	const Path clipPath("clip");
 	const Path tablePath("table");
-	const Path renamedTablePath("table-renamed");
 	const Path longTablePath(String(4096, 'x'));
 	const ResourceLoadOptions loadOptions(false);
 
@@ -2553,7 +2555,7 @@ void ImporterTestSuite::TestAudioClipFollowsPackageFile()
 			if(writeLock == nullptr)
 				return;
 
-			B3D_TEST_ASSERT(writeLock->GetPackage()->SetResourcePath(tablePath, renamedTablePath, false))
+			writeLock->GetPackage()->SetResourceMetaData(tablePath, B3DMakeShared<UnitTestPackageUserMetaData>("updated"));
 			B3D_TEST_ASSERT(packageManager.SavePackageMetaData(*writeLock))
 		}
 
@@ -2575,7 +2577,7 @@ void ImporterTestSuite::TestAudioClipFollowsPackageFile()
 		fnTestClip(movedPackagePath);
 
 		// A full save with larger meta-data moves the data within the file
-		const auto fnCloneWithLongerTablePath = [&packageManager, &movedPackagePath, &renamedTablePath, &longTablePath]() -> TShared<Package>
+		const auto fnCloneWithLongerTablePath = [&packageManager, &movedPackagePath, &tablePath, &longTablePath]() -> TShared<Package>
 		{
 			TUnique<PackageReadLock> readLock;
 			packageManager.AcquireReadLock(movedPackagePath, AcquirePackageReadLockOptions(), readLock);
@@ -2583,7 +2585,7 @@ void ImporterTestSuite::TestAudioClipFollowsPackageFile()
 				return nullptr;
 
 			const TShared<Package> clonedPackage = readLock->GetPackage()->Clone();
-			clonedPackage->SetResourcePath(renamedTablePath, longTablePath, false);
+			clonedPackage->SetResourcePath(tablePath, longTablePath, false);
 
 			return clonedPackage;
 		};
@@ -3043,10 +3045,11 @@ void ImporterTestSuite::TestPackageMetaDataOnlySave()
 	const Path packagePath = Path::Combine(folder, String("package") + Package::kPackageExtension);
 	const Path clipPath("clip");
 	const Path tablePath("table");
-	const Path renamedTablePath("table-with-a-longer-name");
 	const String tableValue = "value";
+	const String userValue = "updated";
 
-	const auto fnTestPackage = [this, &packagePath, &clipPath, &tableValue](const Path& expectedTablePath)
+	// Checks the package's file, with @p expectedUserValue as the table's user meta-data (empty if it has none)
+	const auto fnTestPackage = [this, &packagePath, &clipPath, &tablePath, &tableValue](const String& expectedUserValue)
 	{
 		const TShared<Package> package = Package::Load(packagePath);
 		B3D_TEST_ASSERT(package != nullptr)
@@ -3054,10 +3057,20 @@ void ImporterTestSuite::TestPackageMetaDataOnlySave()
 			return;
 
 		B3D_TEST_ASSERT(package->GetResourceMetaData(clipPath)->CompressionType == CompressionType::Uncompressed)
-		B3D_TEST_ASSERT(package->GetResourceMetaData(expectedTablePath)->CompressionType == CompressionType::Default)
+
+		const TShared<const PackageResourceMetaData> tableMetaData = package->GetResourceMetaData(tablePath);
+		B3D_TEST_ASSERT(tableMetaData != nullptr)
+		if(tableMetaData == nullptr)
+			return;
+
+		B3D_TEST_ASSERT(tableMetaData->CompressionType == CompressionType::Default)
+
+		const UnitTestPackageUserMetaData* const userMetaData = tableMetaData->AdditionalMetaData != nullptr ? tableMetaData->AdditionalMetaData->As<UnitTestPackageUserMetaData>() : nullptr;
+		B3D_TEST_ASSERT((userMetaData != nullptr ? userMetaData->Value : String()) == expectedUserValue)
+
 		B3D_TEST_ASSERT(package->DeserializeResource(clipPath) != nullptr)
 
-		const TShared<StringTable> loadedTable = std::static_pointer_cast<StringTable>(package->DeserializeResource(expectedTablePath));
+		const TShared<StringTable> loadedTable = std::static_pointer_cast<StringTable>(package->DeserializeResource(tablePath));
 		B3D_TEST_ASSERT(loadedTable != nullptr)
 		if(loadedTable != nullptr)
 			B3D_TEST_ASSERT(loadedTable->GetString("identifier", StringTable::kDefaultLanguage) == tableValue)
@@ -3091,7 +3104,7 @@ void ImporterTestSuite::TestPackageMetaDataOnlySave()
 	GetResources().UnloadAllUnused();
 	GetPackageManager().UnloadPackage(packagePath);
 
-	fnTestPackage(tablePath);
+	fnTestPackage(String());
 
 	// Updating the meta-data of a package loaded from disk, with a loaded clip reading from its file
 	{
@@ -3104,7 +3117,7 @@ void ImporterTestSuite::TestPackageMetaDataOnlySave()
 		if(writeLock == nullptr)
 			return;
 
-		B3D_TEST_ASSERT(writeLock->GetPackage()->SetResourcePath(tablePath, renamedTablePath, false))
+		writeLock->GetPackage()->SetResourceMetaData(tablePath, B3DMakeShared<UnitTestPackageUserMetaData>(userValue));
 		B3D_TEST_ASSERT(GetPackageManager().SavePackageMetaData(*writeLock))
 		B3D_TEST_ASSERT(streamingClip.IsLoaded(false))
 
@@ -3116,7 +3129,7 @@ void ImporterTestSuite::TestPackageMetaDataOnlySave()
 	GetResources().UnloadAllUnused();
 	GetPackageManager().UnloadPackage(packagePath);
 
-	fnTestPackage(renamedTablePath);
+	fnTestPackage(userValue);
 
 	// Meta-data that doesn't fit is not written
 	const u64 packageSize = FileSystem::GetFileSize(packagePath);
@@ -3128,34 +3141,40 @@ void ImporterTestSuite::TestPackageMetaDataOnlySave()
 		if(writeLock == nullptr)
 			return;
 
-		B3D_TEST_ASSERT(writeLock->GetPackage()->SetResourcePath(renamedTablePath, Path(String(4096, 'x')), false))
+		writeLock->GetPackage()->SetResourceMetaData(tablePath, B3DMakeShared<UnitTestPackageUserMetaData>(String(4096, 'x')));
 		B3D_TEST_ASSERT(!GetPackageManager().SavePackageMetaData(*writeLock))
 	}
 
 	GetPackageManager().UnloadPackage(packagePath);
 
 	B3D_TEST_ASSERT(FileSystem::GetFileSize(packagePath) == packageSize)
-	fnTestPackage(renamedTablePath);
+	fnTestPackage(userValue);
 
-	// Adding or removing a resource changes what the resource headers must contain, which only a full save can write
-	const auto fnTestListChangeRequiresFullSave = [this, &packagePath, &renamedTablePath, &fnTestPackage](const std::function<void(Package&)>& fnChangePackage)
+	// Adding or removing a resource changes what the resource headers must contain, which only a full save can write. A package
+	// tracked by the package manager rejects such changes, so this uses a package that isn't tracked.
+	const auto fnTestListChangeRequiresFullSave = [this, &packagePath, &packageSize, &userValue, &fnTestPackage](const std::function<void(Package&)>& fnChangePackage)
 	{
-		B3D_TEST_ASSERT(GetPackageManager().LoadOrGetPackage(packagePath) != nullptr)
 		{
-			TUnique<PackageWriteLock> writeLock;
-			B3D_TEST_ASSERT(GetPackageManager().AcquireWriteLock(packagePath, AcquirePackageWriteLockOptions(), writeLock) == AcquirePackageLockResult::Acquired)
-			if(writeLock == nullptr)
+			LoggingScope logScope(*this);
+			logScope.IgnoreError("never saved");
+
+			const TShared<Package> package = Package::Load(packagePath);
+			B3D_TEST_ASSERT(package != nullptr)
+			if(package == nullptr)
 				return;
 
-			fnChangePackage(*writeLock->GetPackage());
-			B3D_TEST_ASSERT(!GetPackageManager().SavePackageMetaData(*writeLock))
+			fnChangePackage(*package);
+
+			const TShared<DataStream> stream = FileSystem::OpenFile(packagePath, FileAccessFlag::Read | FileAccessFlag::Write);
+			B3D_TEST_ASSERT(stream != nullptr)
+			if(stream == nullptr)
+				return;
+
+			B3D_TEST_ASSERT(!package->SaveMetaData(stream))
 		}
 
-		LoggingScope logScope(*this);
-		logScope.IgnoreError("never saved");
-		GetPackageManager().UnloadPackage(packagePath);
-
-		fnTestPackage(renamedTablePath);
+		B3D_TEST_ASSERT(FileSystem::GetFileSize(packagePath) == packageSize)
+		fnTestPackage(userValue);
 	};
 
 	const HStringTable addedTable = StringTable::Create();
@@ -3401,6 +3420,108 @@ void ImporterTestSuite::TestPackageManagerSubresourceLookup()
 
 	packageManager.UnloadPackage(firstPackagePath);
 	B3D_TEST_ASSERT(packageManager.CreateSubresourceIdList(parent.GetId()).empty())
+}
+
+void ImporterTestSuite::TestPackageTrackedRejectsChanges()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-package-tracked-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const Path packagePath = Path::Combine(folder, String("package") + Package::kPackageExtension);
+	ScopeGuard unloadPackage([&packagePath]() { GetPackageManager().UnloadPackage(packagePath); });
+
+	const Path tablePath("table");
+	const HStringTable table = StringTable::Create();
+
+	const TShared<Package> package = Package::Create("package");
+	package->AddResource(tablePath, table);
+	B3D_TEST_ASSERT(GetPackageManager().SavePackage(package, packagePath, PackageManagerSavePackageOptions()) != nullptr)
+
+	const UUID packageId = package->GetPackageId();
+
+	{
+		LoggingScope logScope(*this);
+		logScope.ExpectError("Cannot change the package ID");
+		logScope.ExpectError("Cannot add a resource");
+		logScope.ExpectError("Cannot remove a resource");
+		logScope.ExpectError("Cannot change a resource in");
+		logScope.ExpectError("Cannot change a resource path");
+
+		package->SetPackageId(UUIDGenerator::GenerateRandom());
+		package->AddResource(Path("other"), StringTable::Create());
+		package->RemoveResource(tablePath, false);
+		package->RemoveResource(table.GetId(), false);
+		package->SetResource(table.GetShared(), true);
+		B3D_TEST_ASSERT(!package->SetResourcePath(tablePath, Path("renamed"), false))
+	}
+
+	B3D_TEST_ASSERT(package->GetPackageId() == packageId)
+	B3D_TEST_ASSERT(package->GetResourceCount() == 1)
+	B3D_TEST_ASSERT(package->Contains(tablePath))
+
+	// User meta-data stays changeable, for PackageManager::SavePackageMetaData()
+	const TShared<PackageResourceUserMetaData> userMetaData = B3DMakeShared<PackageResourceUserMetaData>();
+	package->SetResourceMetaData(tablePath, userMetaData);
+	B3D_TEST_ASSERT(package->GetResourceMetaData(tablePath)->AdditionalMetaData == userMetaData)
+
+	// Clones are never tracked
+	const TShared<Package> clonedPackage = package->Clone();
+	clonedPackage->AddResource(Path("other"), StringTable::Create());
+	B3D_TEST_ASSERT(clonedPackage->GetResourceCount() == 2)
+
+	// Once unloaded, the package is no longer tracked
+	GetPackageManager().UnloadPackage(packagePath);
+	package->AddResource(Path("other"), StringTable::Create());
+	B3D_TEST_ASSERT(package->GetResourceCount() == 2)
+}
+
+void ImporterTestSuite::TestPackageManagerSaveRejectsTrackedPackage()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-package-save-tracked-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const Path packagePath = Path::Combine(folder, String("package") + Package::kPackageExtension);
+	const Path otherPackagePath = Path::Combine(folder, String("other") + Package::kPackageExtension);
+	ScopeGuard unloadPackages([&packagePath, &otherPackagePath]()
+	{
+		GetPackageManager().UnloadPackage(packagePath);
+		GetPackageManager().UnloadPackage(otherPackagePath);
+	});
+
+	PackageManager& packageManager = GetPackageManager();
+
+	const TShared<Package> package = Package::Create("package");
+	package->AddResource(Path("table"), StringTable::Create());
+	B3D_TEST_ASSERT(packageManager.SavePackage(package, packagePath, PackageManagerSavePackageOptions()) != nullptr)
+
+	{
+		LoggingScope logScope(*this);
+		logScope.ExpectError("The package is tracked by the package manager");
+
+		B3D_TEST_ASSERT(packageManager.SavePackage(package, packagePath, PackageManagerSavePackageOptions()) == nullptr)
+		B3D_TEST_ASSERT(packageManager.SavePackage(package, otherPackagePath, PackageManagerSavePackageOptions()) == nullptr)
+	}
+
+	B3D_TEST_ASSERT(!FileSystem::Exists(otherPackagePath))
+
+	TShared<Package> clonedPackage;
+	{
+		TUnique<PackageReadLock> readLock;
+		B3D_TEST_ASSERT(packageManager.AcquireReadLock(packagePath, AcquirePackageReadLockOptions(false), readLock) == AcquirePackageLockResult::Acquired)
+		if(readLock == nullptr)
+			return;
+
+		clonedPackage = readLock->GetPackage()->Clone();
+	}
+
+	clonedPackage->AddResource(Path("other"), StringTable::Create());
+	B3D_TEST_ASSERT(packageManager.SavePackage(clonedPackage, packagePath, PackageManagerSavePackageOptions()) != nullptr)
+
+	TUnique<PackageReadLock> readLock;
+	B3D_TEST_ASSERT(packageManager.AcquireReadLock(packagePath, AcquirePackageReadLockOptions(false), readLock) == AcquirePackageLockResult::Acquired)
+	B3D_TEST_ASSERT(readLock != nullptr && readLock->GetPackage() == clonedPackage && clonedPackage->GetResourceCount() == 2)
 }
 
 bool ImporterTestSuite::CanOpenForWriting(const Path& path)

@@ -488,10 +488,22 @@ namespace b3d
 		/** Copies the resource load states from a clone of this package. Caller must ensure no in-progress loads are happening in @p otherPackage. See @p Clone(). */
 		void CopyResourceLoadStatesFromClone(const Package& otherPackage);
 
+		/**
+		 * Marks the package as tracked by the package manager. A tracked package rejects changes to its ID, to its list of resources, to
+		 * their paths and to the resources themselves. Instead you are expected to clone the package and then modify the clone.
+		 */
+		void SetIsTrackedByPackageManager(bool isTracked) { mIsTrackedByPackageManager = isTracked; }
+
+		/** Returns true if the package is tracked by the package manager. See SetIsTrackedByPackageManager(). */
+		bool IsTrackedByPackageManager() const { return mIsTrackedByPackageManager; }
+
 		/** @} */
 	private:
 		/** Removes one or multiple resources from the provided path. The caller must hold the meta-data mutex. */
 		void RemoveResourceUnlocked(const Path& path, bool recursive);
+
+		/** Returns true if the package may be changed. Otherwise logs an error naming @p operation, and returns false. See SetIsTrackedByPackageManager(). */
+		bool ValidateNotTrackedByPackageManager(const char* operation) const;
 
 		/**
 		 * Deserializes a resource from a specific location in the package data stream.
@@ -533,6 +545,7 @@ namespace b3d
 		bool mResourceListChanged = false; /**< True if resources were added or removed since the package was last saved or loaded. Only a full save can store such a change. */
 		u64 mSerializedMetaDataEnd = 0; /**< Where the meta-data and its padding end in the package file. 0 if the package has not been saved or loaded yet. */
 		u64 mMetaDataPaddingByteCount = 0; /**< Extra empty bytes in the file after meta-data. Allows meta-data to grow without having to re-write the whole file. */
+		std::atomic<bool> mIsTrackedByPackageManager { false }; /**< See SetIsTrackedByPackageManager(). */
 
 		UnorderedMap<Path, ResourceInformation*, PathHashFunction<true>, PathEqualsFunction<true>> mResourceInformationByPath;
 		UnorderedMap<UUID, TUnique<ResourceInformation>> mResourceInformationByUUID;

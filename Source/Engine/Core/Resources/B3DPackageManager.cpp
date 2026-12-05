@@ -128,6 +128,13 @@ TUnique<PackageWriteLock> PackageManager::SavePackage(const TShared<Package>& pa
 		return nullptr;
 	}
 
+	// Overwriting must go through a clone to ensure atomicity
+	if(package->IsTrackedByPackageManager())
+	{
+		B3D_LOG(Error, LogResources, "Cannot save package '{0}'. The package is tracked by the package manager; save a clone of it instead (see Package::Clone()).", destinationPath);
+		return nullptr;
+	}
+
 	const bool destinationFileAlreadyExists = FileSystem::IsFile(destinationPath);
 	if(destinationFileAlreadyExists && !options.Overwrite)
 	{
@@ -644,6 +651,8 @@ AcquirePackageLockResult PackageManager::AcquireWriteLock(const Path& physicalPa
 
 void PackageManager::LoadPackageResourceInformation(Package& package, const Path& physicalPackagePath, const Path& virtualPathPrefix)
 {
+	package.SetIsTrackedByPackageManager(true);
+
 	const Vector<UUID>& resourceIds = package.CreateResourceIdList();
 	for(const auto& resourceId : resourceIds)
 	{
@@ -684,6 +693,8 @@ void PackageManager::LoadPackageResourceInformation(Package& package, const Path
 
 void PackageManager::ClearPackageResourceInformation(Package& package, const Path& virtualPathPrefix)
 {
+	package.SetIsTrackedByPackageManager(false);
+
 	const Vector<UUID>& resourceIds = package.CreateResourceIdList();
 	for(const auto& resourceId : resourceIds)
 	{

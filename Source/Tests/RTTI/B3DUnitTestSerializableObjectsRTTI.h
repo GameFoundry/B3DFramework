@@ -154,4 +154,29 @@ namespace b3d
 			return B3DMakeShared<UnitTestInterfaceObjectB>();
 		}
 	};
+
+	class UnitTestPackageUserMetaDataRTTI : public TRTTIType<UnitTestPackageUserMetaData, PackageResourceUserMetaData, UnitTestPackageUserMetaDataRTTI>
+	{
+	private:
+		B3D_RTTI_BEGIN_MEMBERS
+			B3D_RTTI_MEMBER(Value, 0)
+		B3D_RTTI_END_MEMBERS
+
+	public:
+		const String& GetRttiName() override
+		{
+			static String name = "UnitTestPackageUserMetaData";
+			return name;
+		}
+
+		u32 GetRttiId() const override
+		{
+			return TID_UnitTestPackageUserMetaData;
+		}
+
+		TShared<IReflectable> NewRttiObject() override
+		{
+			return B3DMakeShared<UnitTestPackageUserMetaData>();
+		}
+	};
 }

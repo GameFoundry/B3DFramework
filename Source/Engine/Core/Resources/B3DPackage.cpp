@@ -106,6 +106,9 @@ mName(std::move(name)), mId(id)
 
 void Package::SetPackageId(const UUID& id)
 {
+	if(!ValidateNotTrackedByPackageManager("change the package ID"))
+		return;
+
 	Lock lock(mMetaDataMutex);
 	mId = id;
 }
@@ -321,6 +324,9 @@ void Package::AddResource(const Path& path, const HResource& resource, const UUI
 
 void Package::AddResource(const Path& path, const TShared<Resource>& resource, const UUID& parentId)
 {
+	if(!ValidateNotTrackedByPackageManager("add a resource"))
+		return;
+
 	UUID id;
 	if (resource != nullptr)
 	{
@@ -411,6 +417,9 @@ void Package::AddResource(const Path& path, const TShared<Resource>& resource, c
 
 void Package::RemoveResource(const Path& path, bool recursive)
 {
+	if(!ValidateNotTrackedByPackageManager("remove a resource"))
+		return;
+
 	Lock lock(mMetaDataMutex);
 
 	RemoveResourceUnlocked(path, recursive);
@@ -451,6 +460,9 @@ void Package::RemoveResourceUnlocked(const Path& path, bool recursive)
 
 void Package::RemoveResource(const UUID& id, bool recursive)
 {
+	if(!ValidateNotTrackedByPackageManager("remove a resource"))
+		return;
+
 	Lock lock(mMetaDataMutex);
 
 	if (const auto found = mResourceInformationByUUID.find(id); found != mResourceInformationByUUID.end())
@@ -467,6 +479,9 @@ void Package::RemoveResource(const UUID& id, bool recursive)
 
 void Package::SetResource(const TShared<Resource>& resource, bool markAsDirty)
 {
+	if(!ValidateNotTrackedByPackageManager("change a resource"))
+		return;
+
 	if(resource == nullptr)
 	{
 		B3D_LOG(Error, LogResources, "Cannot change resource in package {0} ({1}). Provided resource is null.", mName, mAssociatedPackageFilePath);
@@ -553,6 +568,9 @@ bool Package::SetResourcePath(const UUID& id, const Path& path, bool recursive)
 
 bool Package::SetResourcePath(const Path& path, const Path& newPath, bool recursive)
 {
+	if(!ValidateNotTrackedByPackageManager("change a resource path"))
+		return false;
+
 	if(path.IsAbsolute())
 	{
 		B3D_LOG(Error, LogResources, "Unable to set resource path '{2}' in package {0} ({1}). Provided path must be relative. ", mName, mAssociatedPackageFilePath, path);
@@ -1213,6 +1231,15 @@ TResult<Vector<PackageResourceChange>> Package::Save(const TShared<DataStream>& 
 	mResourceListChanged = false;
 
 	return SaveResult::Success(std::move(resourceChanges));
+}
+
+bool Package::ValidateNotTrackedByPackageManager(const char* operation) const
+{
+	if(!mIsTrackedByPackageManager)
+		return true;
+
+	B3D_LOG(Error, LogResources, "Cannot {0} in package {1} ({2}). The package is tracked by the package manager; change a clone of it instead (see Package::Clone()).", operation, mName, mAssociatedPackageFilePath);
+	return false;
 }
 
 void Package::AssociateFileWithPackage(const Path& path)
