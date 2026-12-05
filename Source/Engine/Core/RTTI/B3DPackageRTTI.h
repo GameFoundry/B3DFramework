@@ -54,6 +54,7 @@ namespace b3d
 			B3D_RTTI_MEMBER(Flags, 5)
 			B3D_RTTI_MEMBER(AdditionalMetaData, 6)
 			B3D_RTTI_MEMBER(ResourceMetaData, 7)
+			B3D_RTTI_MEMBER(ParentId, 8)
 		B3D_RTTI_END_MEMBERS
 
 	public:

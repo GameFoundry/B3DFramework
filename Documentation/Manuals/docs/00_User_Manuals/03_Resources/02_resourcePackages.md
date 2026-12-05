@@ -260,3 +260,25 @@ if (metadata)
 	// (Specific metadata fields depend on resource type)
 }
 ~~~~~~~~~~~~~
+
+# Subresources
+A resource can be added to a package as a subresource of another resource, its parent. The parent is identified by its UUID and can be stored in a different package. The parent's ID is stored in the subresource's metadata as @b3d::PackageResourceMetaData::ParentId, which is empty for other resources.
+
+~~~~~~~~~~~~~{.cpp}
+// Add a resource as a subresource of the texture
+package->AddResource("BrickAlbedo/Mip0", mipData, brickAlbedoTexture.GetId());
+~~~~~~~~~~~~~
+
+Subresources are not dependencies of their parent, and loading the parent doesn't load them. They are loaded by their own UUID or path, like any other resource. Removing the parent from a package doesn't remove its subresources either.
+
+@b3d::PackageManager::CreateSubresourceIdList returns the subresources of a parent across all registered packages:
+
+~~~~~~~~~~~~~{.cpp}
+Vector<UUID> subresourceIds = GetPackageManager().CreateSubresourceIdList(brickAlbedoTexture.GetId());
+for (const UUID& subresourceId : subresourceIds)
+{
+	TOptional<Path> packagePath = GetPackageManager().TryGetPackagePathForResource(subresourceId);
+	if (packagePath)
+		B3D_LOG(Info, LogGeneric, "Subresource {0} is in package {1}", subresourceId, *packagePath);
+}
+~~~~~~~~~~~~~

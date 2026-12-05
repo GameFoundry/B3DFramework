@@ -295,6 +295,12 @@ namespace b3d
 		TShared<const PackageResourceMetaData> GetResourceMetaData(const UUID& resourceId);
 
 		/**
+		 * Returns the IDs of the subresources of @p parentId in registered packages, in no particular order. Empty if it has none. The
+		 * parent itself doesn't need to be registered. Use TryGetPackagePathForResource() to find the package of each.
+		 */
+		Vector<UUID> CreateSubresourceIdList(const UUID& parentId) const;
+
+		/**
 		 * Calls the provided callback with the meta-data of every resource located directly within the provided virtual
 		 * folder, in no particular order. Only resources of already loaded packages are considered, and no resource data is
 		 * loaded.
@@ -323,6 +329,7 @@ namespace b3d
 		UnorderedMap<UUID, RuntimePackageInformation*> mPackagesById;
 
 		UnorderedMap<UUID, UUID> mResourceIdToPackageId;
+		UnorderedMap<UUID, UnorderedSet<UUID>> mSubresourceIdsByParentId;
 		UnorderedMap<Path, ResourcePackagePath> mVirtualPathToResourcePackagePath;
 
 		mutable Mutex mMutex;

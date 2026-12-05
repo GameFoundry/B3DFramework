@@ -313,13 +313,13 @@ float Package::GetResourceLoadProgress(const UUID& id) const
 	return resourceInformation ? resourceInformation->LoadProgress.load(std::memory_order_relaxed) : 0.0f;
 }
 
-void Package::AddResource(const Path& path, const HResource& resource)
+void Package::AddResource(const Path& path, const HResource& resource, const UUID& parentId)
 {
 	B3D_ASSERT(!resource.IsLoaded(false) || resource->GetId() == resource.GetId());
-	AddResource(path, resource.GetShared());
+	AddResource(path, resource.GetShared(), parentId);
 }
 
-void Package::AddResource(const Path& path, const TShared<Resource>& resource)
+void Package::AddResource(const Path& path, const TShared<Resource>& resource, const UUID& parentId)
 {
 	UUID id;
 	if (resource != nullptr)
@@ -331,9 +331,21 @@ void Package::AddResource(const Path& path, const TShared<Resource>& resource)
 			B3D_LOG(Error, LogResources, "Cannot register resource in package {0} ({1}) at path {2}. Provided resource id is empty.", mName, mAssociatedPackageFilePath, path);
 			return;
 		}
+
+		if (parentId == id)
+		{
+			B3D_LOG(Error, LogResources, "Cannot register resource in package {0} ({1}) at path {2}. A resource cannot be its own parent.", mName, mAssociatedPackageFilePath, path);
+			return;
+		}
 	}
 	else
 	{
+		if (!parentId.Empty())
+		{
+			B3D_LOG(Error, LogResources, "Cannot register folder in package {0} ({1}) at path {2}. Folders cannot have a parent.", mName, mAssociatedPackageFilePath, path);
+			return;
+		}
+
 		id = UUIDGenerator::GenerateRandom();
 	}
 
@@ -352,6 +364,7 @@ void Package::AddResource(const Path& path, const TShared<Resource>& resource)
 	TShared<PackageResourceMetaData> metaData = B3DMakeShared<PackageResourceMetaData>();
 	metaData->Path = path;
 	metaData->Id = id;
+	metaData->ParentId = parentId;
 	metaData->TypeId = resource != nullptr ? resource->GetTypeId() : 0;
 	metaData->ResourceMetaData = resource != nullptr ? resource->GetMetaData() : nullptr;
 

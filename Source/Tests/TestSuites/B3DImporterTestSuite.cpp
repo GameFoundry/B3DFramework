@@ -1311,6 +1311,9 @@ ImporterTestSuite::ImporterTestSuite()
 	B3D_ADD_TEST(ImporterTestSuite::TestPackageSetResourceDependencies)
 	B3D_ADD_TEST(ImporterTestSuite::TestPackageRemoveResourceById)
 	B3D_ADD_TEST(ImporterTestSuite::TestPackageConcurrentLockOfMissingPackage)
+	B3D_ADD_TEST(ImporterTestSuite::TestPackageSubresourceParent)
+	B3D_ADD_TEST(ImporterTestSuite::TestPackageSubresourceInvalidParent)
+	B3D_ADD_TEST(ImporterTestSuite::TestPackageManagerSubresourceLookup)
 #endif
 	B3D_ADD_TEST(ImporterTestSuite::TestGpuCompress_BC6H_Psnr)
 	B3D_ADD_TEST(ImporterTestSuite::TestGpuMipmaps_BoxFilter)
@@ -3256,6 +3259,148 @@ void ImporterTestSuite::TestPackageConcurrentLockOfMissingPackage()
 		else
 			thread.detach();
 	}
+}
+
+void ImporterTestSuite::TestPackageSubresourceParent()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-package-subresource-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const Path packagePath = Path::Combine(folder, String("package") + Package::kPackageExtension);
+	const Path parentPath("parent");
+	const Path subresourcePath("parent-data");
+
+	const HStringTable parent = StringTable::Create();
+	const HStringTable subresource = StringTable::Create();
+
+	const TShared<Package> package = Package::Create("package");
+	package->AddResource(parentPath, parent);
+	package->AddResource(subresourcePath, subresource, parent.GetId());
+
+	B3D_TEST_ASSERT(package->GetResourceMetaData(parentPath)->ParentId.Empty())
+	B3D_TEST_ASSERT(package->GetResourceMetaData(subresourcePath)->ParentId == parent.GetId())
+
+	package->SetResource(subresource.GetShared(), true);
+	B3D_TEST_ASSERT(package->GetResourceMetaData(subresourcePath)->ParentId == parent.GetId())
+
+	B3D_TEST_ASSERT(GetPackageManager().SavePackage(package, packagePath, PackageManagerSavePackageOptions()) != nullptr)
+	GetPackageManager().UnloadPackage(packagePath);
+
+	{
+		const TShared<Package> loadedPackage = Package::Load(packagePath);
+		B3D_TEST_ASSERT(loadedPackage != nullptr)
+		if(loadedPackage == nullptr)
+			return;
+
+		B3D_TEST_ASSERT(loadedPackage->GetResourceMetaData(parentPath)->ParentId.Empty())
+		B3D_TEST_ASSERT(loadedPackage->GetResourceMetaData(subresourcePath)->ParentId == parent.GetId())
+	}
+
+	// Built-in packages were saved before subresources existed
+	const HFont builtinFont = GetBuiltinResources().GetDefaultFont();
+	const TShared<const PackageResourceMetaData> builtinMetaData = GetPackageManager().GetResourceMetaData(builtinFont.GetId());
+	B3D_TEST_ASSERT(builtinMetaData != nullptr && builtinMetaData->ParentId.Empty())
+}
+
+void ImporterTestSuite::TestPackageSubresourceInvalidParent()
+{
+	const HStringTable parent = StringTable::Create();
+	const HStringTable table = StringTable::Create();
+
+	const TShared<Package> package = Package::Create("package");
+
+	LoggingScope logScope(*this);
+	logScope.ExpectError("Folders cannot have a parent");
+	logScope.ExpectError("A resource cannot be its own parent");
+
+	package->AddResource(Path("folder"), TShared<Resource>(), parent.GetId());
+	package->AddResource(Path("table"), table, table.GetId());
+
+	B3D_TEST_ASSERT(package->IsEmpty())
+}
+
+void ImporterTestSuite::TestPackageManagerSubresourceLookup()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-package-subresource-lookup-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const Path parentPackagePath = Path::Combine(folder, String("parent") + Package::kPackageExtension);
+	const Path firstPackagePath = Path::Combine(folder, String("first") + Package::kPackageExtension);
+	const Path secondPackagePath = Path::Combine(folder, String("second") + Package::kPackageExtension);
+	ScopeGuard unloadPackages([&]()
+	{
+		GetPackageManager().UnloadPackage(parentPackagePath);
+		GetPackageManager().UnloadPackage(firstPackagePath);
+		GetPackageManager().UnloadPackage(secondPackagePath);
+	});
+
+	PackageManager& packageManager = GetPackageManager();
+
+	const HStringTable parent = StringTable::Create();
+	const HStringTable firstSubresource = StringTable::Create();
+	const HStringTable secondSubresource = StringTable::Create();
+	const HStringTable thirdSubresource = StringTable::Create();
+
+	const auto fnCreateSortedSubresourceIdList = [&packageManager](const UUID& parentId)
+	{
+		Vector<UUID> ids = packageManager.CreateSubresourceIdList(parentId);
+		std::sort(ids.begin(), ids.end());
+		return ids;
+	};
+
+	const auto fnCreateSortedIdList = [](Vector<UUID> ids)
+	{
+		std::sort(ids.begin(), ids.end());
+		return ids;
+	};
+
+	const TShared<Package> parentPackage = Package::Create("parent");
+	parentPackage->AddResource(Path("parent"), parent);
+
+	// Subresources are found once their package is registered, whether or not the parent's package is
+	const TShared<Package> firstPackage = Package::Create("first");
+	firstPackage->AddResource(Path("first"), firstSubresource, parent.GetId());
+	firstPackage->AddResource(Path("second"), secondSubresource, parent.GetId());
+	B3D_TEST_ASSERT(packageManager.SavePackage(firstPackage, firstPackagePath, PackageManagerSavePackageOptions()) != nullptr)
+
+	const TShared<Package> secondPackage = Package::Create("second");
+	secondPackage->AddResource(Path("third"), thirdSubresource, parent.GetId());
+	B3D_TEST_ASSERT(packageManager.SavePackage(secondPackage, secondPackagePath, PackageManagerSavePackageOptions()) != nullptr)
+
+	B3D_TEST_ASSERT(fnCreateSortedSubresourceIdList(parent.GetId()) == fnCreateSortedIdList({ firstSubresource.GetId(), secondSubresource.GetId(), thirdSubresource.GetId() }))
+
+	B3D_TEST_ASSERT(packageManager.SavePackage(parentPackage, parentPackagePath, PackageManagerSavePackageOptions()) != nullptr)
+	B3D_TEST_ASSERT(fnCreateSortedSubresourceIdList(parent.GetId()).size() == 3)
+	B3D_TEST_ASSERT(packageManager.CreateSubresourceIdList(firstSubresource.GetId()).empty())
+
+	// Saving a package again replaces its subresources
+	{
+		TShared<Package> changedPackage;
+		{
+			TUnique<PackageReadLock> readLock;
+			B3D_TEST_ASSERT(packageManager.AcquireReadLock(firstPackagePath, AcquirePackageReadLockOptions(false), readLock) == AcquirePackageLockResult::Acquired)
+			if(readLock == nullptr)
+				return;
+
+			changedPackage = readLock->GetPackage()->Clone();
+		}
+
+		changedPackage->RemoveResource(Path("second"), false);
+		B3D_TEST_ASSERT(packageManager.SavePackage(changedPackage, firstPackagePath, PackageManagerSavePackageOptions()) != nullptr)
+		B3D_TEST_ASSERT(fnCreateSortedSubresourceIdList(parent.GetId()) == fnCreateSortedIdList({ firstSubresource.GetId(), thirdSubresource.GetId() }))
+	}
+
+	// Unloading a package removes its subresources, while unloading the parent's package changes nothing
+	packageManager.UnloadPackage(secondPackagePath);
+	B3D_TEST_ASSERT(fnCreateSortedSubresourceIdList(parent.GetId()) == fnCreateSortedIdList({ firstSubresource.GetId() }))
+
+	packageManager.UnloadPackage(parentPackagePath);
+	B3D_TEST_ASSERT(fnCreateSortedSubresourceIdList(parent.GetId()) == fnCreateSortedIdList({ firstSubresource.GetId() }))
+
+	packageManager.UnloadPackage(firstPackagePath);
+	B3D_TEST_ASSERT(packageManager.CreateSubresourceIdList(parent.GetId()).empty())
 }
 
 bool ImporterTestSuite::CanOpenForWriting(const Path& path)

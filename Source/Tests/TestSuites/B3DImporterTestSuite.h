@@ -55,6 +55,12 @@ namespace b3d
 		void TestPackageRemoveResourceById();
 		/** Verifies threads locking the same missing package don't wait forever for each other. */
 		void TestPackageConcurrentLockOfMissingPackage();
+		/** Verifies a resource added as a subresource keeps its parent when changed, saved and loaded again, and that packages saved before subresources existed read with no parent. */
+		void TestPackageSubresourceParent();
+		/** Verifies folders with a parent, and resources naming themselves as parent, are rejected. */
+		void TestPackageSubresourceInvalidParent();
+		/** Verifies the package manager finds a parent's subresources across registered packages, and follows packages being saved and unloaded. */
+		void TestPackageManagerSubresourceLookup();
 
 		/** Checks if a file can be opened for writing, which requires nothing else to have it open. */
 		bool CanOpenForWriting(const Path& path);

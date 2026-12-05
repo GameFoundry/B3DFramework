@@ -417,6 +417,17 @@ TShared<const PackageResourceMetaData> PackageManager::GetResourceMetaData(const
 	return nullptr;
 }
 
+Vector<UUID> PackageManager::CreateSubresourceIdList(const UUID& parentId) const
+{
+	Lock lock(mMutex);
+
+	const auto found = mSubresourceIdsByParentId.find(parentId);
+	if(found == mSubresourceIdsByParentId.end())
+		return Vector<UUID>();
+
+	return Vector<UUID>(found->second.begin(), found->second.end());
+}
+
 void PackageManager::EnumerateResourceMetaData(const Path& virtualFolderPath, const std::function<void(const Path&, const PackageResourceMetaData&)>& callback, u32 typeId)
 {
 	const Path folderPath = virtualFolderPath.GetDirectory();
@@ -638,12 +649,15 @@ void PackageManager::LoadPackageResourceInformation(Package& package, const Path
 	{
 		mResourceIdToPackageId[resourceId] = package.GetPackageId();
 
+		const TShared<const PackageResourceMetaData>& resourceMetaData = package.GetResourceMetaData(resourceId);
+		if(!B3D_ENSURE(resourceMetaData))
+			continue;
+
+		if(!resourceMetaData->ParentId.Empty())
+			mSubresourceIdsByParentId[resourceMetaData->ParentId].insert(resourceId);
+
 		if(!virtualPathPrefix.IsEmpty())
 		{
-			const TShared<const PackageResourceMetaData>& resourceMetaData = package.GetResourceMetaData(resourceId);
-			if(!B3D_ENSURE(resourceMetaData))
-				continue;
-
 			ResourcePackagePath resourcePackagePath;
 			resourcePackagePath.PhysicalPackagePath = physicalPackagePath;
 			resourcePackagePath.ResourcePathWithinPackage = resourceMetaData->Path;
@@ -675,12 +689,23 @@ void PackageManager::ClearPackageResourceInformation(Package& package, const Pat
 	{
 		mResourceIdToPackageId.erase(resourceId);
 
+		const TShared<const PackageResourceMetaData>& resourceMetaData = package.GetResourceMetaData(resourceId);
+		if(!B3D_ENSURE(resourceMetaData))
+			continue;
+
+		if(!resourceMetaData->ParentId.Empty())
+		{
+			if(const auto found = mSubresourceIdsByParentId.find(resourceMetaData->ParentId); found != mSubresourceIdsByParentId.end())
+			{
+				found->second.erase(resourceId);
+
+				if(found->second.empty())
+					mSubresourceIdsByParentId.erase(found);
+			}
+		}
+
 		if(!virtualPathPrefix.IsEmpty())
 		{
-			const TShared<const PackageResourceMetaData>& resourceMetaData = package.GetResourceMetaData(resourceId);
-			if(!B3D_ENSURE(resourceMetaData))
-				continue;
-
 			const Path& virtualResourcePath = Path::Combine(virtualPathPrefix, resourceMetaData->Path);
 			mVirtualPathToResourcePackagePath.erase(virtualResourcePath);
 		}
