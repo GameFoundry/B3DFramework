@@ -67,12 +67,13 @@ namespace b3d
 		struct InProgressLoadInformation
 		{
 			InProgressLoadInformation()
-				:LoadFinished(false)
+				: LoadFinished(false), NeedsSelfDeserialization(true)
 			{ }
 
 			ResourceLoadOptions LoadOptions;
 			TUnique<PackageReadLock> PackageReadLock;
 
+			UUID ResourceId;
 			HResource ResourceHandle;
 			Vector<HResource> DependencyResourceHandles;
 			Vector<HResource> StreamingDataResourceHandles; /**< Indexed as StreamingMetaData->StreamingDataIds. Released once assigned to the resource. */
@@ -81,7 +82,9 @@ namespace b3d
 			TShared<const StreamingMetaData> StreamingMetaData; /**< Of the resource's package entry, or null. */
 
 			u32 RemainingResourcesToLoadCount = 0;
+			u32 InternalReferenceCount = 0; /**< Number of load requests attached to this load with KeepInternalReference set. */
 			u8 LoadFinished : 1;
+			u8 NeedsSelfDeserialization : 1; /**< True if this load deserializes the resource itself, false if it only loads dependencies. */
 			SignalEvent LoadingEvent;
 		};
 
@@ -303,6 +306,12 @@ namespace b3d
 		 * This is an internal method to be shared by public Load() overloads.
 		 */
 		HResource LoadFromPackage(TUnique<PackageReadLock> packageReadLock, const UUID& resourceId, const ResourceLoadOptions& loadOptions);
+
+		/**
+		 * Returns true if making @p resourceId wait on @p dependencyId would create a cycle in @p mDependantResourceLoads.
+		 * Caller must hold @p mLoadedResourceMutex.
+		 */
+		bool WouldCreateLoadDependencyCycle(const UUID& resourceId, const UUID& dependencyId) const;
 
 		/**
 		 * Checks if the provided in-progress load has completed and finalizes the operation. Operation is deemed complete once its primary resource,

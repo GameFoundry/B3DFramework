@@ -203,6 +203,9 @@ namespace b3d
 		B3D_ENSURE_LOG(false, "Streaming data {0} isn't listed by the meta-data.", data.GetId());
 	}
 
+	Function<void(const UUID&)> UnitTestStreamingData::sOnDeserialize;
+	Function<void(const UUID&)> UnitTestStreamableResource::sOnDeserialize;
+
 	RTTIType* UnitTestStreamableResource::GetRttiStatic()
 	{
 		return UnitTestStreamableResourceRTTI::Instance();

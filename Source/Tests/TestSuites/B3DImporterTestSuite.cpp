@@ -43,6 +43,7 @@
 #include "Resources/B3DResources.h"
 #include "Resources/B3DPackage.h"
 #include "Resources/B3DPackageManager.h"
+#include "Managers/B3DResourceListenerManager.h"
 #include "Utility/B3DPersistentCache.h"
 #include "Utility/B3DScopeGuard.h"
 #include "B3DApplication.h"
@@ -1323,6 +1324,8 @@ ImporterTestSuite::ImporterTestSuite()
 	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataMissing)
 	B3D_ADD_TEST(ImporterTestSuite::TestPackageSaveWarnsWithoutStreamingMetaData)
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceLoadMissingDependency)
+	B3D_ADD_TEST(ImporterTestSuite::TestResourceLoadNoDoubleDeserialization)
+	B3D_ADD_TEST(ImporterTestSuite::TestResourceLoadCircularDependency)
 #endif
 	B3D_ADD_TEST(ImporterTestSuite::TestGpuCompress_BC6H_Psnr)
 	B3D_ADD_TEST(ImporterTestSuite::TestGpuMipmaps_BoxFilter)
@@ -3884,6 +3887,406 @@ void ImporterTestSuite::TestResourceLoadMissingDependency()
 	}
 
 	B3D_TEST_ASSERT(loadedHandle != nullptr && loadedHandle.IsLoaded(false))
+}
+
+void ImporterTestSuite::TestResourceLoadNoDoubleDeserialization()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-resource-load-dedup-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const Path depPackagePath = Path::Combine(folder, String("dep") + Package::kPackageExtension);
+	const Path resAPackagePath = Path::Combine(folder, String("resA") + Package::kPackageExtension);
+	const Path resBPackagePath = Path::Combine(folder, String("resB") + Package::kPackageExtension);
+	const Path resAPath(resAPackagePath.ToString() + "/resA");
+	const Path resBPath(resBPackagePath.ToString() + "/resB");
+
+	UUID depId;
+	UUID resAId;
+	UUID resBId;
+	ScopeGuard cleanup([&]()
+	{
+		UnitTestStreamableResource::sOnDeserialize = nullptr;
+		UnitTestStreamingData::sOnDeserialize = nullptr;
+		ResourceListenerManager::Instance().Update();
+		if(!resBId.Empty())
+			GetResources().GetOrCreateResourceHandle(resBId).Destroy();
+		if(!resAId.Empty())
+			GetResources().GetOrCreateResourceHandle(resAId).Destroy();
+		if(!depId.Empty())
+			GetResources().GetOrCreateResourceHandle(depId).Destroy();
+		GetResources().UnloadAllUnused();
+		GetPackageManager().UnloadPackage(resBPackagePath);
+		GetPackageManager().UnloadPackage(resAPackagePath);
+		GetPackageManager().UnloadPackage(depPackagePath);
+	});
+
+	const auto fnCreatePart = [](u32 byteCount, u8 value)
+	{
+		const TShared<MemoryDataStream> part = B3DMakeShared<MemoryDataStream>(byteCount);
+		memset(part->Data(), value, byteCount);
+		return part;
+	};
+
+	{
+		const HResource dep = UnitTestStreamableResource::Create({ fnCreatePart(16, 10) });
+		depId = dep.GetId();
+		B3D_TEST_ASSERT(GetResources().SaveAsSinglePackage(dep, folder, "dep"))
+
+		const HResource resA = UnitTestStreamableResource::Create({ fnCreatePart(16, 1), fnCreatePart(32, 2) });
+		resAId = resA.GetId();
+		B3DRTTICast<UnitTestStreamableResource>(resA.GetShared())->Dependency = dep;
+		B3D_TEST_ASSERT(GetResources().SaveAsSinglePackage(resA, folder, "resA"))
+
+		const HResource resB = UnitTestStreamableResource::Create({ fnCreatePart(16, 3) });
+		resBId = resB.GetId();
+		B3DRTTICast<UnitTestStreamableResource>(resB.GetShared())->Dependency = dep;
+		B3D_TEST_ASSERT(GetResources().SaveAsSinglePackage(resB, folder, "resB"))
+	}
+
+	GetResources().UnloadAllUnused();
+
+	// Collect StreamingData IDs for resA and dep
+	Vector<UUID> resAStreamingIds;
+	Vector<UUID> depStreamingIds;
+	{
+		TUnique<PackageReadLock> readLock;
+		if(GetPackageManager().AcquireReadLock(resAPackagePath, AcquirePackageReadLockOptions(), readLock) == AcquirePackageLockResult::Acquired && readLock->GetPackage() != nullptr)
+			resAStreamingIds = readLock->GetPackage()->GetResourceMetaData(resAId)->StreamingMetaData->StreamingDataIds;
+
+		readLock = nullptr;
+		if(GetPackageManager().AcquireReadLock(depPackagePath, AcquirePackageReadLockOptions(), readLock) == AcquirePackageLockResult::Acquired && readLock->GetPackage() != nullptr)
+			depStreamingIds = readLock->GetPackage()->GetResourceMetaData(depId)->StreamingMetaData->StreamingDataIds;
+	}
+
+	// Track OnResourceLoaded / OnResourceDestroyed to ensure StreamingData never trigger external events
+	Mutex eventMutex;
+	UnorderedSet<UUID> loadedEventIds;
+	UnorderedSet<UUID> destroyedEventIds;
+	HEvent loadedConn = GetResources().OnResourceLoaded.Connect([&](const HResource& handle)
+	{
+		Lock lock(eventMutex);
+		loadedEventIds.insert(handle.GetId());
+	});
+	HEvent destroyedConn = GetResources().OnResourceDestroyed.Connect([&](const UUID& id)
+	{
+		Lock lock(eventMutex);
+		destroyedEventIds.insert(id);
+	});
+	ScopeGuard disconnectEvents([&]()
+	{
+		loadedConn.Disconnect();
+		destroyedConn.Disconnect();
+	});
+
+	// 1. Concurrent async + async + sync loads of the same resource (with dependencies and StreamingData)
+	{
+		Mutex countMutex;
+		UnorderedMap<UUID, u32> resourceDeserializations;
+		UnorderedMap<UUID, u32> streamingDeserializations;
+		SignalEvent resADeserializing;
+		SignalEvent allowContinue;
+
+		UnitTestStreamableResource::sOnDeserialize = [&](const UUID& id)
+		{
+			{
+				Lock lock(countMutex);
+				resourceDeserializations[id]++;
+			}
+			if(id == resAId)
+			{
+				resADeserializing.Signal();
+				allowContinue.Wait();
+			}
+		};
+		UnitTestStreamingData::sOnDeserialize = [&](const UUID& id)
+		{
+			Lock lock(countMutex);
+			streamingDeserializations[id]++;
+		};
+
+		HResource h1 = GetResources().Load(resAPath, ResourceLoadOptions(true, true));
+		B3D_TEST_ASSERT(resADeserializing.WaitFor(std::chrono::seconds(10)))
+
+		HResource h2 = GetResources().Load(resAPath, ResourceLoadOptions(true, true));
+		HResource h3 = GetResources().Load(resAPath, ResourceLoadOptions(true, false));
+
+		// Trigger a synchronous load on another thread while the async load is in progress; it must wait and not re-deserialize
+		SignalEvent syncThreadStarted;
+		std::atomic<bool> syncLoadReturned { false };
+		HResource h4;
+		std::thread syncThread([&]()
+		{
+			syncThreadStarted.Signal();
+			h4 = GetResources().Load(resAPath, ResourceLoadOptions(false, true));
+			syncLoadReturned.store(true, std::memory_order_release);
+		});
+
+		B3D_TEST_ASSERT(syncThreadStarted.WaitFor(std::chrono::seconds(10)))
+		allowContinue.Signal();
+		syncThread.join();
+
+		h1.BlockUntilLoaded();
+		h2.BlockUntilLoaded();
+		h3.BlockUntilLoaded();
+
+		B3D_TEST_ASSERT(syncLoadReturned.load(std::memory_order_acquire))
+		B3D_TEST_ASSERT(h4 != nullptr && h4.IsLoaded(false))
+		B3D_TEST_ASSERT(h1 == h2 && h2 == h3 && h3 == h4)
+		B3D_TEST_ASSERT(resourceDeserializations[resAId] == 1)
+		B3D_TEST_ASSERT(resourceDeserializations[depId] == 1)
+
+		for(const UUID& sdId : resAStreamingIds)
+		{
+			B3D_TEST_ASSERT(streamingDeserializations[sdId] == 1)
+			B3D_TEST_ASSERT(!GetResources().IsLoaded(sdId))
+			B3D_TEST_ASSERT(loadedEventIds.find(sdId) == loadedEventIds.end())
+			B3D_TEST_ASSERT(destroyedEventIds.find(sdId) == destroyedEventIds.end())
+		}
+		for(const UUID& sdId : depStreamingIds)
+		{
+			B3D_TEST_ASSERT(streamingDeserializations[sdId] == 1)
+			B3D_TEST_ASSERT(!GetResources().IsLoaded(sdId))
+			B3D_TEST_ASSERT(loadedEventIds.find(sdId) == loadedEventIds.end())
+			B3D_TEST_ASSERT(destroyedEventIds.find(sdId) == destroyedEventIds.end())
+		}
+
+		// Verify all 4 KeepInternalReference counts were accounted for cleanly
+		h1.ReleaseInternalReference();
+		h2.ReleaseInternalReference();
+		h3.ReleaseInternalReference();
+		h4.ReleaseInternalReference();
+		h1 = nullptr;
+		h2 = nullptr;
+		h3 = nullptr;
+		h4 = nullptr;
+		ResourceListenerManager::Instance().Update();
+		GetResources().UnloadAllUnused();
+		B3D_TEST_ASSERT(!GetResources().IsLoaded(resAId))
+		GetResources().GetOrCreateResourceHandle(depId).Destroy();
+		B3D_TEST_ASSERT(!GetResources().IsLoaded(depId))
+	}
+
+	// 2. Upgrading an in-progress LoadDependencies=false load to LoadDependencies=true does not re-deserialize self or StreamingData
+	{
+		Mutex countMutex;
+		UnorderedMap<UUID, u32> resourceDeserializations;
+		UnorderedMap<UUID, u32> streamingDeserializations;
+		SignalEvent resADeserializing;
+		SignalEvent allowContinue;
+
+		UnitTestStreamableResource::sOnDeserialize = [&](const UUID& id)
+		{
+			{
+				Lock lock(countMutex);
+				resourceDeserializations[id]++;
+			}
+			if(id == resAId)
+			{
+				resADeserializing.Signal();
+				allowContinue.Wait();
+			}
+		};
+		UnitTestStreamingData::sOnDeserialize = [&](const UUID& id)
+		{
+			Lock lock(countMutex);
+			streamingDeserializations[id]++;
+		};
+
+		HResource hNoDeps = GetResources().Load(resAPath, ResourceLoadOptions(true, false));
+		B3D_TEST_ASSERT(resADeserializing.WaitFor(std::chrono::seconds(10)))
+
+		HResource hWithDeps = GetResources().Load(resAPath, ResourceLoadOptions(true, true));
+		allowContinue.Signal();
+
+		// Synchronously wait for the in-progress dependency load to finish completely before checking and unloading
+		HResource hSyncWait = GetResources().Load(resAPath, ResourceLoadOptions(false, true));
+		B3D_TEST_ASSERT(hSyncWait != nullptr && hSyncWait.IsLoaded(false))
+
+		{
+			const TShared<UnitTestStreamableResource> loadedA = B3DRTTICast<UnitTestStreamableResource>(hWithDeps.GetShared());
+			B3D_TEST_ASSERT(loadedA != nullptr && loadedA->Dependency != nullptr && loadedA->Dependency.IsLoaded(false))
+		}
+
+		B3D_TEST_ASSERT(resourceDeserializations[resAId] == 1)
+		B3D_TEST_ASSERT(resourceDeserializations[depId] == 1)
+		for(const UUID& sdId : resAStreamingIds)
+			B3D_TEST_ASSERT(streamingDeserializations[sdId] == 1)
+
+		hNoDeps = nullptr;
+		hWithDeps = nullptr;
+		hSyncWait = nullptr;
+		ResourceListenerManager::Instance().Update();
+		GetResources().UnloadAllUnused();
+		B3D_TEST_ASSERT(!GetResources().IsLoaded(resAId))
+		GetResources().GetOrCreateResourceHandle(depId).Destroy();
+		B3D_TEST_ASSERT(!GetResources().IsLoaded(depId))
+	}
+
+	// 3. Loading dependencies of an already-loaded resource does not re-deserialize self or its StreamingData
+	{
+		Mutex countMutex;
+		UnorderedMap<UUID, u32> resourceDeserializations;
+		UnorderedMap<UUID, u32> streamingDeserializations;
+
+		UnitTestStreamableResource::sOnDeserialize = [&](const UUID& id)
+		{
+			Lock lock(countMutex);
+			resourceDeserializations[id]++;
+		};
+		UnitTestStreamingData::sOnDeserialize = [&](const UUID& id)
+		{
+			Lock lock(countMutex);
+			streamingDeserializations[id]++;
+		};
+
+		HResource hNoDeps = GetResources().Load(resAPath, ResourceLoadOptions(false, false));
+		B3D_TEST_ASSERT(hNoDeps != nullptr && hNoDeps.IsLoaded(false))
+		B3D_TEST_ASSERT(resourceDeserializations[resAId] == 1)
+		B3D_TEST_ASSERT(resourceDeserializations[depId] == 0)
+
+		HResource hWithDeps = GetResources().Load(resAPath, ResourceLoadOptions(false, true));
+		B3D_TEST_ASSERT(hWithDeps != nullptr && hWithDeps.IsLoaded(false))
+		B3D_TEST_ASSERT(hWithDeps == hNoDeps)
+		B3D_TEST_ASSERT(resourceDeserializations[resAId] == 1)
+		B3D_TEST_ASSERT(resourceDeserializations[depId] == 1)
+		for(const UUID& sdId : resAStreamingIds)
+			B3D_TEST_ASSERT(streamingDeserializations[sdId] == 1)
+
+		hNoDeps = nullptr;
+		hWithDeps = nullptr;
+		ResourceListenerManager::Instance().Update();
+		GetResources().UnloadAllUnused();
+		GetResources().GetOrCreateResourceHandle(depId).Destroy();
+	}
+
+	// 4. Shared dependency across two concurrently loading resources is deserialized only once
+	{
+		Mutex countMutex;
+		UnorderedMap<UUID, u32> resourceDeserializations;
+		UnorderedMap<UUID, u32> streamingDeserializations;
+		SignalEvent depDeserializing;
+		SignalEvent allowContinue;
+
+		UnitTestStreamableResource::sOnDeserialize = [&](const UUID& id)
+		{
+			{
+				Lock lock(countMutex);
+				resourceDeserializations[id]++;
+			}
+			if(id == depId)
+			{
+				depDeserializing.Signal();
+				allowContinue.Wait();
+			}
+		};
+		UnitTestStreamingData::sOnDeserialize = [&](const UUID& id)
+		{
+			Lock lock(countMutex);
+			streamingDeserializations[id]++;
+		};
+
+		HResource hA = GetResources().Load(resAPath, ResourceLoadOptions(true, true));
+		B3D_TEST_ASSERT(depDeserializing.WaitFor(std::chrono::seconds(10)))
+
+		HResource hB = GetResources().Load(resBPath, ResourceLoadOptions(true, true));
+		allowContinue.Signal();
+
+		hA.BlockUntilLoaded();
+		hB.BlockUntilLoaded();
+
+		B3D_TEST_ASSERT(hA.IsLoaded(false) && hB.IsLoaded(false))
+		B3D_TEST_ASSERT(resourceDeserializations[resAId] == 1)
+		B3D_TEST_ASSERT(resourceDeserializations[resBId] == 1)
+		B3D_TEST_ASSERT(resourceDeserializations[depId] == 1)
+		for(const UUID& sdId : depStreamingIds)
+			B3D_TEST_ASSERT(streamingDeserializations[sdId] == 1)
+
+		hA = nullptr;
+		hB = nullptr;
+		ResourceListenerManager::Instance().Update();
+		GetResources().UnloadAllUnused();
+		GetResources().GetOrCreateResourceHandle(depId).Destroy();
+	}
+}
+
+void ImporterTestSuite::TestResourceLoadCircularDependency()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-resource-load-cycle-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const Path packageAPath = Path::Combine(folder, String("cycleA") + Package::kPackageExtension);
+	const Path packageBPath = Path::Combine(folder, String("cycleB") + Package::kPackageExtension);
+	const Path resAPath(packageAPath.ToString() + "/cycleA");
+	const Path resBPath(packageBPath.ToString() + "/cycleB");
+
+	UUID resAId;
+	UUID resBId;
+	ScopeGuard cleanup([&]()
+	{
+		UnitTestStreamableResource::sOnDeserialize = nullptr;
+		ResourceListenerManager::Instance().Update();
+		if(!resAId.Empty())
+			GetResources().GetOrCreateResourceHandle(resAId).Destroy();
+		if(!resBId.Empty())
+			GetResources().GetOrCreateResourceHandle(resBId).Destroy();
+		GetResources().UnloadAllUnused();
+		GetPackageManager().UnloadPackage(packageBPath);
+		GetPackageManager().UnloadPackage(packageAPath);
+	});
+
+	{
+		const HResource resA = UnitTestStreamableResource::Create({});
+		const HResource resB = UnitTestStreamableResource::Create({});
+		resAId = resA.GetId();
+		resBId = resB.GetId();
+
+		B3DRTTICast<UnitTestStreamableResource>(resA.GetShared())->Dependency = resB;
+		B3DRTTICast<UnitTestStreamableResource>(resB.GetShared())->Dependency = resA;
+
+		B3D_TEST_ASSERT(GetResources().SaveAsSinglePackage(resA, folder, "cycleA"))
+		B3D_TEST_ASSERT(GetResources().SaveAsSinglePackage(resB, folder, "cycleB"))
+
+		// Break the cycle before unloading so both can be unloaded cleanly
+		B3DRTTICast<UnitTestStreamableResource>(resA.GetShared())->Dependency = nullptr;
+		B3DRTTICast<UnitTestStreamableResource>(resB.GetShared())->Dependency = nullptr;
+	}
+
+	GetResources().UnloadAllUnused();
+
+	Mutex countMutex;
+	UnorderedMap<UUID, u32> resourceDeserializations;
+	UnitTestStreamableResource::sOnDeserialize = [&](const UUID& id)
+	{
+		Lock lock(countMutex);
+		resourceDeserializations[id]++;
+	};
+
+	HResource hA;
+	HResource hB;
+	std::thread threadA([&]() { hA = GetResources().Load(resAPath, ResourceLoadOptions(true, true)); });
+	std::thread threadB([&]() { hB = GetResources().Load(resBPath, ResourceLoadOptions(true, true)); });
+	threadA.join();
+	threadB.join();
+
+	hA.BlockUntilLoaded(false);
+	hB.BlockUntilLoaded(false);
+
+	B3D_TEST_ASSERT(hA.IsLoaded(false) && hB.IsLoaded(false))
+	B3D_TEST_ASSERT(resourceDeserializations[resAId] == 1)
+	B3D_TEST_ASSERT(resourceDeserializations[resBId] == 1)
+
+	// Break reference cycle before releasing handles
+	if(hA.IsLoaded(false))
+		B3DRTTICast<UnitTestStreamableResource>(hA.GetShared())->Dependency = nullptr;
+	if(hB.IsLoaded(false))
+		B3DRTTICast<UnitTestStreamableResource>(hB.GetShared())->Dependency = nullptr;
+
+	hA = nullptr;
+	hB = nullptr;
+	ResourceListenerManager::Instance().Update();
+	GetResources().UnloadAllUnused();
 }
 
 bool ImporterTestSuite::CanOpenForWriting(const Path& path)

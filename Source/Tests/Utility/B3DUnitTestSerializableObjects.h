@@ -182,6 +182,9 @@ namespace b3d
 		/** Creates the object, holding @p data. */
 		static TShared<UnitTestStreamingData> CreateShared(TShared<MemoryDataStream> data);
 
+		/** Optional test hook invoked when an instance is deserialized, with its resource ID. */
+		static Function<void(const UUID&)> sOnDeserialize;
+
 	private:
 		explicit UnitTestStreamingData(TShared<MemoryDataStream> data)
 			: StreamingData(std::move(data))
@@ -228,6 +231,10 @@ namespace b3d
 		Vector<TShared<MemoryDataStream>> Parts; /**< Not serialized. Null for parts not assigned since deserialization. */
 		u32 PartCount = 0;
 		u32 AssignedStreamingDataCount = 0;
+		HResource Dependency; /**< Optional dependency used by loading tests. */
+
+		/** Optional test hook invoked when an instance is deserialized, with its resource ID. */
+		static Function<void(const UUID&)> sOnDeserialize;
 
 	private:
 		explicit UnitTestStreamableResource(Vector<TShared<MemoryDataStream>> parts);

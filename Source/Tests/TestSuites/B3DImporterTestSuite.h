@@ -77,6 +77,10 @@ namespace b3d
 		void TestPackageSaveWarnsWithoutStreamingMetaData();
 		/** Verifies a load with dependencies completes when a dependency doesn't exist. */
 		void TestResourceLoadMissingDependency();
+		/** Verifies concurrent or overlapping loads do not deserialize a resource, dependency, or streaming data twice, and sync loads wait for in-progress async loads. */
+		void TestResourceLoadNoDoubleDeserialization();
+		/** Verifies concurrent loads of circularly dependent resources complete without deadlocking or double deserialization. */
+		void TestResourceLoadCircularDependency();
 
 		/** Checks if a file can be opened for writing, which requires nothing else to have it open. */
 		bool CanOpenForWriting(const Path& path);

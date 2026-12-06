@@ -185,6 +185,12 @@ namespace b3d
 	class UnitTestStreamingDataRTTI : public TRTTIType<UnitTestStreamingData, StreamingData, UnitTestStreamingDataRTTI>
 	{
 	public:
+		void OnOperationEnded(UnitTestStreamingData& object, RTTIOperationTypeFlags operationType, RTTIOperationContext& context) override
+		{
+			if(operationType.IsSet(RTTIOperationType::WriteBit) && UnitTestStreamingData::sOnDeserialize)
+				UnitTestStreamingData::sOnDeserialize(object.GetId());
+		}
+
 		const String& GetRttiName() override
 		{
 			static String name = "UnitTestStreamingData";
@@ -232,9 +238,16 @@ namespace b3d
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
 			B3D_RTTI_MEMBER(PartCount, 0)
+			B3D_RTTI_MEMBER(Dependency, 1)
 		B3D_RTTI_END_MEMBERS
 
 	public:
+		void OnOperationEnded(UnitTestStreamableResource& object, RTTIOperationTypeFlags operationType, RTTIOperationContext& context) override
+		{
+			if(operationType.IsSet(RTTIOperationType::WriteBit) && UnitTestStreamableResource::sOnDeserialize)
+				UnitTestStreamableResource::sOnDeserialize(object.GetId());
+		}
+
 		const String& GetRttiName() override
 		{
 			static String name = "UnitTestStreamableResource";
