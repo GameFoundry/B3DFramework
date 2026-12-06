@@ -81,6 +81,8 @@ namespace b3d
 		void TestResourceLoadNoDoubleDeserialization();
 		/** Verifies concurrent loads of circularly dependent resources complete without deadlocking or double deserialization. */
 		void TestResourceLoadCircularDependency();
+		/** Verifies reloading a resource while an expired weak handle still exists does not corrupt handle refcounts or mHandles entries. */
+		void TestResourceHandleWeakRefAfterStrongUnload();
 
 		/** Checks if a file can be opened for writing, which requires nothing else to have it open. */
 		bool CanOpenForWriting(const Path& path);

@@ -1326,6 +1326,7 @@ ImporterTestSuite::ImporterTestSuite()
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceLoadMissingDependency)
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceLoadNoDoubleDeserialization)
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceLoadCircularDependency)
+	B3D_ADD_TEST(ImporterTestSuite::TestResourceHandleWeakRefAfterStrongUnload)
 #endif
 	B3D_ADD_TEST(ImporterTestSuite::TestGpuCompress_BC6H_Psnr)
 	B3D_ADD_TEST(ImporterTestSuite::TestGpuMipmaps_BoxFilter)
@@ -4291,6 +4292,98 @@ void ImporterTestSuite::TestResourceLoadCircularDependency()
 	hB = nullptr;
 	ResourceListenerManager::Instance().Update();
 	GetResources().UnloadAllUnused();
+}
+
+void ImporterTestSuite::TestResourceHandleWeakRefAfterStrongUnload()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-weak-handle-reload-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const Path packagePath = Path::Combine(folder, String("weakRes") + Package::kPackageExtension);
+	const Path resPath(packagePath.ToString() + "/weakRes");
+
+	UUID resId;
+	ScopeGuard cleanup([&]()
+	{
+		ResourceListenerManager::Instance().Update();
+		if(!resId.Empty())
+			GetResources().GetOrCreateResourceHandle(resId).Destroy();
+		GetResources().UnloadAllUnused();
+		GetPackageManager().UnloadPackage(packagePath);
+	});
+
+	{
+		const HResource res = UnitTestStreamableResource::Create({});
+		resId = res.GetId();
+		B3D_TEST_ASSERT(GetResources().SaveAsSinglePackage(res, folder, "weakRes"))
+	}
+
+	ResourceListenerManager::Instance().Update();
+	GetResources().UnloadAllUnused();
+	B3D_TEST_ASSERT(!GetResources().IsLoaded(resId))
+
+	const ResourceLoadOptions syncNoInternalRef(false, false, false);
+
+	// Case 1: Reload while expired weak handle is alive, then drop the new strong handle BEFORE dropping the expired weak handle.
+	// Previously, GetOrCreateResourceHandle incremented StrongReferenceCount from 0->1 without incrementing WeakReferenceCount,
+	// so dropping the reloaded strong handle freed ResourceHandleData while expiredWeak still referenced it.
+	{
+		TWeakResourceHandle<Resource> expiredWeak;
+		{
+			HResource loaded = GetResources().Load(resPath, syncNoInternalRef);
+			B3D_TEST_ASSERT(loaded != nullptr && loaded.IsLoaded(false))
+			expiredWeak = loaded.GetWeak();
+			loaded = nullptr;
+			ResourceListenerManager::Instance().Update();
+		}
+
+		B3D_TEST_ASSERT(!GetResources().IsLoaded(resId))
+		B3D_TEST_ASSERT(expiredWeak.Lock() == nullptr)
+
+		{
+			HResource reloaded = GetResources().Load(resPath, syncNoInternalRef);
+			B3D_TEST_ASSERT(reloaded != nullptr && reloaded.IsLoaded(false))
+			B3D_TEST_ASSERT(reloaded.GetHandleData() != expiredWeak.GetHandleData())
+			reloaded = nullptr;
+			ResourceListenerManager::Instance().Update();
+		}
+
+		// expiredWeak must still be intact and safe to inspect/destroy
+		B3D_TEST_ASSERT(!GetResources().IsLoaded(resId))
+		B3D_TEST_ASSERT(expiredWeak.GetId() == resId)
+		B3D_TEST_ASSERT(expiredWeak.Lock() == nullptr)
+	}
+
+	// Case 2: Reload while expired weak handle is alive, then destroy the expired weak handle WHILE the reloaded handle is alive.
+	// DestroyHandleData must not erase the reloaded handle's entry from mHandles.
+	{
+		TWeakResourceHandle<Resource> expiredWeak;
+		{
+			HResource loaded = GetResources().Load(resPath, syncNoInternalRef);
+			B3D_TEST_ASSERT(loaded != nullptr && loaded.IsLoaded(false))
+			expiredWeak = loaded.GetWeak();
+			loaded = nullptr;
+			ResourceListenerManager::Instance().Update();
+		}
+
+		HResource reloaded = GetResources().Load(resPath, syncNoInternalRef);
+		B3D_TEST_ASSERT(reloaded != nullptr && reloaded.IsLoaded(false))
+		B3D_TEST_ASSERT(reloaded.GetHandleData() != expiredWeak.GetHandleData())
+
+		// Destroy expiredWeak while reloaded is still live
+		expiredWeak = nullptr;
+
+		// mHandles must still map resId to reloaded's handle data
+		HResource lookup = GetResources().GetOrCreateResourceHandle(resId);
+		B3D_TEST_ASSERT(lookup.GetHandleData() == reloaded.GetHandleData())
+		B3D_TEST_ASSERT(lookup.IsLoaded(false))
+
+		lookup = nullptr;
+		reloaded = nullptr;
+		ResourceListenerManager::Instance().Update();
+		B3D_TEST_ASSERT(!GetResources().IsLoaded(resId))
+	}
 }
 
 bool ImporterTestSuite::CanOpenForWriting(const Path& path)

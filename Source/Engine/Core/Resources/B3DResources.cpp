@@ -890,7 +890,7 @@ void Resources::DestroyHandleData(ResourceHandleData& handleData)
 {
 	Lock lock(mResourceHandleMutex);
 
-	if(const auto found = mHandles.find(handleData.Id); found != mHandles.end())
+	if(const auto found = mHandles.find(handleData.Id); found != mHandles.end() && found->second == &handleData)
 		mHandles.erase(found);
 }
 
@@ -1123,9 +1123,16 @@ HResource Resources::GetOrCreateResourceHandle(const UUID& resourceId)
 {
 	Lock handleLock(mResourceHandleMutex);
 	if(auto found = mHandles.find(resourceId); found != mHandles.end()) // Not loaded, but handle does exist
-		return TResourceHandle<Resource>(found->second);
+	{
+		if(found->second->IncrementStrongReferenceCountIfNonZero())
+		{
+			HResource handle;
+			handle.mData = found->second;
+			return handle;
+		}
+	}
 
-	// Create new handle
+	// Create new handle (also replaces any expired handle data whose strong refcount has already reached zero)
 	HResource handle(resourceId);
 	mHandles[resourceId] = handle.GetHandleData();
 
