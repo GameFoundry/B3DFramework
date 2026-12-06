@@ -4,6 +4,7 @@
 
 #include "B3DPrerequisites.h"
 #include "Resources/B3DPackage.h"
+#include "Resources/B3DStreamingData.h"
 #include "Reflection/B3DRTTIType.h"
 #include "RTTI/B3DResourceMetaDataRTTI.h"
 #include "RTTI/B3DUUIDRTTI.h"
@@ -55,6 +56,7 @@ namespace b3d
 			B3D_RTTI_MEMBER(AdditionalMetaData, 6)
 			B3D_RTTI_MEMBER(ResourceMetaData, 7)
 			B3D_RTTI_MEMBER(ParentId, 8)
+			B3D_RTTI_MEMBER(StreamingMetaData, 9)
 		B3D_RTTI_END_MEMBERS
 
 	public:

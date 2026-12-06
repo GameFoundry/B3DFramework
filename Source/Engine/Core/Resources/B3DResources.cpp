@@ -5,6 +5,8 @@
 #include "B3DApplication.h"
 #include "B3DPackage.h"
 #include "Resources/B3DResource.h"
+#include "Resources/B3DIStreamable.h"
+#include "Resources/B3DStreamingData.h"
 #include "Serialization/B3DFileSerializer.h"
 #include "FileSystem/B3DFileSystem.h"
 #include "Utility/B3DUUID.h"
@@ -218,6 +220,14 @@ HResource Resources::LoadFromPackage(TUnique<PackageReadLock> packageReadLock, c
 		inProgressLoadInformation->LoadOptions = loadOptions;
 		inProgressLoadInformation->RemainingResourcesToLoadCount = 1;
 
+		if(metaData->StreamingMetaData != nullptr)
+		{
+			inProgressLoadInformation->StreamingMetaData = metaData->StreamingMetaData;
+			inProgressLoadInformation->LoadedStreamingData.resize(metaData->StreamingMetaData->StreamingDataIds.size());
+		}
+
+		inProgressLoadInformation->RemainingStreamingPartCount = (u32)inProgressLoadInformation->LoadedStreamingData.size() + 1;
+
 		if(loadOptions.LoadDependencies)
 		{
 			const u32 dependencyCount = (u32)metaData->Dependencies.size();
@@ -255,32 +265,120 @@ HResource Resources::LoadFromPackage(TUnique<PackageReadLock> packageReadLock, c
 			if(dependencyId == resourceId)
 				continue;
 
-			HResource dependency = Load(dependencyId, dependencyLoadOptions);
-			(void)dependency;
+			const HResource dependency = Load(dependencyId, dependencyLoadOptions);
+			if(dependency != nullptr)
+				continue;
+
+			// The dependency doesn't exist, so no load of it will ever complete. Stop waiting on it, or this load never completes either.
+			Lock lock(mLoadedResourceMutex);
+			if(const auto found = mDependantResourceLoads.find(dependencyId); found != mDependantResourceLoads.end())
+			{
+				TInlineArray<TShared<InProgressLoadInformation>, 4>& dependantLoads = found->second;
+				for(auto it = dependantLoads.begin(); it != dependantLoads.end(); ++it)
+				{
+					if(*it != inProgressLoadInformation)
+						continue;
+
+					dependantLoads.erase(it);
+
+					if(B3D_ENSURE(inProgressLoadInformation->RemainingResourcesToLoadCount > 0))
+						inProgressLoadInformation->RemainingResourcesToLoadCount--;
+
+					break;
+				}
+
+				if(dependantLoads.Empty())
+					mDependantResourceLoads.erase(found);
+			}
 		}
 	}
 
-	auto fnLoadFromPackageAndFinalize = [this, inProgressLoadInformationWeak = WeakSPtr<InProgressLoadInformation>(inProgressLoadInformation), package, resourceId]()
+	// The resource's own part of the load ends once it is deserialized and all its StreamingData are loaded. Whichever of those ends last
+	// gives the StreamingData to the resource, then associates the resource with its handle and completes the part. The association waits
+	// for the StreamingData because a handle that is already loaded (the resource is loaded again, now with its dependencies) shows the new
+	// resource right away.
+	auto fnEndStreamingPart = [this, resourceId](const TShared<InProgressLoadInformation>& inProgressLoadInformation)
 	{
-		const TShared<InProgressLoadInformation> inProgressLoadInformation = inProgressLoadInformationWeak.lock();
-		if(!B3D_ENSURE(inProgressLoadInformation != nullptr))
-			return;
+		{
+			Lock lock(mLoadedResourceMutex);
+			if(B3D_ENSURE(inProgressLoadInformation->RemainingStreamingPartCount > 0))
+				inProgressLoadInformation->RemainingStreamingPartCount--;
 
-		const TShared<Resource> resource = package->DeserializeResource(resourceId);
+			if(inProgressLoadInformation->RemainingStreamingPartCount > 0)
+				return;
+		}
+
+		const TShared<Resource> resource = std::move(inProgressLoadInformation->DeserializedResource);
+		const TShared<const StreamingMetaData>& streamingMetaData = inProgressLoadInformation->StreamingMetaData;
+		if(resource != nullptr && streamingMetaData != nullptr)
+		{
+			IStreamable* const streamable = resource->AsInterface<IStreamable>();
+			if(streamable == nullptr)
+				B3D_LOG(Error, LogResources, "Cannot give resource '{0}' ({1}) its streaming data. It has streaming meta-data, but doesn't implement IStreamable.", resource->GetName(), resource->GetId());
+			else
+			{
+				const Vector<TShared<StreamingData>>& loadedStreamingData = inProgressLoadInformation->LoadedStreamingData;
+				for(u32 streamingDataIndex = 0; streamingDataIndex < (u32)loadedStreamingData.size(); ++streamingDataIndex)
+				{
+					const TShared<StreamingData>& streamingData = loadedStreamingData[streamingDataIndex];
+					if(streamingData == nullptr)
+					{
+						B3D_LOG(Error, LogResources, "Resource '{0}' ({1}) is missing part of its data. Its streaming data {2} couldn't be loaded.", resource->GetName(), resource->GetId(), streamingMetaData->StreamingDataIds[streamingDataIndex]);
+						continue;
+					}
+
+					streamable->AssignStreamingData(*streamingMetaData, *streamingData);
+				}
+			}
+		}
+
+		inProgressLoadInformation->LoadedStreamingData.clear();
 
 		{
 			Lock lock(mLoadedResourceMutex);
 			inProgressLoadInformation->ResourceHandle.AssociateResourceWithHandle(resource, resourceId);
 
-			if(B3D_ENSURE(inProgressLoadInformation->RemainingResourcesToLoadCount > 0))
-				inProgressLoadInformation->RemainingResourcesToLoadCount--;
-
 			if(resource != nullptr)
 				resource->SetHandle(inProgressLoadInformation->ResourceHandle.GetWeak());
+
+			if(B3D_ENSURE(inProgressLoadInformation->RemainingResourcesToLoadCount > 0))
+				inProgressLoadInformation->RemainingResourcesToLoadCount--;
 		}
 
 		TryFinalizeLoad(inProgressLoadInformation);
 		inProgressLoadInformation->LoadingEvent.Signal();
+	};
+
+	// StreamingData get no handles and aren't registered as loaded, so they are freed once the resource has taken their data
+	for(u32 streamingDataIndex = 0; streamingDataIndex < (u32)inProgressLoadInformation->LoadedStreamingData.size(); ++streamingDataIndex)
+	{
+		auto fnLoadStreamingData = [this, inProgressLoadInformation, streamingDataIndex, fnEndStreamingPart]()
+		{
+			const UUID& streamingDataId = inProgressLoadInformation->StreamingMetaData->StreamingDataIds[streamingDataIndex];
+			const TShared<Resource> resource = TryLoadWithoutHandle(streamingDataId);
+
+			TShared<StreamingData> streamingData = B3DRTTICast<StreamingData>(resource);
+			if(resource != nullptr && streamingData == nullptr)
+				B3D_LOG(Warning, LogResources, "Cannot load streaming data {0}. The resource with that ID isn't StreamingData.", streamingDataId);
+
+			inProgressLoadInformation->LoadedStreamingData[streamingDataIndex] = std::move(streamingData);
+			fnEndStreamingPart(inProgressLoadInformation);
+		};
+
+		if(loadOptions.AsynchronousLoad)
+			GetApplication().GetTaskScheduler().Post(SchedulerTask(fnLoadStreamingData, "Load streaming data", SchedulerTaskFlag::None, metaData->Path.GetFilename()));
+		else
+			fnLoadStreamingData();
+	}
+
+	auto fnLoadFromPackageAndFinalize = [inProgressLoadInformationWeak = WeakSPtr<InProgressLoadInformation>(inProgressLoadInformation), package, resourceId, fnEndStreamingPart]()
+	{
+		const TShared<InProgressLoadInformation> inProgressLoadInformation = inProgressLoadInformationWeak.lock();
+		if(!B3D_ENSURE(inProgressLoadInformation != nullptr))
+			return;
+
+		inProgressLoadInformation->DeserializedResource = package->DeserializeResource(resourceId);
+		fnEndStreamingPart(inProgressLoadInformation);
 	};
 
 	bool asyncLoad = loadOptions.AsynchronousLoad;
@@ -304,6 +402,23 @@ HResource Resources::LoadFromPackage(TUnique<PackageReadLock> packageReadLock, c
 	}
 
 	return resourceHandle;
+}
+
+TShared<Resource> Resources::TryLoadWithoutHandle(const UUID& resourceId)
+{
+	TUnique<PackageReadLock> packageReadLock;
+	Path packagePath;
+	if(!TryAcquirePackageLockForResourceLoad(resourceId, "Load resource without handle", packageReadLock, packagePath) || packageReadLock->GetPackage() == nullptr)
+	{
+		B3D_LOG(Warning, LogResources, "Cannot load resource. Resource with ID '{0}' doesn't exist.", resourceId);
+		return nullptr;
+	}
+
+	TShared<Resource> resource = packageReadLock->GetPackage()->DeserializeResource(resourceId);
+	if(resource == nullptr)
+		B3D_LOG(Warning, LogResources, "Cannot load resource. Resource with ID '{0}' couldn't be deserialized from package '{1}'.", resourceId, packagePath);
+
+	return resource;
 }
 
 void Resources::TryFinalizeLoad(const TShared<InProgressLoadInformation>& inProgressLoadInformation)
@@ -554,6 +669,27 @@ bool Resources::SaveAsSinglePackage(const HResource& resource, const Path& folde
 
 	const TShared<Package> package = Package::Create(name);
 	package->AddResource(name, resource);
+
+	if(IStreamable* const streamable = resource->AsInterface<IStreamable>())
+	{
+		// Keep the IDs of the StreamingData listed by the package the resource is in. Its read lock must be released before saving.
+		TShared<const StreamingMetaData> previousMetaData;
+		{
+			TUnique<PackageReadLock> previousPackageReadLock;
+			Path previousPackagePath;
+			if(TryAcquirePackageLockForResourceLoad(resource.GetId(), "Save resource", previousPackageReadLock, previousPackagePath) && previousPackageReadLock->GetPackage() != nullptr)
+			{
+				if(const TShared<const PackageResourceMetaData> previousResourceMetaData = previousPackageReadLock->GetPackage()->GetResourceMetaData(resource.GetId()))
+					previousMetaData = previousResourceMetaData->StreamingMetaData;
+			}
+		}
+
+		const CreatedStreamingData createdStreamingData = streamable->CreateStreamingData(previousMetaData);
+		package->SetStreamingMetaData(resource.GetId(), createdStreamingData.MetaData);
+
+		for(const TShared<StreamingData>& streamingData : createdStreamingData.Entries)
+			package->AddResource(Path(name + ".StreamingData/" + streamingData->GetId().ToString()), streamingData, resource.GetId());
+	}
 
 	PackageManagerSavePackageOptions packageSaveOptions;
 	packageSaveOptions.Compress = saveOptions.Compress;

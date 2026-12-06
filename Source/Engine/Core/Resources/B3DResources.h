@@ -76,6 +76,11 @@ namespace b3d
 			HResource ResourceHandle;
 			Vector<HResource> DependencyResourceHandles;
 
+			TShared<Resource> DeserializedResource; /**< Set once deserialized, until its StreamingData are assigned and it is associated with ResourceHandle. */
+			TShared<const StreamingMetaData> StreamingMetaData; /**< Of the resource's package entry, or null. */
+			Vector<TShared<StreamingData>> LoadedStreamingData; /**< Indexed as StreamingMetaData->StreamingDataIds. Null until loaded, or if it failed. */
+			u32 RemainingStreamingPartCount = 0; /**< StreamingData still loading, plus 1 until the resource is deserialized. */
+
 			u32 RemainingResourcesToLoadCount = 0;
 			u8 LoadFinished : 1;
 			SignalEvent LoadingEvent;
@@ -173,7 +178,9 @@ namespace b3d
 
 		/**
 		 * Saves a resource into its own package. The package will be created in @p folder, with @p name as the package name. There will
-		 * be a single resource in the package, also named @p name.
+		 * be a single resource in the package, also named @p name. A resource that implements IStreamable also gets its StreamingData
+		 * stored in the package, as its subresources, keeping the IDs of those listed by the package it was loaded from (see
+		 * IStreamable::CreateStreamingData()).
 		 *
 		 * @param	resource		Resource to save.
 		 * @param	folder			Absolute path to a folder in which to create the package.
@@ -291,10 +298,19 @@ namespace b3d
 		/**
 		 * Performs a load of the provided resource from the package locked by the write lock. If requested this will also trigger a load
 		 * of all dependencies of the resource. Triggers TryFinalizeLoad() when a resource or any of its dependencies complete loading.
+		 * Always loads the StreamingData its package entry lists (see IStreamable), without handles, and gives them to the resource
+		 * before its load completes.
 		 *
 		 * This is an internal method to be shared by public Load() overloads.
 		 */
 		HResource LoadFromPackage(TUnique<PackageReadLock> packageReadLock, const UUID& resourceId, const ResourceLoadOptions& loadOptions);
+
+		/**
+		 * Deserializes the resource with ID @p resourceId from the registered package that contains it, without creating a handle for it or
+		 * registering it as loaded; the caller owns the returned object. Doesn't load its dependencies. Runs on the calling thread. Returns
+		 * null and logs a warning if no registered package contains the resource or it can't be deserialized. Thread safe.
+		 */
+		TShared<Resource> TryLoadWithoutHandle(const UUID& resourceId);
 
 		/**
 		 * Checks if the provided in-progress load has completed any finalizes the operation. Operation is deemed complete once its primary resource and

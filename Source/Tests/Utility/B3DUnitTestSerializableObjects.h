@@ -3,6 +3,8 @@
 #pragma once
 #include "B3DPrerequisites.h"
 #include "Resources/B3DPackage.h"
+#include "Resources/B3DIStreamable.h"
+#include "Resources/B3DStreamingData.h"
 
 
 namespace b3d
@@ -169,6 +171,72 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class UnitTestPackageUserMetaDataRTTI;
+		static RTTIType* GetRttiStatic();
+		RTTIType* GetRtti() const override;
+	};
+
+	/** StreamingData of UnitTestStreamableResource: one of its parts. */
+	class UnitTestStreamingData : public StreamingData
+	{
+	public:
+		/** Creates the object, holding @p data. */
+		static TShared<UnitTestStreamingData> CreateShared(TShared<MemoryDataStream> data);
+
+	private:
+		explicit UnitTestStreamingData(TShared<MemoryDataStream> data)
+			: StreamingData(std::move(data))
+		{ }
+
+		/************************************************************************/
+		/* 								RTTI		                     		*/
+		/************************************************************************/
+	public:
+		friend class UnitTestStreamingDataRTTI;
+		static RTTIType* GetRttiStatic();
+		RTTIType* GetRtti() const override;
+	};
+
+	/** Streaming meta-data of UnitTestStreamableResource. */
+	class UnitTestStreamingMetaData : public StreamingMetaData
+	{
+	public:
+		/** Index of the part each StreamingData holds, by its index in StreamingDataIds. */
+		Vector<u32> PartIndices;
+
+		/************************************************************************/
+		/* 								RTTI		                     		*/
+		/************************************************************************/
+	public:
+		friend class UnitTestStreamingMetaDataRTTI;
+		static RTTIType* GetRttiStatic();
+		RTTIType* GetRtti() const override;
+	};
+
+	/** Resource whose bulk data is a list of byte parts, each stored in a UnitTestStreamingData. Only the part count is serialized. */
+	class UnitTestStreamableResource : public Resource, public IStreamable
+	{
+	public:
+		/** Creates the resource and a handle to it. */
+		static HResource Create(Vector<TShared<MemoryDataStream>> parts);
+
+		/** Creates the resource. */
+		static TShared<UnitTestStreamableResource> CreateShared(Vector<TShared<MemoryDataStream>> parts);
+
+		CreatedStreamingData CreateStreamingData(const TShared<const StreamingMetaData>& previousMetaData) override;
+		void AssignStreamingData(const StreamingMetaData& metaData, const StreamingData& data) override;
+
+		Vector<TShared<MemoryDataStream>> Parts; /**< Not serialized. Null for parts not assigned since deserialization. */
+		u32 PartCount = 0;
+		u32 AssignedStreamingDataCount = 0;
+
+	private:
+		explicit UnitTestStreamableResource(Vector<TShared<MemoryDataStream>> parts);
+
+		/************************************************************************/
+		/* 								RTTI		                     		*/
+		/************************************************************************/
+	public:
+		friend class UnitTestStreamableResourceRTTI;
 		static RTTIType* GetRttiStatic();
 		RTTIType* GetRtti() const override;
 	};

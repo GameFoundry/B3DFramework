@@ -4,6 +4,8 @@
 #include "RTTI/B3DStringRTTI.h"
 #include "FileSystem/B3DDataStream.h"
 #include "Reflection/B3DRTTIType.h"
+#include "RTTI/B3DStdRTTI.h"
+#include "RTTI/B3DStreamingDataRTTI.h"
 
 namespace b3d
 {
@@ -177,6 +179,76 @@ namespace b3d
 		TShared<IReflectable> NewRttiObject() override
 		{
 			return B3DMakeShared<UnitTestPackageUserMetaData>();
+		}
+	};
+
+	class UnitTestStreamingDataRTTI : public TRTTIType<UnitTestStreamingData, StreamingData, UnitTestStreamingDataRTTI>
+	{
+	public:
+		const String& GetRttiName() override
+		{
+			static String name = "UnitTestStreamingData";
+			return name;
+		}
+
+		u32 GetRttiId() const override
+		{
+			return TID_UnitTestStreamingData;
+		}
+
+		TShared<IReflectable> NewRttiObject() override
+		{
+			return UnitTestStreamingData::CreateShared(nullptr);
+		}
+	};
+
+	class UnitTestStreamingMetaDataRTTI : public TRTTIType<UnitTestStreamingMetaData, StreamingMetaData, UnitTestStreamingMetaDataRTTI>
+	{
+	private:
+		B3D_RTTI_BEGIN_MEMBERS
+			B3D_RTTI_MEMBER(PartIndices, 0)
+		B3D_RTTI_END_MEMBERS
+
+	public:
+		const String& GetRttiName() override
+		{
+			static String name = "UnitTestStreamingMetaData";
+			return name;
+		}
+
+		u32 GetRttiId() const override
+		{
+			return TID_UnitTestStreamingMetaData;
+		}
+
+		TShared<IReflectable> NewRttiObject() override
+		{
+			return B3DMakeShared<UnitTestStreamingMetaData>();
+		}
+	};
+
+	class UnitTestStreamableResourceRTTI : public TRTTIType<UnitTestStreamableResource, Resource, UnitTestStreamableResourceRTTI, IStreamable>
+	{
+	private:
+		B3D_RTTI_BEGIN_MEMBERS
+			B3D_RTTI_MEMBER(PartCount, 0)
+		B3D_RTTI_END_MEMBERS
+
+	public:
+		const String& GetRttiName() override
+		{
+			static String name = "UnitTestStreamableResource";
+			return name;
+		}
+
+		u32 GetRttiId() const override
+		{
+			return TID_UnitTestStreamableResource;
+		}
+
+		TShared<IReflectable> NewRttiObject() override
+		{
+			return UnitTestStreamableResource::CreateShared({});
 		}
 	};
 }

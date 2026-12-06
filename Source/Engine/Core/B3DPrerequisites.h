@@ -515,6 +515,8 @@ namespace b3d
 	class PhysicsMaterial;
 	class PhysicsMesh;
 	class AudioClip;
+	class StreamingData;
+	class StreamingMetaData;
 	class VectorPath;
 	// Scene
 	class SceneObject;
@@ -840,6 +842,12 @@ namespace b3d
 		TID_IUnitTestInterfaceA = 1303,
 		TID_IUnitTestInterfaceB = 1304,
 		TID_UnitTestPackageUserMetaData = 1305,
+		TID_StreamingData = 1306,
+		TID_StreamingMetaData = 1307,
+		TID_IStreamable = 1308,
+		TID_UnitTestStreamingData = 1309,
+		TID_UnitTestStreamingMetaData = 1310,
+		TID_UnitTestStreamableResource = 1311,
 
 		// Moved from Engine layer
 		TID_Camera = 30000,

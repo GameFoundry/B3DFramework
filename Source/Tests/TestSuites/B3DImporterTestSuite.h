@@ -65,6 +65,18 @@ namespace b3d
 		void TestPackageTrackedRejectsChanges();
 		/** Verifies the package manager refuses to save a package it tracks, and saves a clone of it. */
 		void TestPackageManagerSaveRejectsTrackedPackage();
+		/** Verifies a streamable resource saved with Resources::SaveAsSinglePackage() stores its StreamingData as subresources, and loads get them back without handles. */
+		void TestStreamingDataSaveAndLoad();
+		/** Verifies a load finds and assigns StreamingData stored in packages other than the resource's. */
+		void TestStreamingDataInOtherPackages();
+		/** Verifies re-saving a loaded streamable resource keeps the IDs of its StreamingData. */
+		void TestStreamingDataKeepsIds();
+		/** Verifies a load completes when some of the resource's StreamingData can't be found, and assigns the rest. */
+		void TestStreamingDataMissing();
+		/** Verifies saving a streamable resource without streaming meta-data logs a warning. */
+		void TestPackageSaveWarnsWithoutStreamingMetaData();
+		/** Verifies a load with dependencies completes when a dependency doesn't exist. */
+		void TestResourceLoadMissingDependency();
 
 		/** Checks if a file can be opened for writing, which requires nothing else to have it open. */
 		bool CanOpenForWriting(const Path& path);

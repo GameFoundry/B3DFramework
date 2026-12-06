@@ -4,6 +4,8 @@
 #include "RTTI/B3DPackageRTTI.h"
 #include "B3DResource.h"
 #include "B3DResources.h"
+#include "Resources/B3DIStreamable.h"
+#include "Resources/B3DStreamingData.h"
 #include "FileSystem/B3DDataStream.h"
 #include "FileSystem/B3DFileSystem.h"
 #include "Serialization/B3DBinaryCloner.h"
@@ -296,6 +298,24 @@ void Package::SetResourceMetaData(const Path& path, const TShared<PackageResourc
 		const TShared<PackageResourceMetaData> metaDataCopy = B3DRTTIClone(resourceInformation->MetaData);
 
 		metaDataCopy->AdditionalMetaData = data;
+		resourceInformation->MetaData = metaDataCopy;
+	}
+}
+
+void Package::SetStreamingMetaData(const UUID& id, const TShared<StreamingMetaData>& metaData)
+{
+	if(!ValidateNotTrackedByPackageManager("change streaming meta-data"))
+		return;
+
+	Lock lock(mMetaDataMutex);
+	ResourceInformation* const resourceInformation = GetResourceInformation(id);
+
+	if (resourceInformation)
+	{
+		// Always make a copy and user might be reading from the meta-data, and we cannot modify it in a thread safe way
+		const TShared<PackageResourceMetaData> metaDataCopy = B3DRTTIClone(resourceInformation->MetaData);
+
+		metaDataCopy->StreamingMetaData = metaData;
 		resourceInformation->MetaData = metaDataCopy;
 	}
 }
@@ -1112,6 +1132,12 @@ TResult<Vector<PackageResourceChange>> Package::Save(const TShared<DataStream>& 
 		}
 		else if (loadedResource != nullptr && (entry.second->IsLoadedResourceDirty || entry.second->SizeInDataStream == 0 || existingPackageFileStream == nullptr))
 		{
+			if(entry.second->MetaData->StreamingMetaData == nullptr && loadedResource->AsInterface<IStreamable>() != nullptr)
+			{
+				B3D_LOG(Warning, LogResources, "Saving resource {2} to package {0} ({1}) without streaming meta-data. The resource serializes without its "
+					"bulk data, and nothing lists the StreamingData that hold it (see Package::SetStreamingMetaData()).", mName, existingPackagePath, entry.second->MetaData->Id);
+			}
+
 			bool encoded;
 			if (compressionType != CompressionType::Uncompressed)
 			{

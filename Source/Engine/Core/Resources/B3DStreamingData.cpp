@@ -1,0 +1,34 @@
+//************************************* B3D Framework - Copyright 2026 Marko Pintera *************************************//
+//*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
+#include "Resources/B3DStreamingData.h"
+#include "RTTI/B3DStreamingDataRTTI.h"
+
+using namespace b3d;
+
+StreamingData::StreamingData()
+	: Resource(false)
+{ }
+
+StreamingData::StreamingData(TShared<MemoryDataStream> data)
+	: Resource(false), mData(std::move(data))
+{ }
+
+RTTIType* StreamingData::GetRttiStatic()
+{
+	return StreamingDataRTTI::Instance();
+}
+
+RTTIType* StreamingData::GetRtti() const
+{
+	return StreamingData::GetRttiStatic();
+}
+
+RTTIType* StreamingMetaData::GetRttiStatic()
+{
+	return StreamingMetaDataRTTI::Instance();
+}
+
+RTTIType* StreamingMetaData::GetRtti() const
+{
+	return StreamingMetaData::GetRttiStatic();
+}

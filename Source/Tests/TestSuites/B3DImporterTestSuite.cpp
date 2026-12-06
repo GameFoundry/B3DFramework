@@ -1317,6 +1317,12 @@ ImporterTestSuite::ImporterTestSuite()
 	B3D_ADD_TEST(ImporterTestSuite::TestPackageManagerSubresourceLookup)
 	B3D_ADD_TEST(ImporterTestSuite::TestPackageTrackedRejectsChanges)
 	B3D_ADD_TEST(ImporterTestSuite::TestPackageManagerSaveRejectsTrackedPackage)
+	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataSaveAndLoad)
+	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataInOtherPackages)
+	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataKeepsIds)
+	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataMissing)
+	B3D_ADD_TEST(ImporterTestSuite::TestPackageSaveWarnsWithoutStreamingMetaData)
+	B3D_ADD_TEST(ImporterTestSuite::TestResourceLoadMissingDependency)
 #endif
 	B3D_ADD_TEST(ImporterTestSuite::TestGpuCompress_BC6H_Psnr)
 	B3D_ADD_TEST(ImporterTestSuite::TestGpuMipmaps_BoxFilter)
@@ -3447,6 +3453,7 @@ void ImporterTestSuite::TestPackageTrackedRejectsChanges()
 		logScope.ExpectError("Cannot remove a resource");
 		logScope.ExpectError("Cannot change a resource in");
 		logScope.ExpectError("Cannot change a resource path");
+		logScope.ExpectError("Cannot change streaming meta-data");
 
 		package->SetPackageId(UUIDGenerator::GenerateRandom());
 		package->AddResource(Path("other"), StringTable::Create());
@@ -3454,7 +3461,10 @@ void ImporterTestSuite::TestPackageTrackedRejectsChanges()
 		package->RemoveResource(table.GetId(), false);
 		package->SetResource(table.GetShared(), true);
 		B3D_TEST_ASSERT(!package->SetResourcePath(tablePath, Path("renamed"), false))
+		package->SetStreamingMetaData(table.GetId(), B3DMakeShared<UnitTestStreamingMetaData>());
 	}
+
+	B3D_TEST_ASSERT(package->GetResourceMetaData(tablePath)->StreamingMetaData == nullptr)
 
 	B3D_TEST_ASSERT(package->GetPackageId() == packageId)
 	B3D_TEST_ASSERT(package->GetResourceCount() == 1)
@@ -3522,6 +3532,358 @@ void ImporterTestSuite::TestPackageManagerSaveRejectsTrackedPackage()
 	TUnique<PackageReadLock> readLock;
 	B3D_TEST_ASSERT(packageManager.AcquireReadLock(packagePath, AcquirePackageReadLockOptions(false), readLock) == AcquirePackageLockResult::Acquired)
 	B3D_TEST_ASSERT(readLock != nullptr && readLock->GetPackage() == clonedPackage && clonedPackage->GetResourceCount() == 2)
+}
+
+void ImporterTestSuite::TestStreamingDataSaveAndLoad()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-streaming-data-save-load-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const String name = "streamable";
+	const Path packagePath = Path::Combine(folder, name + Package::kPackageExtension);
+	const Path resourcePath(packagePath.ToString() + "/" + name);
+	ScopeGuard unloadPackage([&packagePath]()
+	{
+		GetResources().UnloadAllUnused();
+		GetPackageManager().UnloadPackage(packagePath);
+	});
+
+	const auto fnCreatePart = [](u32 byteCount, u8 seed)
+	{
+		const TShared<MemoryDataStream> part = B3DMakeShared<MemoryDataStream>(byteCount);
+		for(u32 byteIndex = 0; byteIndex < byteCount; ++byteIndex)
+			part->Data()[byteIndex] = (u8)(seed + byteIndex * 7);
+
+		return part;
+	};
+
+	// One part larger than 64 KiB, so it spans more than one read of the package file
+	const Vector<TShared<MemoryDataStream>> parts = { fnCreatePart(16, 1), fnCreatePart(100 * 1024, 2), fnCreatePart(1, 3) };
+
+	UUID resourceId;
+	{
+		const HResource resource = UnitTestStreamableResource::Create(parts);
+		resourceId = resource.GetId();
+
+		B3D_TEST_ASSERT(GetResources().SaveAsSinglePackage(resource, folder, name, ResourceSaveOptions(true, true)))
+	}
+
+	GetResources().UnloadAllUnused();
+
+	// The StreamingData are uncompressed subresources of the resource, which the resource's entry lists
+	Vector<UUID> streamingDataIds;
+	{
+		TUnique<PackageReadLock> packageReadLock;
+		B3D_TEST_ASSERT(GetPackageManager().AcquireReadLock(packagePath, AcquirePackageReadLockOptions(), packageReadLock) == AcquirePackageLockResult::Acquired)
+		if(packageReadLock == nullptr || packageReadLock->GetPackage() == nullptr)
+			return;
+
+		const TShared<Package>& package = packageReadLock->GetPackage();
+		const TShared<const PackageResourceMetaData> resourceMetaData = package->GetResourceMetaData(resourceId);
+		B3D_TEST_ASSERT(resourceMetaData != nullptr && resourceMetaData->StreamingMetaData != nullptr)
+		if(resourceMetaData == nullptr || resourceMetaData->StreamingMetaData == nullptr)
+			return;
+
+		streamingDataIds = resourceMetaData->StreamingMetaData->StreamingDataIds;
+		B3D_TEST_ASSERT(streamingDataIds.size() == parts.size())
+		B3D_TEST_ASSERT(package->GetResourceCount() == (u32)parts.size() + 1)
+
+		for(const UUID& streamingDataId : streamingDataIds)
+		{
+			const TShared<const PackageResourceMetaData> streamingDataMetaData = package->GetResourceMetaData(streamingDataId);
+			B3D_TEST_ASSERT(streamingDataMetaData != nullptr)
+			if(streamingDataMetaData == nullptr)
+				continue;
+
+			B3D_TEST_ASSERT(streamingDataMetaData->ParentId == resourceId)
+			B3D_TEST_ASSERT(streamingDataMetaData->Path == Path(name + ".StreamingData/" + streamingDataId.ToString()))
+			B3D_TEST_ASSERT(streamingDataMetaData->CompressionType == CompressionType::Uncompressed)
+		}
+	}
+
+	const auto fnTestLoad = [&](const ResourceLoadOptions& loadOptions)
+	{
+		HResource loadedHandle = GetResources().Load(resourcePath, loadOptions);
+		B3D_TEST_ASSERT(loadedHandle != nullptr)
+		if(loadedHandle == nullptr)
+			return;
+
+		loadedHandle.BlockUntilLoaded();
+
+		const TShared<UnitTestStreamableResource> loadedResource = B3DRTTICast<UnitTestStreamableResource>(loadedHandle.GetShared());
+		B3D_TEST_ASSERT(loadedResource != nullptr)
+		if(loadedResource == nullptr)
+			return;
+
+		B3D_TEST_ASSERT(loadedResource->AssignedStreamingDataCount == (u32)parts.size())
+		B3D_TEST_ASSERT(loadedResource->Parts.size() == parts.size())
+		for(u32 partIndex = 0; partIndex < (u32)loadedResource->Parts.size() && partIndex < (u32)parts.size(); ++partIndex)
+		{
+			const TShared<MemoryDataStream>& loadedPart = loadedResource->Parts[partIndex];
+			B3D_TEST_ASSERT(loadedPart != nullptr && loadedPart->Size() == parts[partIndex]->Size())
+			if(loadedPart != nullptr && loadedPart->Size() == parts[partIndex]->Size())
+				B3D_TEST_ASSERT(memcmp(loadedPart->Data(), parts[partIndex]->Data(), loadedPart->Size()) == 0)
+		}
+
+		// StreamingData get no handles, and aren't kept loaded
+		for(const UUID& streamingDataId : streamingDataIds)
+			B3D_TEST_ASSERT(!GetResources().IsLoaded(streamingDataId))
+
+		loadedHandle = nullptr;
+		GetResources().UnloadAllUnused();
+	};
+
+	fnTestLoad(ResourceLoadOptions(true));
+	fnTestLoad(ResourceLoadOptions(false));
+	fnTestLoad(ResourceLoadOptions(true, false));
+}
+
+void ImporterTestSuite::TestStreamingDataInOtherPackages()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-streaming-data-other-packages-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const Path resourcePackagePath = Path::Combine(folder, String("resource") + Package::kPackageExtension);
+	const Path firstPackagePath = Path::Combine(folder, String("first") + Package::kPackageExtension);
+	const Path secondPackagePath = Path::Combine(folder, String("second") + Package::kPackageExtension);
+	ScopeGuard unloadPackages([&]()
+	{
+		GetResources().UnloadAllUnused();
+		GetPackageManager().UnloadPackage(resourcePackagePath);
+		GetPackageManager().UnloadPackage(firstPackagePath);
+		GetPackageManager().UnloadPackage(secondPackagePath);
+	});
+
+	PackageManager& packageManager = GetPackageManager();
+
+	const auto fnCreatePart = [](u32 byteCount, u8 value)
+	{
+		const TShared<MemoryDataStream> part = B3DMakeShared<MemoryDataStream>(byteCount);
+		memset(part->Data(), value, byteCount);
+		return part;
+	};
+
+	{
+		const HResource resource = UnitTestStreamableResource::Create({ fnCreatePart(32, 1), fnCreatePart(64, 2) });
+		IStreamable* const streamable = resource->AsInterface<IStreamable>();
+		B3D_TEST_ASSERT(streamable != nullptr)
+		if(streamable == nullptr)
+			return;
+
+		const CreatedStreamingData createdStreamingData = streamable->CreateStreamingData(nullptr);
+		B3D_TEST_ASSERT(createdStreamingData.Entries.size() == 2)
+		if(createdStreamingData.Entries.size() != 2)
+			return;
+
+		const TShared<Package> resourcePackage = Package::Create("resource");
+		resourcePackage->AddResource(Path("resource"), resource);
+		resourcePackage->SetStreamingMetaData(resource.GetId(), createdStreamingData.MetaData);
+		B3D_TEST_ASSERT(packageManager.SavePackage(resourcePackage, resourcePackagePath, PackageManagerSavePackageOptions()) != nullptr)
+
+		const TShared<Package> firstPackage = Package::Create("first");
+		firstPackage->AddResource(Path("data"), createdStreamingData.Entries[0], resource.GetId());
+		B3D_TEST_ASSERT(packageManager.SavePackage(firstPackage, firstPackagePath, PackageManagerSavePackageOptions()) != nullptr)
+
+		const TShared<Package> secondPackage = Package::Create("second");
+		secondPackage->AddResource(Path("data"), createdStreamingData.Entries[1], resource.GetId());
+		B3D_TEST_ASSERT(packageManager.SavePackage(secondPackage, secondPackagePath, PackageManagerSavePackageOptions()) != nullptr)
+	}
+
+	GetResources().UnloadAllUnused();
+
+	const HResource loadedHandle = GetResources().Load(Path(resourcePackagePath.ToString() + "/resource"), ResourceLoadOptions(false));
+	B3D_TEST_ASSERT(loadedHandle != nullptr && loadedHandle.IsLoaded(false))
+	if(loadedHandle == nullptr || !loadedHandle.IsLoaded(false))
+		return;
+
+	const TShared<UnitTestStreamableResource> loadedResource = B3DRTTICast<UnitTestStreamableResource>(loadedHandle.GetShared());
+	B3D_TEST_ASSERT(loadedResource != nullptr && loadedResource->AssignedStreamingDataCount == 2 && loadedResource->Parts.size() == 2)
+	if(loadedResource == nullptr || loadedResource->Parts.size() != 2)
+		return;
+
+	B3D_TEST_ASSERT(loadedResource->Parts[0] != nullptr && loadedResource->Parts[0]->Size() == 32 && loadedResource->Parts[0]->Data()[31] == 1)
+	B3D_TEST_ASSERT(loadedResource->Parts[1] != nullptr && loadedResource->Parts[1]->Size() == 64 && loadedResource->Parts[1]->Data()[63] == 2)
+}
+
+void ImporterTestSuite::TestStreamingDataKeepsIds()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-streaming-data-keeps-ids-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const String name = "streamable";
+	const Path packagePath = Path::Combine(folder, name + Package::kPackageExtension);
+	const Path resourcePath(packagePath.ToString() + "/" + name);
+	ScopeGuard unloadPackage([&packagePath]()
+	{
+		GetResources().UnloadAllUnused();
+		GetPackageManager().UnloadPackage(packagePath);
+	});
+
+	const auto fnCreateStreamingDataIdList = [&packagePath](const UUID& resourceId)
+	{
+		TUnique<PackageReadLock> packageReadLock;
+		GetPackageManager().AcquireReadLock(packagePath, AcquirePackageReadLockOptions(), packageReadLock);
+		if(packageReadLock == nullptr || packageReadLock->GetPackage() == nullptr)
+			return Vector<UUID>();
+
+		const TShared<const PackageResourceMetaData> resourceMetaData = packageReadLock->GetPackage()->GetResourceMetaData(resourceId);
+		if(resourceMetaData == nullptr || resourceMetaData->StreamingMetaData == nullptr)
+			return Vector<UUID>();
+
+		return resourceMetaData->StreamingMetaData->StreamingDataIds;
+	};
+
+	const TShared<MemoryDataStream> firstPart = B3DMakeShared<MemoryDataStream>(8);
+	const TShared<MemoryDataStream> secondPart = B3DMakeShared<MemoryDataStream>(8);
+	memset(firstPart->Data(), 1, 8);
+	memset(secondPart->Data(), 2, 8);
+
+	UUID resourceId;
+	{
+		const HResource resource = UnitTestStreamableResource::Create({ firstPart, secondPart });
+		resourceId = resource.GetId();
+		B3D_TEST_ASSERT(GetResources().SaveAsSinglePackage(resource, folder, name))
+	}
+
+	GetResources().UnloadAllUnused();
+
+	const Vector<UUID> savedIds = fnCreateStreamingDataIdList(resourceId);
+	B3D_TEST_ASSERT(savedIds.size() == 2)
+
+	// The loaded resource, saved again, keeps the IDs its package lists
+	HResource loadedHandle = GetResources().Load(resourcePath, ResourceLoadOptions(false));
+	B3D_TEST_ASSERT(loadedHandle != nullptr && loadedHandle.IsLoaded(false))
+	if(loadedHandle == nullptr || !loadedHandle.IsLoaded(false))
+		return;
+
+	B3D_TEST_ASSERT(GetResources().SaveAsSinglePackage(loadedHandle, folder, name))
+	B3D_TEST_ASSERT(fnCreateStreamingDataIdList(resourceId) == savedIds)
+
+	loadedHandle = nullptr;
+	GetResources().UnloadAllUnused();
+
+	// And the saved data still loads
+	const HResource reloadedHandle = GetResources().Load(resourcePath, ResourceLoadOptions(false));
+	const TShared<UnitTestStreamableResource> reloadedResource = reloadedHandle != nullptr ? B3DRTTICast<UnitTestStreamableResource>(reloadedHandle.GetShared()) : nullptr;
+	B3D_TEST_ASSERT(reloadedResource != nullptr && reloadedResource->AssignedStreamingDataCount == 2)
+}
+
+void ImporterTestSuite::TestStreamingDataMissing()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-streaming-data-missing-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const Path packagePath = Path::Combine(folder, String("resource") + Package::kPackageExtension);
+	ScopeGuard unloadPackage([&packagePath]()
+	{
+		GetResources().UnloadAllUnused();
+		GetPackageManager().UnloadPackage(packagePath);
+	});
+
+	const TShared<MemoryDataStream> firstPart = B3DMakeShared<MemoryDataStream>(8);
+	const TShared<MemoryDataStream> secondPart = B3DMakeShared<MemoryDataStream>(8);
+	memset(firstPart->Data(), 1, 8);
+	memset(secondPart->Data(), 2, 8);
+
+	// Only the first StreamingData is stored anywhere
+	{
+		const HResource resource = UnitTestStreamableResource::Create({ firstPart, secondPart });
+		const CreatedStreamingData createdStreamingData = resource->AsInterface<IStreamable>()->CreateStreamingData(nullptr);
+
+		const TShared<Package> package = Package::Create("resource");
+		package->AddResource(Path("resource"), resource);
+		package->SetStreamingMetaData(resource.GetId(), createdStreamingData.MetaData);
+		package->AddResource(Path("data"), createdStreamingData.Entries[0], resource.GetId());
+		B3D_TEST_ASSERT(GetPackageManager().SavePackage(package, packagePath, PackageManagerSavePackageOptions()) != nullptr)
+	}
+
+	GetResources().UnloadAllUnused();
+
+	HResource loadedHandle;
+	{
+		LoggingScope logScope(*this);
+		logScope.ExpectWarning("doesn't exist");
+		logScope.ExpectError("is missing part of its data");
+
+		loadedHandle = GetResources().Load(Path(packagePath.ToString() + "/resource"), ResourceLoadOptions(false));
+	}
+
+	B3D_TEST_ASSERT(loadedHandle != nullptr && loadedHandle.IsLoaded(false))
+	if(loadedHandle == nullptr || !loadedHandle.IsLoaded(false))
+		return;
+
+	const TShared<UnitTestStreamableResource> loadedResource = B3DRTTICast<UnitTestStreamableResource>(loadedHandle.GetShared());
+	B3D_TEST_ASSERT(loadedResource != nullptr && loadedResource->AssignedStreamingDataCount == 1 && loadedResource->Parts.size() == 2)
+	if(loadedResource == nullptr || loadedResource->Parts.size() != 2)
+		return;
+
+	B3D_TEST_ASSERT(loadedResource->Parts[0] != nullptr && loadedResource->Parts[0]->Data()[0] == 1)
+	B3D_TEST_ASSERT(loadedResource->Parts[1] == nullptr)
+}
+
+void ImporterTestSuite::TestPackageSaveWarnsWithoutStreamingMetaData()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-streaming-data-no-meta-data-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const Path packagePath = Path::Combine(folder, String("resource") + Package::kPackageExtension);
+	ScopeGuard unloadPackage([&packagePath]() { GetPackageManager().UnloadPackage(packagePath); });
+
+	const TShared<MemoryDataStream> part = B3DMakeShared<MemoryDataStream>(8);
+	memset(part->Data(), 1, 8);
+
+	const HResource resource = UnitTestStreamableResource::Create({ part });
+
+	const TShared<Package> package = Package::Create("resource");
+	package->AddResource(Path("resource"), resource);
+
+	LoggingScope logScope(*this);
+	logScope.ExpectWarning("without streaming meta-data");
+
+	B3D_TEST_ASSERT(GetPackageManager().SavePackage(package, packagePath, PackageManagerSavePackageOptions()) != nullptr)
+}
+
+void ImporterTestSuite::TestResourceLoadMissingDependency()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-resource-missing-dependency-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const String name = "sprite";
+	const Path packagePath = Path::Combine(folder, name + Package::kPackageExtension);
+	ScopeGuard unloadPackage([&packagePath]()
+	{
+		GetResources().UnloadAllUnused();
+		GetPackageManager().UnloadPackage(packagePath);
+	});
+
+	// The sprite is saved, its texture never is
+	{
+		const HTexture texture = GetImporter().Import<Texture>(mImagePath, TextureImportOptions::Create());
+		B3D_TEST_ASSERT(texture != nullptr)
+		if(texture == nullptr)
+			return;
+
+		const HSpriteTexture sprite = SpriteTexture::Create(texture);
+		B3D_TEST_ASSERT(GetResources().SaveAsSinglePackage(sprite, folder, name))
+	}
+
+	GetResources().UnloadAllUnused();
+
+	HResource loadedHandle;
+	{
+		LoggingScope logScope(*this);
+		logScope.ExpectWarning("doesn't exist");
+
+		loadedHandle = GetResources().Load(Path(packagePath.ToString() + "/" + name), ResourceLoadOptions(false));
+	}
+
+	B3D_TEST_ASSERT(loadedHandle != nullptr && loadedHandle.IsLoaded(false))
 }
 
 bool ImporterTestSuite::CanOpenForWriting(const Path& path)

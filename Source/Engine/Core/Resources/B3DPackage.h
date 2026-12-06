@@ -70,6 +70,8 @@ namespace b3d
 		B3D_SCRIPT_EXPORT()
 		TShared<ResourceMetaData> ResourceMetaData; /**< Meta-data that is inherited from the Resource object. */
 
+		TShared<StreamingMetaData> StreamingMetaData; /**< If set, lists the StreamingData that hold the resource's bulk data (see IStreamable). */
+
 		/************************************************************************/
 		/* 								SERIALIZATION                      		*/
 		/************************************************************************/
@@ -311,6 +313,12 @@ namespace b3d
 		/** Assigns additional meta-data for the resource at the specified path. Paths are case sensitive. */
 		void SetResourceMetaData(const Path& path, const TShared<PackageResourceUserMetaData>& data);
 
+		/**
+		 * Sets the meta-data that lists the StreamingData of the resource with ID @p id (see IStreamable::CreateStreamingData()). The
+		 * StreamingData are stored separately, as subresources of the resource. Null clears it.
+		 */
+		void SetStreamingMetaData(const UUID& id, const TShared<StreamingMetaData>& metaData);
+
 		/** Check if the resource is unloaded, loaded or in progress of being loaded. */
 		PackageResourceLoadState GetResourceLoadState(const UUID& id) const;
 
@@ -490,7 +498,8 @@ namespace b3d
 
 		/**
 		 * Marks the package as tracked by the package manager. A tracked package rejects changes to its ID, to its list of resources, to
-		 * their paths and to the resources themselves. Instead you are expected to clone the package and then modify the clone.
+		 * their paths, to the resources themselves and to their streaming meta-data. Instead you are expected to clone the package and
+		 * then modify the clone.
 		 */
 		void SetIsTrackedByPackageManager(bool isTracked) { mIsTrackedByPackageManager = isTracked; }
 
