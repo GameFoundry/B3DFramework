@@ -208,9 +208,51 @@ namespace b3d
 		void ReportIfNotLoaded() const;
 	};
 
-	/**	Implementation of ResourceHandle for weak handles. Weak handles do no reference counting. */
+	/**	Implementation of ResourceHandle for weak handles. Weak handles do not keep the resource alive, only the handle data. */
 	class B3D_EXPORT WeakResourceHandle : public ResourceHandle
 	{
+	public:
+		WeakResourceHandle() = default;
+
+		WeakResourceHandle(const WeakResourceHandle& other)
+		{
+			other.IncrementWeakReferenceCount();
+			mData = other.mData;
+		}
+
+		WeakResourceHandle(WeakResourceHandle&& other) noexcept
+		{
+			mData = std::exchange(other.mData, nullptr);
+		}
+
+		~WeakResourceHandle() override
+		{
+			DecrementWeakReferenceCount();
+		}
+
+		WeakResourceHandle& operator=(const WeakResourceHandle& rhs)
+		{
+			if(this != &rhs)
+			{
+				rhs.IncrementWeakReferenceCount();
+				ResourceHandleData* const oldData = std::exchange(mData, rhs.mData);
+				if(oldData != nullptr)
+					oldData->DecrementWeakReferenceCount();
+			}
+			return *this;
+		}
+
+		WeakResourceHandle& operator=(WeakResourceHandle&& rhs) noexcept
+		{
+			if(this != &rhs)
+			{
+				ResourceHandleData* const oldData = std::exchange(mData, std::exchange(rhs.mData, nullptr));
+				if(oldData != nullptr)
+					oldData->DecrementWeakReferenceCount();
+			}
+			return *this;
+		}
+
 	protected:
 		void IncrementReferenceCount() const { IncrementWeakReferenceCount(); }
 		void DecrementReferenceCount() const { DecrementWeakReferenceCount(); }
@@ -227,6 +269,48 @@ namespace b3d
 	/**	Implementation of ResourceHandle for strong (non-weak) handles. */
 	class B3D_EXPORT StrongResourceHandle : public ResourceHandle
 	{
+	public:
+		StrongResourceHandle() = default;
+
+		StrongResourceHandle(const StrongResourceHandle& other)
+		{
+			other.IncrementStrongReferenceCount();
+			mData = other.mData;
+		}
+
+		StrongResourceHandle(StrongResourceHandle&& other) noexcept
+		{
+			mData = std::exchange(other.mData, nullptr);
+		}
+
+		~StrongResourceHandle() override
+		{
+			DecrementStrongReferenceCount();
+		}
+
+		StrongResourceHandle& operator=(const StrongResourceHandle& rhs)
+		{
+			if(this != &rhs)
+			{
+				rhs.IncrementStrongReferenceCount();
+				ResourceHandleData* const oldData = std::exchange(mData, rhs.mData);
+				if(oldData != nullptr)
+					oldData->DecrementStrongReferenceCount();
+			}
+			return *this;
+		}
+
+		StrongResourceHandle& operator=(StrongResourceHandle&& rhs) noexcept
+		{
+			if(this != &rhs)
+			{
+				ResourceHandleData* const oldData = std::exchange(mData, std::exchange(rhs.mData, nullptr));
+				if(oldData != nullptr)
+					oldData->DecrementStrongReferenceCount();
+			}
+			return *this;
+		}
+
 	protected:
 		void IncrementReferenceCount() const { IncrementStrongReferenceCount(); }
 		void DecrementReferenceCount() const { DecrementStrongReferenceCount(); }
@@ -279,10 +363,7 @@ namespace b3d
 			this->mData = std::exchange(other.mData, nullptr);
 		}
 
-		~TResourceHandle()
-		{
-			this->DecrementReferenceCount();
-		}
+		~TResourceHandle() override = default;
 
 		/**	Converts a specific handle to generic Resource handle. */
 		operator TResourceHandle<Resource, IsWeakHandle>()

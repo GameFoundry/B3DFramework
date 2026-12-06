@@ -4063,7 +4063,6 @@ void ImporterTestSuite::TestResourceLoadNoDoubleDeserialization()
 		ResourceListenerManager::Instance().Update();
 		GetResources().UnloadAllUnused();
 		B3D_TEST_ASSERT(!GetResources().IsLoaded(resAId))
-		GetResources().GetOrCreateResourceHandle(depId).Destroy();
 		B3D_TEST_ASSERT(!GetResources().IsLoaded(depId))
 	}
 
@@ -4117,9 +4116,9 @@ void ImporterTestSuite::TestResourceLoadNoDoubleDeserialization()
 		hWithDeps = nullptr;
 		hSyncWait = nullptr;
 		ResourceListenerManager::Instance().Update();
-		GetResources().UnloadAllUnused();
+		GetResources().UnloadAllUnused(); // Unloads resA (releasing resA->Dependency)
+		GetResources().UnloadAllUnused(); // Unloads dep now that resA is gone
 		B3D_TEST_ASSERT(!GetResources().IsLoaded(resAId))
-		GetResources().GetOrCreateResourceHandle(depId).Destroy();
 		B3D_TEST_ASSERT(!GetResources().IsLoaded(depId))
 	}
 
@@ -4157,7 +4156,9 @@ void ImporterTestSuite::TestResourceLoadNoDoubleDeserialization()
 		hWithDeps = nullptr;
 		ResourceListenerManager::Instance().Update();
 		GetResources().UnloadAllUnused();
-		GetResources().GetOrCreateResourceHandle(depId).Destroy();
+		GetResources().UnloadAllUnused();
+		B3D_TEST_ASSERT(!GetResources().IsLoaded(resAId))
+		B3D_TEST_ASSERT(!GetResources().IsLoaded(depId))
 	}
 
 	// 4. Shared dependency across two concurrently loading resources is deserialized only once
@@ -4206,7 +4207,10 @@ void ImporterTestSuite::TestResourceLoadNoDoubleDeserialization()
 		hB = nullptr;
 		ResourceListenerManager::Instance().Update();
 		GetResources().UnloadAllUnused();
-		GetResources().GetOrCreateResourceHandle(depId).Destroy();
+		GetResources().UnloadAllUnused();
+		B3D_TEST_ASSERT(!GetResources().IsLoaded(resAId))
+		B3D_TEST_ASSERT(!GetResources().IsLoaded(resBId))
+		B3D_TEST_ASSERT(!GetResources().IsLoaded(depId))
 	}
 }
 
