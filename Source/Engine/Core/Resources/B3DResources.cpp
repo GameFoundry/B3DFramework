@@ -111,6 +111,9 @@ HResource Resources::Load(const UUID& resourceId, const ResourceLoadOptions& loa
 	Function<TOptional<HResource>(bool)> fnTryGetLoadedResource = [this, &resourceId, &loadOptions](bool allowUnloadedDependencies) -> TOptional<HResource>
 	{
 		Lock lock(mLoadedResourceMutex);
+		if(mInProgressDestroys.find(resourceId) != mInProgressDestroys.end())
+			return {};
+
 		if(auto found = mLoadedResourceInformation.find(resourceId); found != mLoadedResourceInformation.end())
 		{
 			LoadedResourceInformation* const loadedResourceInformation = found->second.get();
@@ -251,6 +254,23 @@ HResource Resources::LoadFromPackage(TUnique<PackageReadLock> packageReadLock, c
 	bool needsSelfDeserialization = true;
 	{
 		Lock lock(mLoadedResourceMutex);
+
+		// Wait for any pending or in-progress destroy of this resource to finish before loading
+		mDestroyCompletedCondition.Wait(lock, [this, &resourceId]()
+		{
+			if(mInProgressDestroys.find(resourceId) != mInProgressDestroys.end())
+				return false;
+
+			// A handle's last strong reference may have just dropped before its Destroy() enters mLoadedResourceMutex, in which case
+			// the UUID won't be in mInProgressDestroys yet.
+			if(const auto found = mLoadedResourceInformation.find(resourceId); found != mLoadedResourceInformation.end())
+			{
+				if(found->second->ResourceHandle.mData != nullptr && found->second->ResourceHandle.mData->StrongReferenceCount.load(std::memory_order_acquire) == 0)
+					return false;
+			}
+
+			return true;
+		});
 
 		// Is the resource and (optionally) its dependencies already loaded?
 		bool isAlreadyLoaded = false;
@@ -713,8 +733,9 @@ void Resources::UnloadAllUnused()
 		{
 			const LoadedResourceInformation& loadedResourceInformation = *it->second;
 
-			const std::uint32_t referenceCount = loadedResourceInformation.ResourceHandle.mData->StrongReferenceCount.load(std::memory_order_relaxed);
-			B3D_ASSERT(referenceCount > 0); // No references but kept in loaded resource map?
+			const std::uint32_t referenceCount = loadedResourceInformation.ResourceHandle.mData->StrongReferenceCount.load(std::memory_order_acquire);
+			if(referenceCount == 0) // Already being destroyed on another thread
+				continue;
 
 			if(referenceCount == loadedResourceInformation.InternalReferenceCount) // Only internal references exist, free it
 				resourcesToUnload.push_back(loadedResourceInformation.ResourceHandle.Lock());
@@ -761,7 +782,46 @@ void Resources::UnloadAll()
 
 void Resources::Destroy(ResourceHandleData& handleData)
 {
-	const UUID& resourceId = handleData.Id;
+	const UUID resourceId = handleData.Id;
+
+	// Wait for any in-progress loads or another in-progress destroy for this resource before tearing it down
+	{
+		FrameAllocatorScope frameScope;
+		while(true)
+		{
+			FrameVector<TShared<InProgressLoadInformation>> inProgressLoadsToWaitOn;
+			{
+				Lock lock(mLoadedResourceMutex);
+
+				// Wait for any other in-progress destroy
+				mDestroyCompletedCondition.Wait(lock, [this, &resourceId]()
+				{
+					return mInProgressDestroys.find(resourceId) == mInProgressDestroys.end();
+				});
+
+				// If the other destroy completed and removed the resource, we're done
+				if(!handleData.IsCreated)
+					return;
+
+				// Wait for any in-progress loads to complete before destroying the resource
+				if(const auto found = mInProgressLoadInformation.find(resourceId); found != mInProgressLoadInformation.end())
+				{
+					for(const TShared<InProgressLoadInformation>& entry : found->second)
+						inProgressLoadsToWaitOn.push_back(entry);
+				}
+
+				// Mark the resource as being destroyed so no new loads can start while it's being destroyed
+				if(inProgressLoadsToWaitOn.empty())
+				{
+					mInProgressDestroys.insert(resourceId);
+					break;
+				}
+			}
+
+			for(const TShared<InProgressLoadInformation>& entry : inProgressLoadsToWaitOn)
+				entry->LoadingEvent.Wait();
+		}
+	}
 
 	// Notify external systems before we actually destroy it (skip StreamingData, which are transient internal subresources)
 	const bool isStreamingData = handleData.Object != nullptr && handleData.Object->IsDerivedFrom(StreamingData::GetRttiStatic());
@@ -777,7 +837,6 @@ void Resources::Destroy(ResourceHandleData& handleData)
 	{
 		Lock lock(mLoadedResourceMutex);
 
-		// TODO - Do I need to wait for in-progress loads to finish above?
 		TUnique<LoadedResourceInformation> loadedResourceInformation;
 		if(auto found = mLoadedResourceInformation.find(resourceId); found != mLoadedResourceInformation.end())
 		{
@@ -809,6 +868,12 @@ void Resources::Destroy(ResourceHandleData& handleData)
 
 	handleData.Object = nullptr;
 	handleData.IsCreated = false;
+
+	{
+		Lock lock(mLoadedResourceMutex);
+		mInProgressDestroys.erase(resourceId);
+	}
+	mDestroyCompletedCondition.NotifyAll();
 }
 
 bool Resources::SaveAsSinglePackage(const HResource& resource, const Path& folder, const String& name, const ResourceSaveOptions& saveOptions)

@@ -83,6 +83,8 @@ namespace b3d
 		void TestResourceLoadCircularDependency();
 		/** Verifies reloading a resource while an expired weak handle still exists does not corrupt handle refcounts or mHandles entries. */
 		void TestResourceHandleWeakRefAfterStrongUnload();
+		/** Verifies concurrent Destroy and Load for the same resource UUID are serialized without races or returning a destroyed object. */
+		void TestResourceConcurrentDestroyAndLoad();
 
 		/** Checks if a file can be opened for writing, which requires nothing else to have it open. */
 		bool CanOpenForWriting(const Path& path);

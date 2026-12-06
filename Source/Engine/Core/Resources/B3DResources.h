@@ -4,6 +4,7 @@
 
 #include "B3DPrerequisites.h"
 #include "Resources/B3DPackageManager.h"
+#include "Threading/B3DSignal.h"
 #include "Threading/B3DSignalEvent.h"
 #include "Utility/B3DModule.h"
 
@@ -343,11 +344,13 @@ namespace b3d
 
 		mutable Mutex mLoadedResourceMutex;
 		Mutex mResourceHandleMutex;
+		Signal mDestroyCompletedCondition;
 
 		UnorderedMap<UUID, ResourceHandleData*> mHandles;
 		UnorderedMap<UUID, TUnique<LoadedResourceInformation>> mLoadedResourceInformation;
 		UnorderedMap<UUID, TInlineArray<TShared<InProgressLoadInformation>, 1>> mInProgressLoadInformation;
 		UnorderedMap<UUID, TInlineArray<TShared<InProgressLoadInformation>, 4>> mDependantResourceLoads;
+		UnorderedSet<UUID> mInProgressDestroys;
 	};
 
 	/** Provides easier access to Resources manager. */

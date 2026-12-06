@@ -1327,6 +1327,7 @@ ImporterTestSuite::ImporterTestSuite()
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceLoadNoDoubleDeserialization)
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceLoadCircularDependency)
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceHandleWeakRefAfterStrongUnload)
+	B3D_ADD_TEST(ImporterTestSuite::TestResourceConcurrentDestroyAndLoad)
 #endif
 	B3D_ADD_TEST(ImporterTestSuite::TestGpuCompress_BC6H_Psnr)
 	B3D_ADD_TEST(ImporterTestSuite::TestGpuMipmaps_BoxFilter)
@@ -4383,6 +4384,166 @@ void ImporterTestSuite::TestResourceHandleWeakRefAfterStrongUnload()
 		reloaded = nullptr;
 		ResourceListenerManager::Instance().Update();
 		B3D_TEST_ASSERT(!GetResources().IsLoaded(resId))
+	}
+}
+
+void ImporterTestSuite::TestResourceConcurrentDestroyAndLoad()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-concurrent-destroy-load-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const Path packagePath = Path::Combine(folder, String("concRes") + Package::kPackageExtension);
+	const Path resPath(packagePath.ToString() + "/concRes");
+
+	UUID resId;
+	ScopeGuard cleanup([&]()
+	{
+		ResourceListenerManager::Instance().Update();
+		if(!resId.Empty())
+			GetResources().GetOrCreateResourceHandle(resId).Destroy();
+		GetResources().UnloadAllUnused();
+		GetPackageManager().UnloadPackage(packagePath);
+	});
+
+	{
+		const HResource res = UnitTestStreamableResource::Create({});
+		resId = res.GetId();
+		B3D_TEST_ASSERT(GetResources().SaveAsSinglePackage(res, folder, "concRes"))
+	}
+
+	ResourceListenerManager::Instance().Update();
+	GetResources().UnloadAllUnused();
+	B3D_TEST_ASSERT(!GetResources().IsLoaded(resId))
+
+	const ResourceLoadOptions syncNoInternalRef(false, false, false);
+
+	// 1. Concurrent Load(path) arriving mid-Destroy (triggered by last strong ref dropping to 0)
+	{
+		HResource loaded = GetResources().Load(resPath, syncNoInternalRef);
+		B3D_TEST_ASSERT(loaded != nullptr && loaded.IsLoaded(false))
+		ResourceListenerManager::Instance().Update();
+
+		SignalEvent destroyStarted;
+		SignalEvent allowDestroyToFinish;
+		std::atomic<bool> destroyCompleted{ false };
+		std::atomic<bool> loadFinishedBeforeDestroy{ false };
+
+		HEvent destroyedConn = GetResources().OnResourceDestroyed.Connect([&](const UUID& id)
+		{
+			if(id == resId)
+			{
+				destroyStarted.Signal();
+				allowDestroyToFinish.Wait();
+			}
+		});
+		ScopeGuard disconnectDestroyed([&]() { destroyedConn.Disconnect(); });
+
+		std::thread destroyThread([&]()
+		{
+			loaded = nullptr;
+			destroyCompleted.store(true, std::memory_order_release);
+		});
+
+		B3D_TEST_ASSERT(destroyStarted.WaitFor(std::chrono::seconds(10)))
+
+		HResource reloaded;
+		SignalEvent loadThreadStarted;
+		std::thread loadThread([&]()
+		{
+			loadThreadStarted.Signal();
+			reloaded = GetResources().Load(resPath, syncNoInternalRef);
+			if(!destroyCompleted.load(std::memory_order_acquire))
+				loadFinishedBeforeDestroy.store(true, std::memory_order_release);
+		});
+
+		B3D_TEST_ASSERT(loadThreadStarted.WaitFor(std::chrono::seconds(10)))
+		std::this_thread::sleep_for(std::chrono::milliseconds(20));
+		B3D_TEST_ASSERT(!loadFinishedBeforeDestroy.load(std::memory_order_acquire))
+
+		allowDestroyToFinish.Signal();
+		destroyThread.join();
+		loadThread.join();
+
+		B3D_TEST_ASSERT(reloaded != nullptr && reloaded.IsLoaded(false))
+		B3D_TEST_ASSERT(!reloaded.GetShared()->IsDestroyed())
+
+		reloaded = nullptr;
+		ResourceListenerManager::Instance().Update();
+		B3D_TEST_ASSERT(!GetResources().IsLoaded(resId))
+	}
+
+	// 2. Concurrent Load(UUID) arriving mid-Destroy (triggered by explicit handle.Destroy() while StrongRef > 0)
+	{
+		HResource loaded = GetResources().Load(resPath, syncNoInternalRef);
+		B3D_TEST_ASSERT(loaded != nullptr && loaded.IsLoaded(false))
+		ResourceListenerManager::Instance().Update();
+
+		SignalEvent destroyStarted;
+		SignalEvent allowDestroyToFinish;
+		std::atomic<bool> loadReturned{ false };
+
+		HEvent destroyedConn = GetResources().OnResourceDestroyed.Connect([&](const UUID& id)
+		{
+			if(id == resId)
+			{
+				destroyStarted.Signal();
+				allowDestroyToFinish.Wait();
+			}
+		});
+		ScopeGuard disconnectDestroyed([&]() { destroyedConn.Disconnect(); });
+
+		std::thread destroyThread([&]()
+		{
+			loaded.Destroy();
+		});
+
+		B3D_TEST_ASSERT(destroyStarted.WaitFor(std::chrono::seconds(10)))
+
+		HResource reloaded;
+		SignalEvent loadThreadStarted;
+		std::thread loadThread([&]()
+		{
+			loadThreadStarted.Signal();
+			reloaded = GetResources().Load(resId, syncNoInternalRef);
+			loadReturned.store(true, std::memory_order_release);
+		});
+
+		B3D_TEST_ASSERT(loadThreadStarted.WaitFor(std::chrono::seconds(10)))
+		std::this_thread::sleep_for(std::chrono::milliseconds(20));
+		B3D_TEST_ASSERT(!loadReturned.load(std::memory_order_acquire))
+
+		allowDestroyToFinish.Signal();
+		destroyThread.join();
+		loadThread.join();
+
+		B3D_TEST_ASSERT(reloaded != nullptr && reloaded.IsLoaded(false))
+		B3D_TEST_ASSERT(!reloaded.GetShared()->IsDestroyed())
+
+		reloaded = nullptr;
+		loaded = nullptr;
+		ResourceListenerManager::Instance().Update();
+		B3D_TEST_ASSERT(!GetResources().IsLoaded(resId))
+	}
+
+	// 3. Stress loop: concurrent release/destroy vs reload across threads
+	for(u32 iter = 0; iter < 50; ++iter)
+	{
+		HResource loaded = GetResources().Load(resPath, syncNoInternalRef);
+		B3D_TEST_ASSERT(loaded != nullptr && loaded.IsLoaded(false))
+		ResourceListenerManager::Instance().Update();
+
+		HResource reloaded;
+		std::thread destroyThread([&]() { loaded = nullptr; });
+		std::thread loadThread([&]() { reloaded = GetResources().Load(resId, syncNoInternalRef); });
+		destroyThread.join();
+		loadThread.join();
+
+		B3D_TEST_ASSERT(reloaded != nullptr && reloaded.IsLoaded(false))
+		B3D_TEST_ASSERT(!reloaded.GetShared()->IsDestroyed())
+
+		reloaded = nullptr;
+		ResourceListenerManager::Instance().Update();
 	}
 }
 
