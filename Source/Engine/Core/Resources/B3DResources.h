@@ -75,11 +75,10 @@ namespace b3d
 
 			HResource ResourceHandle;
 			Vector<HResource> DependencyResourceHandles;
+			Vector<HResource> StreamingDataResourceHandles; /**< Indexed as StreamingMetaData->StreamingDataIds. Released once assigned to the resource. */
 
 			TShared<Resource> DeserializedResource; /**< Set once deserialized, until its StreamingData are assigned and it is associated with ResourceHandle. */
 			TShared<const StreamingMetaData> StreamingMetaData; /**< Of the resource's package entry, or null. */
-			Vector<TShared<StreamingData>> LoadedStreamingData; /**< Indexed as StreamingMetaData->StreamingDataIds. Null until loaded, or if it failed. */
-			u32 RemainingStreamingPartCount = 0; /**< StreamingData still loading, plus 1 until the resource is deserialized. */
 
 			u32 RemainingResourcesToLoadCount = 0;
 			u8 LoadFinished : 1;
@@ -296,27 +295,21 @@ namespace b3d
 		void GetLoadProgressRecursive(const HResource& resource, UnorderedMap<UUID, LoadProgress>& loadProgressMap);
 
 		/**
-		 * Performs a load of the provided resource from the package locked by the write lock. If requested this will also trigger a load
+		 * Performs a load of the provided resource from the package locked by the read lock. If requested this will also trigger a load
 		 * of all dependencies of the resource. Triggers TryFinalizeLoad() when a resource or any of its dependencies complete loading.
-		 * Always loads the StreamingData its package entry lists (see IStreamable), without handles, and gives them to the resource
-		 * before its load completes.
+		 * Always loads the StreamingData its package entry lists (see IStreamable) via the same dependency load path, gives them to the
+		 * resource before its load completes, and releases their handles once done.
 		 *
 		 * This is an internal method to be shared by public Load() overloads.
 		 */
 		HResource LoadFromPackage(TUnique<PackageReadLock> packageReadLock, const UUID& resourceId, const ResourceLoadOptions& loadOptions);
 
 		/**
-		 * Deserializes the resource with ID @p resourceId from the registered package that contains it, without creating a handle for it or
-		 * registering it as loaded; the caller owns the returned object. Doesn't load its dependencies. Runs on the calling thread. Returns
-		 * null and logs a warning if no registered package contains the resource or it can't be deserialized. Thread safe.
-		 */
-		TShared<Resource> TryLoadWithoutHandle(const UUID& resourceId);
-
-		/**
-		 * Checks if the provided in-progress load has completed any finalizes the operation. Operation is deemed complete once its primary resource and
-		 * all dependencies (and their dependencies) have finished loading. At that point we will clear the in-progress load map and add the resource
-		 * into the loaded resource map. External code will be notified that load completed, and if any other resource is waiting on this resource to
-		 * finish loading, they will be notified so they may try to finalize their operations as well.
+		 * Checks if the provided in-progress load has completed and finalizes the operation. Operation is deemed complete once its primary resource,
+		 * any StreamingData, and all dependencies (and their dependencies) have finished loading. At that point we will assign any StreamingData,
+		 * release their handles, clear the in-progress load map and add the resource into the loaded resource map. External code will be notified
+		 * that load completed, and if any other resource is waiting on this resource to finish loading, they will be notified so they may try to
+		 * finalize their operations as well.
 		 */
 		void TryFinalizeLoad(const TShared<InProgressLoadInformation>& inProgressLoadInformation);
 
