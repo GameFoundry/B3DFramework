@@ -66,7 +66,7 @@ loadOptions.KeepInternalReference = true;   // Keep internal reference
 HTexture texture = GetResources().Load<Texture>("D:/MyGame/Assets/BrickTexture.b3d/BrickTexture", loadOptions);
 ~~~~~~~~~~~~~
 
-> If you attempt to load a resource that has already been loaded, the system will return the existing resource instead of loading it again.
+> If you attempt to load a resource that has already been loaded, the system will return the existing resource instead of loading it again. If the resource is still being loaded, the new load waits for that load instead of starting another.
 
 # Asynchronous loading
 Resources can be loaded asynchronously (in the background) by setting the **AsynchronousLoad** option to true (which is the default). The returned handle will be valid immediately, but the resource data may not be loaded yet.
@@ -97,6 +97,8 @@ mesh.BlockUntilLoaded();
 When you load a resource, that resource will be kept loaded until all references to it are lost. Each resource handle (e.g. **HMesh**) represents a single reference. Additionally, an "internal" reference is automatically created and held by the resource system (if **KeepInternalReference** is true, which is the default).
 
 This internal reference ensures the resource stays loaded even when all external handles are destroyed. This is useful for resources you want to keep in memory for quick access.
+
+Resources loaded as dependencies of the resource you load never get an internal reference. They stay loaded as long as the resources that reference them do, and unload with them.
 
 ## Releasing internal references
 To allow a resource to be unloaded when all external handles are destroyed, you must release the internal reference by calling @b3d::Resources::ReleaseInternalReference:
@@ -154,7 +156,9 @@ if (strongMesh != nullptr)
 ~~~~~~~~~~~~~
 
 # Resource dependencies
-When you load a resource, the system will automatically enumerate all dependencies of that resource and attempt to load them as well. For example, when loading a **Material** it will automatically load its **Shader** and any referenced **Texture** resources.
+When you load a resource, the system will automatically load every resource it depends on, the resources those depend on, and so on. For example, when loading a **Prefab** it will load the **Material** resources its renderables use, and the **Shader** and **Texture** resources those materials use.
+
+The resource is reported as loaded (@b3d::ResourceHandle::IsLoaded returns true, @b3d::ResourceHandle::BlockUntilLoaded returns, and a synchronous load returns) only once all of them are loaded. The one exception is a resource that is also being loaded without dependencies at the same time: that load needs the resource as soon as the resource itself is loaded, and both loads share the same handle.
 
 This behavior is controlled by the **LoadDependencies** option (enabled by default):
 

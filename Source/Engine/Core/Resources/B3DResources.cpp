@@ -122,6 +122,10 @@ HResource Resources::Load(const UUID& resourceId, const ResourceLoadOptions& loa
 			if(!allowUnloadedDependencies && loadOptions.LoadDependencies && !loadedResourceInformation->DependenciesLoaded)
 				return {};
 
+			// Deserialized as part of a dependencies load still in progress, which reports it loaded once all of its entries are done
+			if(!loadedResourceInformation->LoadReported)
+				return {};
+
 			HResource handle = loadedResourceInformation->ResourceHandle.Lock();
 			if(handle == nullptr)
 				return {};
@@ -184,58 +188,58 @@ bool Resources::Exists(const UUID& resourceId) const
 	return TryAcquirePackageLockForResourceLoad(resourceId, "Check resource exists", packageReadLock, packagePath);
 }
 
-bool Resources::WouldCreateLoadDependencyCycle(const UUID& resourceId, const UUID& dependencyId) const
-{
-	if(resourceId == dependencyId)
-		return true;
-
-	if(mDependantResourceLoads.find(resourceId) == mDependantResourceLoads.end())
-		return false;
-
-	FrameAllocatorScope frameScope;
-	FrameVector<UUID> stack;
-	FrameUnorderedSet<UUID> visited;
-	stack.push_back(resourceId);
-	visited.insert(resourceId);
-
-	while(!stack.empty())
-	{
-		const UUID currentId = stack.back();
-		stack.pop_back();
-
-		const auto found = mDependantResourceLoads.find(currentId);
-		if(found == mDependantResourceLoads.end())
-			continue;
-
-		for(const TShared<InProgressLoadInformation>& dependantLoad : found->second)
-		{
-			const UUID& dependantId = dependantLoad->ResourceId;
-			if(dependantId == dependencyId)
-				return true;
-
-			if(visited.insert(dependantId).second)
-				stack.push_back(dependantId);
-		}
-	}
-
-	return false;
-}
-
 HResource Resources::LoadFromPackage(TUnique<PackageReadLock> packageReadLock, const UUID& resourceId, const ResourceLoadOptions& loadOptions)
 {
-	const TShared<Package>& package = packageReadLock->GetPackage();
-	const TShared<const PackageResourceMetaData>& metaData = package->GetResourceMetaData(resourceId);
-
-	if(metaData == nullptr)
+	if(packageReadLock->GetPackage()->GetResourceMetaData(resourceId) == nullptr)
 	{
 		B3D_LOG(Warning, LogResources, "Cannot load resource. Resource with ID: {0} cannot be found in the package.", resourceId);
 		return HResource();
 	}
 
-	bool asyncLoad = loadOptions.AsynchronousLoad;
+	HResource resourceHandle = GetOrCreateResourceHandle(resourceId);
+
+	LoadStartFlags startFlags;
+	if(loadOptions.AsynchronousLoad)
+		startFlags.Set(LoadStartFlag::Asynchronous);
+
+	if(loadOptions.KeepInternalReference)
+		startFlags.Set(LoadStartFlag::KeepInternalReference);
+
+	TShared<InProgressLoadInformation> loadToWaitFor;
+	if(loadOptions.LoadDependencies)
+		loadToWaitFor = StartDependenciesLoad(std::move(packageReadLock), resourceId, startFlags);
+	else
+	{
+		startFlags.Set(LoadStartFlag::ReportLoaded);
+		loadToWaitFor = StartResourceLoad(std::move(packageReadLock), resourceId, startFlags, nullptr);
+	}
+
+	if(!loadOptions.AsynchronousLoad)
+	{
+		if(loadToWaitFor != nullptr)
+			loadToWaitFor->LoadingEvent.Wait();
+
+		if(GetApplication().GetMainThreadId() == B3D_CURRENT_THREAD_ID)
+			ResourceListenerManager::Instance().NotifyListeners(resourceId);
+	}
+
+	return resourceHandle;
+}
+
+TShared<Resources::InProgressLoadInformation> Resources::StartResourceLoad(TUnique<PackageReadLock> packageReadLock, const UUID& resourceId,
+	LoadStartFlags flags, const TShared<InProgressLoadInformation>& waitingLoad)
+{
+	const TShared<Package> package = packageReadLock->GetPackage();
+	const TShared<const PackageResourceMetaData> metaData = package->GetResourceMetaData(resourceId);
+	if(metaData == nullptr)
+	{
+		B3D_LOG(Warning, LogResources, "Cannot load resource. Resource with ID: {0} cannot be found in the package.", resourceId);
+		return nullptr;
+	}
 
 	// Disable async load if not supported. StreamingData follow the resource, so a resource that loads synchronously completes before
 	// this returns.
+	bool asyncLoad = flags.IsSet(LoadStartFlag::Asynchronous);
 	RTTIType* const rttiType = IReflectable::GetRTTITypeFromTypeId(metaData->TypeId);
 	if(asyncLoad && rttiType != nullptr)
 	{
@@ -245,309 +249,321 @@ HResource Resources::LoadFromPackage(TUnique<PackageReadLock> packageReadLock, c
 
 	HResource resourceHandle = GetOrCreateResourceHandle(resourceId);
 
-	FrameAllocatorScope frameScope;
-	FrameVector<UUID> dependenciesToLoad;
-	FrameVector<UUID> streamingDataToLoad;
-
-	TShared<InProgressLoadInformation> inProgressLoadInformation;
-	TShared<InProgressLoadInformation> existingLoadToWaitOn;
-	bool needsSelfDeserialization = true;
+	TShared<InProgressLoadInformation> resourceLoad;
+	HResource loadedEventHandle;
 	{
 		Lock lock(mLoadedResourceMutex);
+		WaitForDestroy(lock, resourceId);
 
-		// Wait for any pending or in-progress destroy of this resource to finish before loading
-		mDestroyCompletedCondition.Wait(lock, [this, &resourceId]()
-		{
-			if(mInProgressDestroys.find(resourceId) != mInProgressDestroys.end())
-				return false;
-
-			// A handle's last strong reference may have just dropped before its Destroy() enters mLoadedResourceMutex, in which case
-			// the UUID won't be in mInProgressDestroys yet.
-			if(const auto found = mLoadedResourceInformation.find(resourceId); found != mLoadedResourceInformation.end())
-			{
-				if(found->second->ResourceHandle.mData != nullptr && found->second->ResourceHandle.mData->StrongReferenceCount.load(std::memory_order_acquire) == 0)
-					return false;
-			}
-
-			return true;
-		});
-
-		// Is the resource and (optionally) its dependencies already loaded?
-		bool isAlreadyLoaded = false;
 		if(const auto found = mLoadedResourceInformation.find(resourceId); found != mLoadedResourceInformation.end())
 		{
-			LoadedResourceInformation* const loadedResourceInformation = found->second.get();
-			if(!B3D_ENSURE(loadedResourceInformation != nullptr))
-				return HResource();
-
-			HResource loadedHandle = loadedResourceInformation->ResourceHandle.Lock();
-			if(loadedHandle != nullptr)
+			LoadedResourceInformation& loadedResourceInformation = *found->second;
+			if(flags.IsSet(LoadStartFlag::KeepInternalReference))
 			{
-				if(!loadOptions.LoadDependencies || loadedResourceInformation->DependenciesLoaded)
-				{
-					if(loadOptions.KeepInternalReference)
-					{
-						loadedResourceInformation->InternalReferenceCount++;
-						loadedResourceInformation->ResourceHandle.IncrementStrongReferenceCount();
-					}
-
-					return loadedHandle;
-				}
-
-				isAlreadyLoaded = true;
+				loadedResourceInformation.InternalReferenceCount++;
+				loadedResourceInformation.ResourceHandle.IncrementStrongReferenceCount();
 			}
-		}
 
-		// Check if the resource is already being loaded so we don't deserialize it (or its dependencies / StreamingData) twice
-		bool hasInProgressSelfLoad = false;
-		if(const auto foundInProgress = mInProgressLoadInformation.find(resourceId); foundInProgress != mInProgressLoadInformation.end())
+			if(flags.IsSet(LoadStartFlag::ReportLoaded))
+				loadedEventHandle = NotifyLoadCompleteAndGetEventHandle(loadedResourceInformation);
+		}
+		else if(const auto foundInProgress = mInProgressResourceLoads.find(resourceId); foundInProgress != mInProgressResourceLoads.end())
 		{
-			const TInlineArray<TShared<InProgressLoadInformation>, 1>& loadsPerResource = foundInProgress->second;
-			for(const TShared<InProgressLoadInformation>& entry : loadsPerResource)
+			// Join the resource load in progress, which finishes no earlier than this lock is released
+			const TShared<InProgressLoadInformation>& inProgressResourceLoad = foundInProgress->second;
+			if(flags.IsSet(LoadStartFlag::ReportLoaded))
+				inProgressResourceLoad->ReportLoaded = true;
+
+			if(flags.IsSet(LoadStartFlag::KeepInternalReference))
+				inProgressResourceLoad->InternalReferenceCount++;
+
+			if(waitingLoad != nullptr)
 			{
-				if(entry->NeedsSelfDeserialization)
-					hasInProgressSelfLoad = true;
-
-				if(loadOptions.LoadDependencies)
-				{
-					if(entry->LoadOptions.LoadDependencies)
-					{
-						existingLoadToWaitOn = entry;
-						break;
-					}
-				}
-				else
-				{
-					// Prefer joining a self-only load if one exists so we don't wait unnecessarily on another caller's dependencies
-					if(existingLoadToWaitOn == nullptr || !entry->LoadOptions.LoadDependencies)
-						existingLoadToWaitOn = entry;
-				}
+				mDependantResourceLoads[resourceId].Add(waitingLoad);
+				waitingLoad->RemainingWaitCount++;
 			}
-		}
 
-		if(existingLoadToWaitOn != nullptr)
-		{
-			if(loadOptions.KeepInternalReference)
-				existingLoadToWaitOn->InternalReferenceCount++;
+			return inProgressResourceLoad;
 		}
 		else
 		{
-			needsSelfDeserialization = !isAlreadyLoaded && !hasInProgressSelfLoad;
+			resourceLoad = B3DMakeShared<InProgressLoadInformation>(InProgressLoadType::Resource, resourceId, resourceHandle);
+			resourceLoad->PackageReadLock = std::move(packageReadLock);
+			resourceLoad->StreamingMetaData = metaData->StreamingMetaData;
+			resourceLoad->ReportLoaded = flags.IsSet(LoadStartFlag::ReportLoaded);
+			resourceLoad->InternalReferenceCount = flags.IsSet(LoadStartFlag::KeepInternalReference) ? 1 : 0;
+			resourceLoad->RemainingWaitCount = 1; // Until deserialized
 
-			// Create structure to track in-progress load for the resource, its StreamingData, and its dependencies
-			inProgressLoadInformation = B3DMakeShared<InProgressLoadInformation>();
-			inProgressLoadInformation->PackageReadLock = std::move(packageReadLock);
-			inProgressLoadInformation->ResourceId = resourceId;
-			inProgressLoadInformation->ResourceHandle = resourceHandle;
-			inProgressLoadInformation->LoadOptions = loadOptions;
-			inProgressLoadInformation->NeedsSelfDeserialization = needsSelfDeserialization;
-			inProgressLoadInformation->InternalReferenceCount = loadOptions.KeepInternalReference ? 1 : 0;
-			inProgressLoadInformation->RemainingResourcesToLoadCount = 1; // Self deserialization if needsSelfDeserialization, otherwise setup sentinel
+			mInProgressResourceLoads[resourceId] = resourceLoad;
 
-			// If self deserialization is already in progress under a LoadDependencies=false load, wait for it to finish before finalizing this dependency load
-			if(hasInProgressSelfLoad)
+			if(waitingLoad != nullptr)
 			{
-				mDependantResourceLoads[resourceId].Add(inProgressLoadInformation);
-				inProgressLoadInformation->RemainingResourcesToLoadCount++;
+				mDependantResourceLoads[resourceId].Add(waitingLoad);
+				waitingLoad->RemainingWaitCount++;
 			}
-
-			auto fnRegisterDependencies = [this, &resourceId, &inProgressLoadInformation](const Vector<UUID>& dependencyIds, Vector<HResource>& outHandles, FrameVector<UUID>& outIdsToLoad)
-			{
-				outHandles.reserve(dependencyIds.size());
-				outIdsToLoad.reserve(dependencyIds.size());
-
-				for(const UUID& dependencyId : dependencyIds)
-				{
-					if(dependencyId == resourceId)
-						continue;
-
-					HResource dependencyResourceHandle = GetOrCreateResourceHandle(dependencyId);
-					outHandles.push_back(std::move(dependencyResourceHandle));
-
-					const bool isDependencyLoaded = mLoadedResourceInformation.find(dependencyId) != mLoadedResourceInformation.end();
-					if(isDependencyLoaded)
-					{
-						outIdsToLoad.push_back(dependencyId);
-						continue;
-					}
-
-					if(WouldCreateLoadDependencyCycle(resourceId, dependencyId))
-						continue;
-
-					TInlineArray<TShared<InProgressLoadInformation>, 4>& dependantLoads = mDependantResourceLoads[dependencyId];
-					if(std::find(dependantLoads.begin(), dependantLoads.end(), inProgressLoadInformation) != dependantLoads.end())
-						continue;
-
-					dependantLoads.Add(inProgressLoadInformation);
-					inProgressLoadInformation->RemainingResourcesToLoadCount++;
-					outIdsToLoad.push_back(dependencyId);
-				}
-			};
-
-			if(loadOptions.LoadDependencies)
-				fnRegisterDependencies(metaData->Dependencies, inProgressLoadInformation->DependencyResourceHandles, dependenciesToLoad);
-
-			if(needsSelfDeserialization && metaData->StreamingMetaData != nullptr)
-			{
-				for(const UUID& streamingDataId : metaData->StreamingMetaData->StreamingDataIds)
-					B3D_ASSERT(streamingDataId != resourceId);
-
-				inProgressLoadInformation->StreamingMetaData = metaData->StreamingMetaData;
-				fnRegisterDependencies(metaData->StreamingMetaData->StreamingDataIds, inProgressLoadInformation->StreamingDataResourceHandles, streamingDataToLoad);
-			}
-
-			mInProgressLoadInformation[resourceId].Add(inProgressLoadInformation);
 		}
 	}
 
-	// Joined an already in-progress load that covers our request
-	if(existingLoadToWaitOn != nullptr)
+	if(resourceLoad == nullptr)
 	{
-		packageReadLock = nullptr;
+		// Raised outside mLoadedResourceMutex, and before the handle may release the last reference
+		if(loadedEventHandle != nullptr)
+			OnResourceLoaded(loadedEventHandle);
 
-		if(!loadOptions.AsynchronousLoad)
-		{
-			existingLoadToWaitOn->LoadingEvent.Wait();
-
-			if(GetApplication().GetMainThreadId() == B3D_CURRENT_THREAD_ID)
-				ResourceListenerManager::Instance().NotifyListeners(resourceId);
-		}
-
-		return resourceHandle;
+		return nullptr;
 	}
 
-	auto fnLoadDependencies = [this, &inProgressLoadInformation](const FrameVector<UUID>& dependencyIds, const ResourceLoadOptions& dependencyLoadOptions)
+	// Its own count, released once deserialized, keeps this from finishing before every StreamingData resource load is started
+	if(metaData->StreamingMetaData != nullptr)
 	{
-		for(const UUID& dependencyId : dependencyIds)
+		LoadStartFlags streamingDataStartFlags(LoadStartFlag::ReportLoaded);
+		if(asyncLoad)
+			streamingDataStartFlags.Set(LoadStartFlag::Asynchronous);
+
+		Vector<HResource> streamingDataHandles;
+		streamingDataHandles.reserve(metaData->StreamingMetaData->StreamingDataIds.size());
+
+		for(const UUID& streamingDataId : metaData->StreamingMetaData->StreamingDataIds)
 		{
-			const HResource dependency = Load(dependencyId, dependencyLoadOptions);
-			if(dependency != nullptr)
+			B3D_ASSERT(streamingDataId != resourceId);
+			streamingDataHandles.push_back(GetOrCreateResourceHandle(streamingDataId));
+
+			TUnique<PackageReadLock> streamingDataPackageReadLock;
+			Path streamingDataPackagePath;
+			if(!TryAcquirePackageLockForResourceLoad(streamingDataId, "Load resource", streamingDataPackageReadLock, streamingDataPackagePath))
+			{
+				B3D_LOG(Warning, LogResources, "Cannot load resource. Resource with ID '{0}' doesn't exist.", streamingDataId);
 				continue;
-
-			// The dependency doesn't exist, so no load of it will ever complete. Stop waiting on it, or this load never completes either.
-			Lock lock(mLoadedResourceMutex);
-			if(const auto found = mDependantResourceLoads.find(dependencyId); found != mDependantResourceLoads.end())
-			{
-				TInlineArray<TShared<InProgressLoadInformation>, 4>& dependantLoads = found->second;
-				for(auto it = dependantLoads.begin(); it != dependantLoads.end(); ++it)
-				{
-					if(*it != inProgressLoadInformation)
-						continue;
-
-					dependantLoads.erase(it);
-
-					if(B3D_ENSURE(inProgressLoadInformation->RemainingResourcesToLoadCount > 0))
-						inProgressLoadInformation->RemainingResourcesToLoadCount--;
-
-					break;
-				}
-
-				if(dependantLoads.Empty())
-					mDependantResourceLoads.erase(found);
 			}
+
+			StartResourceLoad(std::move(streamingDataPackageReadLock), streamingDataId, streamingDataStartFlags, resourceLoad);
 		}
+
+		Lock lock(mLoadedResourceMutex);
+		resourceLoad->StreamingDataResourceHandles = std::move(streamingDataHandles);
+	}
+
+	auto fnDeserialize = [this, resourceLoad, package, resourceId]()
+	{
+		TShared<Resource> deserializedResource = package->DeserializeResource(resourceId);
+
+		{
+			Lock lock(mLoadedResourceMutex);
+			resourceLoad->DeserializedResource = std::move(deserializedResource);
+
+			if(B3D_ENSURE(resourceLoad->RemainingWaitCount > 0))
+				resourceLoad->RemainingWaitCount--;
+		}
+
+		TryFinalizeResourceLoad(resourceLoad);
 	};
 
-	// Issue load request for all dependencies
-	if(!dependenciesToLoad.empty())
+	if(asyncLoad)
 	{
-		ResourceLoadOptions dependencyLoadOptions;
-		dependencyLoadOptions.LoadDependencies = false;
-		dependencyLoadOptions.AsynchronousLoad = loadOptions.AsynchronousLoad;
-
-		fnLoadDependencies(dependenciesToLoad, dependencyLoadOptions);
-	}
-
-	// Issue load request for all StreamingData (always loaded regardless of LoadDependencies, without keeping internal references)
-	if(!streamingDataToLoad.empty())
-	{
-		ResourceLoadOptions streamingDataLoadOptions;
-		streamingDataLoadOptions.LoadDependencies = false;
-		streamingDataLoadOptions.AsynchronousLoad = asyncLoad;
-		streamingDataLoadOptions.KeepInternalReference = false;
-
-		fnLoadDependencies(streamingDataToLoad, streamingDataLoadOptions);
-	}
-
-	if(needsSelfDeserialization)
-	{
-		auto fnLoadFromPackageAndFinalize = [this, inProgressLoadInformationWeak = WeakSPtr<InProgressLoadInformation>(inProgressLoadInformation), package, resourceId]()
-		{
-			const TShared<InProgressLoadInformation> inProgressLoadInformation = inProgressLoadInformationWeak.lock();
-			if(!B3D_ENSURE(inProgressLoadInformation != nullptr))
-				return;
-
-			inProgressLoadInformation->DeserializedResource = package->DeserializeResource(resourceId);
-
-			{
-				Lock lock(mLoadedResourceMutex);
-				if(B3D_ENSURE(inProgressLoadInformation->RemainingResourcesToLoadCount > 0))
-					inProgressLoadInformation->RemainingResourcesToLoadCount--;
-			}
-
-			TryFinalizeLoad(inProgressLoadInformation);
-		};
-
-		if(asyncLoad)
-		{
-			const String resourceFileName = metaData->Path.GetFilename();
-			GetApplication().GetTaskScheduler().Post(SchedulerTask(fnLoadFromPackageAndFinalize, "Load resource", SchedulerTaskFlag::None, resourceFileName));
-		}
-		else
-		{
-			fnLoadFromPackageAndFinalize();
-		}
+		const String resourceFileName = metaData->Path.GetFilename();
+		GetApplication().GetTaskScheduler().Post(SchedulerTask(fnDeserialize, "Load resource", SchedulerTaskFlag::None, resourceFileName));
 	}
 	else
 	{
-		// Release the setup sentinel count now that all dependency loads have been kicked off
-		{
-			Lock lock(mLoadedResourceMutex);
-			if(B3D_ENSURE(inProgressLoadInformation->RemainingResourcesToLoadCount > 0))
-				inProgressLoadInformation->RemainingResourcesToLoadCount--;
-		}
-
-		TryFinalizeLoad(inProgressLoadInformation);
+		fnDeserialize();
 	}
 
-	if(!loadOptions.AsynchronousLoad)
-	{
-		inProgressLoadInformation->LoadingEvent.Wait();
-
-		if(GetApplication().GetMainThreadId() == B3D_CURRENT_THREAD_ID)
-			ResourceListenerManager::Instance().NotifyListeners(resourceId);
-	}
-
-	return resourceHandle;
+	return resourceLoad;
 }
 
-void Resources::TryFinalizeLoad(const TShared<InProgressLoadInformation>& inProgressLoadInformation)
+TShared<Resources::InProgressLoadInformation> Resources::StartDependenciesLoad(TUnique<PackageReadLock> packageReadLock, const UUID& resourceId, LoadStartFlags flags)
 {
-	UUID resourceId;
+	B3D_ASSERT(!flags.IsSet(LoadStartFlag::ReportLoaded));
+
+	const TShared<const PackageResourceMetaData> metaData = packageReadLock->GetPackage()->GetResourceMetaData(resourceId);
+	if(metaData == nullptr)
+	{
+		B3D_LOG(Warning, LogResources, "Cannot load resource. Resource with ID: {0} cannot be found in the package.", resourceId);
+		return nullptr;
+	}
+
+	HResource resourceHandle = GetOrCreateResourceHandle(resourceId);
+
+	TShared<InProgressLoadInformation> dependenciesLoad;
+	{
+		Lock lock(mLoadedResourceMutex);
+		WaitForDestroy(lock, resourceId);
+
+		if(const auto found = mLoadedResourceInformation.find(resourceId); found != mLoadedResourceInformation.end() && found->second->DependenciesLoaded)
+		{
+			LoadedResourceInformation& loadedResourceInformation = *found->second;
+			if(flags.IsSet(LoadStartFlag::KeepInternalReference))
+			{
+				loadedResourceInformation.InternalReferenceCount++;
+				loadedResourceInformation.ResourceHandle.IncrementStrongReferenceCount();
+			}
+
+			return nullptr;
+		}
+		else if(const auto foundInProgress = mInProgressDependencyLoads.find(resourceId); foundInProgress != mInProgressDependencyLoads.end())
+		{
+			// Join the dependencies load in progress, which finishes no earlier than this lock is released
+			if(flags.IsSet(LoadStartFlag::KeepInternalReference))
+				foundInProgress->second->InternalReferenceCount++;
+
+			return foundInProgress->second;
+		}
+		else
+		{
+			dependenciesLoad = B3DMakeShared<InProgressLoadInformation>(InProgressLoadType::Dependencies, resourceId, resourceHandle);
+			dependenciesLoad->RemainingWaitCount = 1; // Until the walk has started every resource load
+			dependenciesLoad->InternalReferenceCount = flags.IsSet(LoadStartFlag::KeepInternalReference) ? 1 : 0;
+
+			mInProgressDependencyLoads[resourceId] = dependenciesLoad;
+		}
+	}
+
+	// The resource's own resource load uses the package lock this already holds. Its internal reference is added by the dependencies load,
+	// and the resources it depends on get none: the resources that reference them keep them loaded.
+	LoadStartFlags resourceLoadStartFlags;
+	if(flags.IsSet(LoadStartFlag::Asynchronous))
+		resourceLoadStartFlags.Set(LoadStartFlag::Asynchronous);
+
+	StartResourceLoad(std::move(packageReadLock), resourceId, resourceLoadStartFlags, dependenciesLoad);
+
+	// Finding the rest means reading the package entry of every resource the resource depends on, at every level, so an asynchronous
+	// load does it on a worker
+	auto fnLoadDependencies = [this, dependenciesLoad, metaData, resourceLoadStartFlags]()
+	{
+		FrameAllocatorScope frameScope;
+		FrameUnorderedSet<UUID> visitedIds;
+		visitedIds.insert(dependenciesLoad->ResourceId);
+
+		FrameVector<UUID> idsToVisit(metaData->Dependencies.begin(), metaData->Dependencies.end());
+		while(!idsToVisit.empty())
+		{
+			const UUID dependencyId = idsToVisit.back();
+			idsToVisit.pop_back();
+
+			if(dependencyId.Empty() || !visitedIds.insert(dependencyId).second)
+				continue;
+
+			HResource dependencyHandle = GetOrCreateResourceHandle(dependencyId);
+			{
+				// Listed as soon as it is reached, so GetLoadProgress() counts it while the walk goes on. The walk's count keeps the
+				// dependencies load from finishing, and taking the list, before the walk ends.
+				Lock lock(mLoadedResourceMutex);
+				dependenciesLoad->DependencyResourceHandles.push_back(std::move(dependencyHandle));
+			}
+
+			TUnique<PackageReadLock> dependencyPackageReadLock;
+			Path dependencyPackagePath;
+			if(!TryAcquirePackageLockForResourceLoad(dependencyId, "Load resource", dependencyPackageReadLock, dependencyPackagePath))
+			{
+				// Resources created at runtime have no package
+				if(!IsLoaded(dependencyId, false))
+					B3D_LOG(Warning, LogResources, "Cannot load resource. Resource with ID '{0}' doesn't exist.", dependencyId);
+
+				continue;
+			}
+
+			if(const TShared<const PackageResourceMetaData> dependencyMetaData = dependencyPackageReadLock->GetPackage()->GetResourceMetaData(dependencyId))
+			{
+				for(const UUID& id : dependencyMetaData->Dependencies)
+				{
+					if(visitedIds.find(id) == visitedIds.end())
+						idsToVisit.push_back(id);
+				}
+			}
+
+			StartResourceLoad(std::move(dependencyPackageReadLock), dependencyId, resourceLoadStartFlags, dependenciesLoad);
+		}
+
+		{
+			Lock lock(mLoadedResourceMutex);
+			if(B3D_ENSURE(dependenciesLoad->RemainingWaitCount > 0))
+				dependenciesLoad->RemainingWaitCount--;
+		}
+
+		TryFinalizeDependenciesLoad(dependenciesLoad);
+	};
+
+	if(flags.IsSet(LoadStartFlag::Asynchronous))
+	{
+		const String resourceFileName = metaData->Path.GetFilename();
+		GetApplication().GetTaskScheduler().Post(SchedulerTask(fnLoadDependencies, "Load resource dependencies", SchedulerTaskFlag::None, resourceFileName));
+	}
+	else
+	{
+		fnLoadDependencies();
+	}
+
+	return dependenciesLoad;
+}
+
+HResource Resources::NotifyLoadCompleteAndGetEventHandle(LoadedResourceInformation& loadedResourceInformation)
+{
+	if(loadedResourceInformation.LoadReported)
+		return HResource();
+
+	loadedResourceInformation.LoadReported = true;
+
+	HResource handle = loadedResourceInformation.ResourceHandle.Lock();
+	if(handle == nullptr)
+		return HResource();
+
+	handle.NotifyLoadComplete();
+
+	// StreamingData raise no events, so ResourceListenerManager doesn't keep handles to them
+	if(!handle.IsLoaded(false) || handle.GetShared()->IsDerivedFrom(StreamingData::GetRttiStatic()))
+		return HResource();
+
+	return handle;
+}
+
+void Resources::WaitForDestroy(Lock& lock, const UUID& resourceId)
+{
+	mDestroyCompletedCondition.Wait(lock, [this, &resourceId]()
+	{
+		if(mInProgressDestroys.find(resourceId) != mInProgressDestroys.end())
+			return false;
+
+		// A handle's last strong reference may have just dropped before its Destroy() enters mLoadedResourceMutex, in which case
+		// the UUID won't be in mInProgressDestroys yet, but it will be soon and we must count it as a destroy operation.
+		// (Needed due to the fact that resource handles just use atomics, and don't lock mLoadedResourceMutex when decrementing their strong reference count.)
+		if(const auto found = mLoadedResourceInformation.find(resourceId); found != mLoadedResourceInformation.end())
+		{
+			if(found->second->ResourceHandle.mData != nullptr && found->second->ResourceHandle.mData->StrongReferenceCount.load(std::memory_order_acquire) == 0)
+				return false;
+		}
+
+		return true;
+	});
+}
+
+void Resources::TryFinalizeResourceLoad(const TShared<InProgressLoadInformation>& resourceLoad)
+{
+	B3D_ASSERT(resourceLoad->Type == InProgressLoadType::Resource);
+	const UUID& resourceId = resourceLoad->ResourceId;
+
+	HResource resourceHandle;
 	TShared<Resource> deserializedResource;
 	TShared<const StreamingMetaData> streamingMetaData;
 	Vector<HResource> streamingDataHandles;
-	Vector<HResource> dependencyHandles;
 	TUnique<PackageReadLock> packageReadLock;
-	bool needsSelfDeserialization = false;
 	{
 		Lock lock(mLoadedResourceMutex);
 
-		const bool isReadyToFinalizeLoad = inProgressLoadInformation->RemainingResourcesToLoadCount == 0 && !inProgressLoadInformation->LoadFinished;
+		const bool isReadyToFinalizeLoad = resourceLoad->RemainingWaitCount == 0 && !resourceLoad->Finished;
 		if(!isReadyToFinalizeLoad)
 			return;
 
-		// Mark the load as complete so we don't finalize twice
-		inProgressLoadInformation->LoadFinished = true;
+		// Mark the load as finished so we don't finalize twice
+		resourceLoad->Finished = true;
 
-		resourceId = inProgressLoadInformation->ResourceId;
-		needsSelfDeserialization = inProgressLoadInformation->NeedsSelfDeserialization;
-		deserializedResource = std::move(inProgressLoadInformation->DeserializedResource);
-		streamingMetaData = inProgressLoadInformation->StreamingMetaData;
-		streamingDataHandles = std::move(inProgressLoadInformation->StreamingDataResourceHandles);
-		dependencyHandles = std::move(inProgressLoadInformation->DependencyResourceHandles);
-		packageReadLock = std::move(inProgressLoadInformation->PackageReadLock);
+		resourceHandle = std::move(resourceLoad->ResourceHandle);
+		deserializedResource = std::move(resourceLoad->DeserializedResource);
+		streamingMetaData = resourceLoad->StreamingMetaData;
+		streamingDataHandles = std::move(resourceLoad->StreamingDataResourceHandles);
+		packageReadLock = std::move(resourceLoad->PackageReadLock);
 	}
+
+	const bool isMainThread = GetApplication().GetMainThreadId() == B3D_CURRENT_THREAD_ID;
 
 	// Assign StreamingData outside mLoadedResourceMutex before exposing the resource
 	if(deserializedResource != nullptr && streamingMetaData != nullptr)
@@ -583,103 +599,45 @@ void Resources::TryFinalizeLoad(const TShared<InProgressLoadInformation>& inProg
 
 	// Release StreamingData handles before publishing the parent resource so they are unloaded as soon as loading completes
 	streamingDataHandles.clear();
-	dependencyHandles.clear();
 
-	HResource resourceHandle;
-	bool asynchronousLoad = false;
-	bool isStreamingData = false;
-	{
-		Lock lock(mLoadedResourceMutex);
-
-		if(needsSelfDeserialization)
-		{
-			inProgressLoadInformation->ResourceHandle.AssociateResourceWithHandle(deserializedResource, resourceId);
-
-			if(deserializedResource != nullptr)
-				deserializedResource->SetHandle(inProgressLoadInformation->ResourceHandle.GetWeak());
-		}
-
-		// Remove from in-progress map
-		if(auto found = mInProgressLoadInformation.find(resourceId); B3D_ENSURE(found != mInProgressLoadInformation.end()))
-		{
-			TInlineArray<TShared<InProgressLoadInformation>, 1>& loadsPerResource = found->second;
-			for(auto it = loadsPerResource.begin(); it != loadsPerResource.end(); ++it)
-			{
-				if((*it) == inProgressLoadInformation)
-				{
-					loadsPerResource.erase(it);
-					break;
-				}
-			}
-
-			if(loadsPerResource.Empty())
-				mInProgressLoadInformation.erase(found);
-		}
-
-		// Add or update the loaded resource map
-		const bool isResourceValid = needsSelfDeserialization ? (deserializedResource != nullptr) : inProgressLoadInformation->ResourceHandle.IsLoaded(false);
-		if(isResourceValid)
-		{
-			LoadedResourceInformation* loadedResourceInformation;
-			if(const auto foundLoadedResource = mLoadedResourceInformation.find(resourceId); foundLoadedResource != mLoadedResourceInformation.end())
-			{
-				loadedResourceInformation = foundLoadedResource->second.get();
-
-				if(loadedResourceInformation->ResourceHandle == nullptr)
-					loadedResourceInformation->ResourceHandle = inProgressLoadInformation->ResourceHandle.GetWeak();
-			}
-			else
-			{
-				TUnique<LoadedResourceInformation> newLoadedResourceInformation = B3DMakeUnique<LoadedResourceInformation>();
-				newLoadedResourceInformation->ResourceHandle = inProgressLoadInformation->ResourceHandle.GetWeak();
-
-				loadedResourceInformation = newLoadedResourceInformation.get();
-
-				mLoadedResourceInformation[resourceId] = std::move(newLoadedResourceInformation);
-			}
-
-			if(inProgressLoadInformation->LoadOptions.LoadDependencies)
-				loadedResourceInformation->DependenciesLoaded = true;
-
-			if(inProgressLoadInformation->InternalReferenceCount > 0)
-			{
-				loadedResourceInformation->InternalReferenceCount += inProgressLoadInformation->InternalReferenceCount;
-				for(u32 i = 0; i < inProgressLoadInformation->InternalReferenceCount; ++i)
-					loadedResourceInformation->ResourceHandle.IncrementStrongReferenceCount();
-			}
-		}
-
-		inProgressLoadInformation->ResourceHandle.NotifyLoadComplete();
-
-		resourceHandle = std::move(inProgressLoadInformation->ResourceHandle);
-		asynchronousLoad = inProgressLoadInformation->LoadOptions.AsynchronousLoad;
-
-		if(resourceHandle.IsLoaded(false))
-			isStreamingData = resourceHandle.GetShared()->IsDerivedFrom(StreamingData::GetRttiStatic());
-	}
-
-	// Release the package read lock only after the resource is published in mLoadedResourceInformation so package file change notifications reach it
-	packageReadLock = nullptr;
-
-	// Notify external code (skip StreamingData so ResourceListenerManager doesn't retain handles to transient streaming data)
-	if(!isStreamingData)
-	{
-		if(resourceHandle.IsLoaded(false))
-			OnResourceLoaded(resourceHandle);
-
-		if(!asynchronousLoad && GetApplication().GetMainThreadId() == B3D_CURRENT_THREAD_ID)
-			ResourceListenerManager::Instance().NotifyListeners(resourceId);
-	}
-
-	// Release our strong handle before notifying dependants so StreamingData handles drop to zero when the parent releases them
-	resourceHandle = nullptr;
-	deserializedResource = nullptr;
-
-	// Record any dependants we need to notify, and decrement their load counts
+	HResource loadedEventHandle;
 	TInlineArray<TShared<InProgressLoadInformation>, 4> dependantLoads;
 	{
 		Lock lock(mLoadedResourceMutex);
 
+		resourceHandle.AssociateResourceWithHandle(deserializedResource, resourceId);
+		if(deserializedResource != nullptr)
+			deserializedResource->SetHandle(resourceHandle.GetWeak());
+
+		if(const auto found = mInProgressResourceLoads.find(resourceId); B3D_ENSURE(found != mInProgressResourceLoads.end() && found->second == resourceLoad))
+			mInProgressResourceLoads.erase(found);
+
+		if(deserializedResource != nullptr)
+		{
+			B3D_ENSURE(mLoadedResourceInformation.find(resourceId) == mLoadedResourceInformation.end());
+
+			TUnique<LoadedResourceInformation> newLoadedResourceInformation = B3DMakeUnique<LoadedResourceInformation>();
+			newLoadedResourceInformation->ResourceHandle = resourceHandle.GetWeak();
+			newLoadedResourceInformation->LoadReported = false;
+
+			LoadedResourceInformation* const loadedResourceInformation = newLoadedResourceInformation.get();
+			mLoadedResourceInformation[resourceId] = std::move(newLoadedResourceInformation);
+
+			loadedResourceInformation->InternalReferenceCount += resourceLoad->InternalReferenceCount;
+			for(u32 i = 0; i < resourceLoad->InternalReferenceCount; ++i)
+				loadedResourceInformation->ResourceHandle.IncrementStrongReferenceCount();
+
+			// If part of dependencies load this will be false, because we only report after all entries in the dependenceis load are done
+			if(resourceLoad->ReportLoaded)
+				loadedEventHandle = NotifyLoadCompleteAndGetEventHandle(*loadedResourceInformation);
+		}
+		else
+		{
+			// The deserialization failed. Notifying the handle lets BlockUntilLoaded() return, after which IsLoaded() returns false.
+			resourceHandle.NotifyLoadComplete();
+		}
+
+		// Tell the loads waiting for this one
 		if(const auto found = mDependantResourceLoads.find(resourceId); found != mDependantResourceLoads.end())
 		{
 			dependantLoads = std::move(found->second);
@@ -688,16 +646,102 @@ void Resources::TryFinalizeLoad(const TShared<InProgressLoadInformation>& inProg
 
 		for(const auto& dependantLoad : dependantLoads)
 		{
-			if(B3D_ENSURE(dependantLoad->RemainingResourcesToLoadCount > 0))
-				dependantLoad->RemainingResourcesToLoadCount--;
+			if(B3D_ENSURE(dependantLoad->RemainingWaitCount > 0))
+				dependantLoad->RemainingWaitCount--;
 		}
 	}
 
-	inProgressLoadInformation->LoadingEvent.Signal();
+	// Release the package read lock only after the resource is published in mLoadedResourceInformation so package file change notifications reach it
+	packageReadLock = nullptr;
 
-	// See if any dependant load's remaining resource count reached 0, and try to finalize them
+	if(loadedEventHandle != nullptr)
+	{
+		OnResourceLoaded(loadedEventHandle);
+
+		if(isMainThread)
+			ResourceListenerManager::Instance().NotifyListeners(resourceId);
+	}
+
+	// Release our strong handles before notifying dependants so StreamingData handles drop to zero when the parent releases them
+	loadedEventHandle = nullptr;
+	resourceHandle = nullptr;
+	deserializedResource = nullptr;
+
+	resourceLoad->LoadingEvent.Signal();
+
+	// Finish the loads waiting for this one whose count reached 0: the resource load of the parent of StreamingData, or dependencies loads
 	for(const auto& dependantLoad : dependantLoads)
-		TryFinalizeLoad(dependantLoad);
+	{
+		if(dependantLoad->Type == InProgressLoadType::Dependencies)
+			TryFinalizeDependenciesLoad(dependantLoad);
+		else
+			TryFinalizeResourceLoad(dependantLoad);
+	}
+}
+
+void Resources::TryFinalizeDependenciesLoad(const TShared<InProgressLoadInformation>& dependenciesLoad)
+{
+	B3D_ASSERT(dependenciesLoad->Type == InProgressLoadType::Dependencies);
+	const UUID& resourceId = dependenciesLoad->ResourceId;
+
+	HResource resourceHandle;
+	Vector<HResource> dependencyHandles;
+	Vector<HResource> loadedEventHandles;
+	{
+		Lock lock(mLoadedResourceMutex);
+
+		const bool isReadyToFinalizeLoad = dependenciesLoad->RemainingWaitCount == 0 && !dependenciesLoad->Finished;
+		if(!isReadyToFinalizeLoad)
+			return;
+
+		// Mark the load as finished so we don't finalize twice
+		dependenciesLoad->Finished = true;
+
+		resourceHandle = std::move(dependenciesLoad->ResourceHandle);
+		dependencyHandles = std::move(dependenciesLoad->DependencyResourceHandles);
+
+		if(const auto found = mInProgressDependencyLoads.find(resourceId); B3D_ENSURE(found != mInProgressDependencyLoads.end() && found->second == dependenciesLoad))
+			mInProgressDependencyLoads.erase(found);
+
+		// A resource whose resource load failed isn't registered, and its handle was notified when that load finished
+		if(const auto found = mLoadedResourceInformation.find(resourceId); found != mLoadedResourceInformation.end())
+		{
+			LoadedResourceInformation& loadedResourceInformation = *found->second;
+			loadedResourceInformation.DependenciesLoaded = true;
+
+			loadedResourceInformation.InternalReferenceCount += dependenciesLoad->InternalReferenceCount;
+			for(u32 i = 0; i < dependenciesLoad->InternalReferenceCount; ++i)
+				loadedResourceInformation.ResourceHandle.IncrementStrongReferenceCount();
+
+			if(HResource loadedEventHandle = NotifyLoadCompleteAndGetEventHandle(loadedResourceInformation); loadedEventHandle != nullptr)
+				loadedEventHandles.push_back(std::move(loadedEventHandle));
+		}
+
+		// Notify loaded dependencies
+		for(const HResource& dependencyHandle : dependencyHandles)
+		{
+			if(const auto found = mLoadedResourceInformation.find(dependencyHandle.GetId()); found != mLoadedResourceInformation.end())
+			{
+				if(HResource loadedEventHandle = NotifyLoadCompleteAndGetEventHandle(*found->second); loadedEventHandle != nullptr)
+					loadedEventHandles.push_back(std::move(loadedEventHandle));
+			}
+		}
+	}
+
+	const bool isMainThread = GetApplication().GetMainThreadId() == B3D_CURRENT_THREAD_ID;
+	for(const HResource& loadedEventHandle : loadedEventHandles)
+	{
+		OnResourceLoaded(loadedEventHandle);
+
+		if(isMainThread)
+			ResourceListenerManager::Instance().NotifyListeners(loadedEventHandle.GetId());
+	}
+
+	loadedEventHandles.clear();
+	dependencyHandles.clear();
+	resourceHandle = nullptr;
+
+	dependenciesLoad->LoadingEvent.Signal();
 }
 
 void Resources::ReleaseInternalReference(ResourceHandle& resource)
@@ -803,12 +847,13 @@ void Resources::Destroy(ResourceHandleData& handleData)
 				if(!handleData.IsCreated)
 					return;
 
-				// Wait for any in-progress loads to complete before destroying the resource
-				if(const auto found = mInProgressLoadInformation.find(resourceId); found != mInProgressLoadInformation.end())
-				{
-					for(const TShared<InProgressLoadInformation>& entry : found->second)
-						inProgressLoadsToWaitOn.push_back(entry);
-				}
+				// Wait for any in-progress loads to complete before destroying the resource. A dependencies load still has to report the
+				// resource loaded, until which the check above would skip the destroy.
+				if(const auto found = mInProgressResourceLoads.find(resourceId); found != mInProgressResourceLoads.end())
+					inProgressLoadsToWaitOn.push_back(found->second);
+
+				if(const auto found = mInProgressDependencyLoads.find(resourceId); found != mInProgressDependencyLoads.end())
+					inProgressLoadsToWaitOn.push_back(found->second);
 
 				// Mark the resource as being destroyed so no new loads can start while it's being destroyed
 				if(inProgressLoadsToWaitOn.empty())
@@ -1052,7 +1097,7 @@ bool Resources::IsLoaded(const UUID& uuid, bool checkInProgress)
 		if(auto found = mLoadedResourceInformation.find(uuid); found != mLoadedResourceInformation.end())
 			return true;
 
-		if(auto found = mInProgressLoadInformation.find(uuid); checkInProgress && found != mInProgressLoadInformation.end())
+		if(auto found = mInProgressResourceLoads.find(uuid); checkInProgress && found != mInProgressResourceLoads.end())
 			return true;
 	}
 
@@ -1114,28 +1159,24 @@ void Resources::GetLoadProgressRecursive(const HResource& resource, UnorderedMap
 	{
 		Lock lock(mLoadedResourceMutex);
 
-		if(const auto found = mInProgressLoadInformation.find(resourceId); found != mInProgressLoadInformation.end())
+		if(const auto found = mInProgressResourceLoads.find(resourceId); found != mInProgressResourceLoads.end())
 		{
-			const TInlineArray<TShared<InProgressLoadInformation>, 1>& inProgressLoadsPerResource = found->second;
-			for(const TShared<InProgressLoadInformation>& entry : inProgressLoadsPerResource)
-			{
-				if(!B3D_ENSURE(entry != nullptr))
-					continue;
-
-				for(const auto& dependency : entry->DependencyResourceHandles)
-					uniqueDependencies[dependency.GetId()] = dependency;
-
-				for(const auto& streamingData : entry->StreamingDataResourceHandles)
-					uniqueDependencies[streamingData.GetId()] = streamingData;
-			}
+			for(const auto& streamingData : found->second->StreamingDataResourceHandles)
+				uniqueDependencies[streamingData.GetId()] = streamingData;
 		}
 		else
 		{
-			// Either fully loaded or not being loaded at all, we don't even care about dependencies
+			// Either loaded or not being loaded at all
 			if(const auto foundLoaded = mLoadedResourceInformation.find(resourceId); foundLoaded != mLoadedResourceInformation.end())
 				selfLoadProgress.Progress = 1.0f;
 			else
 				selfLoadProgress.Progress = 0.0f;
+		}
+
+		if(const auto found = mInProgressDependencyLoads.find(resourceId); found != mInProgressDependencyLoads.end())
+		{
+			for(const auto& dependency : found->second->DependencyResourceHandles)
+				uniqueDependencies[dependency.GetId()] = dependency;
 		}
 	}
 
@@ -1156,31 +1197,31 @@ HResource Resources::CreateResourceHandle(const TShared<Resource>& resource)
 
 HResource Resources::CreateResourceHandle(const TShared<Resource>& resource, const UUID& resourceId)
 {
-	HResource newHandle(resource, resourceId);
+	Lock handleLock(mResourceHandleMutex);
+	Lock lock(mLoadedResourceMutex);
 
+	// Ensure no other handle holds, or is loading, a resource with the same ID. Checked before the handle is created, since releasing it
+	// would destroy the resource with that ID.
+	if(resource != nullptr)
 	{
-		Lock handleLock(mResourceHandleMutex);
-
-		if(resource)
-		{
-			Lock lock(mLoadedResourceMutex);
-
-			// Ensure no handles with the same ID already exist
-			auto found = mLoadedResourceInformation.find(resourceId);
-			if(!B3D_ENSURE(found == mLoadedResourceInformation.end()))
-				return {};
-
-			resource->SetHandle(newHandle.GetWeak());
-
-			TUnique<LoadedResourceInformation> loadedResourceInformation = B3DMakeUnique<LoadedResourceInformation>();
-			loadedResourceInformation->ResourceHandle = newHandle.GetWeak();
-
-			mLoadedResourceInformation[resourceId] = std::move(loadedResourceInformation);
-		}
-
-		mHandles[resourceId] = newHandle.GetHandleData();
+		const bool isRegistered = mLoadedResourceInformation.find(resourceId) != mLoadedResourceInformation.end();
+		const bool isLoading = mInProgressResourceLoads.find(resourceId) != mInProgressResourceLoads.end();
+		if(!B3D_ENSURE(!isRegistered && !isLoading))
+			return {};
 	}
 
+	HResource newHandle(resource, resourceId);
+	if(resource != nullptr)
+	{
+		resource->SetHandle(newHandle.GetWeak());
+
+		TUnique<LoadedResourceInformation> loadedResourceInformation = B3DMakeUnique<LoadedResourceInformation>();
+		loadedResourceInformation->ResourceHandle = newHandle.GetWeak();
+
+		mLoadedResourceInformation[resourceId] = std::move(loadedResourceInformation);
+	}
+
+	mHandles[resourceId] = newHandle.GetHandleData();
 	return newHandle;
 }
 

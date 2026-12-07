@@ -26,8 +26,21 @@ namespace b3d
 			: AsynchronousLoad(asynchronousLoad), LoadDependencies(loadDependencies), KeepInternalReference(keepInternalReference)
 		{ }
 
+		/**
+		 * If true, Load() returns right away and the resource loads in the background. Resources whose type doesn't allow asynchronous
+		 * loading load synchronously regardless.
+		 */
 		bool AsynchronousLoad;
+
+		/** If true, every resource the resource depends on is loaded as well, at every level. */
 		bool LoadDependencies;
+
+		/**
+		 * If true, the resource system keeps an internal reference to the resource, so it stays loaded when all handles to it are
+		 * released. Each Load() with this option adds one, which Resources::ReleaseInternalReference() or Resources::UnloadAllUnused()
+		 * releases. Resources loaded as dependencies never get an internal reference, regardless of this option: the resources that
+		 * reference them keep them loaded.
+		 */
 		bool KeepInternalReference;
 
 		static const ResourceLoadOptions kDefault;
@@ -62,32 +75,54 @@ namespace b3d
 			TWeakResourceHandle<Resource> ResourceHandle;
 			u32 InternalReferenceCount = 0;
 			bool DependenciesLoaded = false;
+			/** False until NotifyLoadCompleteAndGetEventHandle(), which a dependencies load holds back until all of its resources are loaded. */
+			bool LoadReported = true;
 		};
 
-		/** Information about an in-progress resource load. */
+		/** Kinds of in-progress loads. A resource has at most one of each kind in progress, shared by every Load() that needs it. */
+		enum class InProgressLoadType
+		{
+			Resource, /**< Deserializes the resource and loads its StreamingData. Waits only for the resource loads of its StreamingData. */
+			Dependencies /**< Waits for the resource loads of the resource and of every resource it depends on, at every level. */
+		};
+
+		/** Information about an in-progress load. */
 		struct InProgressLoadInformation
 		{
-			InProgressLoadInformation()
-				: LoadFinished(false), NeedsSelfDeserialization(true)
+			InProgressLoadInformation(InProgressLoadType type, const UUID& resourceId, HResource resourceHandle)
+				: Type(type), ResourceId(resourceId), ResourceHandle(std::move(resourceHandle)), ReportLoaded(false), Finished(false)
 			{ }
 
-			ResourceLoadOptions LoadOptions;
-			TUnique<PackageReadLock> PackageReadLock;
-
+			InProgressLoadType Type;
 			UUID ResourceId;
 			HResource ResourceHandle;
-			Vector<HResource> DependencyResourceHandles;
-			Vector<HResource> StreamingDataResourceHandles; /**< Indexed as StreamingMetaData->StreamingDataIds. Released once assigned to the resource. */
 
-			TShared<Resource> DeserializedResource; /**< Set once deserialized, until its StreamingData are assigned and it is associated with ResourceHandle. */
-			TShared<const StreamingMetaData> StreamingMetaData; /**< Of the resource's package entry, or null. */
+			TUnique<PackageReadLock> PackageReadLock; /**< Resource loads only. */
+			TShared<Resource> DeserializedResource; /**< Resource loads only. Set once deserialized, until associated with ResourceHandle. */
+			TShared<const StreamingMetaData> StreamingMetaData; /**< Resource loads only. Of the resource's package entry, or null. */
+			Vector<HResource> StreamingDataResourceHandles; /**< Resource loads only. Released once assigned to the resource. */
+			Vector<HResource> DependencyResourceHandles; /**< Dependencies loads only. Each resource it depends on, at any level, added when the walk reaches it. */
 
-			u32 RemainingResourcesToLoadCount = 0;
-			u32 InternalReferenceCount = 0; /**< Number of load requests attached to this load with KeepInternalReference set. */
-			u8 LoadFinished : 1;
-			u8 NeedsSelfDeserialization : 1; /**< True if this load deserializes the resource itself, false if it only loads dependencies. */
-			SignalEvent LoadingEvent;
+			u32 RemainingWaitCount = 0; /**< Resource loads it waits for, plus 1 for its own deserialization or walk. */
+			u32 InternalReferenceCount = 0; /**< Internal references to add to the resource when this load finishes. */
+			u8 ReportLoaded : 1; /**< Resource loads only. A Load() without dependencies needs the resource, so this reports it loaded once deserialized. */
+			u8 Finished : 1; /**< Set once TryFinalizeResourceLoad() or TryFinalizeDependenciesLoad() starts finishing this load. */
+			SignalEvent LoadingEvent; /**< Signaled once the load is finished. */
 		};
+
+		/** Flags for StartResourceLoad() and StartDependenciesLoad(). */
+		enum class LoadStartFlag
+		{
+			None = 0,
+			/** Deserializes on a worker thread, if the resource's type allows asynchronous loading. A dependencies load also finds the dependencies on a worker thread. */
+			Asynchronous = 1 << 0,
+			/** Reports the resource loaded when its resource load finishes, or right away if it already has. Resource loads only. */
+			ReportLoaded = 1 << 1,
+			/** Adds an internal reference to the resource when the load finishes, or right away if it already has. */
+			KeepInternalReference = 1 << 2
+		};
+
+		using LoadStartFlags = Flags<LoadStartFlag>;
 
 	public:
 		Resources();
@@ -119,14 +154,14 @@ namespace b3d
 		B3D_SCRIPT_EXPORT(InteropOnly(true))
 		HResource Load(const UUID& resourceId, const ResourceLoadOptions& loadOptions);
 
-		/** @copydoc LoadFromPackage(const Path&, const ResourceLoadOptions&) */
+		/** @copydoc Load(const Path&, const ResourceLoadOptions&) */
 		template <class T>
 		TResourceHandle<T> Load(const Path& resourcePath, const ResourceLoadOptions& loadOptions)
 		{
 			return B3DStaticResourceCast<T>(Load(resourcePath, loadOptions));
 		}
 
-		/** @copydoc LoadFromPackage(const UUID&, const ResourceLoadOptions&) */
+		/** @copydoc Load(const UUID&, const ResourceLoadOptions&) */
 		template <class T>
 		TResourceHandle<T> Load(const UUID& resourceId, const ResourceLoadOptions& loadOptions)
 		{
@@ -299,29 +334,62 @@ namespace b3d
 		void GetLoadProgressRecursive(const HResource& resource, UnorderedMap<UUID, LoadProgress>& loadProgressMap);
 
 		/**
-		 * Performs a load of the provided resource from the package locked by the read lock. If requested this will also trigger a load
-		 * of all dependencies of the resource. Triggers TryFinalizeLoad() when a resource or any of its dependencies complete loading.
-		 * Always loads the StreamingData its package entry lists (see IStreamable) via the same dependency load path, gives them to the
-		 * resource before its load completes, and releases their handles once done.
+		 * Loads the resource from the package locked by @p packageReadLock: starts its resource load (see StartResourceLoad()), or with
+		 * dependencies its dependencies load (see StartDependenciesLoad()), and waits for it if the load is synchronous.
 		 *
 		 * This is an internal method to be shared by public Load() overloads.
 		 */
 		HResource LoadFromPackage(TUnique<PackageReadLock> packageReadLock, const UUID& resourceId, const ResourceLoadOptions& loadOptions);
 
 		/**
-		 * Returns true if making @p resourceId wait on @p dependencyId would create a cycle in @p mDependantResourceLoads.
-		 * Caller must hold @p mLoadedResourceMutex.
+		 * Starts the resource load of @p resourceId from the package locked by @p packageReadLock: deserializes the resource and loads the
+		 * StreamingData its package entry lists. If the resource load is in progress, joins it instead, and if the resource is loaded,
+		 * starts nothing. Unlike Load(), never loads the resource's dependencies, and returns the resource load to wait for instead of a
+		 * handle.
+		 *
+		 * If @p waitingLoad isn't null and the resource load is in progress, @p waitingLoad waits for it. Returns the resource load, or null
+		 * if the resource is loaded or the package doesn't contain it.
 		 */
-		bool WouldCreateLoadDependencyCycle(const UUID& resourceId, const UUID& dependencyId) const;
+		TShared<InProgressLoadInformation> StartResourceLoad(TUnique<PackageReadLock> packageReadLock, const UUID& resourceId,
+			LoadStartFlags flags, const TShared<InProgressLoadInformation>& waitingLoad);
 
 		/**
-		 * Checks if the provided in-progress load has completed and finalizes the operation. Operation is deemed complete once its primary resource,
-		 * any StreamingData, and all dependencies (and their dependencies) have finished loading. At that point we will assign any StreamingData,
-		 * release their handles, clear the in-progress load map and add the resource into the loaded resource map. External code will be notified
-		 * that load completed, and if any other resource is waiting on this resource to finish loading, they will be notified so they may try to
-		 * finalize their operations as well.
+		 * Starts the dependencies load of @p resourceId from the package locked by @p packageReadLock: starts the resource loads of the
+		 * resource and of every resource it depends on, at every level, and reports all of them loaded once all of them are loaded. If the
+		 * resource has a dependencies load in progress, joins it instead, and if it's loaded with its dependencies, starts nothing.
+		 * LoadStartFlag::ReportLoaded isn't accepted: a dependencies load always reports its resources loaded.
+		 *
+		 * Returns the dependencies load, or null if the resource is already loaded with its dependencies or the package doesn't contain it.
 		 */
-		void TryFinalizeLoad(const TShared<InProgressLoadInformation>& inProgressLoadInformation);
+		TShared<InProgressLoadInformation> StartDependenciesLoad(TUnique<PackageReadLock> packageReadLock, const UUID& resourceId,
+			LoadStartFlags flags);
+
+		/**
+		 * Notifies the handle of the loaded resource that its load is complete, unless that was already done, so ResourceHandle::IsLoaded()
+		 * and ResourceHandle::BlockUntilLoaded() see it. Returns the handle for the caller to raise OnResourceLoaded with once it releases
+		 * mLoadedResourceMutex, or null if this call didn't notify it or the resource is StreamingData. Caller must hold mLoadedResourceMutex.
+		 */
+		HResource NotifyLoadCompleteAndGetEventHandle(LoadedResourceInformation& loadedResourceInformation);
+
+		/**
+		 * Blocks until no destroy of @p resourceId is pending or in progress (see Destroy()). @p lock holds mLoadedResourceMutex, and is
+		 * released while waiting.
+		 */
+		void WaitForDestroy(Lock& lock, const UUID& resourceId);
+
+		/**
+		 * Finishes @p resourceLoad once it no longer waits for its own deserialization or any StreamingData: gives the resource its
+		 * StreamingData, registers it as loaded, notifies its handle if a Load() without dependencies needs it, tells the loads waiting for
+		 * it, and signals its LoadingEvent.
+		 */
+		void TryFinalizeResourceLoad(const TShared<InProgressLoadInformation>& resourceLoad);
+
+		/**
+		 * Finishes @p dependenciesLoad once it has started every resource load and all of them have finished: records that the resource is
+		 * loaded with its dependencies, notifies the handles of the resource and of every resource in its set, raises their
+		 * OnResourceLoaded, and signals its LoadingEvent.
+		 */
+		void TryFinalizeDependenciesLoad(const TShared<InProgressLoadInformation>& dependenciesLoad);
 
 		/**	Destroys a resource, freeing its memory. */
 		void Destroy(ResourceHandleData& handleData);
@@ -348,8 +416,9 @@ namespace b3d
 
 		UnorderedMap<UUID, ResourceHandleData*> mHandles;
 		UnorderedMap<UUID, TUnique<LoadedResourceInformation>> mLoadedResourceInformation;
-		UnorderedMap<UUID, TInlineArray<TShared<InProgressLoadInformation>, 1>> mInProgressLoadInformation;
-		UnorderedMap<UUID, TInlineArray<TShared<InProgressLoadInformation>, 4>> mDependantResourceLoads;
+		UnorderedMap<UUID, TShared<InProgressLoadInformation>> mInProgressResourceLoads; /**< Resource loads, by resource ID. */
+		UnorderedMap<UUID, TShared<InProgressLoadInformation>> mInProgressDependencyLoads; /**< Dependencies loads, by resource ID. */
+		UnorderedMap<UUID, TInlineArray<TShared<InProgressLoadInformation>, 4>> mDependantResourceLoads; /**< Loads waiting for each resource load. */
 		UnorderedSet<UUID> mInProgressDestroys;
 	};
 

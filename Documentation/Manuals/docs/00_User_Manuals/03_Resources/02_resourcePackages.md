@@ -305,6 +305,6 @@ for (const TShared<StreamingData>& entry : streamingData.Entries)
 
 @b3d::Resources::SaveAsSinglePackage does all of this for you, storing the @b3d::StreamingData in the same package.
 
-When @b3d::Resources loads a resource whose package entry has streaming meta-data, it also loads every @b3d::StreamingData the meta-data lists, whether or not dependencies are loaded, and gives them to the resource through @b3d::IStreamable::AssignStreamingData before the load completes. They get no handles and aren't kept, so their memory is freed once the resource has taken their data. A @b3d::StreamingData that can't be found is logged, and the resource loads without that part of its data.
+When @b3d::Resources loads a resource whose package entry has streaming meta-data, it also loads every @b3d::StreamingData the meta-data lists, whether or not dependencies are loaded, and gives them to the resource through @b3d::IStreamable::AssignStreamingData before the load completes. They load like any other resource, but nothing keeps their handles once the resource has taken their data, so they are unloaded and their memory freed. They raise no @b3d::Resources::OnResourceLoaded or @b3d::Resources::OnResourceDestroyed events. A @b3d::StreamingData that can't be found is logged, and the resource loads without that part of its data.
 
 Saving a streamable resource without streaming meta-data logs a warning, since its bulk data would be lost.

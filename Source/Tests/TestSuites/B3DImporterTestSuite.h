@@ -79,7 +79,9 @@ namespace b3d
 		void TestResourceLoadMissingDependency();
 		/** Verifies concurrent or overlapping loads do not deserialize a resource, dependency, or streaming data twice, and sync loads wait for in-progress async loads. */
 		void TestResourceLoadNoDoubleDeserialization();
-		/** Verifies concurrent loads of circularly dependent resources complete without deadlocking or double deserialization. */
+		/** Verifies a load with dependencies loads every level, marks the resource loaded only once all of them are, and gives the dependencies no internal references. */
+		void TestResourceLoadAllLevels();
+		/** Verifies loads of resources that reference each other complete, each only once the other is loaded, deserializing each once. */
 		void TestResourceLoadCircularDependency();
 		/** Verifies reloading a resource while an expired weak handle still exists does not corrupt handle refcounts or mHandles entries. */
 		void TestResourceHandleWeakRefAfterStrongUnload();
