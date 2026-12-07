@@ -2,6 +2,7 @@
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #pragma once
 
+#include "B3DPrerequisites.h"
 #include "Testing/B3DTestSuite.h"
 #include "FileSystem/B3DPath.h"
 
@@ -75,6 +76,18 @@ namespace b3d
 		void TestStreamingDataMissing();
 		/** Verifies saving a streamable resource without streaming meta-data logs a warning. */
 		void TestPackageSaveWarnsWithoutStreamingMetaData();
+		/** Verifies a texture saved with Resources::SaveAsSinglePackage() stores its pixels in StreamingData, with the mip tail together, and loads them back. */
+		void TestTextureStreamingDataSaveAndLoad();
+		/** Verifies a CPU-cached cube map creates StreamingData from its CPU copy, laid out level after level, for every face. */
+		void TestTextureStreamingDataCubemapCpuCached();
+		/** Verifies assigning StreamingData in another format converts the pixels, and that StreamingData of the wrong size is rejected. */
+		void TestTextureStreamingDataConvertsFormat();
+		/** Verifies re-saving a loaded texture keeps the IDs of its StreamingData. */
+		void TestTextureStreamingDataKeepsIds();
+		/** Verifies a texture serialized other than as a streamable package entry keeps its pixels in itself. */
+		void TestTexturePixelFallback();
+		/** Verifies the mip tail and mip level range helpers of PixelUtility. */
+		void TestPixelUtilityMipTail();
 		/** Verifies a load with dependencies completes when a dependency doesn't exist. */
 		void TestResourceLoadMissingDependency();
 		/** Verifies concurrent or overlapping loads do not deserialize a resource, dependency, or streaming data twice, and sync loads wait for in-progress async loads. */
@@ -90,6 +103,18 @@ namespace b3d
 
 		/** Checks if a file can be opened for writing, which requires nothing else to have it open. */
 		bool CanOpenForWriting(const Path& path);
+
+		/**
+		 * Writes a different byte pattern to each face and mip level of @p texture, and waits for the writes to complete. Returns the pixels
+		 * written, by the subresource index of their face and mip level (see TextureProperties::MapToSubresourceIndex()).
+		 */
+		Vector<TShared<PixelData>> WriteTexturePattern(Texture& texture);
+
+		/**
+		 * Checks that every face and mip level of @p texture, read back from the GPU, holds the bytes of @p expectedPixels, indexed as
+		 * WriteTexturePattern() returns them. Checks nothing on the Null backend, which keeps no texture contents.
+		 */
+		void CheckTextureHoldsPixels(Texture& texture, const Vector<TShared<PixelData>>& expectedPixels);
 
 		Path mImagePath;
 		Path mOggPath;

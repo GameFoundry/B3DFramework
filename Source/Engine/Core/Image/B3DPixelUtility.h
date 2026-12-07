@@ -132,6 +132,32 @@ namespace b3d
 		static void GetSizeForMipLevel(u32 width, u32 height, u32 depth, u32 mipLevel, u32& mipWidth, u32& mipHeight, u32& mipDepth);
 
 		/**
+		 * Returns the first mip level of the mip tail of a texture: the first level smaller than @p mipTailByteCountThreshold bytes. Every
+		 * later level is smaller too. Returns @p mipLevelCount if no level is smaller.
+		 *
+		 * @param	width						Width of mip level 0, in pixels.
+		 * @param	height						Height of mip level 0, in pixels.
+		 * @param	depth						Depth of mip level 0, in pixels.
+		 * @param	format						Format of the pixels.
+		 * @param	mipLevelCount				Number of mip levels of the texture, including level 0.
+		 * @param	mipTailByteCountThreshold	Levels smaller than this many bytes (see GetMemorySize()) belong to the tail.
+		 */
+		static u32 GetMipTailFirstLevel(u32 width, u32 height, u32 depth, PixelFormat format, u32 mipLevelCount, u32 mipTailByteCountThreshold);
+
+		/**
+		 * Returns the number of bytes of consecutive mip levels of a texture, each laid out as a PixelData of its size, one after another
+		 * with no padding between them.
+		 *
+		 * @param	width			Width of mip level 0, in pixels.
+		 * @param	height			Height of mip level 0, in pixels.
+		 * @param	depth			Depth of mip level 0, in pixels.
+		 * @param	format			Format of the pixels.
+		 * @param	firstMipLevel	Largest mip level of the range.
+		 * @param	mipLevelCount	Number of mip levels in the range.
+		 */
+		static u32 GetMipLevelRangeMemorySize(u32 width, u32 height, u32 depth, PixelFormat format, u32 firstMipLevel, u32 mipLevelCount);
+
+		/**
 		 * Calculates row and depth pitch for a texture surface of the specified size and format. For most formats row
 		 * pitch will equal the number of bytes required for storing "width" pixels, and slice pitch will equal the
 		 * number of bytes required for storing "width*height" pixels. But some texture formats (especially compressed

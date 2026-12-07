@@ -18,6 +18,7 @@
 #include "FrameGraph/B3DFrameGraph.h"
 #include "GpuBackend/B3DGpuTransferQueue.h"
 #include "GpuBackend/Allocators/B3DGpuResource.h"
+#include "Utility/B3DUUID.h"
 
 using namespace b3d;
 
@@ -407,6 +408,135 @@ void Texture::CreateCpuBuffers()
 	}
 }
 
+CreatedStreamingData Texture::CreateStreamingData(const TShared<const StreamingMetaData>& previousMetaData)
+{
+	const TextureStreamingMetaData* const previousTextureMetaData = previousMetaData != nullptr ? previousMetaData->As<TextureStreamingMetaData>() : nullptr;
+
+	const TShared<TextureStreamingMetaData> metaData = B3DMakeShared<TextureStreamingMetaData>();
+	metaData->Format = mProperties.Format;
+
+	const u32 mipLevelCount = mProperties.MipMapCount + 1;
+	const u32 mipTailFirstLevel = PixelUtility::GetMipTailFirstLevel(mProperties.Width, mProperties.Height, mProperties.Depth, mProperties.Format,
+		mipLevelCount, kStreamingDataMipTailByteCountThreshold);
+	const bool isCpuCached = mProperties.Usage.IsSetAny(TextureUsageFlag::CPUCached);
+
+	Vector<TShared<StreamingData>> entries;
+	const u32 faceCount = mProperties.GetFaceCount();
+	for(u32 face = 0; face < faceCount; face++)
+	{
+		// One entry for each mip level before the tail, and one for the tail
+		u32 entryMipLevelCount = 0;
+		for(u32 firstMipLevel = 0; firstMipLevel < mipLevelCount; firstMipLevel += entryMipLevelCount)
+		{
+			entryMipLevelCount = firstMipLevel < mipTailFirstLevel ? 1 : mipLevelCount - firstMipLevel;
+
+			const u32 byteCount = PixelUtility::GetMipLevelRangeMemorySize(mProperties.Width, mProperties.Height, mProperties.Depth, mProperties.Format,
+				firstMipLevel, entryMipLevelCount);
+			const TShared<MemoryDataStream> bytes = B3DMakeShared<MemoryDataStream>(byteCount);
+
+			u32 levelOffset = 0;
+			for(u32 mipLevel = firstMipLevel; mipLevel < firstMipLevel + entryMipLevelCount; mipLevel++)
+			{
+				u32 mipWidth, mipHeight, mipDepth;
+				PixelUtility::GetSizeForMipLevel(mProperties.Width, mProperties.Height, mProperties.Depth, mipLevel, mipWidth, mipHeight, mipDepth);
+
+				const TShared<PixelData> levelPixels = B3DMakeShared<PixelData>(mipWidth, mipHeight, mipDepth, mProperties.Format);
+				levelPixels->SetExternalBuffer(bytes->Data() + levelOffset);
+				levelOffset += levelPixels->GetSize();
+
+				if(isCpuCached)
+					ReadCachedData(*levelPixels, face, mipLevel);
+				else
+					ReadData(levelPixels, face, mipLevel);
+			}
+
+			UUID id = UUID::kEmpty;
+			if(previousTextureMetaData != nullptr)
+			{
+				const u32 previousEntryCount = (u32)std::min(previousTextureMetaData->Entries.size(), previousTextureMetaData->StreamingDataIds.size());
+				for(u32 previousEntryIndex = 0; previousEntryIndex < previousEntryCount; previousEntryIndex++)
+				{
+					const TextureStreamingDataEntry& previousEntry = previousTextureMetaData->Entries[previousEntryIndex];
+					if(previousEntry.Face == face && previousEntry.FirstMipLevel == firstMipLevel && previousEntry.MipLevelCount == entryMipLevelCount)
+						id = previousTextureMetaData->StreamingDataIds[previousEntryIndex];
+				}
+			}
+
+			if(id.Empty())
+				id = UUIDGenerator::GenerateRandom();
+
+			const TShared<TextureStreamingData> streamingData = TextureStreamingData::CreateShared(bytes);
+			streamingData->SetId(id);
+
+			metaData->StreamingDataIds.push_back(id);
+			metaData->Entries.push_back(TextureStreamingDataEntry(face, firstMipLevel, entryMipLevelCount));
+			entries.push_back(streamingData);
+		}
+	}
+
+	// The render thread runs the reads in order, so once it runs this command every read has completed
+	if(!isCpuCached)
+		GetRenderThread().PostCommand([] {}, "Texture::CreateStreamingData", true, GetName());
+
+	return CreatedStreamingData(metaData, std::move(entries));
+}
+
+void Texture::AssignStreamingData(const StreamingMetaData& metaData, const StreamingData& data)
+{
+	const TextureStreamingMetaData* const textureMetaData = metaData.As<TextureStreamingMetaData>();
+	if(textureMetaData == nullptr)
+	{
+		B3D_LOG(Error, LogTexture, "Cannot assign streaming data {0} to texture '{1}': its streaming meta-data isn't texture streaming meta-data.", data.GetId(), GetName());
+		return;
+	}
+
+	const auto foundId = std::find(textureMetaData->StreamingDataIds.begin(), textureMetaData->StreamingDataIds.end(), data.GetId());
+	const u32 entryIndex = (u32)(foundId - textureMetaData->StreamingDataIds.begin());
+	if(foundId == textureMetaData->StreamingDataIds.end() || entryIndex >= (u32)textureMetaData->Entries.size())
+	{
+		B3D_LOG(Error, LogTexture, "Cannot assign streaming data {0} to texture '{1}': the streaming meta-data doesn't describe it.", data.GetId(), GetName());
+		return;
+	}
+
+	const TextureStreamingDataEntry& entry = textureMetaData->Entries[entryIndex];
+	const u32 mipLevelCount = mProperties.MipMapCount + 1;
+	if(entry.Face >= mProperties.GetFaceCount() || entry.MipLevelCount == 0 || entry.FirstMipLevel >= mipLevelCount || entry.MipLevelCount > mipLevelCount - entry.FirstMipLevel)
+	{
+		B3D_LOG(Error, LogTexture, "Cannot assign streaming data {0} to texture '{1}': it holds {2} mip levels from level {3} of face {4}, which the texture "
+			"doesn't have.", data.GetId(), GetName(), entry.MipLevelCount, entry.FirstMipLevel, entry.Face);
+		return;
+	}
+
+	const TShared<MemoryDataStream>& bytes = data.GetData();
+	const u32 expectedByteCount = PixelUtility::GetMipLevelRangeMemorySize(mProperties.Width, mProperties.Height, mProperties.Depth, textureMetaData->Format,
+		entry.FirstMipLevel, entry.MipLevelCount);
+	const size_t byteCount = bytes != nullptr ? bytes->Size() : 0;
+	if(byteCount != expectedByteCount)
+	{
+		B3D_LOG(Error, LogTexture, "Cannot assign streaming data {0} to texture '{1}': it holds {2} bytes instead of {3}.", data.GetId(), GetName(),
+			byteCount, expectedByteCount);
+		return;
+	}
+
+	u32 levelOffset = 0;
+	for(u32 mipLevel = entry.FirstMipLevel; mipLevel < entry.FirstMipLevel + entry.MipLevelCount; mipLevel++)
+	{
+		u32 mipWidth, mipHeight, mipDepth;
+		PixelUtility::GetSizeForMipLevel(mProperties.Width, mProperties.Height, mProperties.Depth, mipLevel, mipWidth, mipHeight, mipDepth);
+
+		PixelData streamedPixels(mipWidth, mipHeight, mipDepth, textureMetaData->Format);
+		streamedPixels.SetExternalBuffer(bytes->Data() + levelOffset);
+		levelOffset += streamedPixels.GetSize();
+
+		// TODO - Copies each level, converting it if the formats differ, because the StreamingData is freed once this returns and the
+		// writes run later, on the render thread. Reading the package's bytes straight into upload staging memory would remove the copy.
+		const TShared<PixelData> levelPixels = PixelData::Create(mipWidth, mipHeight, mipDepth, mProperties.Format);
+		PixelUtility::BulkPixelConversion(streamedPixels, *levelPixels);
+
+		WriteData(levelPixels, entry.Face, mipLevel);
+	}
+}
+
 /************************************************************************/
 /* 								SERIALIZATION                      		*/
 /************************************************************************/
@@ -419,6 +549,36 @@ RTTIType* Texture::GetRttiStatic()
 RTTIType* Texture::GetRtti() const
 {
 	return Texture::GetRttiStatic();
+}
+
+RTTIType* TextureStreamingData::GetRttiStatic()
+{
+	return TextureStreamingDataRTTI::Instance();
+}
+
+RTTIType* TextureStreamingData::GetRtti() const
+{
+	return TextureStreamingData::GetRttiStatic();
+}
+
+RTTIType* TextureStreamingDataEntry::GetRttiStatic()
+{
+	return TextureStreamingDataEntryRTTI::Instance();
+}
+
+RTTIType* TextureStreamingDataEntry::GetRtti() const
+{
+	return TextureStreamingDataEntry::GetRttiStatic();
+}
+
+RTTIType* TextureStreamingMetaData::GetRttiStatic()
+{
+	return TextureStreamingMetaDataRTTI::Instance();
+}
+
+RTTIType* TextureStreamingMetaData::GetRtti() const
+{
+	return TextureStreamingMetaData::GetRttiStatic();
 }
 
 /************************************************************************/
@@ -449,6 +609,19 @@ TShared<Texture> Texture::CreateEmpty()
 
 	shared->SetShared(shared);
 	return shared;
+}
+
+TextureStreamingData::TextureStreamingData(TShared<MemoryDataStream> data)
+	: StreamingData(std::move(data))
+{ }
+
+TShared<TextureStreamingData> TextureStreamingData::CreateShared(TShared<MemoryDataStream> data)
+{
+	TShared<TextureStreamingData> streamingData = B3DMakeSharedFromExisting<TextureStreamingData>(new(B3DAllocate<TextureStreamingData>()) TextureStreamingData(std::move(data)));
+	streamingData->SetShared(streamingData);
+	streamingData->Initialize();
+
+	return streamingData;
 }
 
 namespace b3d { namespace render

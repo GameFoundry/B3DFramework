@@ -498,10 +498,33 @@ namespace b3d
 	template <typename Type, typename BaseType, typename MyRTTIType, typename... Interfaces>
 	Type* TRTTIType<Type, BaseType, MyRTTIType, Interfaces...>::DefaultObject = nullptr;
 
+	/** Flags that control how objects serialize and deserialize. Objects read them from RTTIOperationContext::Flags. */
+	enum class SerializationFlag
+	{
+		/**
+		 * Used when deserializing resources. Lets the system know not to discard any intermediate resource data that might
+		 * be required if the resource needs to be serialized.
+		 */
+		KeepResourceSourceData = 1 << 0,
+
+		/** Only serializes elements with network replication flag enabled. */
+		ReplicableOnly = 1 << 1,
+
+		/**
+		 * Used when serializing. The caller serializes the StreamingData of IStreamable objects separately (see
+		 * IStreamable::CreateStreamingData()), so those objects leave out the bulk data the StreamingData hold. Without this flag they
+		 * serialize the bulk data with themselves.
+		 */
+		StreamingData = 1 << 2
+	};
+
+	using SerializationFlags = Flags<SerializationFlag>;
+	B3D_FLAGS_OPERATORS(SerializationFlag);
+
 	/** Provides information about the operation being performed on RTTIType objects. */
 	struct B3D_EXPORT RTTIOperationContext : IReflectable
 	{
-		u32 Flags = 0;
+		SerializationFlags Flags;
 
 		static RTTIType* GetRttiStatic();
 		RTTIType* GetRtti() const override;

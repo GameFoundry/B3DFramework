@@ -32,7 +32,7 @@ namespace b3d
 		{
 			if(operationType.IsSet(RTTIOperationType::WriteBit))
 			{
-				object.mKeepSourceData = (context.Flags & SF_KeepResourceSourceData) != 0;
+				object.mKeepSourceData = context.Flags.IsSet(SerializationFlag::KeepResourceSourceData);
 			}
 		}
 

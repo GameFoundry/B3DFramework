@@ -11,6 +11,8 @@
 #include "CoreObject/B3DRenderThread.h"
 #include "Managers/B3DTextureManager.h"
 #include "Image/B3DPixelData.h"
+#include "RTTI/B3DStreamingDataRTTI.h"
+#include "RTTI/B3DStdRTTI.h"
 
 namespace b3d
 {
@@ -19,9 +21,83 @@ namespace b3d
 	 *  @{
 	 */
 
-	class B3D_EXPORT TextureRTTI : public TRTTIType<Texture, Resource, TextureRTTI>
+	class B3D_EXPORT TextureStreamingDataRTTI : public TRTTIType<TextureStreamingData, StreamingData, TextureStreamingDataRTTI>
+	{
+	public:
+		const String& GetRttiName() override
+		{
+			static String name = "TextureStreamingData";
+			return name;
+		}
+
+		u32 GetRttiId() const override
+		{
+			return TID_TextureStreamingData;
+		}
+
+		TShared<IReflectable> NewRttiObject() override
+		{
+			return TextureStreamingData::CreateShared(nullptr);
+		}
+	};
+
+	class B3D_EXPORT TextureStreamingDataEntryRTTI : public TRTTIType<TextureStreamingDataEntry, IReflectable, TextureStreamingDataEntryRTTI>
 	{
 	private:
+		B3D_RTTI_BEGIN_MEMBERS
+			B3D_RTTI_MEMBER(Face, 0)
+			B3D_RTTI_MEMBER(FirstMipLevel, 1)
+			B3D_RTTI_MEMBER(MipLevelCount, 2)
+		B3D_RTTI_END_MEMBERS
+
+	public:
+		const String& GetRttiName() override
+		{
+			static String name = "TextureStreamingDataEntry";
+			return name;
+		}
+
+		u32 GetRttiId() const override
+		{
+			return TID_TextureStreamingDataEntry;
+		}
+
+		TShared<IReflectable> NewRttiObject() override
+		{
+			return B3DMakeShared<TextureStreamingDataEntry>();
+		}
+	};
+
+	class B3D_EXPORT TextureStreamingMetaDataRTTI : public TRTTIType<TextureStreamingMetaData, StreamingMetaData, TextureStreamingMetaDataRTTI>
+	{
+	private:
+		B3D_RTTI_BEGIN_MEMBERS
+			B3D_RTTI_MEMBER_CONTAINER(Entries, 0)
+			B3D_RTTI_MEMBER(Format, 1)
+		B3D_RTTI_END_MEMBERS
+
+	public:
+		const String& GetRttiName() override
+		{
+			static String name = "TextureStreamingMetaData";
+			return name;
+		}
+
+		u32 GetRttiId() const override
+		{
+			return TID_TextureStreamingMetaData;
+		}
+
+		TShared<IReflectable> NewRttiObject() override
+		{
+			return B3DMakeShared<TextureStreamingMetaData>();
+		}
+	};
+
+	class B3D_EXPORT TextureRTTI : public TRTTIType<Texture, Resource, TextureRTTI, IStreamable>
+	{
+	private:
+		/** Pixels of a texture serialized without SerializationFlag::StreamingData. Older packages also store their textures' pixels here. */
 		Vector<TShared<PixelData>> mPixelData;
 
 		B3D_RTTI_BEGIN_MEMBERS
@@ -71,7 +147,9 @@ namespace b3d
 
 		void OnOperationStarted(Texture& object, RTTIOperationTypeFlags operationType, RTTIOperationContext& context) override
 		{
-			if(operationType.IsSet(RTTIOperationType::ReadBit) && operationType != RTTIOperationType::GatherReferences)
+			// With the flag set, the caller stores the pixels in the texture's StreamingData (see Texture::CreateStreamingData())
+			if(operationType.IsSet(RTTIOperationType::ReadBit) && operationType != RTTIOperationType::GatherReferences &&
+				!context.Flags.IsSet(SerializationFlag::StreamingData))
 			{
 				const u32 faceCount = object.GetProperties().GetFaceCount();
 				const u32 mipLevelCount = object.GetProperties().MipMapCount + 1;

@@ -1969,6 +1969,35 @@ void PixelUtility::GetSizeForMipLevel(u32 width, u32 height, u32 depth, u32 mipL
 	}
 }
 
+u32 PixelUtility::GetMipTailFirstLevel(u32 width, u32 height, u32 depth, PixelFormat format, u32 mipLevelCount, u32 mipTailByteCountThreshold)
+{
+	u32 mipLevel = 0;
+	for(; mipLevel < mipLevelCount; mipLevel++)
+	{
+		u32 mipWidth, mipHeight, mipDepth;
+		GetSizeForMipLevel(width, height, depth, mipLevel, mipWidth, mipHeight, mipDepth);
+
+		if(GetMemorySize(mipWidth, mipHeight, mipDepth, format) < mipTailByteCountThreshold)
+			break;
+	}
+
+	return mipLevel;
+}
+
+u32 PixelUtility::GetMipLevelRangeMemorySize(u32 width, u32 height, u32 depth, PixelFormat format, u32 firstMipLevel, u32 mipLevelCount)
+{
+	u32 memorySize = 0;
+	for(u32 mipLevel = firstMipLevel; mipLevel < firstMipLevel + mipLevelCount; mipLevel++)
+	{
+		u32 mipWidth, mipHeight, mipDepth;
+		GetSizeForMipLevel(width, height, depth, mipLevel, mipWidth, mipHeight, mipDepth);
+
+		memorySize += GetMemorySize(mipWidth, mipHeight, mipDepth, format);
+	}
+
+	return memorySize;
+}
+
 u32 PixelUtility::GetElementBitCount(PixelFormat format)
 {
 	return GetDescriptionFor(format).ElemBytes * 8;

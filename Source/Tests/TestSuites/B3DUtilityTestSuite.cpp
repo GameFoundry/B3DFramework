@@ -259,6 +259,7 @@ UtilityTestSuite::UtilityTestSuite()
 	B3D_ADD_TEST(UtilityTestSuite::TestQuadtree)
 	B3D_ADD_TEST(UtilityTestSuite::TestVarInt)
 	B3D_ADD_TEST(UtilityTestSuite::TestBitStream)
+	B3D_ADD_TEST(UtilityTestSuite::TestNormalizedIntegerConversion)
 	B3D_ADD_TEST(UtilityTestSuite::TestRTTIIterator)
 	B3D_ADD_TEST(UtilityTestSuite::TestRTTIInterfaces)
 	B3D_ADD_TEST(UtilityTestSuite::TestMPSCQueue)
@@ -1146,6 +1147,39 @@ void UtilityTestSuite::TestVarInt()
 	readIdx += Bitwise::DecodeVarInt(iv, output + readIdx, writeIdx - readIdx);
 	B3D_TEST_ASSERT(iv == i4);
 	B3D_TEST_ASSERT(writeIdx == readIdx);
+}
+
+void UtilityTestSuite::TestNormalizedIntegerConversion()
+{
+	for(const u32 bits : { 1u, 5u, 8u, 10u, 16u })
+	{
+		const u32 maximumValue = (1u << bits) - 1;
+
+		bool unormRoundTrips = true;
+		bool snormRoundTrips = true;
+		for(u32 value = 0; value <= maximumValue; value++)
+		{
+			unormRoundTrips &= Bitwise::UnormToUint(Bitwise::UintToUnorm(value, bits), bits) == value;
+			snormRoundTrips &= Bitwise::SnormToUint(Bitwise::UintToSnorm(value, bits), bits) == value;
+		}
+
+		B3D_TEST_ASSERT(unormRoundTrips)
+		B3D_TEST_ASSERT(snormRoundTrips)
+	}
+
+	bool templateUnormRoundTrips = true;
+	for(u32 value = 0; value <= 255; value++)
+		templateUnormRoundTrips &= Bitwise::UnormToUint<8>(Bitwise::UintToUnorm<8>(value)) == value;
+
+	B3D_TEST_ASSERT(templateUnormRoundTrips)
+
+	// Floats just below 1 convert to the largest value, not past it
+	B3D_TEST_ASSERT(Bitwise::UnormToUint(0.999f, 8) == 255)
+	B3D_TEST_ASSERT(Bitwise::UnormToUint<8>(0.999f) == 255)
+	B3D_TEST_ASSERT(Bitwise::UnormToUint<16>(0.999999f) == 65535)
+
+	// Signed values use the bit count they are given
+	B3D_TEST_ASSERT(Bitwise::UintToSnorm(0, 16) == -1.0f && Bitwise::UintToSnorm(65535, 16) == 1.0f)
 }
 
 void UtilityTestSuite::TestBitStream()

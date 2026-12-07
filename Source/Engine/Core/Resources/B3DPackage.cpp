@@ -1132,17 +1132,24 @@ TResult<Vector<PackageResourceChange>> Package::Save(const TShared<DataStream>& 
 		}
 		else if (loadedResource != nullptr && (entry.second->IsLoadedResourceDirty || entry.second->SizeInDataStream == 0 || existingPackageFileStream == nullptr))
 		{
-			if(entry.second->MetaData->StreamingMetaData == nullptr && loadedResource->AsInterface<IStreamable>() != nullptr)
+			// A streamable resource serializes without its bulk data: its StreamingData hold it, as entries of their own
+			RTTIOperationContext encodeContext;
+			if(loadedResource->AsInterface<IStreamable>() != nullptr)
 			{
-				B3D_LOG(Warning, LogResources, "Saving resource {2} to package {0} ({1}) without streaming meta-data. The resource serializes without its "
-					"bulk data, and nothing lists the StreamingData that hold it (see Package::SetStreamingMetaData()).", mName, existingPackagePath, entry.second->MetaData->Id);
+				encodeContext.Flags = SerializationFlag::StreamingData;
+
+				if(entry.second->MetaData->StreamingMetaData == nullptr)
+				{
+					B3D_LOG(Warning, LogResources, "Saving resource {2} to package {0} ({1}) without streaming meta-data. The resource serializes without its "
+						"bulk data, and nothing lists the StreamingData that hold it (see Package::SetStreamingMetaData()).", mName, existingPackagePath, entry.second->MetaData->Id);
+				}
 			}
 
 			bool encoded;
 			if (compressionType != CompressionType::Uncompressed)
 			{
 				TShared<MemoryDataStream> serializedResourceStream = B3DMakeShared<MemoryDataStream>();
-				encoded = serializer.Encode(loadedResource.get(), serializedResourceStream);
+				encoded = serializer.Encode(loadedResource.get(), serializedResourceStream, encodeContext);
 
 				if(encoded)
 				{
@@ -1152,7 +1159,7 @@ TResult<Vector<PackageResourceChange>> Package::Save(const TShared<DataStream>& 
 			}
 			else
 			{
-				encoded = serializer.Encode(loadedResource.get(), stream);
+				encoded = serializer.Encode(loadedResource.get(), stream, encodeContext);
 				resourceHeaders[resourceIndex].SizeInDataStream = stream->Tell() - resourceHeaders[resourceIndex].OffsetInDataStream;
 			}
 

@@ -517,6 +517,9 @@ namespace b3d
 	class AudioClip;
 	class StreamingData;
 	class StreamingMetaData;
+	class TextureStreamingData;
+	class TextureStreamingMetaData;
+	struct TextureStreamingDataEntry;
 	class VectorPath;
 	// Scene
 	class SceneObject;
@@ -848,6 +851,9 @@ namespace b3d
 		TID_UnitTestStreamingData = 1309,
 		TID_UnitTestStreamingMetaData = 1310,
 		TID_UnitTestStreamableResource = 1311,
+		TID_TextureStreamingData = 1312,
+		TID_TextureStreamingMetaData = 1313,
+		TID_TextureStreamingDataEntry = 1314,
 
 		// Moved from Engine layer
 		TID_Camera = 30000,
@@ -1062,19 +1068,6 @@ namespace b3d
 	/** Checks if the object is not null. */
 	template<class T>
 	bool IsValid(const TGameObjectHandle<T>& object) { return object.IsValid(); }
-
-	/** Flags that are provided to the serialization system to control serialization/deserialization. */
-	enum SerializationFlags
-	{
-		/**
-		 * Used when deserializing resources. Lets the system know not to discard any intermediate resource data that might
-		 * be required if the resource needs to be serialized.
-		 */
-		SF_KeepResourceSourceData = 1 << 0,
-
-		/** Only serializes elements with network replication flag enabled. */
-		SF_ReplicableOnly = 1 << 1
-	};
 
 	/**
 	 * Maximum supported dimension of a 3D scene. Primarily provided to be used instead of infinity, as the engine compiles with

@@ -284,7 +284,7 @@ for (const UUID& subresourceId : subresourceIds)
 ~~~~~~~~~~~~~
 
 # Streaming data
-A resource can store its bulk data, such as the pixels of a texture, outside of itself, in @b3d::StreamingData resources. Such a resource implements @b3d::IStreamable and serializes without its bulk data. Its @b3d::StreamingData are stored as its subresources, in the same package or in others, and a @b3d::StreamingMetaData lists them. The package entry of the resource holds that meta-data, as @b3d::PackageResourceMetaData::StreamingMetaData.
+A resource can store its bulk data, such as the pixels of a texture, outside of itself, in @b3d::StreamingData resources. Such a resource implements @b3d::IStreamable and, saved in a package, serializes without its bulk data. Its @b3d::StreamingData are stored as its subresources, in the same package or in others, and a @b3d::StreamingMetaData lists them. The package entry of the resource holds that meta-data, as @b3d::PackageResourceMetaData::StreamingMetaData.
 
 To store a streamable resource in a package yourself:
  - call @b3d::IStreamable::CreateStreamingData, which creates the @b3d::StreamingData and the meta-data from the resource's current data. Pass the streaming meta-data of an earlier version of the resource, if there is one, so the new @b3d::StreamingData keep its IDs and replace the old subresources;
@@ -308,3 +308,5 @@ for (const TShared<StreamingData>& entry : streamingData.Entries)
 When @b3d::Resources loads a resource whose package entry has streaming meta-data, it also loads every @b3d::StreamingData the meta-data lists, whether or not dependencies are loaded, and gives them to the resource through @b3d::IStreamable::AssignStreamingData before the load completes. They load like any other resource, but nothing keeps their handles once the resource has taken their data, so they are unloaded and their memory freed. They raise no @b3d::Resources::OnResourceLoaded or @b3d::Resources::OnResourceDestroyed events. A @b3d::StreamingData that can't be found is logged, and the resource loads without that part of its data.
 
 Saving a streamable resource without streaming meta-data logs a warning, since its bulk data would be lost.
+
+Packages serialize a streamable resource with @b3d::SerializationFlag::StreamingData set on the @b3d::RTTIOperationContext, which tells it to leave its bulk data out. Other code that serializes a streamable resource and stores its @b3d::StreamingData itself sets the same flag. Serialized without the flag, the resource holds its bulk data itself.

@@ -48,6 +48,7 @@
 #include "Utility/B3DScopeGuard.h"
 #include "B3DApplication.h"
 #include "B3DUnitTestSerializableObjects.h"
+#include "Particles/B3DVectorField.h"
 
 #include <atomic>
 #include <chrono>
@@ -1323,6 +1324,12 @@ ImporterTestSuite::ImporterTestSuite()
 	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataKeepsIds)
 	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataMissing)
 	B3D_ADD_TEST(ImporterTestSuite::TestPackageSaveWarnsWithoutStreamingMetaData)
+	B3D_ADD_TEST(ImporterTestSuite::TestTextureStreamingDataSaveAndLoad)
+	B3D_ADD_TEST(ImporterTestSuite::TestTextureStreamingDataCubemapCpuCached)
+	B3D_ADD_TEST(ImporterTestSuite::TestTextureStreamingDataConvertsFormat)
+	B3D_ADD_TEST(ImporterTestSuite::TestTextureStreamingDataKeepsIds)
+	B3D_ADD_TEST(ImporterTestSuite::TestTexturePixelFallback)
+	B3D_ADD_TEST(ImporterTestSuite::TestPixelUtilityMipTail)
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceLoadMissingDependency)
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceLoadNoDoubleDeserialization)
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceLoadAllLevels)
@@ -2103,7 +2110,7 @@ void ImporterTestSuite::TestAudioClipSerialization()
 		sourceStream->Seek(0);
 
 		RTTIOperationContext decodeContext;
-		decodeContext.Flags = SF_KeepResourceSourceData;
+		decodeContext.Flags = SerializationFlag::KeepResourceSourceData;
 
 		const TShared<AudioClip> decodedClip = B3DRTTICast<AudioClip>(serializer.Decode(sourceStream, (u32)sourceStream->Size(), decodeContext));
 		B3D_TEST_ASSERT(decodedClip != nullptr)
@@ -3854,6 +3861,394 @@ void ImporterTestSuite::TestPackageSaveWarnsWithoutStreamingMetaData()
 	B3D_TEST_ASSERT(GetPackageManager().SavePackage(package, packagePath, PackageManagerSavePackageOptions()) != nullptr)
 }
 
+void ImporterTestSuite::TestTextureStreamingDataSaveAndLoad()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-texture-streaming-data-save-load-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const String name = "texture";
+	const Path packagePath = Path::Combine(folder, name + Package::kPackageExtension);
+	const Path resourcePath(packagePath.ToString() + "/" + name);
+	ScopeGuard unloadPackage([&packagePath]()
+	{
+		GetResources().UnloadAllUnused();
+		GetPackageManager().UnloadPackage(packagePath);
+	});
+
+	// All 10 mip levels of 600x300 RGBA8: mip 0 is 703 KiB, mip 1 176 KiB, and mip 2 (44 KiB) is the first smaller than a GPU page
+	TextureCreateInformation createInformation = TextureCreateInformation::Create2D(PF_RGBA8, 600, 300);
+	createInformation.MipMapCount = 9;
+
+	UUID textureId;
+	Vector<TShared<PixelData>> writtenPixels;
+	{
+		const HTexture texture = Texture::Create(createInformation);
+		textureId = texture.GetId();
+		writtenPixels = WriteTexturePattern(*texture);
+
+		// Uncompressed, so the size of the texture's own entry shows whether it holds the pixels
+		B3D_TEST_ASSERT(GetResources().SaveAsSinglePackage(texture, folder, name, ResourceSaveOptions(true, false)))
+	}
+
+	GetResources().UnloadAllUnused();
+
+	{
+		TUnique<PackageReadLock> packageReadLock;
+		B3D_TEST_ASSERT(GetPackageManager().AcquireReadLock(packagePath, AcquirePackageReadLockOptions(), packageReadLock) == AcquirePackageLockResult::Acquired)
+		if(packageReadLock == nullptr || packageReadLock->GetPackage() == nullptr)
+			return;
+
+		const TShared<Package>& package = packageReadLock->GetPackage();
+		const TShared<const PackageResourceMetaData> textureMetaData = package->GetResourceMetaData(textureId);
+		const TextureStreamingMetaData* const streamingMetaData = textureMetaData != nullptr && textureMetaData->StreamingMetaData != nullptr ?
+			textureMetaData->StreamingMetaData->As<TextureStreamingMetaData>() : nullptr;
+		B3D_TEST_ASSERT(streamingMetaData != nullptr)
+		if(streamingMetaData == nullptr)
+			return;
+
+		B3D_TEST_ASSERT(streamingMetaData->Format == PF_RGBA8)
+
+		const Vector<TextureStreamingDataEntry> expectedEntries = { TextureStreamingDataEntry(0, 0, 1), TextureStreamingDataEntry(0, 1, 1), TextureStreamingDataEntry(0, 2, 8) };
+		B3D_TEST_ASSERT(streamingMetaData->Entries.size() == expectedEntries.size() && streamingMetaData->StreamingDataIds.size() == expectedEntries.size())
+		B3D_TEST_ASSERT(package->GetResourceCount() == (u32)expectedEntries.size() + 1)
+		if(streamingMetaData->Entries.size() != expectedEntries.size() || streamingMetaData->StreamingDataIds.size() != expectedEntries.size())
+			return;
+
+		for(u32 entryIndex = 0; entryIndex < (u32)expectedEntries.size(); entryIndex++)
+		{
+			const TextureStreamingDataEntry& entry = streamingMetaData->Entries[entryIndex];
+			const TextureStreamingDataEntry& expectedEntry = expectedEntries[entryIndex];
+			B3D_TEST_ASSERT(entry.Face == expectedEntry.Face && entry.FirstMipLevel == expectedEntry.FirstMipLevel && entry.MipLevelCount == expectedEntry.MipLevelCount)
+
+			const TShared<const PackageResourceMetaData> streamingDataMetaData = package->GetResourceMetaData(streamingMetaData->StreamingDataIds[entryIndex]);
+			B3D_TEST_ASSERT(streamingDataMetaData != nullptr && streamingDataMetaData->ParentId == textureId)
+		}
+
+		// The pixels are only in the StreamingData
+		const u64 textureByteCount = package->GetResourceSizeInDataStream(textureId);
+		B3D_TEST_ASSERT(textureByteCount > 0 && textureByteCount < 4 * 1024)
+	}
+
+	const auto fnTestLoad = [&](const ResourceLoadOptions& loadOptions)
+	{
+		HResource loadedHandle = GetResources().Load(resourcePath, loadOptions);
+		B3D_TEST_ASSERT(loadedHandle != nullptr)
+		if(loadedHandle == nullptr)
+			return;
+
+		loadedHandle.BlockUntilLoaded();
+
+		const TShared<Texture> loadedTexture = B3DRTTICast<Texture>(loadedHandle.GetShared());
+		B3D_TEST_ASSERT(loadedTexture != nullptr)
+		if(loadedTexture != nullptr)
+			CheckTextureHoldsPixels(*loadedTexture, writtenPixels);
+
+		loadedHandle = nullptr;
+		GetResources().UnloadAllUnused();
+	};
+
+	fnTestLoad(ResourceLoadOptions(false));
+	fnTestLoad(ResourceLoadOptions(true));
+}
+
+void ImporterTestSuite::TestTextureStreamingDataCubemapCpuCached()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-texture-streaming-data-cubemap-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const String name = "cubemap";
+	const Path packagePath = Path::Combine(folder, name + Package::kPackageExtension);
+	const Path resourcePath(packagePath.ToString() + "/" + name);
+	ScopeGuard unloadPackage([&packagePath]()
+	{
+		GetResources().UnloadAllUnused();
+		GetPackageManager().UnloadPackage(packagePath);
+	});
+
+	// Mip 0 of a 128x128 RGBA8 face is exactly a GPU page, so it is stored alone, and the tail starts at mip 1
+	TextureCreateInformation createInformation = TextureCreateInformation::Create2D(PF_RGBA8, 128, 128, TextureUsageFlag::Default | TextureUsageFlag::CPUCached);
+	createInformation.Type = TEX_TYPE_CUBE_MAP;
+	createInformation.MipMapCount = 7;
+
+	Vector<TShared<PixelData>> writtenPixels;
+	{
+		const HTexture texture = Texture::Create(createInformation);
+		writtenPixels = WriteTexturePattern(*texture);
+
+		// Each StreamingData holds its face's levels one after another, as the CPU copy has them
+		const CreatedStreamingData createdStreamingData = texture->CreateStreamingData(nullptr);
+		const TextureStreamingMetaData* const streamingMetaData = createdStreamingData.MetaData != nullptr ? createdStreamingData.MetaData->As<TextureStreamingMetaData>() : nullptr;
+		B3D_TEST_ASSERT(streamingMetaData != nullptr && streamingMetaData->Entries.size() == 12 && createdStreamingData.Entries.size() == 12)
+		if(streamingMetaData == nullptr || streamingMetaData->Entries.size() != 12 || createdStreamingData.Entries.size() != 12)
+			return;
+
+		for(u32 entryIndex = 0; entryIndex < 12; entryIndex++)
+		{
+			const TextureStreamingDataEntry& entry = streamingMetaData->Entries[entryIndex];
+			const bool isMipTail = entryIndex % 2 == 1;
+			B3D_TEST_ASSERT(entry.Face == entryIndex / 2)
+			B3D_TEST_ASSERT(entry.FirstMipLevel == (isMipTail ? 1 : 0) && entry.MipLevelCount == (isMipTail ? 7 : 1))
+			if(entry.Face >= 6 || entry.FirstMipLevel + entry.MipLevelCount > 8)
+				continue;
+
+			const TShared<MemoryDataStream>& bytes = createdStreamingData.Entries[entryIndex]->GetData();
+			u32 levelOffset = 0;
+			for(u32 mipLevel = entry.FirstMipLevel; mipLevel < entry.FirstMipLevel + entry.MipLevelCount; mipLevel++)
+			{
+				const TShared<PixelData>& levelPixels = writtenPixels[texture->GetProperties().MapToSubresourceIndex(entry.Face, mipLevel)];
+				B3D_TEST_ASSERT(levelOffset + levelPixels->GetSize() <= bytes->Size())
+				if(levelOffset + levelPixels->GetSize() > bytes->Size())
+					break;
+
+				B3D_TEST_ASSERT(memcmp(bytes->Data() + levelOffset, levelPixels->GetData(), levelPixels->GetSize()) == 0)
+				levelOffset += levelPixels->GetSize();
+			}
+
+			B3D_TEST_ASSERT(levelOffset == bytes->Size())
+		}
+
+		B3D_TEST_ASSERT(GetResources().SaveAsSinglePackage(texture, folder, name))
+	}
+
+	GetResources().UnloadAllUnused();
+
+	// TextureRTTI doesn't serialize the usage, so the loaded texture keeps no CPU copy, but the GPU has every face
+	const HResource loadedHandle = GetResources().Load(resourcePath, ResourceLoadOptions(false));
+	const TShared<Texture> loadedTexture = loadedHandle != nullptr ? B3DRTTICast<Texture>(loadedHandle.GetShared()) : nullptr;
+	B3D_TEST_ASSERT(loadedTexture != nullptr)
+	if(loadedTexture == nullptr)
+		return;
+
+	B3D_TEST_ASSERT(loadedTexture->GetProperties().GetFaceCount() == 6)
+	CheckTextureHoldsPixels(*loadedTexture, writtenPixels);
+}
+
+void ImporterTestSuite::TestTextureStreamingDataConvertsFormat()
+{
+	const HTexture texture = Texture::Create(TextureCreateInformation::Create2D(PF_BGRA8, 4, 4, TextureUsageFlag::Default | TextureUsageFlag::CPUCached));
+
+	// RGBA8 bytes, different for each pixel and spanning the whole byte range
+	constexpr u32 kPixelCount = 4 * 4;
+	const TShared<MemoryDataStream> bytes = B3DMakeShared<MemoryDataStream>(kPixelCount * 4);
+	for(u32 pixelIndex = 0; pixelIndex < kPixelCount; pixelIndex++)
+	{
+		u8* const pixel = bytes->Data() + pixelIndex * 4;
+		pixel[0] = (u8)(pixelIndex * 17);
+		pixel[1] = (u8)(255 - pixelIndex * 13);
+		pixel[2] = (u8)(pixelIndex * 7 + 2);
+		pixel[3] = (u8)(255 - pixelIndex);
+	}
+
+	const TShared<TextureStreamingData> streamingData = TextureStreamingData::CreateShared(bytes);
+	streamingData->SetId(UUIDGenerator::GenerateRandom());
+
+	TextureStreamingMetaData metaData;
+	metaData.Format = PF_RGBA8;
+	metaData.StreamingDataIds.push_back(streamingData->GetId());
+	metaData.Entries.push_back(TextureStreamingDataEntry(0, 0, 1));
+
+	texture->AssignStreamingData(metaData, *streamingData);
+
+	// The CPU copy holds the pixels in BGRA8: blue, green, red and alpha bytes
+	const TShared<PixelData> cachedPixels = texture->GetProperties().AllocBuffer(0, 0);
+	texture->ReadCachedData(*cachedPixels, 0, 0);
+	for(u32 pixelIndex = 0; pixelIndex < kPixelCount; pixelIndex++)
+	{
+		const u8* const rgbaPixel = bytes->Data() + pixelIndex * 4;
+		const u8* const bgraPixel = cachedPixels->GetData() + pixelIndex * 4;
+		B3D_TEST_ASSERT(bgraPixel[0] == rgbaPixel[2] && bgraPixel[1] == rgbaPixel[1] && bgraPixel[2] == rgbaPixel[0] && bgraPixel[3] == rgbaPixel[3])
+	}
+
+	// StreamingData of another size than the levels it holds is rejected
+	const TShared<TextureStreamingData> shortStreamingData = TextureStreamingData::CreateShared(B3DMakeShared<MemoryDataStream>(8));
+	shortStreamingData->SetId(streamingData->GetId());
+
+	LoggingScope logScope(*this);
+	logScope.ExpectError("bytes instead of");
+	texture->AssignStreamingData(metaData, *shortStreamingData);
+}
+
+void ImporterTestSuite::TestTextureStreamingDataKeepsIds()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-texture-streaming-data-keeps-ids-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const String name = "texture";
+	const Path packagePath = Path::Combine(folder, name + Package::kPackageExtension);
+	const Path resourcePath(packagePath.ToString() + "/" + name);
+	ScopeGuard unloadPackage([&packagePath]()
+	{
+		GetResources().UnloadAllUnused();
+		GetPackageManager().UnloadPackage(packagePath);
+	});
+
+	const auto fnCreateStreamingDataIdList = [&packagePath](const UUID& textureId)
+	{
+		TUnique<PackageReadLock> packageReadLock;
+		GetPackageManager().AcquireReadLock(packagePath, AcquirePackageReadLockOptions(), packageReadLock);
+		if(packageReadLock == nullptr || packageReadLock->GetPackage() == nullptr)
+			return Vector<UUID>();
+
+		const TShared<const PackageResourceMetaData> textureMetaData = packageReadLock->GetPackage()->GetResourceMetaData(textureId);
+		if(textureMetaData == nullptr || textureMetaData->StreamingMetaData == nullptr)
+			return Vector<UUID>();
+
+		return textureMetaData->StreamingMetaData->StreamingDataIds;
+	};
+
+	// Mip 0 and mip 1 of 256x256 RGBA8 have a StreamingData each, and the tail starts at mip 2
+	TextureCreateInformation createInformation = TextureCreateInformation::Create2D(PF_RGBA8, 256, 256);
+	createInformation.MipMapCount = 8;
+
+	UUID textureId;
+	Vector<TShared<PixelData>> writtenPixels;
+	{
+		const HTexture texture = Texture::Create(createInformation);
+		textureId = texture.GetId();
+		writtenPixels = WriteTexturePattern(*texture);
+
+		B3D_TEST_ASSERT(GetResources().SaveAsSinglePackage(texture, folder, name))
+	}
+
+	GetResources().UnloadAllUnused();
+
+	const Vector<UUID> savedIds = fnCreateStreamingDataIdList(textureId);
+	B3D_TEST_ASSERT(savedIds.size() == 3)
+
+	// The loaded texture, saved again, keeps the IDs its package lists
+	HResource loadedHandle = GetResources().Load(resourcePath, ResourceLoadOptions(false));
+	B3D_TEST_ASSERT(loadedHandle != nullptr && loadedHandle.IsLoaded(false))
+	if(loadedHandle == nullptr || !loadedHandle.IsLoaded(false))
+		return;
+
+	B3D_TEST_ASSERT(GetResources().SaveAsSinglePackage(loadedHandle, folder, name))
+	B3D_TEST_ASSERT(fnCreateStreamingDataIdList(textureId) == savedIds)
+
+	loadedHandle = nullptr;
+	GetResources().UnloadAllUnused();
+
+	// And the pixels saved from the loaded texture load again
+	const HResource reloadedHandle = GetResources().Load(resourcePath, ResourceLoadOptions(false));
+	const TShared<Texture> reloadedTexture = reloadedHandle != nullptr ? B3DRTTICast<Texture>(reloadedHandle.GetShared()) : nullptr;
+	B3D_TEST_ASSERT(reloadedTexture != nullptr)
+	if(reloadedTexture != nullptr)
+		CheckTextureHoldsPixels(*reloadedTexture, writtenPixels);
+}
+
+void ImporterTestSuite::TestTexturePixelFallback()
+{
+	TextureCreateInformation createInformation = TextureCreateInformation::Create2D(PF_RGBA8, 64, 64);
+	createInformation.MipMapCount = 6;
+
+	const HTexture texture = Texture::Create(createInformation);
+	const Vector<TShared<PixelData>> writtenPixels = WriteTexturePattern(*texture);
+	const u32 pixelByteCount = PixelUtility::GetMipLevelRangeMemorySize(64, 64, 1, PF_RGBA8, 0, 7);
+
+	// Serialized without the flag, outside any package, the texture holds its pixels, and decoding it writes them
+	BinarySerializer serializer;
+	const TShared<MemoryDataStream> encodedStream = B3DMakeShared<MemoryDataStream>();
+	B3D_TEST_ASSERT(serializer.Encode(texture.Get(), encodedStream))
+	B3D_TEST_ASSERT(encodedStream->Size() > pixelByteCount)
+
+	encodedStream->Seek(0);
+	const TShared<Texture> decodedTexture = B3DRTTICast<Texture>(serializer.Decode(encodedStream, (u32)encodedStream->Size()));
+	B3D_TEST_ASSERT(decodedTexture != nullptr)
+	if(decodedTexture != nullptr)
+		CheckTextureHoldsPixels(*decodedTexture, writtenPixels);
+
+	// Serialized with the flag, it leaves them out
+	RTTIOperationContext streamingDataContext;
+	streamingDataContext.Flags = SerializationFlag::StreamingData;
+
+	const TShared<MemoryDataStream> encodedWithoutPixelsStream = B3DMakeShared<MemoryDataStream>();
+	B3D_TEST_ASSERT(serializer.Encode(texture.Get(), encodedWithoutPixelsStream, streamingDataContext))
+	B3D_TEST_ASSERT(encodedWithoutPixelsStream->Size() < 4 * 1024)
+
+	// A vector field isn't streamable, so its package entry holds the texture inside it with its pixels
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-texture-pixel-fallback-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const String name = "field";
+	const Path packagePath = Path::Combine(folder, name + Package::kPackageExtension);
+	const Path resourcePath(packagePath.ToString() + "/" + name);
+	ScopeGuard unloadPackage([&packagePath]()
+	{
+		GetResources().UnloadAllUnused();
+		GetPackageManager().UnloadPackage(packagePath);
+	});
+
+	VECTOR_FIELD_DESC fieldDescription;
+	fieldDescription.CountX = 4;
+	fieldDescription.CountY = 4;
+	fieldDescription.CountZ = 4;
+
+	Vector<Vector3> values(4 * 4 * 4);
+	for(u32 valueIndex = 0; valueIndex < (u32)values.size(); valueIndex++)
+		values[valueIndex] = Vector3((float)valueIndex, (float)(valueIndex % 5) * 0.5f, -(float)valueIndex * 0.25f);
+
+	UUID fieldId;
+	Vector<TShared<PixelData>> fieldPixels;
+	{
+		const HVectorField field = VectorField::Create(fieldDescription, values);
+		fieldId = field.GetId();
+
+		TAsyncOp<TShared<PixelData>> readOp = field->GetTexture()->ReadData(0, 0);
+		readOp.BlockUntilComplete();
+		fieldPixels.push_back(readOp.GetReturnValue());
+
+		B3D_TEST_ASSERT(GetResources().SaveAsSinglePackage(field, folder, name))
+	}
+
+	GetResources().UnloadAllUnused();
+
+	{
+		TUnique<PackageReadLock> packageReadLock;
+		B3D_TEST_ASSERT(GetPackageManager().AcquireReadLock(packagePath, AcquirePackageReadLockOptions(), packageReadLock) == AcquirePackageLockResult::Acquired)
+		if(packageReadLock == nullptr || packageReadLock->GetPackage() == nullptr)
+			return;
+
+		const TShared<const PackageResourceMetaData> fieldMetaData = packageReadLock->GetPackage()->GetResourceMetaData(fieldId);
+		B3D_TEST_ASSERT(fieldMetaData != nullptr && fieldMetaData->StreamingMetaData == nullptr)
+		B3D_TEST_ASSERT(packageReadLock->GetPackage()->GetResourceCount() == 1)
+	}
+
+	const HResource loadedHandle = GetResources().Load(resourcePath, ResourceLoadOptions(false));
+	const TShared<VectorField> loadedField = loadedHandle != nullptr ? B3DRTTICast<VectorField>(loadedHandle.GetShared()) : nullptr;
+	B3D_TEST_ASSERT(loadedField != nullptr && loadedField->GetTexture() != nullptr)
+	if(loadedField != nullptr && loadedField->GetTexture() != nullptr)
+		CheckTextureHoldsPixels(*loadedField->GetTexture(), fieldPixels);
+}
+
+void ImporterTestSuite::TestPixelUtilityMipTail()
+{
+	const auto fnTestMipTailFirstLevel = [this](u32 width, u32 height, PixelFormat format, u32 mipTailByteCountThreshold, u32 expectedMipTailFirstLevel)
+	{
+		const u32 mipLevelCount = PixelUtility::GetMipmapCount(width, height, 1, format) + 1;
+		B3D_TEST_ASSERT(PixelUtility::GetMipTailFirstLevel(width, height, 1, format, mipLevelCount, mipTailByteCountThreshold) == expectedMipTailFirstLevel)
+	};
+
+	// The first level smaller than a GPU page: 128x128 BC7 (16 KiB), 64x64 RGBA8 (16 KiB), 256x256 BC1 (32 KiB), 64x64 RG11B10 (16 KiB),
+	// 48x48 RGBA8 (9 KiB) and 150x75 RGBA8 (44 KiB)
+	fnTestMipTailFirstLevel(4096, 4096, PF_BC7, kGpuPageSize, 5);
+	fnTestMipTailFirstLevel(4096, 4096, PF_RGBA8, kGpuPageSize, 6);
+	fnTestMipTailFirstLevel(2048, 2048, PF_BC1, kGpuPageSize, 3);
+	fnTestMipTailFirstLevel(256, 256, PF_RG11B10F, kGpuPageSize, 2);
+	fnTestMipTailFirstLevel(48, 48, PF_RGBA8, kGpuPageSize, 0);
+	fnTestMipTailFirstLevel(600, 300, PF_RGBA8, kGpuPageSize, 2);
+
+	// Every level is in the tail when mip 0 is smaller than the threshold, and none is when no level is
+	fnTestMipTailFirstLevel(600, 300, PF_RGBA8, 1024 * 1024, 0);
+	fnTestMipTailFirstLevel(600, 300, PF_RGBA8, 1, 10);
+
+	// Mip levels 2 to 9 of 600x300 RGBA8: 150x75, 75x37, 37x18, 18x9, 9x4, 4x2, 2x1 and 1x1 pixels
+	B3D_TEST_ASSERT(PixelUtility::GetMipLevelRangeMemorySize(600, 300, 1, PF_RGBA8, 2, 8) == 59600)
+	B3D_TEST_ASSERT(PixelUtility::GetMipLevelRangeMemorySize(600, 300, 1, PF_RGBA8, 0, 1) == 720000)
+}
+
 void ImporterTestSuite::TestResourceLoadMissingDependency()
 {
 	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-resource-missing-dependency-" + UUIDGenerator::GenerateRandom().ToString() + "/");
@@ -4865,4 +5260,60 @@ bool ImporterTestSuite::CanOpenForWriting(const Path& path)
 	logScope.IgnoreWarning("Failed to open file");
 
 	return FileSystem::OpenFile(path, FileAccessFlag::Read | FileAccessFlag::Write) != nullptr;
+}
+
+Vector<TShared<PixelData>> ImporterTestSuite::WriteTexturePattern(Texture& texture)
+{
+	const TextureProperties& properties = texture.GetProperties();
+	const u32 faceCount = properties.GetFaceCount();
+	const u32 mipLevelCount = properties.MipMapCount + 1;
+
+	Vector<TShared<PixelData>> writtenPixels(faceCount * mipLevelCount);
+	for(u32 face = 0; face < faceCount; face++)
+	{
+		for(u32 mipLevel = 0; mipLevel < mipLevelCount; mipLevel++)
+		{
+			const TShared<PixelData> levelPixels = properties.AllocBuffer(face, mipLevel);
+			u8* const levelBytes = levelPixels->GetData();
+			for(u32 byteIndex = 0; byteIndex < levelPixels->GetSize(); byteIndex++)
+				levelBytes[byteIndex] = (u8)(face * 61 + mipLevel * 17 + byteIndex * 7);
+
+			texture.WriteData(levelPixels, face, mipLevel);
+			writtenPixels[properties.MapToSubresourceIndex(face, mipLevel)] = levelPixels;
+		}
+	}
+
+	// The render thread runs the writes in order, and keeps their pixels locked until it has
+	GetRenderThread().PostCommand([] {}, "ImporterTestSuite::WriteTexturePattern", true);
+
+	return writtenPixels;
+}
+
+void ImporterTestSuite::CheckTextureHoldsPixels(Texture& texture, const Vector<TShared<PixelData>>& expectedPixels)
+{
+	const TShared<GpuDevice> device = GetApplication().GetPrimaryGpuDevice();
+	if(device == nullptr || device->GetCapabilities().BackendName == "Null")
+		return;
+
+	const TextureProperties& properties = texture.GetProperties();
+	const u32 faceCount = properties.GetFaceCount();
+	const u32 mipLevelCount = properties.MipMapCount + 1;
+	B3D_TEST_ASSERT(expectedPixels.size() == faceCount * mipLevelCount)
+	if(expectedPixels.size() != faceCount * mipLevelCount)
+		return;
+
+	for(u32 face = 0; face < faceCount; face++)
+	{
+		for(u32 mipLevel = 0; mipLevel < mipLevelCount; mipLevel++)
+		{
+			TAsyncOp<TShared<PixelData>> readOp = texture.ReadData(face, mipLevel);
+			readOp.BlockUntilComplete();
+
+			const TShared<PixelData> readPixels = readOp.GetReturnValue();
+			const TShared<PixelData>& levelPixels = expectedPixels[properties.MapToSubresourceIndex(face, mipLevel)];
+			B3D_TEST_ASSERT(readPixels != nullptr && levelPixels != nullptr && readPixels->GetSize() == levelPixels->GetSize())
+			if(readPixels != nullptr && levelPixels != nullptr && readPixels->GetSize() == levelPixels->GetSize())
+				B3D_TEST_ASSERT(memcmp(readPixels->GetData(), levelPixels->GetData(), levelPixels->GetSize()) == 0)
+		}
+	}
 }

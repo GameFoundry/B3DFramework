@@ -23,9 +23,13 @@ namespace b3d
 	};
 
 	/**
-	 * Implemented by resources that store their bulk data in StreamingData subresources. Such a resource serializes without its bulk
-	 * data; the StreamingMetaData of its package entry lists the StreamingData instead (see Package::SetStreamingMetaData()). Cast a
-	 * resource to it with IReflectable::AsInterface().
+	 * Implemented by resources that store their bulk data in StreamingData subresources. Serialized with
+	 * SerializationFlag::StreamingData, as Package::Save() serializes it, such a resource leaves its bulk data out,
+	 * and the StreamingMetaData of its package entry lists the StreamingData that hold it (see Package::SetStreamingMetaData()).
+	 * Serialized without the flag, it holds its bulk data itself.
+	 *
+	 * Such a resource must not hold another IStreamable object other than by handle: the flag applies to that object too, and nothing
+	 * stores its StreamingData. Cast a resource to it with IReflectable::AsInterface().
 	 */
 	class B3D_EXPORT IStreamable
 	{
