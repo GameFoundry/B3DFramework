@@ -180,7 +180,7 @@ bool Resources::Exists(const UUID& resourceId) const
 	{
 		Lock lock(mLoadedResourceMutex);
 		if(auto found = mLoadedResourceInformation.find(resourceId); found != mLoadedResourceInformation.end())
-			return found->second->ResourceHandle.Lock();
+			return found->second->ResourceHandle.GetReferenceCount() > 0;
 	}
 
 	TUnique<PackageReadLock> packageReadLock;
