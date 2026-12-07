@@ -314,9 +314,10 @@ namespace b3d
 		 */
 		static uint32_t UnormToUint(float value, uint32_t bits)
 		{
+			const uint32_t maximumValue = (1u << bits) - 1;
 			if(value <= 0.0f) return 0;
-			if(value >= 1.0f) return (1 << bits) - 1;
-			return Math::RoundToI32(value * (1 << bits));
+			if(value >= 1.0f) return maximumValue;
+			return Math::RoundToI32(value * (float)maximumValue);
 		}
 
 		/**
@@ -337,7 +338,7 @@ namespace b3d
 		/** Converts an unsigned integer to a floating point in range [-1, 1]. */
 		static float UintToSnorm(uint32_t value, uint32_t bits)
 		{
-			return UintToUnorm(value) * 2.0f - 1.0f;
+			return UintToUnorm(value, bits) * 2.0f - 1.0f;
 		}
 
 		/**
@@ -347,9 +348,10 @@ namespace b3d
 		template <uint32_t bits = 8>
 		static uint32_t UnormToUint(float value)
 		{
+			constexpr uint32_t kMaximumValue = (1u << bits) - 1;
 			if(value <= 0.0f) return 0;
-			if(value >= 1.0f) return (1 << bits) - 1;
-			return Math::RoundToI32(value * (1 << bits));
+			if(value >= 1.0f) return kMaximumValue;
+			return Math::RoundToI32(value * (float)kMaximumValue);
 		}
 
 		/**
