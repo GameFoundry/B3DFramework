@@ -856,9 +856,17 @@ void Resources::Destroy(ResourceHandleData& handleData)
 				if(const auto found = mInProgressDependencyLoads.find(resourceId); found != mInProgressDependencyLoads.end())
 					inProgressLoadsToWaitOn.push_back(found->second);
 
-				// Mark the resource as being destroyed so no new loads can start while it's being destroyed
 				if(inProgressLoadsToWaitOn.empty())
 				{
+					// A handle whose load failed holds no resource and has nothing registered, while its ID may be registered by a newer
+					// handle, so only the handle is reset
+					if(handleData.Object == nullptr)
+					{
+						handleData.IsCreated = false;
+						return;
+					}
+
+					// Mark the resource as being destroyed so no new loads can start while it's being destroyed
 					mInProgressDestroys.insert(resourceId);
 					break;
 				}
