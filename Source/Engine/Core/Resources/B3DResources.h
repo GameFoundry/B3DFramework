@@ -395,8 +395,9 @@ namespace b3d
 		void Destroy(ResourceHandleData& handleData);
 
 		/**
-		 * Returns the resource if it is loaded by the resource system, and null otherwise. Doesn't return a handle because this is used while
-		 * holding a write lock on a package, and releasing the last handle destroys the resource, which needs a read lock on that same package.
+		 * Returns the resource if it is loaded by the resource system, including one whose handle isn't notified yet because the rest of its
+		 * dependencies load is still loading, and null otherwise. Doesn't return a handle because this is used while holding a write lock on a
+		 * package, and releasing the last handle destroys the resource, which needs a read lock on that same package.
 		 */
 		TShared<Resource> FindLoadedResource(const UUID& resourceId) const;
 

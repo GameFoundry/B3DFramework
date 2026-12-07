@@ -1047,10 +1047,11 @@ TShared<Resource> Resources::FindLoadedResource(const UUID& resourceId) const
 {
 	Lock lock(mLoadedResourceMutex);
 
+	// Includes resources whose handles a dependencies load hasn't notified yet. They are loaded, and may be reading from their package.
 	if(const auto found = mLoadedResourceInformation.find(resourceId); found != mLoadedResourceInformation.end())
 	{
-		if(found->second->ResourceHandle.IsLoaded(false))
-			return found->second->ResourceHandle.GetShared();
+		if(const ResourceHandleData* handleData = found->second->ResourceHandle.GetHandleData(); handleData != nullptr)
+			return handleData->Object;
 	}
 
 	return nullptr;
