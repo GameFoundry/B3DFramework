@@ -703,7 +703,18 @@ void Resources::TryFinalizeDependenciesLoad(const TShared<InProgressLoadInformat
 		if(const auto found = mInProgressDependencyLoads.find(resourceId); B3D_ENSURE(found != mInProgressDependencyLoads.end() && found->second == dependenciesLoad))
 			mInProgressDependencyLoads.erase(found);
 
-		// A resource whose resource load failed isn't registered, and its handle was notified when that load finished
+		// Notify loaded dependencies
+		for(const HResource& dependencyHandle : dependencyHandles)
+		{
+			if(const auto found = mLoadedResourceInformation.find(dependencyHandle.GetId()); found != mLoadedResourceInformation.end())
+			{
+				if(HResource loadedEventHandle = NotifyLoadCompleteAndGetEventHandle(*found->second); loadedEventHandle != nullptr)
+					loadedEventHandles.push_back(std::move(loadedEventHandle));
+			}
+		}
+
+		// The resource itself last, so once its handle reports it loaded, so do the handles of everything it depends on. A resource whose
+		// resource load failed isn't registered, and its handle was notified when that load finished.
 		if(const auto found = mLoadedResourceInformation.find(resourceId); found != mLoadedResourceInformation.end())
 		{
 			LoadedResourceInformation& loadedResourceInformation = *found->second;
@@ -715,16 +726,6 @@ void Resources::TryFinalizeDependenciesLoad(const TShared<InProgressLoadInformat
 
 			if(HResource loadedEventHandle = NotifyLoadCompleteAndGetEventHandle(loadedResourceInformation); loadedEventHandle != nullptr)
 				loadedEventHandles.push_back(std::move(loadedEventHandle));
-		}
-
-		// Notify loaded dependencies
-		for(const HResource& dependencyHandle : dependencyHandles)
-		{
-			if(const auto found = mLoadedResourceInformation.find(dependencyHandle.GetId()); found != mLoadedResourceInformation.end())
-			{
-				if(HResource loadedEventHandle = NotifyLoadCompleteAndGetEventHandle(*found->second); loadedEventHandle != nullptr)
-					loadedEventHandles.push_back(std::move(loadedEventHandle));
-			}
 		}
 	}
 
