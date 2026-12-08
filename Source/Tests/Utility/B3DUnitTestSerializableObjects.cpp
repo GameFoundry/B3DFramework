@@ -164,6 +164,7 @@ namespace b3d
 
 			const TShared<UnitTestStreamingData> streamingData = UnitTestStreamingData::CreateShared(partCopy);
 			streamingData->SetId(id);
+			streamingData->SetName(StringUtility::Format("Part{0}", partIndex));
 
 			metaData->StreamingDataIds.push_back(id);
 			metaData->PartIndices.push_back(partIndex);

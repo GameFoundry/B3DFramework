@@ -79,6 +79,24 @@ namespace b3d
 		bool CopyLoadStatesOnOverwrite = false; /**< If overwriting a package and this is true, load states will be copied from the original package into the package we're saving. */
 		Path VirtualPathPrefix; /**< @see AcquirePackageReadLockOptions::VirtualPathPrefix. */
 		u32 MetaDataPaddingByteCount = false; /**< Adds extra free space after package meta-data so we can update package meta-data without having to re-write the whole package (as long as new meta-data fits). */
+
+		/**
+		 * Folder to write the package to before it is put in place. Should be on the destination's volume.
+		 * If empty, destination folder will be used.
+		 */
+		Path TemporaryFolder;
+	};
+
+	/** A package to save with PackageManager::SavePackages(), and where to save it. */
+	struct PackageSaveRequest
+	{
+		PackageSaveRequest(TShared<Package> packageToSave, Path destinationPath, PackageManagerSavePackageOptions options)
+			: PackageToSave(std::move(packageToSave)), DestinationPath(std::move(destinationPath)), Options(std::move(options))
+		{ }
+
+		TShared<Package> PackageToSave; /**< Package to save. Same requirements as for PackageManager::SavePackage(). */
+		Path DestinationPath; /**< Path, including the file name, to save the package to. */
+		PackageManagerSavePackageOptions Options; /**< Options to control the save. */
 	};
 
 	/** Potential resulting status codes when attempting to acquire a package lock. */
@@ -192,7 +210,7 @@ namespace b3d
 		void LoadPackages(const Path& folderPath, bool recursive = true, const Path& virtualPathPrefix = Path::kBlank, bool addSubFoldersToVirtualPath = true);
 
 		/**
-		 * Saves a package to a provided location on disk.
+		 * Saves a package to a provided location on disk. Once saved, the package's StreamingData are unloaded: a load deserializes its own.
 		 *
 		 * @param package			Package to save. 
 		 * @param destinationPath	Path (including file name) to save the package to.
@@ -208,6 +226,20 @@ namespace b3d
 		 *			If a read lock for a package is held, the save operation at that same location will result in a deadlock.
 		 */
 		TUnique<PackageWriteLock> SavePackage(const TShared<Package>& package, const Path& destinationPath, const PackageManagerSavePackageOptions& options);
+
+		/**
+		 * Saves several packages as one change: a load sees either all of them as they were or all of them as saved, never some of each.
+		 * Writes each package to a temporary file (see PackageManagerSavePackageOptions::TemporaryFolder), then takes the write locks of all
+		 * destinations at once, waiting without holding any of them while one is in use, and puts every file in place before registering any
+		 * of them. If any package can't be saved, none is: the files already put in place are replaced by the old ones again, and the failure
+		 * is logged. Once saved, the packages' StreamingData are unloaded: a load deserializes its own.
+		 *
+		 * @param	requests	Packages to save.
+		 * @return				Write locks of the saved packages, in the order of @p requests, held until released. Empty if nothing was saved.
+		 *
+		 * @note	Atomic for this process only. A crash while the files are put in place can leave some saved and others not.
+		 */
+		Vector<TUnique<PackageWriteLock>> SavePackages(const Vector<PackageSaveRequest>& requests);
 
 		/**
 		 * Unloads a package at the specified path. The file itself stays where it is, but it stops being managed, so OnPackageFileWillChange is
@@ -265,6 +297,20 @@ namespace b3d
 		 * @return								Information if the lock was acquired or not.
 		 */
 		AcquirePackageLockResult AcquireWriteLock(const Path& physicalPackagePath, const AcquirePackageWriteLockOptions& options, TUnique<PackageWriteLock>& outLock);
+
+		/**
+		 * Locks several packages for writing at once, as AcquireWriteLock() locks one. Waits, holding none of the locks, until it can acquire
+		 * all of them.
+		 *
+		 * @param	physicalPackagePaths	Absolute paths to the packages to lock, each different.
+		 * @param	options					Options that control how the locks are acquired, the same for every package. A package it creates
+		 *									gets options.VirtualPathPrefix.
+		 * @param	outLocks				Acquired locks, in the order of @p physicalPackagePaths, if all were acquired. Each package remains
+		 *									locked until its lock goes out of scope.
+		 * @return							Acquired if all locks were acquired. Otherwise why one of them wasn't, and no lock is held.
+		 */
+		AcquirePackageLockResult AcquireWriteLocks(const Vector<Path>& physicalPackagePaths, const AcquirePackageWriteLockOptions& options,
+			Vector<TUnique<PackageWriteLock>>& outLocks);
 
 		/**
 		 * Resolves a physical path to a resource into a physical path to the package, and a path to the resource within the package.

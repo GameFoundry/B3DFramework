@@ -44,6 +44,20 @@ namespace b3d
 		void TestPackageSaveReportsCopiedResources();
 		void TestPackageMoveReservesDestination();
 		void TestPackageWriteLockWithResourceDestroy();
+		/** Verifies two writers waiting for a package that a reader holds both get its write lock, one after the other. */
+		void TestPackageWriteLockWithWaitingWriters();
+		/** Verifies a write lock that doesn't wait gives up while a reader holds the package, and leaves it free for later writers. */
+		void TestPackageNonBlockingWriteLockGivesUp();
+		/** Verifies a thread waiting for a package that gets unloaded finds it gone instead of waiting forever. */
+		void TestPackageUnloadWakesWaitingLocks();
+		/** Verifies PackageManager::AcquireWriteLocks() that doesn't wait takes none of the locks while one package is held or missing. */
+		void TestPackageNonBlockingWriteLocksTakeNone();
+		/** Verifies packages saved with PackageManager::SavePackages() replace the old ones together, once nothing holds any of them. */
+		void TestSavePackagesAsOneChange();
+		/** Verifies PackageManager::SavePackages() holds no package while it waits for one, so a load holding that one can take the others. */
+		void TestSavePackagesHoldsNoLockWhileWaiting();
+		/** Verifies PackageManager::SavePackages() leaves every package as it was, and registers no new one, when one can't be put in place. */
+		void TestSavePackagesRollsBack();
 		/** Verifies resources that are not compressible stay uncompressed in a compressed package, and that others are compressed. */
 		void TestPackagePerResourceCompression();
 		/** Verifies updating only the package meta-data leaves a package that loads, with its resources stored as they were. */
@@ -86,6 +100,10 @@ namespace b3d
 		void TestTextureStreamingDataKeepsIds();
 		/** Verifies a texture serialized other than as a streamable package entry keeps its pixels in itself. */
 		void TestTexturePixelFallback();
+		/** Verifies a package saved through the package manager is registered without its StreamingData loaded, and with its other resources still loaded. */
+		void TestSavePackageUnloadsStreamingData();
+		/** Verifies StreamingData::AddToPackages() stores a texture's StreamingData under their names in a folder of another package, from which the texture loads its pixels. */
+		void TestStreamingDataAddToOtherPackage();
 		/** Verifies the mip tail and mip level range helpers of PixelUtility. */
 		void TestPixelUtilityMipTail();
 		/** Verifies a load with dependencies completes when a dependency doesn't exist. */
@@ -103,18 +121,6 @@ namespace b3d
 
 		/** Checks if a file can be opened for writing, which requires nothing else to have it open. */
 		bool CanOpenForWriting(const Path& path);
-
-		/**
-		 * Writes a different byte pattern to each face and mip level of @p texture, and waits for the writes to complete. Returns the pixels
-		 * written, by the subresource index of their face and mip level (see TextureProperties::MapToSubresourceIndex()).
-		 */
-		Vector<TShared<PixelData>> WriteTexturePattern(Texture& texture);
-
-		/**
-		 * Checks that every face and mip level of @p texture, read back from the GPU, holds the bytes of @p expectedPixels, indexed as
-		 * WriteTexturePattern() returns them. Checks nothing on the Null backend, which keeps no texture contents.
-		 */
-		void CheckTextureHoldsPixels(Texture& texture, const Vector<TShared<PixelData>>& expectedPixels);
 
 		Path mImagePath;
 		Path mOggPath;

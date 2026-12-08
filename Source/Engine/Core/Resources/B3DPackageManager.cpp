@@ -4,6 +4,7 @@
 
 #include "FileSystem/B3DDataStream.h"
 #include "Resources/B3DPackage.h"
+#include "Resources/B3DStreamingData.h"
 #include "FileSystem/B3DFileSystem.h"
 
 using namespace b3d;
@@ -116,121 +117,259 @@ void PackageManager::LoadPackages(const Path& folderPath, bool recursive, const 
 
 TUnique<PackageWriteLock> PackageManager::SavePackage(const TShared<Package>& package, const Path& destinationPath, const PackageManagerSavePackageOptions& options)
 {
-	if(package == nullptr)
-	{
-		B3D_LOG(Error, LogResources, "Cannot save package. Provided package for path '{0}' is empty.", destinationPath);
+	Vector<PackageSaveRequest> requests;
+	requests.push_back(PackageSaveRequest(package, destinationPath, options));
+
+	Vector<TUnique<PackageWriteLock>> writeLocks = SavePackages(requests);
+	if(writeLocks.empty())
 		return nullptr;
-	}
 
-	if(!destinationPath.IsAbsolute())
+	return std::move(writeLocks[0]);
+}
+
+Vector<TUnique<PackageWriteLock>> PackageManager::SavePackages(const Vector<PackageSaveRequest>& requests)
+{
+	const u32 requestCount = (u32)requests.size();
+	for(u32 requestIndex = 0; requestIndex < requestCount; ++requestIndex)
 	{
-		B3D_LOG(Error, LogResources, "Cannot save package. Provided path '{0}' is not absolute.", destinationPath);
-		return nullptr;
-	}
+		const PackageSaveRequest& request = requests[requestIndex];
+		const Path& destinationPath = request.DestinationPath;
 
-	// Overwriting must go through a clone to ensure atomicity
-	if(package->IsTrackedByPackageManager())
-	{
-		B3D_LOG(Error, LogResources, "Cannot save package '{0}'. The package is tracked by the package manager; save a clone of it instead (see Package::Clone()).", destinationPath);
-		return nullptr;
-	}
-
-	const bool destinationFileAlreadyExists = FileSystem::IsFile(destinationPath);
-	if(destinationFileAlreadyExists && !options.Overwrite)
-	{
-		B3D_LOG(Error, LogResources, "Cannot save package. File exists at provided path '{0}'.", destinationPath);
-		return nullptr;
-	}
-
-	const Path& temporarySavePath = FileSystem::GetUniqueTemporaryFilePath();
-	TShared<DataStream> temporaryPackageStream = FileSystem::CreateAndOpenFile(temporarySavePath);
-	if(temporaryPackageStream == nullptr)
-	{
-		B3D_LOG(Error, LogResources, "Cannot save package '{0}'. Failed to create a temporary file at '{1}'.", destinationPath, temporarySavePath);
-		return nullptr;
-	}
-
-	SavePackageOptions savePackageOptions;
-	savePackageOptions.CompressResources = options.Compress;
-	savePackageOptions.MetaDataPaddingByteCount = options.MetaDataPaddingByteCount;
-
-	const TResult<Vector<PackageResourceChange>> saveResult = package->Save(temporaryPackageStream, savePackageOptions);
-	const bool streamClosed = temporaryPackageStream->Close();
-
-	if(!saveResult.IsSuccessful() || !streamClosed)
-	{
-		B3D_LOG(Error, LogResources, "Cannot save package '{0}'. Failed to write the package data.", destinationPath);
-		FileSystem::Remove(temporarySavePath);
-		return nullptr;
-	}
-
-	AcquirePackageWriteLockOptions writeLockOptions(true);
-	writeLockOptions.VirtualPathPrefix = options.VirtualPathPrefix;
-
-	TUnique<PackageWriteLock> packageWriteLock;
-	const AcquirePackageLockResult acquireLockResult = AcquireWriteLock(destinationPath, writeLockOptions, packageWriteLock);
-
-	if(!B3D_ENSURE(acquireLockResult == AcquirePackageLockResult::Acquired && packageWriteLock != nullptr))
-	{
-		FileSystem::Remove(temporarySavePath);
-		return nullptr;
-	}
-
-	const TShared<Package> originalPackage = packageWriteLock->GetPackage();
-	if(originalPackage != nullptr)
-		OnPackageFileWillChange(*originalPackage, destinationPath);
-
-	const Path& destinationParentFolderPath = destinationPath.GetParent();
-	if(!FileSystem::Exists(destinationParentFolderPath))
-		FileSystem::CreateFolder(destinationParentFolderPath);
-
-	if(!FileSystem::Move(temporarySavePath, destinationPath))
-	{
-		B3D_LOG(Error, LogResources, "Cannot save package '{0}'. Failed to move the package data into place. Is something else using the file?", destinationPath);
-		FileSystem::Remove(temporarySavePath);
-
-		if(originalPackage != nullptr)
-			OnPackageFileDidChange(PackageFileChange(*originalPackage, nullptr, destinationPath));
-
-		// With no existing package to return to, the entry the write lock created must not stay registered
-		if(originalPackage == nullptr)
+		if(request.PackageToSave == nullptr)
 		{
-			Lock lock(mMutex);
-
-			packageWriteLock->RuntimePackageInformation->AcquiredWriteLock = false;
-			packageWriteLock->RuntimePackageInformation->LoadSignal.NotifyAll();
-
-			mPackagesByPath.erase(destinationPath);
-			packageWriteLock->ClearPackageInformation();
+			B3D_LOG(Error, LogResources, "Cannot save package. Provided package for path '{0}' is empty.", destinationPath);
+			return {};
 		}
 
-		return nullptr;
+		if(!destinationPath.IsAbsolute())
+		{
+			B3D_LOG(Error, LogResources, "Cannot save package. Provided path '{0}' is not absolute.", destinationPath);
+			return {};
+		}
+
+		// Overwriting must go through a clone to ensure atomicity
+		if(request.PackageToSave->IsTrackedByPackageManager())
+		{
+			B3D_LOG(Error, LogResources, "Cannot save package '{0}'. The package is tracked by the package manager; save a clone of it instead (see Package::Clone()).", destinationPath);
+			return {};
+		}
+
+		if(!request.Options.Overwrite && FileSystem::IsFile(destinationPath))
+		{
+			B3D_LOG(Error, LogResources, "Cannot save package. File exists at provided path '{0}'.", destinationPath);
+			return {};
+		}
+
+		for(u32 otherRequestIndex = 0; otherRequestIndex < requestIndex; ++otherRequestIndex)
+		{
+			if(requests[otherRequestIndex].DestinationPath == destinationPath || requests[otherRequestIndex].PackageToSave == request.PackageToSave)
+			{
+				B3D_LOG(Error, LogResources, "Cannot save package '{0}'. Another package saved with it is the same package, or has the same path.", destinationPath);
+				return {};
+			}
+		}
 	}
 
-	package->AssociateFileWithPackage(destinationPath);
+	// Written before any lock is taken, so that loads aren't held up meanwhile
+	Vector<Path> temporaryPaths;
+	Vector<Vector<PackageResourceChange>> resourceChanges;
+
+	const auto fnRemoveTemporaryFiles = [&temporaryPaths](u32 firstIndex)
+	{
+		for(u32 index = firstIndex; index < (u32)temporaryPaths.size(); ++index)
+			FileSystem::Remove(temporaryPaths[index]);
+	};
+
+	for(const PackageSaveRequest& request : requests)
+	{
+		const Path& destinationPath = request.DestinationPath;
+		const Path temporaryFolder = request.Options.TemporaryFolder.IsEmpty() ? destinationPath.GetParent() : request.Options.TemporaryFolder;
+		if(!FileSystem::Exists(temporaryFolder))
+			FileSystem::CreateFolder(temporaryFolder);
+
+		const Path temporaryPath = Path::Combine(temporaryFolder, Path(destinationPath.GetFilename() + "." + UUIDGenerator::GenerateRandom().ToString() + ".tmp"));
+		const TShared<DataStream> temporaryPackageStream = FileSystem::CreateAndOpenFile(temporaryPath);
+		if(temporaryPackageStream == nullptr)
+		{
+			B3D_LOG(Error, LogResources, "Cannot save package '{0}'. Failed to create a temporary file at '{1}'.", destinationPath, temporaryPath);
+			fnRemoveTemporaryFiles(0);
+			return {};
+		}
+
+		temporaryPaths.push_back(temporaryPath);
+
+		SavePackageOptions savePackageOptions;
+		savePackageOptions.CompressResources = request.Options.Compress;
+		savePackageOptions.MetaDataPaddingByteCount = request.Options.MetaDataPaddingByteCount;
+
+		TResult<Vector<PackageResourceChange>> saveResult = request.PackageToSave->Save(temporaryPackageStream, savePackageOptions);
+		const bool streamClosed = temporaryPackageStream->Close();
+
+		if(!saveResult.IsSuccessful() || !streamClosed)
+		{
+			B3D_LOG(Error, LogResources, "Cannot save package '{0}'. Failed to write the package data.", destinationPath);
+			fnRemoveTemporaryFiles(0);
+			return {};
+		}
+
+		resourceChanges.push_back(std::move(saveResult.Output));
+	}
+
+	// All write locks are taken at once. A writer that held one while waiting for another could wait for a load that holds the other while
+	// waiting for the one.
+	Vector<Path> destinationPaths;
+	for(const PackageSaveRequest& request : requests)
+		destinationPaths.push_back(request.DestinationPath);
+
+	Vector<TUnique<PackageWriteLock>> writeLocks;
+	const AcquirePackageLockResult lockResult = AcquireWriteLocks(destinationPaths, AcquirePackageWriteLockOptions(true, true, "Save packages"), writeLocks);
+	if(!B3D_ENSURE(lockResult == AcquirePackageLockResult::Acquired))
+	{
+		fnRemoveTemporaryFiles(0);
+		return {};
+	}
+
+	Vector<TShared<Package>> originalPackages;
+	for(u32 requestIndex = 0; requestIndex < requestCount; ++requestIndex)
+	{
+		originalPackages.push_back(writeLocks[requestIndex]->GetPackage());
+
+		if(originalPackages[requestIndex] != nullptr)
+			OnPackageFileWillChange(*originalPackages[requestIndex], requests[requestIndex].DestinationPath);
+	}
+
+	// Each old file is renamed to a backup next to it, so that it can be put back until every new file is in place
+	Vector<Path> backupPaths(requestCount);
+	u32 placedCount = 0;
+	bool placingFailed = false;
+	for(; placedCount < requestCount; ++placedCount)
+	{
+		const Path& destinationPath = requests[placedCount].DestinationPath;
+		const Path destinationFolder = destinationPath.GetParent();
+		if(!FileSystem::Exists(destinationFolder))
+			FileSystem::CreateFolder(destinationFolder);
+
+		if(FileSystem::IsFile(destinationPath))
+		{
+			const Path backupPath = Path::Combine(destinationFolder, Path(destinationPath.GetFilename() + "." + UUIDGenerator::GenerateRandom().ToString() + ".backup"));
+			if(!FileSystem::Move(destinationPath, backupPath, false))
+			{
+				placingFailed = true;
+				break;
+			}
+
+			backupPaths[placedCount] = backupPath;
+		}
+
+		if(!FileSystem::Move(temporaryPaths[placedCount], destinationPath, false))
+		{
+			placingFailed = true;
+			break;
+		}
+	}
+
+	if(placingFailed)
+	{
+		B3D_LOG(Error, LogResources, "Cannot save package '{0}'. Failed to move the package data into place. Is something else using the file?", requests[placedCount].DestinationPath);
+
+		for(u32 requestIndex = 0; requestIndex <= placedCount; ++requestIndex)
+		{
+			const Path& destinationPath = requests[requestIndex].DestinationPath;
+			if(requestIndex < placedCount)
+				FileSystem::Remove(destinationPath);
+
+			if(!backupPaths[requestIndex].IsEmpty() && !FileSystem::Move(backupPaths[requestIndex], destinationPath, false))
+				B3D_LOG(Error, LogResources, "Failed to restore package '{0}'. Its previous file is '{1}'.", destinationPath, backupPaths[requestIndex]);
+		}
+
+		fnRemoveTemporaryFiles(placedCount);
+
+		for(u32 requestIndex = 0; requestIndex < requestCount; ++requestIndex)
+		{
+			if(originalPackages[requestIndex] != nullptr)
+				OnPackageFileDidChange(PackageFileChange(*originalPackages[requestIndex], nullptr, requests[requestIndex].DestinationPath));
+		}
+
+		// With no existing package to return to, the entries the write locks created must not stay registered
+		Lock lock(mMutex);
+		for(u32 requestIndex = 0; requestIndex < requestCount; ++requestIndex)
+		{
+			if(originalPackages[requestIndex] != nullptr)
+				continue;
+
+			writeLocks[requestIndex]->RuntimePackageInformation->AcquiredWriteLock = false;
+			writeLocks[requestIndex]->RuntimePackageInformation->LoadSignal.NotifyAll();
+
+			mPackagesByPath.erase(requests[requestIndex].DestinationPath);
+			writeLocks[requestIndex]->ClearPackageInformation();
+		}
+
+		return {};
+	}
+
+	for(const PackageSaveRequest& request : requests)
+		request.PackageToSave->AssociateFileWithPackage(request.DestinationPath);
 
 	{
 		Lock lock(mMutex);
-		if(originalPackage != nullptr)
-		{
-			mPackagesById.erase(originalPackage->GetPackageId());
-			ClearPackageResourceInformation(*originalPackage, packageWriteLock->RuntimePackageInformation->VirtualPathPrefix);
 
-			if(options.CopyLoadStatesOnOverwrite)
-				package->CopyResourceLoadStatesFromClone(*originalPackage);
+		// Every old package is unregistered before any new one is registered, as resources may have moved between them
+		for(u32 requestIndex = 0; requestIndex < requestCount; ++requestIndex)
+		{
+			if(originalPackages[requestIndex] == nullptr)
+				continue;
+
+			mPackagesById.erase(originalPackages[requestIndex]->GetPackageId());
+			ClearPackageResourceInformation(*originalPackages[requestIndex], writeLocks[requestIndex]->RuntimePackageInformation->VirtualPathPrefix);
 		}
 
-		mPackagesById[package->GetPackageId()] = packageWriteLock->RuntimePackageInformation;
-		LoadPackageResourceInformation(*package, destinationPath, options.VirtualPathPrefix);
+		for(u32 requestIndex = 0; requestIndex < requestCount; ++requestIndex)
+		{
+			const PackageSaveRequest& request = requests[requestIndex];
+			RuntimePackageInformation* const runtimePackageInformation = writeLocks[requestIndex]->RuntimePackageInformation;
 
-		packageWriteLock->RuntimePackageInformation->LoadedPackage = package;
-		packageWriteLock->RuntimePackageInformation->VirtualPathPrefix = options.VirtualPathPrefix;
+			if(originalPackages[requestIndex] != nullptr && request.Options.CopyLoadStatesOnOverwrite)
+				request.PackageToSave->CopyResourceLoadStatesFromClone(*originalPackages[requestIndex]);
+
+			mPackagesById[request.PackageToSave->GetPackageId()] = runtimePackageInformation;
+			LoadPackageResourceInformation(*request.PackageToSave, request.DestinationPath, request.Options.VirtualPathPrefix);
+
+			runtimePackageInformation->LoadedPackage = request.PackageToSave;
+			runtimePackageInformation->VirtualPathPrefix = request.Options.VirtualPathPrefix;
+		}
 	}
 
-	if(originalPackage != nullptr)
-		OnPackageFileDidChange(PackageFileChange(*originalPackage, &saveResult.Output, destinationPath));
+	// Unload streaming data so it doesn't keep it in memory unnecessarily
+	for(const PackageSaveRequest& request : requests)
+	{
+		Package& package = *request.PackageToSave;
 
-	return packageWriteLock;
+		const Vector<UUID> resourceIds = package.CreateResourceIdList();
+		for(const UUID& resourceId : resourceIds)
+		{
+			const TShared<const PackageResourceMetaData> resourceMetaData = package.GetResourceMetaData(resourceId);
+			if(resourceMetaData == nullptr || package.GetResourceLoadState(resourceId) != PackageResourceLoadState::Loaded)
+				continue;
+
+			const RTTIType* const resourceType = IReflectable::GetRTTITypeFromTypeId(resourceMetaData->TypeId);
+			if(resourceType != nullptr && IReflectable::IsDerivedFrom(resourceType, StreamingData::GetRttiStatic()))
+				package.UnloadResource(resourceId);
+		}
+	}
+
+	for(const Path& backupPath : backupPaths)
+	{
+		if(!backupPath.IsEmpty())
+			FileSystem::Remove(backupPath);
+	}
+
+	for(u32 requestIndex = 0; requestIndex < requestCount; ++requestIndex)
+	{
+		if(originalPackages[requestIndex] != nullptr)
+			OnPackageFileDidChange(PackageFileChange(*originalPackages[requestIndex], &resourceChanges[requestIndex], requests[requestIndex].DestinationPath));
+	}
+
+	return writeLocks;
 }
 
 void PackageManager::UnloadPackage(const Path& packagePath)
@@ -622,6 +761,7 @@ AcquirePackageLockResult PackageManager::AcquireWriteLock(const Path& physicalPa
 			});
 		}
 
+		// Wait for all active read locks to be released
 		if(runtimePackageInformation->AcquiredReadLockCount > 0)
 		{
 			if(!options.BlockUntilAcquired)
@@ -643,6 +783,102 @@ AcquirePackageLockResult PackageManager::AcquireWriteLock(const Path& physicalPa
 		runtimePackageInformation->LoadedPackage->AssociateFileWithPackage(physicalPackagePath);
 
 	outLock = B3DMakeUnique<PackageWriteLock>(runtimePackageInformation.get(), mMutex, options.LockReason);
+	return AcquirePackageLockResult::Acquired;
+}
+
+AcquirePackageLockResult PackageManager::AcquireWriteLocks(const Vector<Path>& physicalPackagePaths, const AcquirePackageWriteLockOptions& options, Vector<TUnique<PackageWriteLock>>& outLocks)
+{
+	const u32 packageCount = (u32)physicalPackagePaths.size();
+	for(u32 packageIndex = 0; packageIndex < packageCount; ++packageIndex)
+	{
+		const Path& physicalPackagePath = physicalPackagePaths[packageIndex];
+		if(!physicalPackagePath.IsAbsolute())
+		{
+			B3D_LOG(Warning, LogResources, "Fail to acquire package write locks. Provided path \"{0}\" is not absolute.", physicalPackagePath);
+			return AcquirePackageLockResult::NotAcquiredPackageNotFound;
+		}
+
+		const auto firstPathEnd = physicalPackagePaths.begin() + packageIndex;
+		if(!B3D_ENSURE_LOG(std::find(physicalPackagePaths.begin(), firstPathEnd, physicalPackagePath) == firstPathEnd,
+			"Fail to acquire package write locks. Path \"{0}\" is provided more than once.", physicalPackagePath))
+			return AcquirePackageLockResult::NotAcquiredPackageNotFound;
+	}
+
+	Vector<TShared<RuntimePackageInformation>> runtimePackageInformations(packageCount);
+	{
+		Lock lock(mMutex);
+
+		const auto fnIsFree = [](const RuntimePackageInformation& runtimePackageInformation)
+		{
+			return !runtimePackageInformation.AcquiredWriteLock && !runtimePackageInformation.WaitingForWriteLock && runtimePackageInformation.AcquiredReadLockCount == 0;
+		};
+
+		while(true)
+		{
+			TShared<RuntimePackageInformation> busyPackageInformation;
+			for(const Path& physicalPackagePath : physicalPackagePaths)
+			{
+				const auto found = mPackagesByPath.find(physicalPackagePath);
+				if(found == mPackagesByPath.end())
+				{
+					if(!options.AllowCreateNew)
+						return AcquirePackageLockResult::NotAcquiredPackageNotFound;
+
+					continue;
+				}
+
+				const RuntimePackageInformation& runtimePackageInformation = *found->second;
+				if(fnIsFree(runtimePackageInformation))
+					continue;
+
+				if(!options.BlockUntilAcquired)
+				{
+					if(runtimePackageInformation.AcquiredWriteLock || runtimePackageInformation.WaitingForWriteLock)
+						return AcquirePackageLockResult::NotAcquiredWriteLockHeld;
+
+					return AcquirePackageLockResult::NotAcquiredReadLockHeld;
+				}
+
+				busyPackageInformation = found->second;
+				break;
+			}
+
+			if(busyPackageInformation == nullptr)
+				break;
+
+			// Then check them all again, as any may have been locked or removed meanwhile
+			busyPackageInformation->LoadSignal.Wait(lock, [&busyPackageInformation, &fnIsFree]() { return fnIsFree(*busyPackageInformation); });
+		}
+
+		for(u32 packageIndex = 0; packageIndex < packageCount; ++packageIndex)
+		{
+			const Path& physicalPackagePath = physicalPackagePaths[packageIndex];
+
+			TShared<RuntimePackageInformation>& runtimePackageInformation = mPackagesByPath[physicalPackagePath];
+			if(runtimePackageInformation == nullptr)
+			{
+				// Created with the write lock acquired
+				runtimePackageInformation = B3DMakeShared<RuntimePackageInformation>();
+				runtimePackageInformation->PhysicalPath = physicalPackagePath;
+				runtimePackageInformation->VirtualPathPrefix = options.VirtualPathPrefix;
+			}
+			else
+				runtimePackageInformation->AcquiredWriteLock = true;
+
+			runtimePackageInformations[packageIndex] = runtimePackageInformation;
+		}
+	}
+
+	outLocks.clear();
+	for(u32 packageIndex = 0; packageIndex < packageCount; ++packageIndex)
+	{
+		const TShared<RuntimePackageInformation>& runtimePackageInformation = runtimePackageInformations[packageIndex];
+		if(runtimePackageInformation->LoadedPackage != nullptr)
+			runtimePackageInformation->LoadedPackage->AssociateFileWithPackage(physicalPackagePaths[packageIndex]);
+
+		outLocks.push_back(B3DMakeUnique<PackageWriteLock>(runtimePackageInformation.get(), mMutex, options.LockReason));
+	}
+
 	return AcquirePackageLockResult::Acquired;
 }
 
