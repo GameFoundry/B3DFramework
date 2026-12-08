@@ -1036,6 +1036,13 @@ void Resources::UpdateResourcesFromPackage(const TUnique<PackageWriteLock>& pack
 			continue;
 		}
 
+		// Resources with StreamingData must be previously loaded, because if we load them here their StreamingData will not be loaded (it's only loaded through Resources::Load)
+		const TShared<const PackageResourceMetaData> resourceMetaData = package->GetResourceMetaData(resourceId);
+		const bool isStreamable = resourceMetaData != nullptr && resourceMetaData->StreamingMetaData != nullptr;
+		if(!B3D_ENSURE_LOG(!isStreamable || package->GetResourceLoadState(resourceId) == PackageResourceLoadState::Loaded,
+			"Cannot update resource '{0}' from package '{1}'. A resource with streaming meta-data must be loaded in the package.", resourceId, package->GetPackageName()))
+			continue;
+
 		const TShared<Resource> resource = package->LoadResource(resourceId);
 		if(resource == nullptr)
 		{
