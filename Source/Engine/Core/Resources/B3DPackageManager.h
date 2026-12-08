@@ -23,6 +23,7 @@ namespace b3d
 		Path PhysicalPath;
 		Path VirtualPathPrefix;
 		bool AcquiredWriteLock = true;
+		bool WaitingForWriteLock = false; /**< A writer waits for the read locks to be released. Other writers wait until it has the lock. */
 		u32 AcquiredReadLockCount = 0;
 		Signal LoadSignal;
 

@@ -263,8 +263,12 @@ void PackageManager::UnloadPackage(const Path& packagePath)
 		ClearPackageResourceInformation(*package, packageWriteLock->RuntimePackageInformation->VirtualPathPrefix);
 
 		package->AssociateFileWithPackage(Path::kBlank);
-		mPackagesByPath.erase(packagePath);
 
+		// Threads waiting for the package find it gone once woken
+		packageWriteLock->RuntimePackageInformation->AcquiredWriteLock = false;
+		packageWriteLock->RuntimePackageInformation->LoadSignal.NotifyAll();
+
+		mPackagesByPath.erase(packagePath);
 		packageWriteLock->ClearPackageInformation();
 	}
 }
@@ -605,40 +609,33 @@ AcquirePackageLockResult PackageManager::AcquireWriteLock(const Path& physicalPa
 
 			runtimePackageInformation = found->second;
 
-			// If write lock is acquired, either wait for it or bail out
-			if(runtimePackageInformation->AcquiredWriteLock)
-			{
-				// If not allowed to block, we cannot acquire the lock as something else is holding a write lock
-				if(!options.BlockUntilAcquired)
-					return AcquirePackageLockResult::NotAcquiredWriteLockHeld;
-
-				// If we're allowed to block, wait on the read lock to release, then repeat the checks above
-				runtimePackageInformation->LoadSignal.Wait(lock, [&runtimePackageInformation]() {
-					return !runtimePackageInformation->AcquiredWriteLock;
-				});
-			}
-			else
-			{
-				// No write-lock held, move along to read-lock checks below
-				runtimePackageInformation->AcquiredReadLockCount++; // Increment read lock count so nothing else can acquire the write lock
+			// No other writer holds the lock or waits for it
+			if(!runtimePackageInformation->AcquiredWriteLock && !runtimePackageInformation->WaitingForWriteLock)
 				break;
-			}
-		}
 
-		// Wait for all active read locks to be released
-		while(runtimePackageInformation->AcquiredReadLockCount > 1)
-		{
-			if(!options.BlockUntilAcquired) // Not allowed to wait on locks, fail the lock acquire
-				return AcquirePackageLockResult::NotAcquiredReadLockHeld;
+			if(!options.BlockUntilAcquired)
+				return AcquirePackageLockResult::NotAcquiredWriteLockHeld;
 
+			// Wait for the other writer to release the lock, then repeat the checks above, as the package may have been removed meanwhile
 			runtimePackageInformation->LoadSignal.Wait(lock, [&runtimePackageInformation]() {
-				return runtimePackageInformation->AcquiredReadLockCount <= 1;
+				return !runtimePackageInformation->AcquiredWriteLock && !runtimePackageInformation->WaitingForWriteLock;
 			});
 		}
 
-		// Acquire the write lock, and release the ad-hoc read lock we added above
+		if(runtimePackageInformation->AcquiredReadLockCount > 0)
+		{
+			if(!options.BlockUntilAcquired)
+				return AcquirePackageLockResult::NotAcquiredReadLockHeld;
+
+			// Other writers wait for this one while it waits for the readers
+			runtimePackageInformation->WaitingForWriteLock = true;
+			runtimePackageInformation->LoadSignal.Wait(lock, [&runtimePackageInformation]() {
+				return runtimePackageInformation->AcquiredReadLockCount == 0;
+			});
+			runtimePackageInformation->WaitingForWriteLock = false;
+		}
+
 		runtimePackageInformation->AcquiredWriteLock = true;
-		runtimePackageInformation->AcquiredReadLockCount--;
 	}
 
 	// Associate path with package
