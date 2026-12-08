@@ -468,6 +468,12 @@ CreatedStreamingData Texture::CreateStreamingData(const TShared<const StreamingM
 			const TShared<TextureStreamingData> streamingData = TextureStreamingData::CreateShared(bytes);
 			streamingData->SetId(id);
 
+			// Named after the part of the texture it holds, which is unique among its StreamingData
+			if(entryMipLevelCount == 1)
+				streamingData->SetName(StringUtility::Format("Face{0}/Mip{1}", face, firstMipLevel));
+			else
+				streamingData->SetName(StringUtility::Format("Face{0}/Mips{1}-{2}", face, firstMipLevel, firstMipLevel + entryMipLevelCount - 1));
+
 			metaData->StreamingDataIds.push_back(id);
 			metaData->Entries.push_back(TextureStreamingDataEntry(face, firstMipLevel, entryMipLevelCount));
 			entries.push_back(streamingData);

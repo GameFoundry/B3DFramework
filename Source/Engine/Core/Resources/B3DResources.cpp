@@ -977,10 +977,7 @@ bool Resources::SaveAsSinglePackage(const HResource& resource, const Path& folde
 		}
 
 		const CreatedStreamingData createdStreamingData = streamable->CreateStreamingData(previousMetaData);
-		package->SetStreamingMetaData(resource.GetId(), createdStreamingData.MetaData);
-
-		for(const TShared<StreamingData>& streamingData : createdStreamingData.Entries)
-			package->AddResource(Path(name + ".StreamingData/" + streamingData->GetId().ToString()), streamingData, resource.GetId());
+		StreamingData::AddToPackages(*package, resource.GetId(), createdStreamingData, *package, Path(name + ".StreamingData"));
 	}
 
 	PackageManagerSavePackageOptions packageSaveOptions;

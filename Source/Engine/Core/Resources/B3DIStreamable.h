@@ -40,9 +40,11 @@ namespace b3d
 
 		/**
 		 * Creates StreamingData that hold the resource's current bulk data, and meta-data that lists them. Doesn't change the resource.
-		 * When adding the resource to a package, set the meta-data on its entry (see Package::SetStreamingMetaData()) and store each
-		 * StreamingData as a subresource of it (see Package::AddResource()), in a package that is registered with the package manager
-		 * whenever the resource is loaded. Blocks until the data is read, which for some resources means waiting on the GPU.
+		 * Each StreamingData is named after the part of the resource it holds (see Resource::GetName()), unique among them, so that a package
+		 * can store it under that name. When adding the resource to a package, set the meta-data on its entry (see
+		 * Package::SetStreamingMetaData()) and store each StreamingData as a subresource of it (see Package::AddResource()), in a package
+		 * that is registered with the package manager whenever the resource is loaded. StreamingData::AddToPackages() does both. Blocks
+		 * until the data is read, which for some resources means waiting on the GPU.
 		 *
 		 * @param	previousMetaData	Streaming meta-data of an earlier version of the resource, or null. A StreamingData that holds the
 		 *								same part of the resource as one listed here gets its ID, so the new subresource replaces the old

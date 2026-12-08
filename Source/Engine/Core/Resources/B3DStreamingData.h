@@ -7,6 +7,9 @@
 
 namespace b3d
 {
+	class Package;
+	struct CreatedStreamingData;
+
 	/** @addtogroup Resources
 	 *  @{
 	 */
@@ -21,6 +24,20 @@ namespace b3d
 	public:
 		/** Returns the bytes. */
 		const TShared<MemoryDataStream>& GetData() const { return mData; }
+
+		/**
+		 * Stores the StreamingData of a resource (see IStreamable::CreateStreamingData()): sets the meta-data that lists them on the resource's
+		 * entry in @p resourcePackage (see Package::SetStreamingMetaData()), and adds each StreamingData to @p streamingDataPackage as a
+		 * subresource of the resource, at its name in @p folder, or at its ID if it has no name.
+		 *
+		 * @param	resourcePackage			Package with an entry for the resource.
+		 * @param	resourceId				ID of the resource.
+		 * @param	streamingData			The resource's StreamingData and the meta-data that lists them.
+		 * @param	streamingDataPackage	Package to add the StreamingData to. May be @p resourcePackage.
+		 * @param	folder					Folder in @p streamingDataPackage to add the StreamingData to. Empty for its root.
+		 */
+		static void AddToPackages(Package& resourcePackage, const UUID& resourceId, const CreatedStreamingData& streamingData,
+			Package& streamingDataPackage, const Path& folder);
 
 	protected:
 		StreamingData();
