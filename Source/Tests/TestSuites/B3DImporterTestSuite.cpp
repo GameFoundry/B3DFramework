@@ -1425,6 +1425,7 @@ ImporterTestSuite::ImporterTestSuite()
 	B3D_ADD_TEST(ImporterTestSuite::TestPackageGetResourceByPath)
 	B3D_ADD_TEST(ImporterTestSuite::TestPackageSetResourceDependencies)
 	B3D_ADD_TEST(ImporterTestSuite::TestPackageRemoveResourceById)
+	B3D_ADD_TEST(ImporterTestSuite::TestPackageSetResourcePath)
 	B3D_ADD_TEST(ImporterTestSuite::TestPackageConcurrentLockOfMissingPackage)
 	B3D_ADD_TEST(ImporterTestSuite::TestPackageSubresourceParent)
 	B3D_ADD_TEST(ImporterTestSuite::TestPackageSubresourceInvalidParent)
@@ -1442,6 +1443,7 @@ ImporterTestSuite::ImporterTestSuite()
 	B3D_ADD_TEST(ImporterTestSuite::TestTextureStreamingDataKeepsIds)
 	B3D_ADD_TEST(ImporterTestSuite::TestTexturePixelFallback)
 	B3D_ADD_TEST(ImporterTestSuite::TestSavePackageUnloadsStreamingData)
+	B3D_ADD_TEST(ImporterTestSuite::TestUpdateResourcesFromPackageChecksDataVersion)
 	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataAddToOtherPackage)
 	B3D_ADD_TEST(ImporterTestSuite::TestPixelUtilityMipTail)
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceLoadMissingDependency)
@@ -3789,6 +3791,42 @@ void ImporterTestSuite::TestPackageRemoveResourceById()
 	B3D_TEST_ASSERT(!package->Contains(otherPath))
 }
 
+void ImporterTestSuite::TestPackageSetResourcePath()
+{
+	const Path folderPath("folder");
+	const Path childPath("folder/child");
+	const Path otherPath("other");
+	const Path renamedPath("renamed");
+
+	const HStringTable child = StringTable::Create();
+	const HStringTable other = StringTable::Create();
+
+	const TShared<Package> package = Package::Create("package");
+	package->AddResource(folderPath, TShared<Resource>());
+	package->AddResource(childPath, child);
+	package->AddResource(otherPath, other);
+
+	// Nothing is at or under the path
+	B3D_TEST_ASSERT(!package->SetResourcePath(Path("missing"), renamedPath, false))
+	B3D_TEST_ASSERT(!package->SetResourcePath(Path("missing"), renamedPath, true))
+
+	B3D_TEST_ASSERT(package->SetResourcePath(other.GetId(), renamedPath, false))
+	B3D_TEST_ASSERT(package->Contains(renamedPath))
+	B3D_TEST_ASSERT(!package->Contains(otherPath))
+
+	{
+		LoggingScope logScope(*this);
+		logScope.ExpectError("Resource at path already exists");
+
+		B3D_TEST_ASSERT(!package->SetResourcePath(other.GetId(), childPath, false))
+		B3D_TEST_ASSERT(package->Contains(renamedPath))
+	}
+
+	B3D_TEST_ASSERT(package->SetResourcePath(folderPath, Path("moved"), true))
+	B3D_TEST_ASSERT(package->Contains(Path("moved/child")))
+	B3D_TEST_ASSERT(!package->Contains(childPath))
+}
+
 void ImporterTestSuite::TestPackageConcurrentLockOfMissingPackage()
 {
 	static constexpr u32 kThreadCount = 4;
@@ -4798,6 +4836,166 @@ void ImporterTestSuite::TestSavePackageUnloadsStreamingData()
 	B3D_TEST_ASSERT(streamingDataCount > 0)
 }
 
+void ImporterTestSuite::TestUpdateResourcesFromPackageChecksDataVersion()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-update-resources-data-version-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const Path packagePath = Path::Combine(folder, String("package") + Package::kPackageExtension);
+	const Path otherPackagePath = Path::Combine(folder, String("other") + Package::kPackageExtension);
+	ScopeGuard unloadPackage([&packagePath]()
+	{
+		GetResources().UnloadAllUnused();
+		GetPackageManager().UnloadPackage(packagePath);
+	});
+
+	PackageManager& packageManager = GetPackageManager();
+	Resources& resources = GetResources();
+
+	// The package keeps no object, so the table is loaded from the file. The table's handle is held until then: releasing it would
+	// destroy the object the package holds.
+	{
+		const HStringTable createdTable = StringTable::Create();
+		createdTable->SetString("identifier", StringTable::kDefaultLanguage, "old");
+
+		const TShared<Package> package = Package::Create("package");
+		package->AddResource(Path("table"), createdTable);
+
+		const TUnique<PackageWriteLock> writeLock = packageManager.SavePackage(package, packagePath, PackageManagerSavePackageOptions());
+		B3D_TEST_ASSERT(writeLock != nullptr)
+		if(writeLock == nullptr)
+			return;
+
+		resources.UpdateResourcesFromPackage(writeLock);
+	}
+
+	const HStringTable table = resources.Load<StringTable>(Path(packagePath.ToString() + "/table"), ResourceLoadOptions(false, true, false));
+	B3D_TEST_ASSERT(table != nullptr && table.IsLoaded(false))
+	if(table == nullptr || !table.IsLoaded(false))
+		return;
+
+	const TShared<Resource> loadedTable = table.GetShared();
+	const auto fnGetDataVersion = [&packageManager, &packagePath, &table]() -> UUID
+	{
+		TUnique<PackageReadLock> readLock;
+		packageManager.AcquireReadLock(packagePath, AcquirePackageReadLockOptions(false), readLock);
+		if(readLock == nullptr || readLock->GetPackage() == nullptr)
+			return UUID::kEmpty;
+
+		const TShared<const PackageResourceMetaData> resourceMetaData = readLock->GetPackage()->GetResourceMetaData(table.GetId());
+		return resourceMetaData != nullptr ? resourceMetaData->DataVersion : UUID::kEmpty;
+	};
+
+	const UUID loadedDataVersion = fnGetDataVersion();
+	B3D_TEST_ASSERT(!loadedDataVersion.Empty())
+
+	// A save that copies the table's data from the file keeps its version, and leaves the loaded table as it is
+	{
+		TShared<Package> clone;
+		{
+			TUnique<PackageReadLock> readLock;
+			packageManager.AcquireReadLock(packagePath, AcquirePackageReadLockOptions(false), readLock);
+			if(readLock != nullptr && readLock->GetPackage() != nullptr)
+				clone = readLock->GetPackage()->Clone();
+		}
+
+		B3D_TEST_ASSERT(clone != nullptr)
+		if(clone == nullptr)
+			return;
+
+		const TUnique<PackageWriteLock> writeLock = packageManager.SavePackage(clone, packagePath, PackageManagerSavePackageOptions());
+		B3D_TEST_ASSERT(writeLock != nullptr)
+		if(writeLock == nullptr)
+			return;
+
+		resources.UpdateResourcesFromPackage(writeLock);
+	}
+
+	B3D_TEST_ASSERT(fnGetDataVersion() == loadedDataVersion)
+	B3D_TEST_ASSERT(table.GetShared() == loadedTable)
+
+	// A package loaded from another file, whose table has other data, holds no object for the table
+	{
+		const TShared<Package> changedClone = CloneWithChangedStringTable(packagePath, "new");
+		B3D_TEST_ASSERT(changedClone != nullptr)
+		if(changedClone == nullptr)
+			return;
+
+		const TShared<DataStream> otherPackageStream = FileSystem::CreateAndOpenFile(otherPackagePath);
+		const bool otherPackageSaved = changedClone->Save(otherPackageStream, SavePackageOptions()).IsSuccessful();
+		B3D_TEST_ASSERT(otherPackageStream->Close())
+
+		B3D_TEST_ASSERT(otherPackageSaved)
+		if(!otherPackageSaved)
+			return;
+	}
+
+	const TShared<Package> otherPackage = Package::Load(otherPackagePath);
+	B3D_TEST_ASSERT(otherPackage != nullptr)
+	if(otherPackage == nullptr)
+		return;
+
+	{
+		LoggingScope logScope(*this);
+		logScope.ExpectError("has new data, but the package doesn't hold its object");
+
+		const TUnique<PackageWriteLock> writeLock = packageManager.SavePackage(otherPackage, packagePath, PackageManagerSavePackageOptions());
+		B3D_TEST_ASSERT(writeLock != nullptr)
+		if(writeLock == nullptr)
+			return;
+
+		resources.UpdateResourcesFromPackage(writeLock);
+	}
+
+	B3D_TEST_ASSERT(fnGetDataVersion() != loadedDataVersion)
+	B3D_TEST_ASSERT(table.GetShared() == loadedTable)
+	B3D_TEST_ASSERT(table->GetString("identifier", StringTable::kDefaultLanguage) == "old")
+
+	// A resource created in memory and saved by SaveAsSinglePackage() holds the data it saved
+	{
+		const HStringTable savedTable = StringTable::Create();
+		savedTable->SetString("identifier", StringTable::kDefaultLanguage, "saved");
+
+		B3D_TEST_ASSERT(resources.SaveAsSinglePackage(savedTable, folder, "single", ResourceSaveOptions()))
+
+		const Path singlePackagePath = Path::Combine(folder, String("single") + Package::kPackageExtension);
+		ScopeGuard unloadSinglePackage([&packageManager, &singlePackagePath]() { packageManager.UnloadPackage(singlePackagePath); });
+
+		// Loaded again from its file, the package holds no object for the table. A write lock doesn't load the package.
+		packageManager.UnloadPackage(singlePackagePath);
+		{
+			TUnique<PackageReadLock> readLock;
+			B3D_TEST_ASSERT(packageManager.AcquireReadLock(singlePackagePath, AcquirePackageReadLockOptions(), readLock) == AcquirePackageLockResult::Acquired)
+		}
+
+		TUnique<PackageWriteLock> writeLock;
+		packageManager.AcquireWriteLock(singlePackagePath, AcquirePackageWriteLockOptions(), writeLock);
+		B3D_TEST_ASSERT(writeLock != nullptr && writeLock->GetPackage() != nullptr)
+		if(writeLock == nullptr || writeLock->GetPackage() == nullptr)
+			return;
+
+		B3D_TEST_ASSERT(writeLock->GetPackage()->GetResource(savedTable.GetId()) == nullptr)
+
+		resources.UpdateResourcesFromPackage(writeLock);
+		B3D_TEST_ASSERT(savedTable->GetString("identifier", StringTable::kDefaultLanguage) == "saved")
+	}
+
+	// Changing an entry's streaming meta-data gives it a new version
+	{
+		const TShared<Package> package = CreatePackageWithStringTable("streaming", "value");
+		const TShared<const PackageResourceMetaData> previousMetaData = package->GetResourceMetaData(Path("table"));
+		B3D_TEST_ASSERT(previousMetaData != nullptr)
+		if(previousMetaData == nullptr)
+			return;
+
+		package->SetStreamingMetaData(previousMetaData->Id, nullptr);
+
+		const TShared<const PackageResourceMetaData> metaData = package->GetResourceMetaData(previousMetaData->Id);
+		B3D_TEST_ASSERT(metaData != nullptr && metaData->DataVersion != previousMetaData->DataVersion)
+	}
+}
+
 void ImporterTestSuite::TestStreamingDataAddToOtherPackage()
 {
 	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-streaming-data-add-to-other-package-" + UUIDGenerator::GenerateRandom().ToString() + "/");
@@ -4860,7 +5058,7 @@ void ImporterTestSuite::TestStreamingDataAddToOtherPackage()
 		if(textureMetaData == nullptr || textureMetaData->StreamingMetaData == nullptr)
 			return;
 
-		const Vector<String> expectedNames = { "Face0/Mip0", "Face0/Mip1", "Face0/Mips2-9" };
+		const Vector<String> expectedNames = { "Face0-Mip0", "Face0-Mip1", "Face0-Mips2-9" };
 		const Vector<UUID>& streamingDataIds = textureMetaData->StreamingMetaData->StreamingDataIds;
 		B3D_TEST_ASSERT(streamingDataIds.size() == expectedNames.size())
 		B3D_TEST_ASSERT(streamingDataPackage->GetResourceCount() == (u32)expectedNames.size())

@@ -28,7 +28,8 @@ namespace b3d
 		/**
 		 * Stores the StreamingData of a resource (see IStreamable::CreateStreamingData()): sets the meta-data that lists them on the resource's
 		 * entry in @p resourcePackage (see Package::SetStreamingMetaData()), and adds each StreamingData to @p streamingDataPackage as a
-		 * subresource of the resource, at its name in @p folder, or at its ID if it has no name.
+		 * subresource of the resource, at its name in @p folder, or at its ID if it has no name. A name must be a file name without an
+		 * extension, since a package names each resource it loads after its entry's file name.
 		 *
 		 * @param	resourcePackage			Package with an entry for the resource.
 		 * @param	resourceId				ID of the resource.

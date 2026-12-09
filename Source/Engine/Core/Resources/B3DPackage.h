@@ -72,6 +72,12 @@ namespace b3d
 
 		TShared<StreamingMetaData> StreamingMetaData; /**< If set, lists the StreamingData that hold the resource's bulk data (see IStreamable). */
 
+		/**
+		 * Identifies the resource's saved data. Updates whenever the package serializes the resource from its object, or its streaming meta-data
+		 * changes. A save that copies the resource's data from the package's file keeps it.
+		 */
+		UUID DataVersion;
+
 		/************************************************************************/
 		/* 								SERIALIZATION                      		*/
 		/************************************************************************/
@@ -315,7 +321,8 @@ namespace b3d
 
 		/**
 		 * Sets the meta-data that lists the StreamingData of the resource with ID @p id (see IStreamable::CreateStreamingData()). The
-		 * StreamingData are stored separately, as subresources of the resource. Null clears it.
+		 * StreamingData are stored separately, as subresources of the resource. Null clears it. Gives the resource's entry a new
+		 * PackageResourceMetaData::DataVersion.
 		 */
 		void SetStreamingMetaData(const UUID& id, const TShared<StreamingMetaData>& metaData);
 
@@ -358,7 +365,9 @@ namespace b3d
 		 * @param	path		Existing path to rename. Paths are case sensitive.
 		 * @param	newPath		New path to the resource. Paths are case sensitive.
 		 * @param	recursive	If the path represents a folder containing multiple resources, all the resources will be renamed.
-		 * @return				True if the path was successfully changed.
+		 * @return				True if the path was successfully changed. False if no resource is at @p path (or under it, if
+		 *						@p recursive), or if a resource's new path is taken. Resources whose new paths are free are renamed
+		 *						either way.
 		 */
 		bool SetResourcePath(const Path& path, const Path& newPath, bool recursive);
 
@@ -368,7 +377,8 @@ namespace b3d
 		 * @param	id			Unique id of the resource.
 		 * @param	newPath		New path to the resource. Paths are case sensitive.
 		 * @param	recursive	If the id represents a folder containing multiple resources, all the resources will be renamed.
-		 * @return				True if the path was successfully changed.
+		 * @return				True if the path was successfully changed. False if the package has no resource with @p id, or if a
+		 *						resource's new path is taken.
 		 */
 		bool SetResourcePath(const UUID& id, const Path& newPath, bool recursive);
 
@@ -440,7 +450,8 @@ namespace b3d
 		 */
 
 		/**
-		 * Saves the package into the provided data stream.
+		 * Saves the package into the provided data stream. Each resource serialized from its object gets a new
+		 * PackageResourceMetaData::DataVersion.
 		 *
 		 * @param	stream		Stream into which to save the package.
 		 * @param	options		Options controlling the save operation.

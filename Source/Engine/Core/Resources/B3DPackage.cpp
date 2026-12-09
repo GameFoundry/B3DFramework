@@ -316,6 +316,7 @@ void Package::SetStreamingMetaData(const UUID& id, const TShared<StreamingMetaDa
 		const TShared<PackageResourceMetaData> metaDataCopy = B3DRTTIClone(resourceInformation->MetaData);
 
 		metaDataCopy->StreamingMetaData = metaData;
+		metaDataCopy->DataVersion = UUIDGenerator::GenerateRandom();
 		resourceInformation->MetaData = metaDataCopy;
 	}
 }
@@ -568,22 +569,18 @@ bool Package::SetResourcePath(const UUID& id, const Path& path, bool recursive)
 		return false;
 	}
 
-	Lock lock(mMetaDataMutex);
-	const ResourceInformation* const resourceInformation = GetResourceInformation(id);
-
-	if (!resourceInformation)
-		return false;
-
-	if (resourceInformation->MetaData->Path == path)
-		return true;
-
-	if (const auto found = mResourceInformationByPath.find(path); found != mResourceInformationByPath.end())
+	Path currentPath;
 	{
-		B3D_LOG(Error, LogResources, "Unable to set resource path '{2}' in package {0} ({1}). Resource at path already exists. ", mName, mAssociatedPackageFilePath, path);
-		return false;
+		Lock lock(mMetaDataMutex);
+
+		const ResourceInformation* const resourceInformation = GetResourceInformation(id);
+		if (!resourceInformation)
+			return false;
+
+		currentPath = resourceInformation->MetaData->Path;
 	}
 
-	return SetResourcePath(id, path, recursive);
+	return SetResourcePath(currentPath, path, recursive);
 }
 
 bool Package::SetResourcePath(const Path& path, const Path& newPath, bool recursive)
@@ -634,27 +631,31 @@ bool Package::SetResourcePath(const Path& path, const Path& newPath, bool recurs
 
 	if(!recursive)
 	{
-		if(const auto foundExisting = mResourceInformationByPath.find(path); foundExisting != mResourceInformationByPath.end())
-		{
-			ResourceInformation* const resourceInformation = foundExisting->second;
+		const auto foundExisting = mResourceInformationByPath.find(path);
+		if(foundExisting == mResourceInformationByPath.end())
+			return false;
 
-			return fnChangePath(resourceInformation, path, newPath);
-		}
+		return fnChangePath(foundExisting->second, path, newPath);
 	}
 	else
 	{
+		bool foundAny = false;
+		bool changedAll = true;
+
 		UnorderedMap<Path, ResourceInformation*, PathHashFunction<true>, PathEqualsFunction<true>> resourceInformationCopy = mResourceInformationByPath;
 		for(const auto& resourceInformationPair : resourceInformationCopy)
 		{
 			if(!path.Includes(resourceInformationPair.first, true))
 				continue;
 
-			const Path newResourcePath = resourceInformationPair.first.GetRelative(path).GetAbsolute(newPath);
-			fnChangePath(resourceInformationPair.second, resourceInformationPair.first, newResourcePath);
-		}
-	}
+			foundAny = true;
 
-	return true;
+			const Path newResourcePath = resourceInformationPair.first.GetRelative(path).GetAbsolute(newPath);
+			changedAll &= fnChangePath(resourceInformationPair.second, resourceInformationPair.first, newResourcePath);
+		}
+
+		return foundAny && changedAll;
+	}
 }
 
 TShared<Resource> Package::LoadResource(const Path& path)
@@ -1055,8 +1056,19 @@ TResult<Vector<PackageResourceChange>> Package::Save(const TShared<DataStream>& 
 
 	const u32 resourceCount = (u32)mResourceInformationByUUID.size();
 
+	Path existingPackagePath;
+	{
+		Lock lock(mPathMutex);
+		existingPackagePath = mAssociatedPackageFilePath;
+	}
+
+	TShared<DataStream> existingPackageFileStream;
+	if(!existingPackagePath.IsEmpty())
+		existingPackageFileStream = FileSystem::OpenFile(existingPackagePath);
+
 	FrameAllocatorScope frameScope;
 	FrameVector<TShared<PackageResourceMetaData>> previousMetaDataPerResource(resourceCount);
+	FrameVector<bool> serializeFromObjectPerResource(resourceCount);
 
 	u32 resourceIndex = 0;
 	for (auto& entryPair : mResourceInformationByUUID)
@@ -1070,6 +1082,14 @@ TResult<Vector<PackageResourceChange>> Package::Save(const TShared<DataStream>& 
 
 		const bool compress = options.CompressResources && !metaDataCopy->Flags.IsSet(PackageResourceFlag::DontCompress);
 		metaDataCopy->CompressionType = compress ? CompressionType::Default : CompressionType::Uncompressed;
+
+		// Data serialized from the object is new, while data copied from the existing file keeps its version
+		const bool serializeFromObject = !metaDataCopy->Flags.IsSet(PackageResourceFlag::Folder) && resourceInformation->LoadedResource != nullptr &&
+			(resourceInformation->IsLoadedResourceDirty || resourceInformation->SizeInDataStream == 0 || existingPackageFileStream == nullptr);
+		serializeFromObjectPerResource[resourceIndex] = serializeFromObject;
+		if(serializeFromObject)
+			metaDataCopy->DataVersion = UUIDGenerator::GenerateRandom();
+
 		resourceInformation->MetaData = metaDataCopy;
 
 		resourceIndex++;
@@ -1103,16 +1123,6 @@ TResult<Vector<PackageResourceChange>> Package::Save(const TShared<DataStream>& 
 
 	stream->Skip(resourceHeaderSize);
 
-	Path existingPackagePath;
-	{
-		Lock lock(mPathMutex);
-		existingPackagePath = mAssociatedPackageFilePath;
-	}
-
-	TShared<DataStream> existingPackageFileStream;
-	if(!existingPackagePath.IsEmpty())
-		existingPackageFileStream = FileSystem::OpenFile(existingPackagePath);
-
 	FrameVector<SerializedResourceHeader> resourceHeaders(resourceCount);
 	Vector<PackageResourceChange> resourceChanges;
 
@@ -1130,7 +1140,7 @@ TResult<Vector<PackageResourceChange>> Package::Save(const TShared<DataStream>& 
 		{
 			resourceHeaders[resourceIndex].SizeInDataStream = 0;
 		}
-		else if (loadedResource != nullptr && (entry.second->IsLoadedResourceDirty || entry.second->SizeInDataStream == 0 || existingPackageFileStream == nullptr))
+		else if (serializeFromObjectPerResource[resourceIndex])
 		{
 			// A streamable resource serializes without its bulk data: its StreamingData hold it, as entries of their own
 			RTTIOperationContext encodeContext;

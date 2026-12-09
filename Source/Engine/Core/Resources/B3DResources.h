@@ -77,6 +77,11 @@ namespace b3d
 			bool DependenciesLoaded = false;
 			/** False until NotifyLoadCompleteAndGetEventHandle(), which a dependencies load holds back until all of its resources are loaded. */
 			bool LoadReported = true;
+			/**
+			 * PackageResourceMetaData::DataVersion of the saved data the resource's object holds. Empty if it wasn't loaded from a package, given
+			 * by one or saved by SaveAsSinglePackage().
+			 */
+			UUID DataVersion;
 		};
 
 		/** Kinds of in-progress loads. A resource has at most one of each kind in progress, shared by every Load() that needs it. */
@@ -100,6 +105,7 @@ namespace b3d
 			TUnique<PackageReadLock> PackageReadLock; /**< Resource loads only. */
 			TShared<Resource> DeserializedResource; /**< Resource loads only. Set once deserialized, until associated with ResourceHandle. */
 			TShared<const StreamingMetaData> StreamingMetaData; /**< Resource loads only. Of the resource's package entry, or null. */
+			UUID DataVersion; /**< Resource loads only. PackageResourceMetaData::DataVersion of the resource's package entry. */
 			Vector<HResource> StreamingDataResourceHandles; /**< Resource loads only. Released once assigned to the resource. */
 			Vector<HResource> DependencyResourceHandles; /**< Dependencies loads only. Each resource it depends on, at any level, added when the walk reaches it. */
 

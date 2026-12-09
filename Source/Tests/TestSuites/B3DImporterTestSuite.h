@@ -68,6 +68,8 @@ namespace b3d
 		void TestPackageSetResourceDependencies();
 		/** Verifies resources can be removed from a package by their id, including folders with their contents. */
 		void TestPackageRemoveResourceById();
+		/** Verifies resources can be moved within a package by path and by id, and that a move fails when nothing is at the path. */
+		void TestPackageSetResourcePath();
 		/** Verifies threads locking the same missing package don't wait forever for each other. */
 		void TestPackageConcurrentLockOfMissingPackage();
 		/** Verifies a resource added as a subresource keeps its parent when changed, saved and loaded again, and that packages saved before subresources existed read with no parent. */
@@ -102,6 +104,12 @@ namespace b3d
 		void TestTexturePixelFallback();
 		/** Verifies a package saved through the package manager is registered without its StreamingData loaded, and with its other resources still loaded. */
 		void TestSavePackageUnloadsStreamingData();
+		/**
+		 * Verifies Resources::UpdateResourcesFromPackage() leaves a loaded resource as it is when the package holds no object for it, and fails
+		 * an ensure if the entry's data changed, but not for a resource Resources::SaveAsSinglePackage() saved. Also verifies when a package
+		 * entry gets a new data version.
+		 */
+		void TestUpdateResourcesFromPackageChecksDataVersion();
 		/** Verifies StreamingData::AddToPackages() stores a texture's StreamingData under their names in a folder of another package, from which the texture loads its pixels. */
 		void TestStreamingDataAddToOtherPackage();
 		/** Verifies the mip tail and mip level range helpers of PixelUtility. */

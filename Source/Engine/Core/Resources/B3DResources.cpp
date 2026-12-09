@@ -290,6 +290,7 @@ TShared<Resources::InProgressLoadInformation> Resources::StartResourceLoad(TUniq
 			resourceLoad = B3DMakeShared<InProgressLoadInformation>(InProgressLoadType::Resource, resourceId, resourceHandle);
 			resourceLoad->PackageReadLock = std::move(packageReadLock);
 			resourceLoad->StreamingMetaData = metaData->StreamingMetaData;
+			resourceLoad->DataVersion = metaData->DataVersion;
 			resourceLoad->ReportLoaded = flags.IsSet(LoadStartFlag::ReportLoaded);
 			resourceLoad->InternalReferenceCount = flags.IsSet(LoadStartFlag::KeepInternalReference) ? 1 : 0;
 			resourceLoad->RemainingWaitCount = 1; // Until deserialized
@@ -619,6 +620,7 @@ void Resources::TryFinalizeResourceLoad(const TShared<InProgressLoadInformation>
 			TUnique<LoadedResourceInformation> newLoadedResourceInformation = B3DMakeUnique<LoadedResourceInformation>();
 			newLoadedResourceInformation->ResourceHandle = resourceHandle.GetWeak();
 			newLoadedResourceInformation->LoadReported = false;
+			newLoadedResourceInformation->DataVersion = resourceLoad->DataVersion;
 
 			LoadedResourceInformation* const loadedResourceInformation = newLoadedResourceInformation.get();
 			mLoadedResourceInformation[resourceId] = std::move(newLoadedResourceInformation);
@@ -986,7 +988,20 @@ bool Resources::SaveAsSinglePackage(const HResource& resource, const Path& folde
 	packageSaveOptions.VirtualPathPrefix = saveOptions.VirtualPathPrefix;
 
 	PackageManager& packageManager = GetPackageManager();
-	return packageManager.SavePackage(package, packagePath, packageSaveOptions) != nullptr;
+	const TUnique<PackageWriteLock> packageWriteLock = packageManager.SavePackage(package, packagePath, packageSaveOptions);
+	if(packageWriteLock == nullptr)
+		return false;
+
+	// The resource's object holds the data just saved
+	if(const TShared<const PackageResourceMetaData> savedMetaData = packageWriteLock->GetPackage()->GetResourceMetaData(resource.GetId()))
+	{
+		Lock lock(mLoadedResourceMutex);
+
+		if(const auto found = mLoadedResourceInformation.find(resource.GetId()); found != mLoadedResourceInformation.end())
+			found->second->DataVersion = savedMetaData->DataVersion;
+	}
+
+	return true;
 }
 
 void Resources::UpdateHandle(HResource& handle, const TShared<Resource>& resource)
@@ -1027,23 +1042,36 @@ void Resources::UpdateResourcesFromPackage(const TUnique<PackageWriteLock>& pack
 		if(resourceMetaData == nullptr || resourceMetaData->Flags.IsSet(PackageResourceFlag::Folder))
 			continue;
 
-		// An entry that holds no object kept its data in the file, which a loaded resource's object already holds
 		const TShared<Resource> resource = package->GetResource(resourceId);
-		if(resource == nullptr)
-			continue;
 
 		HResource resourceHandle;
+		UUID loadedDataVersion;
 		{
 			Lock lock(mLoadedResourceMutex);
 
 			if(const auto found = mLoadedResourceInformation.find(resourceId); found != mLoadedResourceInformation.end())
+			{
 				resourceHandle = found->second->ResourceHandle.Lock();
+				loadedDataVersion = found->second->DataVersion;
+
+				if(resource != nullptr)
+					found->second->DataVersion = resourceMetaData->DataVersion;
+			}
 		}
 
-		if(resourceHandle != nullptr && resourceHandle.GetShared() != resource)
-			UpdateHandle(resourceHandle, resource);
+		if(resource != nullptr)
+		{
+			if(resourceHandle != nullptr && resourceHandle.GetShared() != resource)
+				UpdateHandle(resourceHandle, resource);
 
-		package->UnloadResource(resourceId);
+			package->UnloadResource(resourceId);
+		}
+		else if(resourceHandle != nullptr)
+		{
+			// An entry that holds no object must have kept its data, which the loaded resource's object already holds
+			B3D_ENSURE_LOG(loadedDataVersion == resourceMetaData->DataVersion, "Resource '{0}' in package '{1}' has new data, but the package doesn't "
+				"hold its object. The loaded resource keeps its old data.", resourceId, packageWriteLock->RuntimePackageInformation->PhysicalPath);
+		}
 	}
 }
 
