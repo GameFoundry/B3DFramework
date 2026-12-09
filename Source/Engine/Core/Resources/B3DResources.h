@@ -298,11 +298,8 @@ namespace b3d
 		HResource GetOrCreateResourceHandle(const UUID& resourceId);
 
 		/**
-		 * Updates all resources from the resource data in the package locked by the provided write lock. This means if a resource is already loaded by the resource system, the
-		 * resource will be retrieved from the package and handle to the resource updated with the new resource. This may involve loading the resource, if the new package doesn't
-		 * have the resource loaded. If the resource is loaded in the package, but not marked as loaded by the resource system, it will be unloaded from the package.
-		 * A resource whose entry has streaming meta-data must be loaded in the package, as one deserialized from the file has no bulk data. Otherwise the
-		 * loaded resource keeps its object.
+		 * Gives the resources loaded by the resource system the objects set on the package locked by the provided write lock, then unloads every
+		 * resource from the package. A loaded resource whose entry holds no object keeps its own, as the entry's data in the file didn't change.
 		 */
 		void UpdateResourcesFromPackage(const TUnique<PackageWriteLock>& packageWriteLock);
 
