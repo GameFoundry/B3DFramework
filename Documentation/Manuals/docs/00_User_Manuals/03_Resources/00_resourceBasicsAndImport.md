@@ -37,6 +37,22 @@ if (texture == texture2)
 }
 ~~~~~~~~~~~~~
 
+## Using resources on other threads
+Accessing a resource with "->" is only safe on the main thread. If a loaded resource gets saved with new data, for example because it was re-imported in the editor, the main thread replaces the object its handle points to, which can destroy the old object. This happens once per frame.
+
+On any other thread call @b3d::TResourceHandle::GetShared once, and use the resource only through the returned pointer. The object stays alive for as long as you hold the pointer.
+
+~~~~~~~~~~~~~{.cpp}
+GetApplication().GetTaskScheduler().Post(SchedulerTask([texture]()
+{
+	const TShared<Texture> sharedTexture = texture.GetShared();
+
+	// Use 'sharedTexture' rather than 'texture'
+}, "Process texture"));
+~~~~~~~~~~~~~
+
+For the same reason, code on the main thread should keep the handle rather than a pointer to the resource if it needs the resource in a later frame.
+
 # Customizing import
 Sometimes you need more control over import. In which case you can provide an additional **ImportOptions** object to the @b3d::Importer::Import method. You can create import options using @b3d::Importer::CreateImportOptions, which will automatically detect the correct options type based on the file extension.
 

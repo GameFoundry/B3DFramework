@@ -36,7 +36,10 @@ bool ResourceHandle::IsLoaded(bool checkDependencies) const
 	bool isLoaded = (mData != nullptr && mData->IsCreated && mData->Object != nullptr);
 
 	if(checkDependencies && isLoaded)
-		isLoaded = mData->Object->AreDependenciesLoaded();
+	{
+		const TShared<Resource> resource = mData->GetResource();
+		isLoaded = resource != nullptr && resource->AreDependenciesLoaded();
+	}
 
 	return isLoaded;
 }
@@ -49,7 +52,7 @@ void ResourceHandle::BlockUntilLoaded(bool waitForDependencies) const
 	if(!mData->IsCreated)
 	{
 		Lock lock(mResourceCreatedMutex);
-		mResourceCreatedCondition.Wait(lock, [this] { return mData->IsCreated; });
+		mResourceCreatedCondition.Wait(lock, [this] { return mData->IsCreated.load(); });
 
 		// Send out ResourceListener events right away, as whatever called this method probably also expects the
 		// listener events to trigger immediately as well
@@ -57,13 +60,15 @@ void ResourceHandle::BlockUntilLoaded(bool waitForDependencies) const
 			ResourceListenerManager::Instance().NotifyListeners(mData->Id);
 	}
 
-	if(waitForDependencies)
+	// Null if the load failed
+	const TShared<Resource> resource = mData->GetResource();
+	if(waitForDependencies && resource != nullptr)
 	{
 		B3DMarkAllocatorFrame();
 
 		{
 			FrameVector<HResource> dependencies;
-			mData->Object->GetResourceDependencies(dependencies);
+			resource->GetResourceDependencies(dependencies);
 
 			for(auto& dependency : dependencies)
 				dependency.BlockUntilLoaded(waitForDependencies);
@@ -88,9 +93,9 @@ void ResourceHandle::ReleaseInternalReference()
 
 void ResourceHandle::AssociateResourceWithHandle(const TShared<Resource>& resource, const UUID& resourceId)
 {
-	mData->Object = resource;
+	mData->SetResource(resource);
 
-	if(mData->Object)
+	if(resource != nullptr)
 		mData->Id = resourceId;
 }
 

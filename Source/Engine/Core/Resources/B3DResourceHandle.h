@@ -72,13 +72,19 @@ namespace b3d
 			return false;
 		}
 
+		/** Returns the resource. Can be called on any thread, also while the main thread replaces the resource. */
+		TShared<Resource> GetResource() const { return std::atomic_load(&Object); }
+
+		/** Assigns the resource. Once the handle is loaded only the main thread may call this, except for StreamingData. */
+		void SetResource(TShared<Resource> resource) { std::atomic_store(&Object, std::move(resource)); }
+
 		/**	Destroys the resource the handle is pointing to. */
 		void DestroyManagedResource();
 
 		/** Destroys the handle data. */
 		void DestroySelf();
 
-		TShared<Resource> Object;
+		TShared<Resource> Object; /**< Only the main thread may read this directly. Use GetResource() on other threads. */ // TODO - Use std::atomic<std::shared_ptr> once we move to C++20
 		UUID Id;
 		bool IsCreated = false;
 		std::atomic<std::uint32_t> StrongReferenceCount{ 1 }; /**< References keeping the resource alive (strong handles). */
@@ -90,6 +96,11 @@ namespace b3d
 	 *	- When loading a resource asynchronously you can be immediately returned the handle that you may use throughout
 	 *    the engine. The handle will be made valid as soon as the resource is loaded.
 	 *	- Handles can be serialized and deserialized, therefore saving/restoring references to their original resource.
+	 *
+	 * Note that main thread is allowed to replace the resource a handle is pointing to. This means you need to be careful how you
+	 * access the handle on other threads. The handle is always updated on the main thread, at a fixed point in time, so main thread
+	 * access is always safe. On other threads you must first call TResourceHandle::GetShared() to get a shared pointer to the resource, 
+	 * and then use that pointer - never access the resource directly through the handle.
 	 */
 	class B3D_EXPORT ResourceHandle : public IReflectable
 	{
@@ -390,14 +401,14 @@ namespace b3d
 		}
 
 		/**
-		 * Returns internal resource pointer.
+		 * Returns internal resource pointer. Main thread only, use GetShared() on other threads.
 		 *
 		 * @note	Throws exception if handle is invalid.
 		 */
 		ResourceType* operator->() const { return Get(); }
 
 		/**
-		 * Returns internal resource pointer and dereferences it.
+		 * Returns internal resource pointer and dereferences it. Main thread only, use GetShared() on other threads.
 		 *
 		 * @note	Throws exception if handle is invalid.
 		 */
@@ -437,7 +448,7 @@ namespace b3d
 		}
 
 		/**
-		 * Returns internal resource pointer and dereferences it.
+		 * Returns internal resource pointer. Main thread only, use GetShared() on other threads.
 		 *
 		 * @note	Throws exception if handle is invalid.
 		 */
@@ -449,7 +460,8 @@ namespace b3d
 		}
 
 		/**
-		 * Returns the internal shared pointer to the resource.
+		 * Returns the internal shared pointer to the resource. Can be called on any thread. The resource stays alive while the pointer is held,
+		 * also if the main thread replaces it.
 		 *
 		 * @note	Throws exception if handle is invalid.
 		 */
@@ -457,7 +469,7 @@ namespace b3d
 		{
 			this->ReportIfNotLoaded();
 
-			return std::static_pointer_cast<ResourceType>(this->mData->Object);
+			return std::static_pointer_cast<ResourceType>(this->mData->GetResource());
 		}
 
 		/** Converts a handle into a weak handle. */
@@ -548,10 +560,13 @@ namespace b3d
 	template <class ResourceTypeLhs, bool IsWeakHandleLhs, class ResourceTypeRhs, bool IsWeakHandleRhs>
 	bool operator==(const TResourceHandle<ResourceTypeLhs, IsWeakHandleLhs>& lhs, const TResourceHandle<ResourceTypeRhs, IsWeakHandleRhs>& rhs)
 	{
-		if(lhs.GetHandleData() != nullptr && rhs.GetHandleData() != nullptr)
-			return lhs.GetHandleData()->Object == rhs.GetHandleData()->Object;
+		if(lhs.GetHandleData() == rhs.GetHandleData())
+			return true;
 
-		return lhs.GetHandleData() == rhs.GetHandleData();
+		if(lhs.GetHandleData() != nullptr && rhs.GetHandleData() != nullptr)
+			return lhs.GetHandleData()->GetResource() == rhs.GetHandleData()->GetResource();
+
+		return false;
 	}
 
 	/**	Checks if a handle is null. */
