@@ -44,6 +44,7 @@
 #include "Resources/B3DPackage.h"
 #include "Resources/B3DPackageManager.h"
 #include "Managers/B3DResourceListenerManager.h"
+#include "Script/B3DIScriptObjectWrapper.h"
 #include "Utility/B3DPersistentCache.h"
 #include "Utility/B3DScopeGuard.h"
 #include "B3DApplication.h"
@@ -1452,6 +1453,7 @@ ImporterTestSuite::ImporterTestSuite()
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceLoadCircularDependency)
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceHandleWeakRefAfterStrongUnload)
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceConcurrentDestroyAndLoad)
+	B3D_ADD_TEST(ImporterTestSuite::TestUpdateHandleReleasesReplacedResourceOnMainThread)
 #endif
 	B3D_ADD_TEST(ImporterTestSuite::TestGpuCompress_BC6H_Psnr)
 	B3D_ADD_TEST(ImporterTestSuite::TestGpuMipmaps_BoxFilter)
@@ -6120,6 +6122,53 @@ void ImporterTestSuite::TestResourceConcurrentDestroyAndLoad()
 		reloaded = nullptr;
 		ResourceListenerManager::Instance().Update();
 	}
+}
+
+void ImporterTestSuite::TestUpdateHandleReleasesReplacedResourceOnMainThread()
+{
+	/** Records when and on which thread its native object was destroyed. */
+	struct RecordingScriptObjectWrapper : IScriptObjectWrapper
+	{
+		using IScriptObjectWrapper::IScriptObjectWrapper;
+
+		void NotifyNativeObjectDestroyed() override
+		{
+			DestroyCount++;
+			DestroyThreadId = B3D_CURRENT_THREAD_ID;
+
+			IScriptObjectWrapper::NotifyNativeObjectDestroyed();
+		}
+
+		u32 DestroyCount = 0;
+		ThreadId DestroyThreadId;
+	};
+
+	const HStringTable table = StringTable::Create();
+	RecordingScriptObjectWrapper scriptObjectWrapper(table.Get());
+
+	const TShared<StringTable> replacementTable = StringTable::CreateShared();
+	replacementTable->SetId(table.GetId());
+
+	std::thread updateThread([&table, &replacementTable]()
+	{
+		HResource handle = table;
+		GetResources().UpdateHandle(handle, replacementTable);
+	});
+	updateThread.join();
+
+	B3D_TEST_ASSERT(table.GetShared() == replacementTable)
+	B3D_TEST_ASSERT(scriptObjectWrapper.DestroyCount == 0)
+
+	// The main thread runs the tasks posted to it, in order, while it waits
+	SignalEvent tasksCompleted;
+	GetApplication().GetMainThreadScheduler().Post(SchedulerTask([&tasksCompleted]() { tasksCompleted.Signal(); }));
+	tasksCompleted.Wait();
+
+	B3D_TEST_ASSERT(scriptObjectWrapper.DestroyCount == 1)
+	B3D_TEST_ASSERT(scriptObjectWrapper.DestroyThreadId == GetApplication().GetMainThreadId())
+
+	// Let go of the modified resource
+	ResourceListenerManager::Instance().Update();
 }
 
 bool ImporterTestSuite::CanOpenForWriting(const Path& path)

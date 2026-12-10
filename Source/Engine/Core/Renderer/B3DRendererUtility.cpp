@@ -353,10 +353,10 @@ TShared<GpuParameterSet> BlitMat::Prepare(const TShared<Texture>& source)
 	return gpuParameters;
 }
 
-TShared<GpuParameterSet> BlitMat::Prepare(FrameGraphPass& pass, const TShared<Texture>& source)
+TShared<GpuParameterSet> BlitMat::Prepare(FrameGraphPass& pass, const TShared<Texture>& source, const TextureSurface& surface)
 {
 	const TShared<GpuParameterSet> set = CreateGpuParameterSet(pass);
-	mSourceParameter.Set(set, source);
+	mSourceParameter.Set(set, source, surface);
 
 	return set;
 }

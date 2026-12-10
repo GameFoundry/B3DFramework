@@ -54,12 +54,15 @@ namespace b3d
 			/** Creates a new GpuParameterSet and assigns the provided texture. */
 			TShared<GpuParameterSet> Prepare(const TShared<Texture>& source);
 
-			/** Creates the parameter set of @p pass and assigns @p source to it. Returns the set to pass to Execute(). */
-			TShared<GpuParameterSet> Prepare(FrameGraphPass& pass, const TShared<Texture>& source);
+			/**
+			 * Creates the parameter set of @p pass and assigns @p source to it. Returns the set to pass to Execute(). @p surface is the part
+			 * of @p source the blit reads, so @p pass may render into the rest of the same texture.
+			 */
+			TShared<GpuParameterSet> Prepare(FrameGraphPass& pass, const TShared<Texture>& source, const TextureSurface& surface = TextureSurface::kComplete);
 
 			/**
-			 * Binds the material and @p set, a set from Prepare(FrameGraphPass&, const TShared<Texture>&), and draws the blit into the
-			 * current viewport.
+			 * Binds the material and @p set, a set from Prepare(FrameGraphPass&, const TShared<Texture>&, const TextureSurface&), and draws
+			 * the blit into the current viewport.
 			 *
 			 * @param context	Context of the pass the set was prepared for.
 			 * @param set		Parameter set holding the source texture.

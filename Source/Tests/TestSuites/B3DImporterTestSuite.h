@@ -129,6 +129,8 @@ namespace b3d
 		void TestResourceHandleWeakRefAfterStrongUnload();
 		/** Verifies concurrent Destroy and Load for the same resource UUID are serialized without races or returning a destroyed object. */
 		void TestResourceConcurrentDestroyAndLoad();
+		/** Verifies Resources::UpdateHandle() called on a worker thread releases the replaced resource, and its script object, on the main thread. */
+		void TestUpdateHandleReleasesReplacedResourceOnMainThread();
 
 		/** Checks if a file can be opened for writing, which requires nothing else to have it open. */
 		bool CanOpenForWriting(const Path& path);
