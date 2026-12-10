@@ -483,13 +483,16 @@ void OAAudioSource::Stream()
 
 void OAAudioSource::StreamUnlocked()
 {
+	// The main thread may replace the clip while a worker streams from it
+	const TShared<OAAudioClip> audioClip = mAudioClip.GetShared();
+
 	AudioDataInfo info;
-	info.BitDepth = mAudioClip->GetBitDepth();
-	info.ChannelCount = mAudioClip->GetChannelCount();
-	info.SampleRate = mAudioClip->GetFrequency();
+	info.BitDepth = audioClip->GetBitDepth();
+	info.ChannelCount = audioClip->GetChannelCount();
+	info.SampleRate = audioClip->GetFrequency();
 	info.SampleCount = 0;
 
-	const u32 totalSampleCount = mAudioClip->GetSampleCount();
+	const u32 totalSampleCount = audioClip->GetSampleCount();
 
 	// Note: It is safe to access contexts here only because it is guaranteed by the OAAudio manager that it will always
 	// stop all streaming before changing contexts. Otherwise a mutex lock would be needed for every context access.
@@ -563,7 +566,7 @@ void OAAudioSource::StreamUnlocked()
 		if(mBusyBuffers[i] != 0)
 			continue;
 
-		if(FillBuffer(mStreamBuffers[i], info, totalSampleCount))
+		if(FillBuffer(mStreamBuffers[i], info, totalSampleCount, *audioClip))
 		{
 			for(auto& source : mSourceIDs)
 				alSourceQueueBuffers(source, 1, &mStreamBuffers[i]);
@@ -575,7 +578,7 @@ void OAAudioSource::StreamUnlocked()
 	}
 }
 
-bool OAAudioSource::FillBuffer(u32 buffer, AudioDataInfo& info, u32 maxSampleCount)
+bool OAAudioSource::FillBuffer(u32 buffer, AudioDataInfo& info, u32 maxSampleCount, OAAudioClip& audioClip)
 {
 	u32 remainingSampleCount = maxSampleCount - mStreamQueuedPosition;
 	if(remainingSampleCount == 0) // Reached the end
@@ -595,7 +598,7 @@ bool OAAudioSource::FillBuffer(u32 buffer, AudioDataInfo& info, u32 maxSampleCou
 
 	u8* const samples = (u8*)B3DStackAllocate(sampleBufferSize);
 
-	mAudioClip->GetSamples(samples, mStreamQueuedPosition, sampleCount);
+	audioClip.GetSamples(samples, mStreamQueuedPosition, sampleCount);
 	mStreamQueuedPosition += sampleCount;
 
 	info.SampleCount = sampleCount;

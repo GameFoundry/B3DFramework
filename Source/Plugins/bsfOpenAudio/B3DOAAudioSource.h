@@ -75,8 +75,8 @@ namespace b3d
 		 */
 		bool RequiresStreaming() const;
 
-		/** Fills the provided buffer with streaming data. */
-		bool FillBuffer(u32 buffer, AudioDataInfo& info, u32 maxSampleCount);
+		/** Fills the provided buffer with streaming data from the provided audio clip. */
+		bool FillBuffer(u32 buffer, AudioDataInfo& info, u32 maxSampleCount, OAAudioClip& audioClip);
 
 		/** Makes the current audio clip active. Should be called whenever the audio clip changes. */
 		void ApplyClip();
