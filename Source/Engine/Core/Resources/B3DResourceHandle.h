@@ -86,7 +86,7 @@ namespace b3d
 
 		TShared<Resource> Object; /**< Only the main thread may read this directly. Use GetResource() on other threads. */ // TODO - Use std::atomic<std::shared_ptr> once we move to C++20
 		UUID Id;
-		bool IsCreated = false;
+		std::atomic<bool> IsCreated{ false }; /**< Set after Object, so a thread that sees it set also sees the loaded resource. */
 		std::atomic<std::uint32_t> StrongReferenceCount{ 1 }; /**< References keeping the resource alive (strong handles). */
 		std::atomic<std::uint32_t> WeakReferenceCount{ 1 }; /**< References keeping the resource handle data alive (weak handles + 1 if any strong handle is alive). */
 	};
