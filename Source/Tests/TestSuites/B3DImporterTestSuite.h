@@ -102,8 +102,11 @@ namespace b3d
 		void TestTextureStreamingDataKeepsIds();
 		/** Verifies a texture serialized other than as a streamable package entry keeps its pixels in itself. */
 		void TestTexturePixelFallback();
-		/** Verifies a package saved through the package manager is registered without its StreamingData loaded, and with its other resources still loaded. */
-		void TestSavePackageUnloadsStreamingData();
+		/**
+		 * Verifies the package saved by Resources::SaveAsSinglePackage() keeps no objects, and that loading the saved resource while it is loaded
+		 * returns the same object.
+		 */
+		void TestSaveAsSinglePackageKeepsNoObjects();
 		/**
 		 * Verifies Resources::UpdateResourcesFromPackage() leaves a loaded resource as it is when the package holds no object for it, and fails
 		 * an ensure if the entry's data changed, but not for a resource Resources::SaveAsSinglePackage() saved. Also verifies when a package

@@ -1442,7 +1442,7 @@ ImporterTestSuite::ImporterTestSuite()
 	B3D_ADD_TEST(ImporterTestSuite::TestTextureStreamingDataConvertsFormat)
 	B3D_ADD_TEST(ImporterTestSuite::TestTextureStreamingDataKeepsIds)
 	B3D_ADD_TEST(ImporterTestSuite::TestTexturePixelFallback)
-	B3D_ADD_TEST(ImporterTestSuite::TestSavePackageUnloadsStreamingData)
+	B3D_ADD_TEST(ImporterTestSuite::TestSaveAsSinglePackageKeepsNoObjects)
 	B3D_ADD_TEST(ImporterTestSuite::TestUpdateResourcesFromPackageChecksDataVersion)
 	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataAddToOtherPackage)
 	B3D_ADD_TEST(ImporterTestSuite::TestPixelUtilityMipTail)
@@ -4792,9 +4792,9 @@ void ImporterTestSuite::TestTexturePixelFallback()
 		CheckTextureHoldsPixels(*this, *loadedField->GetTexture(), fieldPixels);
 }
 
-void ImporterTestSuite::TestSavePackageUnloadsStreamingData()
+void ImporterTestSuite::TestSaveAsSinglePackageKeepsNoObjects()
 {
-	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-save-package-unloads-streaming-data-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-save-as-single-package-keeps-no-objects-" + UUIDGenerator::GenerateRandom().ToString() + "/");
 	FileSystem::CreateFolder(folder);
 	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
 
@@ -4810,7 +4810,11 @@ void ImporterTestSuite::TestSavePackageUnloadsStreamingData()
 	createInformation.MipMapCount = 8;
 
 	const HTexture texture = Texture::Create(createInformation);
+	const TShared<Resource> savedTexture = texture.GetShared();
 	B3D_TEST_ASSERT(GetResources().SaveAsSinglePackage(texture, folder, name, ResourceSaveOptions(true, false)))
+
+	const HTexture loadedTexture = GetResources().Load<Texture>(Path(packagePath.ToString() + "/" + name), ResourceLoadOptions(false));
+	B3D_TEST_ASSERT(loadedTexture == texture && loadedTexture.GetShared() == savedTexture)
 
 	TUnique<PackageReadLock> packageReadLock;
 	B3D_TEST_ASSERT(GetPackageManager().AcquireReadLock(packagePath, AcquirePackageReadLockOptions(false), packageReadLock) == AcquirePackageLockResult::Acquired)
@@ -4818,7 +4822,7 @@ void ImporterTestSuite::TestSavePackageUnloadsStreamingData()
 		return;
 
 	const TShared<Package>& package = packageReadLock->GetPackage();
-	B3D_TEST_ASSERT(package->GetResourceLoadState(texture.GetId()) == PackageResourceLoadState::Loaded)
+	B3D_TEST_ASSERT(package->GetResourceLoadState(texture.GetId()) == PackageResourceLoadState::Unloaded)
 
 	// The texture's StreamingData are its only subresources
 	u32 streamingDataCount = 0;

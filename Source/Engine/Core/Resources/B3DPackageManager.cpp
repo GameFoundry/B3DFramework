@@ -4,7 +4,6 @@
 
 #include "FileSystem/B3DDataStream.h"
 #include "Resources/B3DPackage.h"
-#include "Resources/B3DStreamingData.h"
 #include "FileSystem/B3DFileSystem.h"
 
 using namespace b3d;
@@ -336,24 +335,6 @@ Vector<TUnique<PackageWriteLock>> PackageManager::SavePackages(const Vector<Pack
 
 			runtimePackageInformation->LoadedPackage = request.PackageToSave;
 			runtimePackageInformation->VirtualPathPrefix = request.Options.VirtualPathPrefix;
-		}
-	}
-
-	// Unload streaming data so it doesn't keep it in memory unnecessarily
-	for(const PackageSaveRequest& request : requests)
-	{
-		Package& package = *request.PackageToSave;
-
-		const Vector<UUID> resourceIds = package.CreateResourceIdList();
-		for(const UUID& resourceId : resourceIds)
-		{
-			const TShared<const PackageResourceMetaData> resourceMetaData = package.GetResourceMetaData(resourceId);
-			if(resourceMetaData == nullptr || package.GetResourceLoadState(resourceId) != PackageResourceLoadState::Loaded)
-				continue;
-
-			const RTTIType* const resourceType = IReflectable::GetRTTITypeFromTypeId(resourceMetaData->TypeId);
-			if(resourceType != nullptr && IReflectable::IsDerivedFrom(resourceType, StreamingData::GetRttiStatic()))
-				package.UnloadResource(resourceId);
 		}
 	}
 

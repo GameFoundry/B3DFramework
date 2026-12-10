@@ -210,7 +210,7 @@ namespace b3d
 		void LoadPackages(const Path& folderPath, bool recursive = true, const Path& virtualPathPrefix = Path::kBlank, bool addSubFoldersToVirtualPath = true);
 
 		/**
-		 * Saves a package to a provided location on disk. Once saved, the package's StreamingData are unloaded: a load deserializes its own.
+		 * Saves a package to a provided location on disk. 
 		 *
 		 * @param package			Package to save. 
 		 * @param destinationPath	Path (including file name) to save the package to.
@@ -232,7 +232,7 @@ namespace b3d
 		 * Writes each package to a temporary file (see PackageManagerSavePackageOptions::TemporaryFolder), then takes the write locks of all
 		 * destinations at once, waiting without holding any of them while one is in use, and puts every file in place before registering any
 		 * of them. If any package can't be saved, none is: the files already put in place are replaced by the old ones again, and the failure
-		 * is logged. Once saved, the packages' StreamingData are unloaded: a load deserializes its own.
+		 * is logged. 
 		 *
 		 * @param	requests	Packages to save.
 		 * @return				Write locks of the saved packages, in the order of @p requests, held until released. Empty if nothing was saved.

@@ -992,15 +992,7 @@ bool Resources::SaveAsSinglePackage(const HResource& resource, const Path& folde
 	if(packageWriteLock == nullptr)
 		return false;
 
-	// The resource's object holds the data just saved
-	if(const TShared<const PackageResourceMetaData> savedMetaData = packageWriteLock->GetPackage()->GetResourceMetaData(resource.GetId()))
-	{
-		Lock lock(mLoadedResourceMutex);
-
-		if(const auto found = mLoadedResourceInformation.find(resource.GetId()); found != mLoadedResourceInformation.end())
-			found->second->DataVersion = savedMetaData->DataVersion;
-	}
-
+	UpdateResourcesFromPackage(packageWriteLock);
 	return true;
 }
 
@@ -1009,6 +1001,10 @@ void Resources::UpdateHandle(HResource& handle, const TShared<Resource>& resourc
 	const UUID& uuid = handle.GetId();
 	handle.AssociateResourceWithHandle(resource, uuid);
 	handle.NotifyLoadComplete();
+
+	// StreamingData raise no events, so ResourceListenerManager doesn't keep handles to them
+	if(resource->IsDerivedFrom(StreamingData::GetRttiStatic()))
+		return;
 
 	OnResourceModified(handle);
 
