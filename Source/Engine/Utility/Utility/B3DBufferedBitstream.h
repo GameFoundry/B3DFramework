@@ -58,7 +58,7 @@ namespace b3d
 		/** @copydoc Bitstream::Tell */
 		uint64_t Tell() const { return mCursor; }
 
-		/** @copydoc Bitstream::Align() */
+		/** Moves the read cursor forward to a multiple of @p count bytes from the start of the data stream. @p count must be a power of two. */
 		void Align(uint32_t count = 1);
 
 		/** Ensures that at least @p count bytes starting at the current cursor are loaded into the bitstream from the data stream. */
@@ -153,8 +153,32 @@ namespace b3d
 		/** @copydoc Bitstream::WriteVarInt */
 		uint32_t WriteVarInt(uint32_t value);
 
-		/** @copydoc Bitstream::Align() */
+		/** Returns the position at which the next bit gets written, in bits from the start of the data stream. */
+		uint64_t Tell() const { return (uint64_t)mDataStream->Tell() * 8 + mBitstream->Tell(); }
+
+		/**
+		 * Moves the write cursor to @p pos, in bits from the start of the data stream. Can't move to data that was already flushed. If it moves
+		 * forward, the contents of the skipped bits are undefined until they are written.
+		 */
+		void Seek(uint64_t pos);
+
+		/** Moves the write cursor by @p count bytes, or back if negative. See Seek(). */
+		void SkipBytes(int32_t count) { Seek((uint64_t)((int64_t)Tell() + (int64_t)count * 8)); }
+
+		/**
+		 * Moves the write cursor forward to a multiple of @p count bytes from the start of the data stream. @p count must be a power of two.
+		 * The contents of the skipped bits are undefined. Use WritePadding() if they matter.
+		 */
 		void Align(uint32_t count = 1);
+
+		/**
+		 * Returns the number of bytes to pass to WritePadding(), so that the data written after the padding starts at a multiple of
+		 * @p alignment bytes from the start of the data stream. @p alignment must be a power of two. The write cursor must be at a whole byte.
+		 */
+		uint32_t CalculatePaddingByteCount(uint32_t alignment) const;
+
+		/** Writes @p byteCount zero bytes. */
+		void WritePadding(uint32_t byteCount);
 
 		/** Flushes the write buffer to the output stream if a certain buffer length is reached. */
 		void Flush(bool force);
@@ -231,8 +255,7 @@ namespace b3d
 		if(count == 0)
 			return;
 
-		uint32_t bits = count * 8;
-		Skip(bits - (((mCursor - 1) & (bits - 1)) + 1));
+		Seek(Bitwise::AlignUp(mCursor, (uint64_t)count * 8));
 	}
 
 	inline void BufferedBitstreamReader::Seek(uint64_t pos)
@@ -459,9 +482,43 @@ namespace b3d
 		return mBitstream->WriteVarInt(value);
 	}
 
+	inline void BufferedBitstreamWriter::Seek(uint64_t pos)
+	{
+		const uint64_t bufferStart = (uint64_t)mDataStream->Tell() * 8;
+		B3D_ASSERT(pos >= bufferStart);
+
+		const uint64_t positionInBuffer = pos - bufferStart;
+		mBitstream->Reserve((uint32_t)Math::DivideAndRoundUp(positionInBuffer, (uint64_t)8));
+		mBitstream->Seek(positionInBuffer);
+	}
+
 	inline void BufferedBitstreamWriter::Align(uint32_t count)
 	{
-		mBitstream->Align(count);
+		if(count == 0)
+			return;
+
+		Seek(Bitwise::AlignUp(Tell(), (uint64_t)count * 8));
+	}
+
+	inline uint32_t BufferedBitstreamWriter::CalculatePaddingByteCount(uint32_t alignment) const
+	{
+		const uint64_t position = Tell();
+		B3D_ASSERT(alignment > 0 && (position % 8) == 0);
+
+		const uint64_t byteOffset = position / 8;
+		return (uint32_t)(Bitwise::AlignUp(byteOffset, (uint64_t)alignment) - byteOffset);
+	}
+
+	inline void BufferedBitstreamWriter::WritePadding(uint32_t byteCount)
+	{
+		static constexpr Bitstream::QuantType kZeros[64] = {};
+
+		while(byteCount > 0)
+		{
+			const uint32_t byteCountToWrite = std::min(byteCount, (uint32_t)sizeof(kZeros));
+			mBitstream->WriteBytes(kZeros, byteCountToWrite);
+			byteCount -= byteCountToWrite;
+		}
 	}
 
 	inline void BufferedBitstreamWriter::Flush(bool force)

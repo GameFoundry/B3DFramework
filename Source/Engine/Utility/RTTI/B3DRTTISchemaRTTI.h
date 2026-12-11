@@ -58,6 +58,7 @@ namespace b3d
 			B3D_RTTI_MEMBER(FixedSize, 2)
 			B3D_RTTI_MEMBER(FieldTypeId, 3)
 			B3D_RTTI_MEMBER(FieldTypeSchema, 4)
+			B3D_RTTI_MEMBER(HasPadding, 5)
 		B3D_RTTI_END_MEMBERS
 
 	public:

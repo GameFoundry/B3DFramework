@@ -1214,6 +1214,12 @@ public:
 
 The getter returns a @b3d::RTTIDataBlock, with a stream positioned at the start of the data and the number of bytes to read from it. 
 
+To have the data start at a multiple of a number of bytes in the file it's serialized to, pass that number as the last parameter. It must be a power of two:
+
+~~~~~~~~~~~~~{.cpp}
+return RTTIDataBlock(stream, byteCount, 4096);
+~~~~~~~~~~~~~
+
 The setter receives the same structure, with a @b3d::DataStream that can be read from or cloned for later use. When deserializing streaming resources (like audio clips), you can store the stream directly instead of reading all data immediately. The stream maintains its read position, allowing you to read incrementally or defer loading:
 
 ~~~~~~~~~~~~~{.cpp}

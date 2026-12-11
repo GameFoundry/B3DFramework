@@ -18,6 +18,9 @@ namespace b3d
 		/** Optional raw data, serialized as a data block. Empty by default so existing round-trip tests are unaffected. */
 		Vector<u8> DataBlock;
 
+		/** Alignment to serialize the data block with. Not serialized. */
+		u32 DataBlockAlignment = 1;
+
 		/**
 		 * Captures the Size() reported by the data-block stream passed to the RTTI setter during the last deserialization.
 		 * Not serialized; used by tests to verify the serializer hands the consumer a correctly-sized data-block stream.

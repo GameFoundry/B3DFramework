@@ -24,6 +24,8 @@ namespace b3d
 		void TestQuadtree();
 		void TestVarInt();
 		void TestBitStream();
+		/** Verifies bitstreams align to large alignments, and the buffered writer pads with zeros, both relative to the start of the data stream. */
+		void TestBitStreamAlignment();
 		/** Verifies every n-bit value converts to a normalized float and back unchanged, and that floats just below 1 convert to the largest value. */
 		void TestNormalizedIntegerConversion();
 		void TestRTTIIterator();

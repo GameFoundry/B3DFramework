@@ -130,6 +130,13 @@ union FieldTypeSizeOrExtendedMetaData
 		u8 Unused : 4;
 		u8 BuiltinTypeId : 4;
 	};
+
+	/** Used by data blocks, which have no fixed size. */
+	struct
+	{
+		u8 HasPadding : 1; /**< See RTTIFieldDataTypeSchema::HasPadding. */
+		u8 UnusedDataBlockBits : 7;
+	};
 };
 
 /** Encoding used for storing information about a type in a RTTI field. */
@@ -148,7 +155,7 @@ union FieldTypeMetaData
 		FieldTypeBits FieldType : 5;
 		u8 IsLastFieldInType : 1; /**< Field is the last field in the type. Only set for the first provided field type, unused in rest. */
 		u8 IsExtended : 1; /**< Fields with this flag contain additional information rather than fixed size, in the AdditionalData field. */
-		FieldTypeSizeOrExtendedMetaData FixedSizeOrAdditionalData; /** Contains fixed field size if IsExtended = 0 && HasDynamicSize == 0. Otherwise contains additional information about the field. */
+		FieldTypeSizeOrExtendedMetaData FixedSizeOrAdditionalData; /** Contains fixed field size if IsExtended = 0 && HasDynamicSize == 0, and the field isn't a data block. Otherwise contains additional information about the field. */
 	};
 };
 
@@ -170,6 +177,12 @@ FieldTypeMetaData FieldTypeMetaData::Create(const RTTIFieldSchema& fieldSchema, 
 		output.FixedSizeOrAdditionalData.Unused = 0;
 		output.FixedSizeOrAdditionalData.BuiltinTypeId = fieldTypeId & 0xF;
 	}
+	else if(fieldTypeSchema.Type == RTTIFieldDataType::DataBlock)
+	{
+		output.IsExtended = 0;
+		output.FixedSizeOrAdditionalData.HasPadding = fieldTypeSchema.HasPadding;
+		output.FixedSizeOrAdditionalData.UnusedDataBlockBits = 0;
+	}
 	else
 	{
 		output.IsExtended = 0;
@@ -185,7 +198,9 @@ RTTIFieldDataTypeSchema FieldTypeMetaData::ToFieldTypeSchema(bool& outIsArray, b
 
 	DecodeFieldTypeBits(FieldType, schema.Type, outIsArray, schema.HasDynamicSize, outHasMoreTypesFollowing);
 
-	if(!IsExtended)
+	if(schema.Type == RTTIFieldDataType::DataBlock)
+		schema.HasPadding = FixedSizeOrAdditionalData.HasPadding;
+	else if(!IsExtended)
 		schema.FixedSize = FixedSizeOrAdditionalData.FixedSize;
 	else
 		schema.FieldTypeId = FixedSizeOrAdditionalData.BuiltinTypeId;
@@ -279,6 +294,7 @@ private:
 	 * - Field type id (if builtin type)
 	 * - Is the field an array or not
 	 * - Does the field have fixed or dynamic size
+	 * - Is the field stored with padding (if data block)
 	 *
 	 * Rest of the information can be looked up from the field ID and current RTTI type.
 	 */
@@ -643,6 +659,13 @@ bool BinaryDeserializationContext::DeserializeReflectableObject(TShared<RTTISche
 					mStream.ReadBytes(dataBlockSize);
 
 				mStream.Align();
+
+				if(decodedFieldSchema.FieldDataTypes[0].HasPadding)
+				{
+					u32 paddingByteCount = 0;
+					mStream.ReadBytes(paddingByteCount);
+					mStream.SkipBytes(paddingByteCount);
+				}
 
 				// Data block data
 				if(curField != nullptr)
@@ -1143,11 +1166,21 @@ bool BinarySerializationContext::SerializeReflectableObject(IReflectable* object
 					else
 						mStream.WriteBytes(dataBlock.ByteCount);
 
+					mStream.Align();
+
+					// Size of the padding, and the padding. The decoder can't calculate the size, as the data may be moved to a different offset once encoded.
+					const u64 paddingSizePosition = mStream.Tell();
+					mStream.SkipBytes(sizeof(u32));
+					const u32 paddingByteCount = mStream.CalculatePaddingByteCount(dataBlock.Alignment);
+
+					mStream.Seek(paddingSizePosition);
+					mStream.WriteBytes(paddingByteCount);
+					mStream.WritePadding(paddingByteCount);
+
 					// Data block data
 					auto dataToStore = (u8*)B3DStackAllocate(dataBlock.ByteCount);
 					dataBlock.Stream->Read(dataToStore, dataBlock.ByteCount);
 
-					mStream.Align();
 					mStream.WriteBytes(dataToStore, dataBlock.ByteCount);
 					B3DStackFree(dataToStore);
 
@@ -1208,6 +1241,7 @@ void BinarySerializationContext::WriteFieldMetaData(const RTTIFieldSchema& field
 	// If O == 0 - Meta contains field information (Encoded using this method)
 	//// Encoding if E = 0: IIII IIII IIII IIII SSSS SSSS ETFF FFFO
 	//// Encoding if E = 1: IIII IIII IIII IIII BBBB xxxx ETFF FFFO
+	//// Encoding if F is a data block: IIII IIII IIII IIII xxxx xxxP ETFF FFFO
 	//// I - Id
 	//// S - Size
 	//// F - FieldTypeBits enum
@@ -1215,6 +1249,7 @@ void BinarySerializationContext::WriteFieldMetaData(const RTTIFieldSchema& field
 	//// T - Terminator (last field in an inline object)
 	//// E - Extended (size is replaced with additional meta-data)
 	//// B - Built-in type ID
+	//// P - Data block is stored with the size of its padding, followed by the padding
 
 	FieldTypeMetaData firstFieldTypeMetaData;
 

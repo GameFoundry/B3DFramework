@@ -80,7 +80,7 @@ namespace b3d
 		RTTIDataBlock GetDataBlock(UnitTestSerializationObjectB* obj)
 		{
 			const u32 byteCount = (u32)obj->DataBlock.size();
-			return RTTIDataBlock(B3DMakeShared<MemoryDataStream>(obj->DataBlock.data(), byteCount), byteCount);
+			return RTTIDataBlock(B3DMakeShared<MemoryDataStream>(obj->DataBlock.data(), byteCount), byteCount, obj->DataBlockAlignment);
 		}
 
 		void SetDataBlock(UnitTestSerializationObjectB* obj, const RTTIDataBlock& dataBlock)

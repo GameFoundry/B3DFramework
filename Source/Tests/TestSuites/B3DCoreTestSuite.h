@@ -16,6 +16,12 @@ namespace b3d
 		void TestLookupTable();
 		void TestBinarySerialization();
 		void TestDataBlockSerialization();
+		/** Verifies a data block is aligned in the stream it's encoded to, and decodes correctly, also after its bytes move to another offset. */
+		void TestDataBlockAlignment();
+		/** Verifies the decoder skips an aligned data block whose field the type doesn't have, and decodes the fields after it. */
+		void TestDataBlockOfUnknownField();
+		/** Verifies data blocks encoded before they were stored with padding still decode. */
+		void TestDataBlockWithoutPadding();
 		void TestSerializedDataBlockClone();
 		void TestSerializedObject();
 		void TestReadOnlySerialization();

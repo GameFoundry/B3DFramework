@@ -19,12 +19,18 @@ namespace b3d
 	struct RTTIDataBlock
 	{
 		RTTIDataBlock() = default;
-		RTTIDataBlock(TShared<DataStream> stream, u32 byteCount)
-			: Stream(std::move(stream)), ByteCount(byteCount)
+		RTTIDataBlock(TShared<DataStream> stream, u32 byteCount, u32 alignment = 1)
+			: Stream(std::move(stream)), ByteCount(byteCount), Alignment(alignment)
 		{ }
 
 		TShared<DataStream> Stream; /**< Stream positioned at the first byte of the block. A getter returns null if the object has no data to serialize, which fails the serialization. */
 		u32 ByteCount = 0; /**< Size of the block. */
+
+		/**
+		 * When serialized to a binary stream, the block starts at a multiple of this many bytes from the start of that stream. Must be a power of two.
+		 * Other kinds of serialization ignore it. Not stored with the block, so setters always receive 1.
+		 */
+		u32 Alignment = 1;
 	};
 
 	/**
@@ -79,6 +85,7 @@ namespace b3d
 			fieldTypeSchema.Type = RTTIFieldDataType::DataBlock;
 			fieldTypeSchema.FixedSize = 0;
 			fieldTypeSchema.HasDynamicSize = false;
+			fieldTypeSchema.HasPadding = true;
 
 			Schema.FieldDataTypes.Add(fieldTypeSchema);
 		}

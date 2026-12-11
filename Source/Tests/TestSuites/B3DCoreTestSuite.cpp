@@ -1,6 +1,9 @@
 //************************************* B3D Framework - Copyright 2026 Marko Pintera *************************************//
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "B3DCoreTestSuite.h"
+
+#include <algorithm>
+
 #include "Animation/B3DAnimationCurve.h"
 #include "Particles/B3DParticleDistribution.h"
 #include "Reflection/B3DRTTIObjectWrapper.h"
@@ -11,6 +14,7 @@
 #include "Utility/B3DUtility.h"
 #include "Utility/B3DPersistentCache.h"
 #include "Utility/B3DScopeGuard.h"
+#include "Utility/B3DUUID.h"
 #include "FileSystem/B3DFileSystem.h"
 #include "Serialization/B3DBinaryDelta.h"
 #if B3D_PLATFORM_MACOS
@@ -39,6 +43,9 @@ CoreTestSuite::CoreTestSuite()
 	B3D_ADD_TEST(CoreTestSuite::TestLookupTable)
 	B3D_ADD_TEST(CoreTestSuite::TestBinarySerialization)
 	B3D_ADD_TEST(CoreTestSuite::TestDataBlockSerialization)
+	B3D_ADD_TEST(CoreTestSuite::TestDataBlockAlignment)
+	B3D_ADD_TEST(CoreTestSuite::TestDataBlockOfUnknownField)
+	B3D_ADD_TEST(CoreTestSuite::TestDataBlockWithoutPadding)
 	B3D_ADD_TEST(CoreTestSuite::TestSerializedDataBlockClone)
 	B3D_ADD_TEST(CoreTestSuite::TestSerializedObject)
 	B3D_ADD_TEST(CoreTestSuite::TestReadOnlySerialization)
@@ -361,6 +368,174 @@ void CoreTestSuite::TestDataBlockSerialization()
 	B3D_TEST_ASSERT(deserializedObject->StrA == object->StrA);
 	B3D_TEST_ASSERT(deserializedObject->DataBlock == object->DataBlock);
 	B3D_TEST_ASSERT(deserializedObject->DataBlockStreamSize == (u32)object->DataBlock.size());
+}
+
+/**
+ * Decodes the object that starts at @p startOffset in @p bytes and ends where they end. If @p filePath isn't empty, the bytes are written to
+ * that file and decoded from it, otherwise they are decoded from memory.
+ */
+static TShared<IReflectable> DecodeFromBytes(const Vector<u8>& bytes, size_t startOffset, BinarySerializerFlags flags, const TShared<RTTISchema>& schema, const Path& filePath)
+{
+	TShared<DataStream> stream;
+	if(filePath.IsEmpty())
+	{
+		stream = B3DMakeShared<MemoryDataStream>(bytes.size());
+		memcpy(std::static_pointer_cast<MemoryDataStream>(stream)->Data(), bytes.data(), bytes.size());
+	}
+	else
+	{
+		const TShared<DataStream> outputStream = FileSystem::CreateAndOpenFile(filePath);
+		outputStream->Write(bytes.data(), bytes.size());
+		outputStream->Close();
+
+		stream = FileSystem::OpenFile(filePath);
+	}
+
+	stream->Seek(startOffset);
+
+	BinarySerializer serializer;
+	return serializer.Decode(stream, (u32)(bytes.size() - startOffset), flags, nullptr, schema);
+}
+
+/** Creates @p byteCount bytes that don't repeat nearby, so a search for them in encoded data finds the right place. */
+static Vector<u8> CreateDataBlock(u32 byteCount)
+{
+	Vector<u8> dataBlock(byteCount);
+	for(u32 byteIndex = 0; byteIndex < byteCount; ++byteIndex)
+		dataBlock[byteIndex] = (u8)(1 + byteIndex * 7);
+
+	return dataBlock;
+}
+
+void CoreTestSuite::TestDataBlockAlignment()
+{
+	const Path filePath = FileSystem::GetTemporaryFolderPath() + ("b3d-data-block-alignment-" + UUIDGenerator::GenerateRandom().ToString());
+	ScopeGuard removeFile([&filePath]() { FileSystem::Remove(filePath, false); });
+
+	const TShared<UnitTestSerializationObjectB> object = B3DMakeShared<UnitTestSerializationObjectB>();
+	object->DataBlock = CreateDataBlock(100);
+
+	const TShared<RTTISchema>& schema = object->GetRtti()->GetSchema();
+
+	// Encodes the object after other bytes of the stream, and returns all bytes of the stream
+	const auto fnEncode = [&](size_t startOffset, BinarySerializerFlags flags, bool useFile)
+	{
+		const TShared<DataStream> stream = useFile ? FileSystem::CreateAndOpenFile(filePath) : B3DMakeShared<MemoryDataStream>();
+
+		const Vector<u8> precedingBytes(startOffset, 0xFF);
+		stream->Write(precedingBytes.data(), precedingBytes.size());
+
+		BinarySerializer serializer;
+		B3D_TEST_ASSERT(serializer.Encode(object.get(), stream, flags))
+
+		TShared<DataStream> inputStream = stream;
+		if(useFile)
+		{
+			stream->Close();
+			inputStream = FileSystem::OpenFile(filePath);
+		}
+
+		Vector<u8> bytes(inputStream->Size());
+		inputStream->Seek(0);
+		inputStream->Read(bytes.data(), bytes.size());
+		return bytes;
+	};
+
+	const auto fnTestDecode = [&](const Vector<u8>& bytes, size_t startOffset, BinarySerializerFlags flags, bool useFile)
+	{
+		const TShared<UnitTestSerializationObjectB> decodedObject = B3DRTTICast<UnitTestSerializationObjectB>(DecodeFromBytes(bytes, startOffset, flags, schema, useFile ? filePath : Path::kBlank));
+		B3D_TEST_ASSERT(decodedObject != nullptr && *decodedObject == *object)
+	};
+
+	for(const u32 alignment : { 1, 512, 4096 })
+	{
+		object->DataBlockAlignment = alignment;
+
+		// The longer string doesn't fit the encoder's buffer, so it's written to the stream before the data block is encoded
+		for(const u32 stringLength : { 4, 5000 })
+		{
+			object->StrA = String(stringLength, 's');
+
+			for(const BinarySerializerFlag flag : { BinarySerializerFlag::None, BinarySerializerFlag::NoMeta })
+			{
+				for(const size_t startOffset : { 0, 1, 3000, 4096 })
+				{
+					for(const bool useFile : { false, true })
+					{
+						const Vector<u8> bytes = fnEncode(startOffset, flag, useFile);
+
+						const auto dataBlock = std::search(bytes.begin(), bytes.end(), object->DataBlock.begin(), object->DataBlock.end());
+						B3D_TEST_ASSERT(dataBlock != bytes.end())
+						B3D_TEST_ASSERT((dataBlock - bytes.begin()) % alignment == 0)
+
+						fnTestDecode(bytes, startOffset, flag, useFile);
+
+						Vector<u8> movedBytes(3, 0xFF);
+						movedBytes.insert(movedBytes.end(), bytes.begin() + startOffset, bytes.end());
+						fnTestDecode(movedBytes, 3, flag, useFile);
+					}
+				}
+			}
+		}
+	}
+}
+
+void CoreTestSuite::TestDataBlockOfUnknownField()
+{
+	const TShared<UnitTestSerializationObjectA> object = UnitTestSerializationObjectA::CreateVariantB();
+	object->ObjA.DataBlock = CreateDataBlock(100);
+	object->ObjA.DataBlockAlignment = 512;
+
+	const TShared<MemoryDataStream> stream = B3DMakeShared<MemoryDataStream>();
+	BinarySerializer serializer;
+	B3D_TEST_ASSERT(serializer.Encode(object.get(), stream, BinarySerializerFlag::None))
+
+	Vector<u8> bytes(stream->Data(), stream->Data() + stream->Size());
+	const auto fnTestDecode = [&]()
+	{
+		const TShared<UnitTestSerializationObjectA> decodedObject = B3DRTTICast<UnitTestSerializationObjectA>(DecodeFromBytes(bytes, 0, BinarySerializerFlag::None, nullptr, Path::kBlank));
+		B3D_TEST_ASSERT(decodedObject != nullptr)
+		if(decodedObject != nullptr)
+			UnitTestSerializationHelpers::TestAssertObjectsMatch(*this, object, decodedObject, false);
+	};
+
+	fnTestDecode();
+
+	// Meta-data of the data block field, with the field's ID in the last two bytes, followed by the size of the data block
+	const Vector<u8> encodedField = { 0x08, 0x01, 0x02, 0x00, 100, 0, 0, 0 };
+	const auto field = std::search(bytes.begin(), bytes.end(), encodedField.begin(), encodedField.end());
+	B3D_TEST_ASSERT(field != bytes.end())
+	if(field == bytes.end())
+		return;
+
+	field[2] = 0xAA;
+	object->ObjA.DataBlock.clear();
+	fnTestDecode();
+}
+
+void CoreTestSuite::TestDataBlockWithoutPadding()
+{
+	// Object created below, encoded before data blocks were stored with padding
+	const Vector<u8> bytes =
+	{
+		0x05, 0x00, 0x00, 0x00, 0xE0, 0x04, 0x00, 0x00, 0x20, 0x00, 0x01, 0x00, 0x0E, 0x00, 0x00, 0x00, 0x64, 0x61, 0x74, 0x61, 0x2D, 0x62, 0x6C, 0x6F,
+		0x63, 0x6B, 0x00, 0x04, 0x00, 0x00, 0x2A, 0x00, 0x00, 0x00, 0x08, 0x00, 0x02, 0x00, 0x0A, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06,
+		0x07, 0x08, 0x09, 0x0A,
+	};
+
+	const Path filePath = FileSystem::GetTemporaryFolderPath() + ("b3d-data-block-without-padding-" + UUIDGenerator::GenerateRandom().ToString());
+	ScopeGuard removeFile([&filePath]() { FileSystem::Remove(filePath, false); });
+
+	UnitTestSerializationObjectB object;
+	object.IntA = 42;
+	object.StrA = "data-block";
+	object.DataBlock = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
+
+	for(const Path& path : { Path::kBlank, filePath })
+	{
+		const TShared<UnitTestSerializationObjectB> decodedObject = B3DRTTICast<UnitTestSerializationObjectB>(DecodeFromBytes(bytes, 0, BinarySerializerFlag::None, nullptr, path));
+		B3D_TEST_ASSERT(decodedObject != nullptr && *decodedObject == object)
+	}
 }
 
 void CoreTestSuite::TestSerializedDataBlockClone()

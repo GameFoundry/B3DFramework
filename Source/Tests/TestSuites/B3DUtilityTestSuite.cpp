@@ -22,11 +22,13 @@
 #include "Allocators/B3DStackAllocator.h"
 #include "Utility/B3DSpatialTree.h"
 #include "Utility/B3DBitstream.h"
+#include "Utility/B3DBufferedBitstream.h"
 #include "Utility/B3DQueue.h"
 #include "Threading/B3DThread.h"
 #include "Threading/B3DSingleConsumerQueue.h"
 #include "Threading/B3DScheduler.h"
 
+#include <algorithm>
 #include <thread>
 
 using namespace b3d;
@@ -259,6 +261,7 @@ UtilityTestSuite::UtilityTestSuite()
 	B3D_ADD_TEST(UtilityTestSuite::TestQuadtree)
 	B3D_ADD_TEST(UtilityTestSuite::TestVarInt)
 	B3D_ADD_TEST(UtilityTestSuite::TestBitStream)
+	B3D_ADD_TEST(UtilityTestSuite::TestBitStreamAlignment)
 	B3D_ADD_TEST(UtilityTestSuite::TestNormalizedIntegerConversion)
 	B3D_ADD_TEST(UtilityTestSuite::TestRTTIIterator)
 	B3D_ADD_TEST(UtilityTestSuite::TestRTTIInterfaces)
@@ -1275,6 +1278,85 @@ void UtilityTestSuite::TestBitStream()
 	bs.Align();
 	bs.Read(ulv);
 	B3D_TEST_ASSERT(ulv == v11);
+}
+
+void UtilityTestSuite::TestBitStreamAlignment()
+{
+	static constexpr u32 kBufferByteCount = 16;
+
+	u8 value = 0xAB;
+
+	// Larger than the capacity
+	{
+		Bitstream bitstream(kBufferByteCount);
+		bitstream.Write(true);
+		B3D_TEST_ASSERT(bitstream.Align(4096) == 4096 * 8 - 1)
+		B3D_TEST_ASSERT(bitstream.Tell() == 4096 * 8)
+
+		bitstream.WriteBytes(value);
+		bitstream.Seek(0);
+		bitstream.Align(4096);
+		B3D_TEST_ASSERT(bitstream.Tell() == 0)
+
+		u8 readValue = 0;
+		bitstream.Seek(4096 * 8);
+		bitstream.ReadBytes(readValue);
+		B3D_TEST_ASSERT(readValue == value)
+	}
+
+	// The buffer starts again at 0 on each flush, while positions are relative to the data stream
+	const TShared<MemoryDataStream> dataStream = B3DMakeShared<MemoryDataStream>();
+	{
+		Bitstream buffer;
+		BufferedBitstreamWriter writer(&buffer, dataStream, kBufferByteCount, kBufferByteCount);
+
+		writer.WriteBytes(value); // 0 - 1
+		writer.Flush(true);
+		B3D_TEST_ASSERT(writer.Tell() == 8)
+
+		writer.WriteBytes(value); // 1 - 2
+		writer.Align(512); // 2 - 512
+		B3D_TEST_ASSERT(writer.Tell() == 512 * 8)
+
+		writer.WriteBytes(value); // 512 - 513
+		writer.Flush(true);
+		B3D_TEST_ASSERT(writer.CalculatePaddingByteCount(1) == 0)
+		B3D_TEST_ASSERT(writer.CalculatePaddingByteCount(4096) == 4096 - 513)
+
+		writer.SkipBytes(600); // 513 - 1113
+		B3D_TEST_ASSERT(writer.Tell() == 1113 * 8)
+		B3D_TEST_ASSERT(writer.CalculatePaddingByteCount(4096) == 4096 - 1113)
+		writer.Seek(513 * 8);
+		B3D_TEST_ASSERT(writer.Tell() == 513 * 8)
+
+		writer.WritePadding(4096 - 513); // 513 - 4096
+		B3D_TEST_ASSERT(writer.Tell() == 4096 * 8)
+		B3D_TEST_ASSERT(writer.CalculatePaddingByteCount(4096) == 0)
+
+		writer.WriteBytes(value); // 4096 - 4097
+		writer.Flush(true);
+	}
+
+	B3D_TEST_ASSERT(dataStream->Size() == 4097)
+	B3D_TEST_ASSERT(std::all_of(dataStream->Data() + 513, dataStream->Data() + 4096, [](u8 byte) { return byte == 0; }))
+
+	{
+		dataStream->Seek(0);
+
+		Bitstream buffer;
+		BufferedBitstreamReader reader(&buffer, dataStream, dataStream->Size(), kBufferByteCount, kBufferByteCount);
+		reader.SkipBytes(1);
+
+		for(const u32 alignment : { 1, 512, 4096 })
+		{
+			reader.Align(alignment);
+			B3D_TEST_ASSERT(reader.Tell() == (alignment * 8))
+
+			u8 readValue = 0;
+			reader.ReadBytes(readValue);
+			B3D_TEST_ASSERT(readValue == value)
+		}
+	}
 }
 
 void UtilityTestSuite::TestRTTIIterator()

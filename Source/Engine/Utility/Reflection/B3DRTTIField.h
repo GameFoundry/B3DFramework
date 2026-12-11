@@ -67,6 +67,7 @@ namespace b3d
 		RTTIFieldDataType Type = RTTIFieldDataType::Plain;
 		u32 FieldTypeId = 0;
 		TShared<RTTISchema> FieldTypeSchema;
+		bool HasPadding = false; /**< Data blocks only. If true, the block is stored with the size of its padding, followed by the padding. */
 
 		static RTTIType* GetRttiStatic();
 		RTTIType* GetRtti() const override;

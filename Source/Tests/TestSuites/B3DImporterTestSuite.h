@@ -84,6 +84,8 @@ namespace b3d
 		void TestPackageManagerSaveRejectsTrackedPackage();
 		/** Verifies a streamable resource saved with Resources::SaveAsSinglePackage() stores its StreamingData as subresources, and loads get them back without handles. */
 		void TestStreamingDataSaveAndLoad();
+		/** Verifies a resource and its StreamingData load from a package saved before data blocks were stored with padding. */
+		void TestStreamingDataWithoutPadding();
 		/** Verifies a load finds and assigns StreamingData stored in packages other than the resource's. */
 		void TestStreamingDataInOtherPackages();
 		/** Verifies re-saving a loaded streamable resource keeps the IDs of its StreamingData. */

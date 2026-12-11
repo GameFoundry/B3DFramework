@@ -365,9 +365,9 @@ namespace b3d
 		void Seek(uint64_t pos);
 
 		/**
-		 * Aligns the read/write cursor to a byte boundary. @p count determines the alignment in bytes. Note the
-		 * requested alignment might not be achieved if count > 1 and it would move the cursor past the capacity of the
-		 * buffer, as the cursor will be clamped to buffer end regardless of alignment.
+		 * Moves the read/write cursor forward to a multiple of @p count bytes, which must be a power of two. The skipped bits are left as
+		 * they are. Expands the capacity if needed, unless the bitstream uses external memory, in which case the cursor is clamped to
+		 * the end of that memory.
 		 *
 		 * Returns number of bits skipped due to alignment.
 		 */
@@ -1007,9 +1007,13 @@ namespace b3d
 		if(count == 0)
 			return 0;
 
-		const u64 bitsToAlign = count * 8;
-		const u64 bitsToSkip = bitsToAlign - (((mCursor - 1) & (bitsToAlign - 1)) + 1);
-		Skip((int64_t)bitsToSkip);
+		const uint64_t alignedCursor = Bitwise::AlignUp(mCursor, (uint64_t)count * 8);
+		const uint64_t bitsToSkip = alignedCursor - mCursor;
+
+		if(mOwnsMemory)
+			ReallocIfNeeded(alignedCursor);
+
+		Seek(alignedCursor);
 
 		return bitsToSkip;
 	}
