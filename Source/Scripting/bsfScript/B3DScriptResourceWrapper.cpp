@@ -107,6 +107,9 @@ Resource* ScriptResource::GetNativeObject() const
 
 MonoString* ScriptResource::InternalGetName(ScriptResourceWrapper* self)
 {
+	if(!self->IsNativeObjectValid())
+		return nullptr;
+
 	return MonoUtil::StringToMono(static_cast<Resource*>(self->GetNativeObject())->GetName());
 }
 

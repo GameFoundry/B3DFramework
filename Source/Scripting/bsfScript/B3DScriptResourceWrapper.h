@@ -28,7 +28,7 @@ namespace b3d
 		const HResource& GetBaseNativeObjectAsHandle() const { return mNativeObjectStrongHandle; }
 
 		/** Checks is the native object alive and valid. */
-		bool IsNativeObjectValid() const { return GetBaseNativeObjectAsHandle().IsValid(); }
+		bool IsNativeObjectValid() const { return mNativeObject != nullptr; }
 
 		/**
 		 * Attempts to retrieve an existing associated script object from the provided native object. If one doesn't exist, a new script

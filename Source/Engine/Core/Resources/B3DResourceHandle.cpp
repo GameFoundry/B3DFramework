@@ -6,6 +6,7 @@
 #include "RTTI/B3DResourceHandleRTTI.h"
 #include "Resources/B3DResources.h"
 #include "Managers/B3DResourceListenerManager.h"
+#include "Script/B3DIScriptObjectWrapper.h"
 #include "B3DApplication.h"
 #include "Threading/B3DSignal.h"
 
@@ -149,9 +150,15 @@ void StrongResourceHandle::ReplaceResource(const TShared<Resource>& resource) co
 	resource->SetHandle(handle.GetWeak());
 	mData->SetResource(resource);
 
-	// Detach the script object while we know we're on the main thread, otherwise some random thread may do it when the replaced resource 
-	// goes out of scope, and script objects don't support that.
-	replacedResource->DetachScriptObject();
+	// The script object stays with the handle, unless the new resource has another type or a script object of its own. In either case separate it from
+	// the replaced resource while we know we're on the main thread, otherwise some random thread may do it when the replaced resource goes out of
+	// scope, and script objects don't support that.
+	IScriptObjectWrapper* const scriptObjectWrapper = replacedResource->GetScriptObjectWrapper();
+	const bool canKeepScriptObject = resource->GetTypeId() == replacedResource->GetTypeId() && resource->GetScriptObjectWrapper() == nullptr;
+	if(scriptObjectWrapper != nullptr && canKeepScriptObject)
+		scriptObjectWrapper->ReplaceNativeObject(*resource);
+	else
+		replacedResource->DetachScriptObject();
 
 	// A resource whose dependencies are still loading is reported once they are loaded
 	if(!IsLoaded(false))

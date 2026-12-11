@@ -130,8 +130,11 @@ namespace b3d
 		 * for an object the handles already have or a resource that isn't loaded.
 		 */
 		void TestResourceHandleReplaceResource();
-		/** Verifies a replaced resource loses its script object when it's replaced, so a thread that still uses the resource can release it. */
-		void TestReplacedResourceDetachesScriptObject();
+		/**
+		 * Verifies a resource keeps its script object when it's replaced, unless the new resource has another type. Either way the replaced resource
+		 * loses the script object right away, so a thread that still uses that resource can release it.
+		 */
+		void TestReplacedResourceScriptObject();
 		/** Verifies other threads can call TResourceHandle::GetShared() while the main thread replaces the resource. */
 		void TestResourceHandleGetSharedDuringReplace();
 

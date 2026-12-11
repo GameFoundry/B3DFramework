@@ -13,6 +13,18 @@ IScriptObjectWrapper::IScriptObjectWrapper(IScriptExportable* nativeObject)
 		nativeObject->AssociateWithScriptObjectWrapper(this);
 }
 
+void IScriptObjectWrapper::ReplaceNativeObject(IScriptExportable& nativeObject)
+{
+	if(!EnsureMainThread())
+		return;
+
+	if(mNativeObject != nullptr)
+		mNativeObject->ClearAssociatedScriptObjectWrapper();
+
+	mNativeObject = &nativeObject;
+	nativeObject.AssociateWithScriptObjectWrapper(this);
+}
+
 void IScriptObjectWrapper::NotifyScriptObjectDestroyed(bool isDestroyedDueToScriptReload)
 {
 	IScriptExportable* nativeObject = GetNativeObject();

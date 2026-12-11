@@ -29,6 +29,13 @@ namespace b3d
 		/** Returns the native object that is linked to the script object managed by the wrapper. */
 		IScriptExportable* GetNativeObject() const { return mNativeObject; }
 
+		/**
+		 * Makes the script object access another native object from now on.
+		 *
+		 * @param	nativeObject	Object of the same type as the current one. Must not have a script object of its own.
+		 */
+		void ReplaceNativeObject(IScriptExportable& nativeObject);
+
 		/** Notifies the wrapper that the native object it is managing is about to be destroyed. */
 		virtual void NotifyNativeObjectDestroyed();
 

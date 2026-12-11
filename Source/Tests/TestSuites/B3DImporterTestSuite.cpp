@@ -43,6 +43,7 @@
 #include "Resources/B3DResources.h"
 #include "Resources/B3DPackage.h"
 #include "Resources/B3DPackageManager.h"
+#include "Resources/B3DPlainText.h"
 #include "Managers/B3DResourceListenerManager.h"
 #include "Script/B3DIScriptObjectWrapper.h"
 #include "Utility/B3DPersistentCache.h"
@@ -1463,7 +1464,7 @@ ImporterTestSuite::ImporterTestSuite()
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceHandleWeakRefAfterStrongUnload)
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceConcurrentDestroyAndLoad)
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceHandleReplaceResource)
-	B3D_ADD_TEST(ImporterTestSuite::TestReplacedResourceDetachesScriptObject)
+	B3D_ADD_TEST(ImporterTestSuite::TestReplacedResourceScriptObject)
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceHandleGetSharedDuringReplace)
 #endif
 	B3D_ADD_TEST(ImporterTestSuite::TestGpuCompress_BC6H_Psnr)
@@ -6078,7 +6079,7 @@ void ImporterTestSuite::TestResourceHandleReplaceResource()
 	B3D_TEST_ASSERT(modifiedEventCount == 1)
 }
 
-void ImporterTestSuite::TestReplacedResourceDetachesScriptObject()
+void ImporterTestSuite::TestReplacedResourceScriptObject()
 {
 	/** Records when and on which thread it's notified that its native object is destroyed. */
 	struct RecordingScriptObjectWrapper : IScriptObjectWrapper
@@ -6120,10 +6121,9 @@ void ImporterTestSuite::TestReplacedResourceDetachesScriptObject()
 
 	table.ReplaceResource(CreateReplacementStringTable(table, "new"));
 	B3D_TEST_ASSERT(table->GetString("identifier", StringTable::kDefaultLanguage) == "new")
-	B3D_TEST_ASSERT(table->GetScriptObjectWrapper() == nullptr)
-	B3D_TEST_ASSERT(scriptObjectWrapper.DestroyCount == 1)
-	B3D_TEST_ASSERT(scriptObjectWrapper.DestroyThreadId == GetApplication().GetMainThreadId())
-	B3D_TEST_ASSERT(scriptObjectWrapper.GetNativeObject() == nullptr)
+	B3D_TEST_ASSERT(table->GetScriptObjectWrapper() == &scriptObjectWrapper)
+	B3D_TEST_ASSERT(scriptObjectWrapper.GetNativeObject() == table.Get())
+	B3D_TEST_ASSERT(scriptObjectWrapper.DestroyCount == 0)
 	B3D_TEST_ASSERT(!replacedObject.expired())
 
 	allowRelease.Signal();
@@ -6131,7 +6131,22 @@ void ImporterTestSuite::TestReplacedResourceDetachesScriptObject()
 
 	B3D_TEST_ASSERT(pinnedValue == "old")
 	B3D_TEST_ASSERT(replacedObject.expired())
+	B3D_TEST_ASSERT(scriptObjectWrapper.DestroyCount == 0)
+	B3D_TEST_ASSERT(scriptObjectWrapper.GetNativeObject() == table.Get())
+
+	// A script object can't access a resource of another type, even if something still uses the one it was created for
+	const HResource resource = table;
+	const TShared<StringTable> lastTable = table.GetShared();
+	const TShared<PlainText> plainText = PlainText::CreateShared(L"text");
+	plainText->SetId(resource.GetId());
+
+	resource.ReplaceResource(plainText);
+	B3D_TEST_ASSERT(resource.GetShared() == plainText)
+	B3D_TEST_ASSERT(plainText->GetScriptObjectWrapper() == nullptr)
+	B3D_TEST_ASSERT(lastTable->GetScriptObjectWrapper() == nullptr)
+	B3D_TEST_ASSERT(scriptObjectWrapper.GetNativeObject() == nullptr)
 	B3D_TEST_ASSERT(scriptObjectWrapper.DestroyCount == 1)
+	B3D_TEST_ASSERT(scriptObjectWrapper.DestroyThreadId == GetApplication().GetMainThreadId())
 }
 
 void ImporterTestSuite::TestResourceHandleGetSharedDuringReplace()
