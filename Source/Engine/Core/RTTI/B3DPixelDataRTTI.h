@@ -34,18 +34,17 @@ namespace b3d
 			B3D_RTTI_GENERATED_MEMBER(mVersion, 10)
 		B3D_RTTI_END_MEMBERS
 
-		TShared<DataStream> GetData(PixelData* obj, u32& size)
+		RTTIDataBlock GetData(PixelData* obj)
 		{
-			size = obj->GetConsecutiveSize();
-
-			return B3DMakeShared<MemoryDataStream>(obj->GetData(), size);
+			const u32 byteCount = obj->GetConsecutiveSize();
+			return RTTIDataBlock(B3DMakeShared<MemoryDataStream>(obj->GetData(), byteCount), byteCount);
 		}
 
-		void SetData(PixelData* obj, const TShared<DataStream>& value, u32 size)
+		void SetData(PixelData* obj, const RTTIDataBlock& dataBlock)
 		{
-			obj->AllocateInternalBuffer(size);
+			obj->AllocateInternalBuffer(dataBlock.ByteCount);
 
-			TAsyncOp<TShared<MemoryDataStream>> readOp = value->ReadAsync((u64)value->Tell(), size, DataRange(obj->GetData(), size));
+			TAsyncOp<TShared<MemoryDataStream>> readOp = dataBlock.Stream->ReadAsync((u64)dataBlock.Stream->Tell(), dataBlock.ByteCount, DataRange(obj->GetData(), dataBlock.ByteCount));
 			readOp.BlockUntilComplete();
 		}
 

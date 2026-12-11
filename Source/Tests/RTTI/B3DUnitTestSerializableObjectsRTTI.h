@@ -77,21 +77,21 @@ namespace b3d
 			B3D_RTTI_MEMBER_INFO(ReadOnlyValue, 3, RTTIFieldInfo(RTTIFieldFlag::ReadOnly))
 		B3D_RTTI_END_MEMBERS
 
-		TShared<DataStream> GetDataBlock(UnitTestSerializationObjectB* obj, u32& size)
+		RTTIDataBlock GetDataBlock(UnitTestSerializationObjectB* obj)
 		{
-			size = (u32)obj->DataBlock.size();
-			return B3DMakeShared<MemoryDataStream>(obj->DataBlock.data(), size);
+			const u32 byteCount = (u32)obj->DataBlock.size();
+			return RTTIDataBlock(B3DMakeShared<MemoryDataStream>(obj->DataBlock.data(), byteCount), byteCount);
 		}
 
-		void SetDataBlock(UnitTestSerializationObjectB* obj, const TShared<DataStream>& value, u32 size)
+		void SetDataBlock(UnitTestSerializationObjectB* obj, const RTTIDataBlock& dataBlock)
 		{
 			// Record the stream's reported size so tests can verify the serializer's in-memory data-block path hands the
 			// consumer a correctly-sized stream (regression guard for the MemoryDataStream capacity-ctor Size() fix).
-			obj->DataBlockStreamSize = (u32)value->Size();
+			obj->DataBlockStreamSize = (u32)dataBlock.Stream->Size();
 
-			obj->DataBlock.resize(size);
-			if(size > 0)
-				value->Read(obj->DataBlock.data(), size);
+			obj->DataBlock.resize(dataBlock.ByteCount);
+			if(dataBlock.ByteCount > 0)
+				dataBlock.Stream->Read(obj->DataBlock.data(), dataBlock.ByteCount);
 		}
 
 	public:

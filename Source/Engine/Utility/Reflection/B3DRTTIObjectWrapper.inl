@@ -662,10 +662,11 @@ namespace b3d::RTTIObjectWrapper
 	{
 		auto* field = static_cast<RTTIDataBlockFieldBase*>(mField);
 
-		TShared<DataStream> stream = field->GetValue(mRTTITypeInstance, mObject, size);
-		offset = (u32)stream->Tell();
+		const RTTIDataBlock dataBlock = field->GetValue(mRTTITypeInstance, mObject);
+		size = dataBlock.ByteCount;
+		offset = (u32)dataBlock.Stream->Tell();
 
-		return stream;
+		return dataBlock.Stream;
 	}
 
 	inline u32 Value<true>::GetPlainSize() const

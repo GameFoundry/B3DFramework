@@ -657,7 +657,7 @@ bool BinaryDeserializationContext::DeserializeReflectableObject(TShared<RTTISche
 						curOffset /= 8;
 
 						dataStream->Seek(curOffset);
-						curField->SetValue(rttiInstance, output.get(), dataStream, dataBlockSize);
+						curField->SetValue(rttiInstance, output.get(), RTTIDataBlock(dataStream, dataBlockSize));
 
 						mStream.SkipBytes(dataBlockSize);
 					}
@@ -666,7 +666,7 @@ bool BinaryDeserializationContext::DeserializeReflectableObject(TShared<RTTISche
 						TShared<MemoryDataStream> dataBlockStream = B3DMakeShared<MemoryDataStream>(dataBlockSize);
 						mStream.ReadBytes(dataBlockStream->Data(), dataBlockSize);
 
-						curField->SetValue(rttiInstance, output.get(), dataBlockStream, dataBlockSize);
+						curField->SetValue(rttiInstance, output.get(), RTTIDataBlock(dataBlockStream, dataBlockSize));
 					}
 				}
 				else
@@ -1126,10 +1126,8 @@ bool BinarySerializationContext::SerializeReflectableObject(IReflectable* object
 				{
 					auto* curField = static_cast<RTTIDataBlockFieldBase*>(field);
 
-					u32 dataBlockSize = 0;
-					TShared<DataStream> blockStream = curField->GetValue(rttiInstance, object, dataBlockSize);
-
-					if(blockStream == nullptr)
+					const RTTIDataBlock dataBlock = curField->GetValue(rttiInstance, object);
+					if(dataBlock.Stream == nullptr)
 					{
 						B3D_LOG(Error, LogSerialization, "Cannot serialize field '{0}' of type '{1}'. The field has no data to serialize.", field->Name, rttiInstance->GetRttiName());
 
@@ -1137,23 +1135,23 @@ bool BinarySerializationContext::SerializeReflectableObject(IReflectable* object
 						return false;
 					}
 
-					const u64 originalBlockStreamLocation = blockStream->Tell();
+					const u64 originalBlockStreamLocation = dataBlock.Stream->Tell();
 
 					// Data block size
 					if(compress)
-						mStream.WriteVarInt(dataBlockSize);
+						mStream.WriteVarInt(dataBlock.ByteCount);
 					else
-						mStream.WriteBytes(dataBlockSize);
+						mStream.WriteBytes(dataBlock.ByteCount);
 
 					// Data block data
-					auto dataToStore = (u8*)B3DStackAllocate(dataBlockSize);
-					blockStream->Read(dataToStore, dataBlockSize);
+					auto dataToStore = (u8*)B3DStackAllocate(dataBlock.ByteCount);
+					dataBlock.Stream->Read(dataToStore, dataBlock.ByteCount);
 
 					mStream.Align();
-					mStream.WriteBytes(dataToStore, dataBlockSize);
+					mStream.WriteBytes(dataToStore, dataBlock.ByteCount);
 					B3DStackFree(dataToStore);
 
-					blockStream->Seek(originalBlockStreamLocation);
+					dataBlock.Stream->Seek(originalBlockStreamLocation);
 				}
 				break;
 			default:

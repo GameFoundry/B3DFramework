@@ -15,6 +15,18 @@ namespace b3d
 	 *  @{
 	 */
 
+	/** Block of bytes returned by the getter and passed to the setter of a data block field. See TRTTIType::AddDataBlockField(). */
+	struct RTTIDataBlock
+	{
+		RTTIDataBlock() = default;
+		RTTIDataBlock(TShared<DataStream> stream, u32 byteCount)
+			: Stream(std::move(stream)), ByteCount(byteCount)
+		{ }
+
+		TShared<DataStream> Stream; /**< Stream positioned at the first byte of the block. A getter returns null if the object has no data to serialize, which fails the serialization. */
+		u32 ByteCount = 0; /**< Size of the block. */
+	};
+
 	/**
 	 * Base class containing common functionality for a data block class field.
 	 *
@@ -26,18 +38,18 @@ namespace b3d
 	struct RTTIDataBlockFieldBase : public RTTIField
 	{
 		/** Retrieves a data block from the specified instance. */
-		virtual TShared<DataStream> GetValue(RTTIType* rtti, void* object, u32& size) = 0;
+		virtual RTTIDataBlock GetValue(RTTIType* rtti, void* object) = 0;
 
 		/** Sets a data block on the specified instance. */
-		virtual void SetValue(RTTIType* rtti, void* object, const TShared<DataStream>& data, u32 size) = 0;
+		virtual void SetValue(RTTIType* rtti, void* object, const RTTIDataBlock& dataBlock) = 0;
 	};
 
 	/** Class containing a data block field containing a specific type. */
 	template <class InterfaceType, class DataType, class ObjectType>
 	struct RTTIDataBlockField : public RTTIDataBlockFieldBase
 	{
-		typedef TShared<DataStream> (InterfaceType::*GetterType)(ObjectType*, u32&);
-		typedef void (InterfaceType::*SetterType)(ObjectType*, const TShared<DataStream>&, u32);
+		typedef RTTIDataBlock (InterfaceType::*GetterType)(ObjectType*);
+		typedef void (InterfaceType::*SetterType)(ObjectType*, const RTTIDataBlock&);
 
 		/**
 		 * Initializes a field that returns a block of bytes. Can be used for serializing pretty much anything.
@@ -71,20 +83,20 @@ namespace b3d
 			Schema.FieldDataTypes.Add(fieldTypeSchema);
 		}
 
-		TShared<DataStream> GetValue(RTTIType* rtti, void* object, u32& size) override
+		RTTIDataBlock GetValue(RTTIType* rtti, void* object) override
 		{
 			InterfaceType* rttiObject = static_cast<InterfaceType*>(rtti);
 			ObjectType* castObj = static_cast<ObjectType*>(object);
 
-			return (rttiObject->*getter)(castObj, size);
+			return (rttiObject->*getter)(castObj);
 		}
 
-		void SetValue(RTTIType* rtti, void* object, const TShared<DataStream>& value, u32 size) override
+		void SetValue(RTTIType* rtti, void* object, const RTTIDataBlock& dataBlock) override
 		{
 			InterfaceType* rttiObject = static_cast<InterfaceType*>(rtti);
 			ObjectType* castObj = static_cast<ObjectType*>(object);
 
-			(rttiObject->*setter)(castObj, value, size);
+			(rttiObject->*setter)(castObj, dataBlock);
 		}
 
 	private:

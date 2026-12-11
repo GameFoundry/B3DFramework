@@ -158,29 +158,29 @@ namespace b3d
 			B3D_RTTI_GENERATED_MEMBER_CONTAINER(mBakedPages, 6)
 		B3D_RTTI_END_MEMBERS
 
-		TShared<DataStream> GetFontData(Font* obj, u32& outSize)
+		RTTIDataBlock GetFontData(Font* obj)
 		{
-			outSize = obj->mInformation.FontData != nullptr ? (u32)obj->mInformation.FontData->Size() : 0;
-			return obj->mInformation.FontData;
+			const u32 byteCount = obj->mInformation.FontData != nullptr ? (u32)obj->mInformation.FontData->Size() : 0;
+			return RTTIDataBlock(obj->mInformation.FontData, byteCount);
 		}
 
-		void SetFontData(Font* obj, const TShared<DataStream>& value, u32 size)
+		void SetFontData(Font* obj, const RTTIDataBlock& dataBlock)
 		{
-			if(value == nullptr)
+			if(dataBlock.Stream == nullptr)
 			{
 				obj->mInformation.FontData = nullptr;
 				return;
 			}
 
-			if(!value->IsFile())
+			if(!dataBlock.Stream->IsFile())
 			{
-				obj->mInformation.FontData = std::static_pointer_cast<MemoryDataStream>(value);
+				obj->mInformation.FontData = std::static_pointer_cast<MemoryDataStream>(dataBlock.Stream);
 				return;
 			}
 
-			TShared<MemoryDataStream> fontData = B3DMakeShared<MemoryDataStream>(size);
+			TShared<MemoryDataStream> fontData = B3DMakeShared<MemoryDataStream>(dataBlock.ByteCount);
 
-			TAsyncOp<TShared<MemoryDataStream>> readOp = value->ReadAsync((u64)value->Tell(), size, DataRange(fontData->Data(), size));
+			TAsyncOp<TShared<MemoryDataStream>> readOp = dataBlock.Stream->ReadAsync((u64)dataBlock.Stream->Tell(), dataBlock.ByteCount, DataRange(fontData->Data(), dataBlock.ByteCount));
 			readOp.BlockUntilComplete();
 
 			obj->mInformation.FontData = fontData;

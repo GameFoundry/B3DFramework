@@ -106,21 +106,19 @@ namespace b3d
 			B3D_RTTI_MEMBER_CONTAINER(mSamplerParameters, 7)
 		B3D_RTTI_END_MEMBERS
 
-		TShared<DataStream> GetDataBuffer(MaterialParameters* obj, u32& size)
+		RTTIDataBlock GetDataBuffer(MaterialParameters* obj)
 		{
-			size = obj->mDataSize;
-
-			return B3DMakeShared<MemoryDataStream>(obj->mDataParamsBuffer, obj->mDataSize);
+			return RTTIDataBlock(B3DMakeShared<MemoryDataStream>(obj->mDataParamsBuffer, obj->mDataSize), obj->mDataSize);
 		}
 
-		void SetDataBuffer(MaterialParameters* obj, const TShared<DataStream>& value, u32 size)
+		void SetDataBuffer(MaterialParameters* obj, const RTTIDataBlock& dataBlock)
 		{
-			obj->mDataParamsBuffer = obj->mAlloc.Alloc(size);
+			obj->mDataParamsBuffer = obj->mAlloc.Alloc(dataBlock.ByteCount);
 
-			TAsyncOp<TShared<MemoryDataStream>> readOp = value->ReadAsync((u64)value->Tell(), size, DataRange(obj->mDataParamsBuffer, size));
+			TAsyncOp<TShared<MemoryDataStream>> readOp = dataBlock.Stream->ReadAsync((u64)dataBlock.Stream->Tell(), dataBlock.ByteCount, DataRange(obj->mDataParamsBuffer, dataBlock.ByteCount));
 			readOp.BlockUntilComplete();
 
-			obj->mDataSize = size;
+			obj->mDataSize = dataBlock.ByteCount;
 		}
 
 		MaterialParametersRTTI()

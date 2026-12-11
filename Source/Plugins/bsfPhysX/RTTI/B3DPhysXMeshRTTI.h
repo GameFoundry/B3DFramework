@@ -17,19 +17,17 @@ namespace b3d
 	class PhysXMeshRTTI : public TRTTIType<PhysXMesh, IPhysicsMeshImplementation, PhysXMeshRTTI>
 	{
 	private:
-		TShared<DataStream> GetCookedData(PhysXMesh* obj, u32& size)
+		RTTIDataBlock GetCookedData(PhysXMesh* obj)
 		{
-			size = obj->mCookedDataSize;
-
-			return B3DMakeShared<MemoryDataStream>(obj->mCookedData, obj->mCookedDataSize);
+			return RTTIDataBlock(B3DMakeShared<MemoryDataStream>(obj->mCookedData, obj->mCookedDataSize), obj->mCookedDataSize);
 		}
 
-		void SetCookedData(PhysXMesh* obj, const TShared<DataStream>& value, u32 size)
+		void SetCookedData(PhysXMesh* obj, const RTTIDataBlock& dataBlock)
 		{
-			obj->mCookedData = (u8*)B3DAllocate(size);
-			obj->mCookedDataSize = size;
+			obj->mCookedData = (u8*)B3DAllocate(dataBlock.ByteCount);
+			obj->mCookedDataSize = dataBlock.ByteCount;
 
-			value->Read(obj->mCookedData, size);
+			dataBlock.Stream->Read(obj->mCookedData, dataBlock.ByteCount);
 		}
 
 	public:

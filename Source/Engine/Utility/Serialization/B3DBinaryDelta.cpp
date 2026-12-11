@@ -949,7 +949,7 @@ void IDeltaHandler::ApplyDelta(const TShared<IReflectable>& object, const TShare
 			case RTTIFieldType::DataBlock:
 			{
 				auto* field = static_cast<RTTIDataBlockFieldBase*>(command.Field);
-				field->SetValue(rttiInstance, destinationObject, command.StreamValue, command.Size);
+				field->SetValue(rttiInstance, destinationObject, RTTIDataBlock(command.StreamValue, command.Size));
 			}
 			break;
 			}

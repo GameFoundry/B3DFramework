@@ -38,20 +38,18 @@ namespace b3d
 	class B3D_EXPORT SerializedPlainDataRTTI : public TRTTIType<SerializedPlainData, ISerialized, SerializedPlainDataRTTI>
 	{
 	private:
-		TShared<DataStream> GetData(SerializedPlainData* obj, u32& size)
+		RTTIDataBlock GetData(SerializedPlainData* obj)
 		{
-			size = obj->Size;
-
-			return B3DMakeShared<MemoryDataStream>(obj->Value, obj->Size);
+			return RTTIDataBlock(B3DMakeShared<MemoryDataStream>(obj->Value, obj->Size), obj->Size);
 		}
 
-		void SetData(SerializedPlainData* obj, const TShared<DataStream>& value, u32 size)
+		void SetData(SerializedPlainData* obj, const RTTIDataBlock& dataBlock)
 		{
-			obj->Value = (u8*)B3DAllocate(size);
-			obj->Size = size;
+			obj->Value = (u8*)B3DAllocate(dataBlock.ByteCount);
+			obj->Size = dataBlock.ByteCount;
 			obj->OwnsMemory = true;
 
-			value->Read(obj->Value, size);
+			dataBlock.Stream->Read(obj->Value, dataBlock.ByteCount);
 		}
 
 	public:
@@ -80,21 +78,20 @@ namespace b3d
 	class B3D_EXPORT SerializedDataBlockRTTI : public TRTTIType<SerializedDataBlock, ISerialized, SerializedDataBlockRTTI>
 	{
 	private:
-		TShared<DataStream> GetData(SerializedDataBlock* obj, u32& size)
+		RTTIDataBlock GetData(SerializedDataBlock* obj)
 		{
-			size = obj->Size;
 			obj->Stream->Seek(obj->Offset);
 
-			return obj->Stream;
+			return RTTIDataBlock(obj->Stream, obj->Size);
 		}
 
-		void SetData(SerializedDataBlock* obj, const TShared<DataStream>& value, u32 size)
+		void SetData(SerializedDataBlock* obj, const RTTIDataBlock& dataBlock)
 		{
-			TShared<MemoryDataStream> memStream = B3DMakeShared<MemoryDataStream>(size);
-			value->Read(memStream->Data(), size);
+			TShared<MemoryDataStream> memStream = B3DMakeShared<MemoryDataStream>(dataBlock.ByteCount);
+			dataBlock.Stream->Read(memStream->Data(), dataBlock.ByteCount);
 
 			obj->Stream = memStream;
-			obj->Size = size;
+			obj->Size = dataBlock.ByteCount;
 			obj->Offset = 0;
 		}
 

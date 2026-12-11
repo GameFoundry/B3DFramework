@@ -19,30 +19,27 @@ namespace b3d
 	class B3D_EXPORT StreamingDataRTTI : public TRTTIType<StreamingData, Resource, StreamingDataRTTI>
 	{
 	private:
-		TShared<DataStream> GetData(StreamingData* object, u32& size)
+		RTTIDataBlock GetData(StreamingData* object)
 		{
 			if(object->mData == nullptr)
-			{
-				size = 0;
-				return nullptr;
-			}
+				return RTTIDataBlock();
 
 			// A stream of its own over the same bytes, so that concurrent serializations don't share a read position
-			size = (u32)object->mData->Size();
-			return B3DMakeShared<MemoryDataStream>(object->mData->Data(), object->mData->Size(), false);
+			const u32 byteCount = (u32)object->mData->Size();
+			return RTTIDataBlock(B3DMakeShared<MemoryDataStream>(object->mData->Data(), byteCount, false), byteCount);
 		}
 
-		void SetData(StreamingData* object, const TShared<DataStream>& value, u32 size)
+		void SetData(StreamingData* object, const RTTIDataBlock& dataBlock)
 		{
 			// Always copied into memory, so the object never holds the package file open. The deserializer still reads from the stream
 			// afterwards, so its position is restored.
-			const size_t originalPosition = value->Tell();
+			const size_t originalPosition = dataBlock.Stream->Tell();
 
-			const TShared<MemoryDataStream> data = B3DMakeShared<MemoryDataStream>(size);
-			const size_t readByteCount = value->Read(data->Data(), size);
-			B3D_ENSURE_LOG(readByteCount == size, "Failed to read the data of streaming data '{0}'. Read {1} of {2} bytes.", object->GetName(), readByteCount, size);
+			const TShared<MemoryDataStream> data = B3DMakeShared<MemoryDataStream>(dataBlock.ByteCount);
+			const size_t readByteCount = dataBlock.Stream->Read(data->Data(), dataBlock.ByteCount);
+			B3D_ENSURE_LOG(readByteCount == dataBlock.ByteCount, "Failed to read the data of streaming data '{0}'. Read {1} of {2} bytes.", object->GetName(), readByteCount, dataBlock.ByteCount);
 
-			value->Seek(originalPosition);
+			dataBlock.Stream->Seek(originalPosition);
 			object->mData = data;
 		}
 

@@ -2382,13 +2382,12 @@ static Vector<u8> ReadClipData(AudioClip& clip)
 	RTTIType* const rtti = AudioClip::GetRttiStatic();
 	auto* const dataField = static_cast<RTTIDataBlockFieldBase*>(rtti->FindField("mData"));
 
-	u32 size = 0;
-	const TShared<DataStream> stream = dataField->GetValue(rtti, &clip, size);
-	if(stream == nullptr)
+	const RTTIDataBlock dataBlock = dataField->GetValue(rtti, &clip);
+	if(dataBlock.Stream == nullptr)
 		return {};
 
-	Vector<u8> data(size);
-	stream->Read(data.data(), size);
+	Vector<u8> data(dataBlock.ByteCount);
+	dataBlock.Stream->Read(data.data(), dataBlock.ByteCount);
 
 	return data;
 }

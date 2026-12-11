@@ -1185,16 +1185,16 @@ public:
 
 class MyComponentRTTI : public TRTTIType<MyComponent, Component, MyComponentRTTI>
 {
-	TShared<DataStream> GetRawData(MyComponent* object, u32& size)
+	RTTIDataBlock GetRawData(MyComponent* object)
 	{
-		size = (u32)object->RawData.size();
-		return B3DMakeShared<MemoryDataStream>(object->RawData.data(), size);
+		const u32 byteCount = (u32)object->RawData.size();
+		return RTTIDataBlock(B3DMakeShared<MemoryDataStream>(object->RawData.data(), byteCount), byteCount);
 	}
 
-	void SetRawData(MyComponent* object, const TShared<DataStream>& data, u32 size)
+	void SetRawData(MyComponent* object, const RTTIDataBlock& dataBlock)
 	{
-		obj->RawData.resize(size);
-		data->Read(obj->RawData.data(), size);
+		object->RawData.resize(dataBlock.ByteCount);
+		dataBlock.Stream->Read(object->RawData.data(), dataBlock.ByteCount);
 	}
 
 	B3D_RTTI_BEGIN_MEMBERS
@@ -1212,19 +1212,21 @@ public:
 };
 ~~~~~~~~~~~~~
 
-The setter receives a @b3d::DataStream that can be read from or cloned for later use. When deserializing streaming resources (like audio clips), you can store the stream directly instead of reading all data immediately. The stream maintains its read position, allowing you to read incrementally or defer loading:
+The getter returns a @b3d::RTTIDataBlock, with a stream positioned at the start of the data and the number of bytes to read from it. 
+
+The setter receives the same structure, with a @b3d::DataStream that can be read from or cloned for later use. When deserializing streaming resources (like audio clips), you can store the stream directly instead of reading all data immediately. The stream maintains its read position, allowing you to read incrementally or defer loading:
 
 ~~~~~~~~~~~~~{.cpp}
 class AudioClipRTTI : public TRTTIType<AudioClip, Resource, AudioClipRTTI>
 {
-	void SetData(AudioClip* object, const TShared<DataStream>& stream, u32 size)
+	void SetData(AudioClip* object, const RTTIDataBlock& dataBlock)
 	{
 		// Clone the stream to avoid modifying the deserializer's stream
-		object->StreamData = stream->Clone();
-		object->StreamSize = size;
+		object->StreamData = dataBlock.Stream->Clone();
+		object->StreamSize = dataBlock.ByteCount;
 
 		// Store the current position for later streaming
-		object->StreamOffset = (u32)stream->Tell();
+		object->StreamOffset = (u32)dataBlock.Stream->Tell();
 
 		// Data can now be read on-demand during playback
 	}

@@ -31,37 +31,38 @@ namespace b3d
 			B3D_RTTI_MEMBER(mLength, 10)
 		B3D_RTTI_END_MEMBERS
 
-		TShared<DataStream> GetData(AudioClip* obj, u32& size)
+		RTTIDataBlock GetData(AudioClip* obj)
 		{
-			TShared<DataStream> stream = obj->GetSourceStream(size);
+			u32 byteCount = 0;
+			const TShared<DataStream> stream = obj->GetSourceStream(byteCount);
 			if(stream == nullptr)
 				B3D_LOG(Error, LogRTTI, "Cannot serialize audio clip '{0}'. Its audio data isn't available, as the package file it was loaded from no longer contains it.", obj->GetName());
 
-			return stream;
+			return RTTIDataBlock(stream, byteCount);
 		}
 
-		void SetData(AudioClip* obj, const TShared<DataStream>& val, u32 size)
+		void SetData(AudioClip* obj, const RTTIDataBlock& dataBlock)
 		{
 			// Making sure that the AudioClip cannot modify the source stream, which is still used by the deserializer
-			if(val->IsFile())
+			if(dataBlock.Stream->IsFile())
 			{
-				obj->mStreamData = val->Clone();
-				obj->mStreamOffset = (u32)val->Tell();
+				obj->mStreamData = dataBlock.Stream->Clone();
+				obj->mStreamOffset = (u32)dataBlock.Stream->Tell();
 
-				obj->mPackageFilePath = val->GetPath();
+				obj->mPackageFilePath = dataBlock.Stream->GetPath();
 				obj->mPackageFileOffset = obj->mStreamOffset;
-				obj->mPackageFileDataSize = size;
+				obj->mPackageFileDataSize = dataBlock.ByteCount;
 			}
 			else
 			{
-				const TShared<MemoryDataStream> stream = B3DMakeShared<MemoryDataStream>(size);
-				val->Read(stream->Data(), size);
+				const TShared<MemoryDataStream> stream = B3DMakeShared<MemoryDataStream>(dataBlock.ByteCount);
+				dataBlock.Stream->Read(stream->Data(), dataBlock.ByteCount);
 
 				obj->mStreamData = stream;
 				obj->mStreamOffset = 0;
 			}
 
-			obj->mStreamSize = size;
+			obj->mStreamSize = dataBlock.ByteCount;
 		}
 
 	public:

@@ -138,7 +138,7 @@ void IntermediateSerializer::DeserializeReflectableObject(const TShared<IReflect
 				if(serializedDataBlock != nullptr)
 				{
 					serializedDataBlock->Stream->Seek(serializedDataBlock->Offset);
-					curField->SetValue(rttiInstance, object.get(), serializedDataBlock->Stream, serializedDataBlock->Size);
+					curField->SetValue(rttiInstance, object.get(), RTTIDataBlock(serializedDataBlock->Stream, serializedDataBlock->Size));
 				}
 				
 			}
@@ -348,23 +348,21 @@ TShared<ISerialized> IntermediateSerializer::SerializeDataBlockField(IReflectabl
 
 	auto curField = static_cast<RTTIDataBlockFieldBase*>(field);
 
-	u32 dataBlockSize = 0;
-	TShared<DataStream> blockStream = curField->GetValue(rtti, object, dataBlockSize);
-
-	if(blockStream == nullptr)
+	const RTTIDataBlock dataBlock = curField->GetValue(rtti, object);
+	if(dataBlock.Stream == nullptr)
 	{
 		B3D_LOG(Error, LogSerialization, "Cannot serialize field '{0}' of type '{1}'. The field has no data to serialize.", field->Name, rtti->GetRttiName());
 		return nullptr;
 	}
 
-	TShared<MemoryDataStream> stream = B3DMakeShared<MemoryDataStream>(dataBlockSize);
-	blockStream->Read(stream->Data(), dataBlockSize);
+	TShared<MemoryDataStream> stream = B3DMakeShared<MemoryDataStream>(dataBlock.ByteCount);
+	dataBlock.Stream->Read(stream->Data(), dataBlock.ByteCount);
 
 	TShared<SerializedDataBlock> serializedDataBlock = B3DMakeShared<SerializedDataBlock>();
 	serializedDataBlock->Stream = stream;
 	serializedDataBlock->Offset = 0;
 
-	serializedDataBlock->Size = dataBlockSize;
+	serializedDataBlock->Size = dataBlock.ByteCount;
 
 	return serializedDataBlock;
 }
