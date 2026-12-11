@@ -290,7 +290,6 @@ TShared<Resources::InProgressLoadInformation> Resources::StartResourceLoad(TUniq
 			resourceLoad = B3DMakeShared<InProgressLoadInformation>(InProgressLoadType::Resource, resourceId, resourceHandle);
 			resourceLoad->PackageReadLock = std::move(packageReadLock);
 			resourceLoad->StreamingMetaData = metaData->StreamingMetaData;
-			resourceLoad->DataVersion = metaData->DataVersion;
 			resourceLoad->ReportLoaded = flags.IsSet(LoadStartFlag::ReportLoaded);
 			resourceLoad->InternalReferenceCount = flags.IsSet(LoadStartFlag::KeepInternalReference) ? 1 : 0;
 			resourceLoad->RemainingWaitCount = 1; // Until deserialized
@@ -620,7 +619,6 @@ void Resources::TryFinalizeResourceLoad(const TShared<InProgressLoadInformation>
 			TUnique<LoadedResourceInformation> newLoadedResourceInformation = B3DMakeUnique<LoadedResourceInformation>();
 			newLoadedResourceInformation->ResourceHandle = resourceHandle.GetWeak();
 			newLoadedResourceInformation->LoadReported = false;
-			newLoadedResourceInformation->DataVersion = resourceLoad->DataVersion;
 
 			LoadedResourceInformation* const loadedResourceInformation = newLoadedResourceInformation.get();
 			mLoadedResourceInformation[resourceId] = std::move(newLoadedResourceInformation);
@@ -771,6 +769,9 @@ void Resources::ReleaseInternalReference(ResourceHandle& resource)
 
 void Resources::UnloadAllUnused()
 {
+	if(!EnsureMainThread())
+		return;
+
 	FrameAllocatorScope frameScope;
 	FrameVector<HResource> resourcesToUnload;
 
@@ -804,6 +805,9 @@ void Resources::UnloadAllUnused()
 
 void Resources::UnloadAll()
 {
+	if(!EnsureMainThread())
+		return;
+
 	FrameAllocatorScope frameScope;
 	FrameVector<HResource> resourcesToUnload;
 
@@ -862,7 +866,7 @@ void Resources::Destroy(ResourceHandleData& handleData)
 				{
 					// A handle whose load failed holds no resource and has nothing registered, while its ID may be registered by a newer
 					// handle, so only the handle is reset
-					if(handleData.Object == nullptr)
+					if(handleData.GetResource() == nullptr)
 					{
 						handleData.IsCreated = false;
 						return;
@@ -880,7 +884,8 @@ void Resources::Destroy(ResourceHandleData& handleData)
 	}
 
 	// Notify external systems before we actually destroy it (skip StreamingData, which are transient internal subresources)
-	const bool isStreamingData = handleData.Object != nullptr && handleData.Object->IsDerivedFrom(StreamingData::GetRttiStatic());
+	TShared<Resource> resource = handleData.GetResource();
+	const bool isStreamingData = resource != nullptr && resource->IsDerivedFrom(StreamingData::GetRttiStatic());
 	if(!isStreamingData)
 		OnResourceDestroyed(resourceId);
 
@@ -919,10 +924,11 @@ void Resources::Destroy(ResourceHandleData& handleData)
 
 	packageReadLock = nullptr;
 
-	if(handleData.Object != nullptr)
-		handleData.Object->Destroy();
+	if(resource != nullptr)
+		resource->Destroy();
 
-	handleData.Object = nullptr;
+	resource = nullptr;
+	handleData.SetResource(nullptr);
 	handleData.IsCreated = false;
 
 	{
@@ -952,7 +958,8 @@ bool Resources::SaveAsSinglePackage(const HResource& resource, const Path& folde
 		return false;
 	}
 
-	if(!resource.IsLoaded(false))
+	const TShared<Resource> resourceToSave = resource.IsLoaded(false) ? resource.GetShared() : nullptr;
+	if(resourceToSave == nullptr)
 	{
 		B3D_LOG(Warning, LogResources, "Cannot save resource at path {0}/{1}.b3d. Provided resource is null or not loaded.", folder, name);
 		return false;
@@ -962,9 +969,9 @@ bool Resources::SaveAsSinglePackage(const HResource& resource, const Path& folde
 	const Path packagePath = Path::Combine(folder, packageFilename);
 
 	const TShared<Package> package = Package::Create(name);
-	package->AddResource(name, resource);
+	package->AddResource(name, resourceToSave);
 
-	if(IStreamable* const streamable = resource->AsInterface<IStreamable>())
+	if(IStreamable* const streamable = resourceToSave->AsInterface<IStreamable>())
 	{
 		// Keep the IDs of the StreamingData listed by the package the resource is in. Its read lock must be released before saving.
 		TShared<const StreamingMetaData> previousMetaData;
@@ -992,25 +999,9 @@ bool Resources::SaveAsSinglePackage(const HResource& resource, const Path& folde
 	if(packageWriteLock == nullptr)
 		return false;
 
-	UpdateResourcesFromPackage(packageWriteLock);
+	// Loads always call Deserialize(), so no need to keep the resource in memory after saving.
+	packageWriteLock->GetPackage()->UnloadAllResources();
 	return true;
-}
-
-void Resources::UpdateHandle(HResource& handle, const TShared<Resource>& resource)
-{
-	const UUID& uuid = handle.GetId();
-	handle.AssociateResourceWithHandle(resource, uuid);
-	handle.NotifyLoadComplete();
-
-	// StreamingData raise no events, so ResourceListenerManager doesn't keep handles to them
-	if(resource->IsDerivedFrom(StreamingData::GetRttiStatic()))
-		return;
-
-	OnResourceModified(handle);
-
-	// Notify listeners immediately if on main thread
-	if(GetApplication().GetMainThreadId() == B3D_CURRENT_THREAD_ID)
-		ResourceListenerManager::Instance().NotifyListeners(uuid);
 }
 
 void Resources::DestroyHandleData(ResourceHandleData& handleData)
@@ -1021,56 +1012,6 @@ void Resources::DestroyHandleData(ResourceHandleData& handleData)
 		mHandles.erase(found);
 }
 
-void Resources::UpdateResourcesFromPackage(const TUnique<PackageWriteLock>& packageWriteLock)
-{
-	if(!B3D_ENSURE(packageWriteLock != nullptr))
-		return;
-
-	const TShared<Package>& package = packageWriteLock->GetPackage();
-	if(package == nullptr)
-		return;
-
-	const Vector<UUID> packageResourceIds = package->CreateResourceIdList();
-	for(const auto& resourceId : packageResourceIds)
-	{
-		// Folders hold no object
-		const TShared<const PackageResourceMetaData> resourceMetaData = package->GetResourceMetaData(resourceId);
-		if(resourceMetaData == nullptr || resourceMetaData->Flags.IsSet(PackageResourceFlag::Folder))
-			continue;
-
-		const TShared<Resource> resource = package->GetResource(resourceId);
-
-		HResource resourceHandle;
-		UUID loadedDataVersion;
-		{
-			Lock lock(mLoadedResourceMutex);
-
-			if(const auto found = mLoadedResourceInformation.find(resourceId); found != mLoadedResourceInformation.end())
-			{
-				resourceHandle = found->second->ResourceHandle.Lock();
-				loadedDataVersion = found->second->DataVersion;
-
-				if(resource != nullptr)
-					found->second->DataVersion = resourceMetaData->DataVersion;
-			}
-		}
-
-		if(resource != nullptr)
-		{
-			if(resourceHandle != nullptr && resourceHandle.GetShared() != resource)
-				UpdateHandle(resourceHandle, resource);
-
-			package->UnloadResource(resourceId);
-		}
-		else if(resourceHandle != nullptr)
-		{
-			// An entry that holds no object must have kept its data, which the loaded resource's object already holds
-			B3D_ENSURE_LOG(loadedDataVersion == resourceMetaData->DataVersion, "Resource '{0}' in package '{1}' has new data, but the package doesn't "
-				"hold its object. The loaded resource keeps its old data.", resourceId, packageWriteLock->RuntimePackageInformation->PhysicalPath);
-		}
-	}
-}
-
 TShared<Resource> Resources::FindLoadedResource(const UUID& resourceId) const
 {
 	Lock lock(mLoadedResourceMutex);
@@ -1079,7 +1020,7 @@ TShared<Resource> Resources::FindLoadedResource(const UUID& resourceId) const
 	if(const auto found = mLoadedResourceInformation.find(resourceId); found != mLoadedResourceInformation.end())
 	{
 		if(const ResourceHandleData* handleData = found->second->ResourceHandle.GetHandleData(); handleData != nullptr)
-			return handleData->Object;
+			return handleData->GetResource();
 	}
 
 	return nullptr;

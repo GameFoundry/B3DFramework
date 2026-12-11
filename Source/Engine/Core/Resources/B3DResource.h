@@ -59,6 +59,9 @@ namespace b3d
 			mId = id;
 		}
 
+		/** Separates the resource from its script object, if it has one. The script object can't access the resource after that. Main thread only. */
+		void DetachScriptObject();
+
 		/** Call this on the resource after it has been duplicated (on the duplicated object). */
 		void NotifyDidDuplicate() { OnDidDuplicate(); }
 

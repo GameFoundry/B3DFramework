@@ -26,34 +26,47 @@ ScriptResourceManager::~ScriptResourceManager()
 
 ScriptRRefBase* ScriptResourceManager::GetScriptRRef(const HResource& resource, ::MonoClass* rrefClass)
 {
-	UnorderedMap<UUID, ScriptRRefBase*>& rrefs = mScriptRRefsPerType[rrefClass];
-	const auto iterFind = rrefs.find(resource.GetId());
-	if(iterFind != rrefs.end())
-		return iterFind->second;
+	{
+		Lock lock(mScriptRRefsMutex);
+
+		const UnorderedMap<UUID, ScriptRRefBase*>& rrefs = mScriptRRefsPerType[rrefClass];
+		const auto iterFind = rrefs.find(resource.GetId());
+		if(iterFind != rrefs.end())
+			return iterFind->second;
+	}
 
 	MonoObject* const referenceScriptObject = ScriptRRefBase::CreateScriptObject(resource, rrefClass);
 	ScriptRRefBase* const referenceScriptWrapper = ScriptRRefBase::GetScriptObjectWrapper(referenceScriptObject);
 
-	rrefs[resource.GetId()] = referenceScriptWrapper;
+	Lock lock(mScriptRRefsMutex);
+	mScriptRRefsPerType[rrefClass][resource.GetId()] = referenceScriptWrapper;
 
 	return referenceScriptWrapper;
 }
 
 void ScriptResourceManager::OnResourceDestroyed(const UUID& uuid)
 {
-	for(auto& entry : mScriptRRefsPerType)
+	// Never finds any when the last handle of the resource is released, on any thread, as the references hold a handle themselves
+	TInlineArray<ScriptRRefBase*, 4> scriptReferenceWrappers;
 	{
-		UnorderedMap<UUID, ScriptRRefBase*>& resourceReferencesById = entry.second;
-
-		const auto found = resourceReferencesById.find(uuid);
-		if(found != resourceReferencesById.end())
+		Lock lock(mScriptRRefsMutex);
+		for(auto& entry : mScriptRRefsPerType)
 		{
-			ScriptRRefBase* const scriptReferenceWrapper = found->second;
-			scriptReferenceWrapper->NotifyNativeObjectDestroyed();
+			UnorderedMap<UUID, ScriptRRefBase*>& resourceReferencesById = entry.second;
 
-			resourceReferencesById.erase(found);
+			const auto found = resourceReferencesById.find(uuid);
+			if(found != resourceReferencesById.end())
+			{
+				scriptReferenceWrappers.Add(found->second);
+				resourceReferencesById.erase(found);
+			}
 		}
 	}
+
+	// This method can be called from a worker thread, but NotifyNativeObjectDestroyed() is only safe to call from the main thread.
+	// However for RRef case this is safe, because the RRef is guaranteed to hold a strong handle to the resource, so a worker cannot destroy the resource.
+	for(ScriptRRefBase* const scriptReferenceWrapper : scriptReferenceWrappers)
+		scriptReferenceWrapper->NotifyNativeObjectDestroyed();
 }
 
 void ScriptResourceManager::NotifyScriptRRefScriptObjectDestroyed(ScriptRRefBase* scriptRRef)
@@ -62,6 +75,8 @@ void ScriptResourceManager::NotifyScriptRRefScriptObjectDestroyed(ScriptRRefBase
 		return;
 
 	const UUID& resourceId = scriptRRef->GetNativeObject().GetId();
+
+	Lock lock(mScriptRRefsMutex);
 
 	// Note: This can be faster if I determine the resource reference type first
 	for(auto& entry : mScriptRRefsPerType)
@@ -76,5 +91,6 @@ void ScriptResourceManager::NotifyScriptRRefScriptObjectDestroyed(ScriptRRefBase
 
 void ScriptResourceManager::ClearRRefs()
 {
+	Lock lock(mScriptRRefsMutex);
 	mScriptRRefsPerType.clear();
 }

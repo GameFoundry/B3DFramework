@@ -1351,6 +1351,15 @@ namespace
 		return clone;
 	}
 
+	/** Creates a string table with the ID of @p table, for StrongResourceHandle::ReplaceResource(), with @p value as its "identifier" string. */
+	TShared<StringTable> CreateReplacementStringTable(const HStringTable& table, const String& value)
+	{
+		const TShared<StringTable> replacementTable = StringTable::CreateShared();
+		replacementTable->SetId(table.GetId());
+		replacementTable->SetString("identifier", StringTable::kDefaultLanguage, value);
+		return replacementTable;
+	}
+
 	/**
 	 * Loads the string table at "table" in the registered package at @p packagePath through the resource system, and returns its
 	 * "identifier" string (see CreatePackageWithStringTable()). Empty if it doesn't load. The table is unloaded again.
@@ -1444,7 +1453,7 @@ ImporterTestSuite::ImporterTestSuite()
 	B3D_ADD_TEST(ImporterTestSuite::TestTextureStreamingDataKeepsIds)
 	B3D_ADD_TEST(ImporterTestSuite::TestTexturePixelFallback)
 	B3D_ADD_TEST(ImporterTestSuite::TestSaveAsSinglePackageKeepsNoObjects)
-	B3D_ADD_TEST(ImporterTestSuite::TestUpdateResourcesFromPackageChecksDataVersion)
+	B3D_ADD_TEST(ImporterTestSuite::TestPackageDataVersion)
 	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataAddToOtherPackage)
 	B3D_ADD_TEST(ImporterTestSuite::TestPixelUtilityMipTail)
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceLoadMissingDependency)
@@ -1453,7 +1462,9 @@ ImporterTestSuite::ImporterTestSuite()
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceLoadCircularDependency)
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceHandleWeakRefAfterStrongUnload)
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceConcurrentDestroyAndLoad)
-	B3D_ADD_TEST(ImporterTestSuite::TestUpdateHandleReleasesReplacedResourceOnMainThread)
+	B3D_ADD_TEST(ImporterTestSuite::TestResourceHandleReplaceResource)
+	B3D_ADD_TEST(ImporterTestSuite::TestReplacedResourceDetachesScriptObject)
+	B3D_ADD_TEST(ImporterTestSuite::TestResourceHandleGetSharedDuringReplace)
 #endif
 	B3D_ADD_TEST(ImporterTestSuite::TestGpuCompress_BC6H_Psnr)
 	B3D_ADD_TEST(ImporterTestSuite::TestGpuMipmaps_BoxFilter)
@@ -4842,152 +4853,49 @@ void ImporterTestSuite::TestSaveAsSinglePackageKeepsNoObjects()
 	B3D_TEST_ASSERT(streamingDataCount > 0)
 }
 
-void ImporterTestSuite::TestUpdateResourcesFromPackageChecksDataVersion()
+void ImporterTestSuite::TestPackageDataVersion()
 {
-	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-update-resources-data-version-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-package-data-version-" + UUIDGenerator::GenerateRandom().ToString() + "/");
 	FileSystem::CreateFolder(folder);
 	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
 
 	const Path packagePath = Path::Combine(folder, String("package") + Package::kPackageExtension);
-	const Path otherPackagePath = Path::Combine(folder, String("other") + Package::kPackageExtension);
-	ScopeGuard unloadPackage([&packagePath]()
-	{
-		GetResources().UnloadAllUnused();
-		GetPackageManager().UnloadPackage(packagePath);
-	});
+	ScopeGuard unloadPackage([&packagePath]() { GetPackageManager().UnloadPackage(packagePath); });
 
 	PackageManager& packageManager = GetPackageManager();
-	Resources& resources = GetResources();
 
-	// The package keeps no object, so the table is loaded from the file. The table's handle is held until then: releasing it would
-	// destroy the object the package holds.
+	// Saves the package, and returns the data version of its table. The package keeps no object, so later saves copy the table's data from the file.
+	const auto fnSaveAndGetDataVersion = [this, &packageManager, &packagePath](const TShared<Package>& package) -> UUID
 	{
-		const HStringTable createdTable = StringTable::Create();
-		createdTable->SetString("identifier", StringTable::kDefaultLanguage, "old");
-
-		const TShared<Package> package = Package::Create("package");
-		package->AddResource(Path("table"), createdTable);
-
-		const TUnique<PackageWriteLock> writeLock = packageManager.SavePackage(package, packagePath, PackageManagerSavePackageOptions());
+		const TUnique<PackageWriteLock> writeLock = package != nullptr ? packageManager.SavePackage(package, packagePath, PackageManagerSavePackageOptions()) : nullptr;
 		B3D_TEST_ASSERT(writeLock != nullptr)
 		if(writeLock == nullptr)
-			return;
+			return UUID::kEmpty;
 
-		resources.UpdateResourcesFromPackage(writeLock);
-	}
+		writeLock->GetPackage()->UnloadAllResources();
 
-	const HStringTable table = resources.Load<StringTable>(Path(packagePath.ToString() + "/table"), ResourceLoadOptions(false, true, false));
-	B3D_TEST_ASSERT(table != nullptr && table.IsLoaded(false))
-	if(table == nullptr || !table.IsLoaded(false))
-		return;
+		const TShared<const PackageResourceMetaData> tableMetaData = writeLock->GetPackage()->GetResourceMetaData(Path("table"));
+		return tableMetaData != nullptr ? tableMetaData->DataVersion : UUID::kEmpty;
+	};
 
-	const TShared<Resource> loadedTable = table.GetShared();
-	const auto fnGetDataVersion = [&packageManager, &packagePath, &table]() -> UUID
+	const UUID firstDataVersion = fnSaveAndGetDataVersion(CreatePackageWithStringTable("package", "old"));
+	B3D_TEST_ASSERT(!firstDataVersion.Empty())
+
+	// A save that copies the table's data from the file keeps its version
+	TShared<Package> clone;
 	{
 		TUnique<PackageReadLock> readLock;
 		packageManager.AcquireReadLock(packagePath, AcquirePackageReadLockOptions(false), readLock);
-		if(readLock == nullptr || readLock->GetPackage() == nullptr)
-			return UUID::kEmpty;
-
-		const TShared<const PackageResourceMetaData> resourceMetaData = readLock->GetPackage()->GetResourceMetaData(table.GetId());
-		return resourceMetaData != nullptr ? resourceMetaData->DataVersion : UUID::kEmpty;
-	};
-
-	const UUID loadedDataVersion = fnGetDataVersion();
-	B3D_TEST_ASSERT(!loadedDataVersion.Empty())
-
-	// A save that copies the table's data from the file keeps its version, and leaves the loaded table as it is
-	{
-		TShared<Package> clone;
-		{
-			TUnique<PackageReadLock> readLock;
-			packageManager.AcquireReadLock(packagePath, AcquirePackageReadLockOptions(false), readLock);
-			if(readLock != nullptr && readLock->GetPackage() != nullptr)
-				clone = readLock->GetPackage()->Clone();
-		}
-
-		B3D_TEST_ASSERT(clone != nullptr)
-		if(clone == nullptr)
-			return;
-
-		const TUnique<PackageWriteLock> writeLock = packageManager.SavePackage(clone, packagePath, PackageManagerSavePackageOptions());
-		B3D_TEST_ASSERT(writeLock != nullptr)
-		if(writeLock == nullptr)
-			return;
-
-		resources.UpdateResourcesFromPackage(writeLock);
+		if(readLock != nullptr && readLock->GetPackage() != nullptr)
+			clone = readLock->GetPackage()->Clone();
 	}
+	B3D_TEST_ASSERT(fnSaveAndGetDataVersion(clone) == firstDataVersion)
 
-	B3D_TEST_ASSERT(fnGetDataVersion() == loadedDataVersion)
-	B3D_TEST_ASSERT(table.GetShared() == loadedTable)
+	// A save of another object gives it a new one
+	const UUID changedDataVersion = fnSaveAndGetDataVersion(CloneWithChangedStringTable(packagePath, "new"));
+	B3D_TEST_ASSERT(!changedDataVersion.Empty() && changedDataVersion != firstDataVersion)
 
-	// A package loaded from another file, whose table has other data, holds no object for the table
-	{
-		const TShared<Package> changedClone = CloneWithChangedStringTable(packagePath, "new");
-		B3D_TEST_ASSERT(changedClone != nullptr)
-		if(changedClone == nullptr)
-			return;
-
-		const TShared<DataStream> otherPackageStream = FileSystem::CreateAndOpenFile(otherPackagePath);
-		const bool otherPackageSaved = changedClone->Save(otherPackageStream, SavePackageOptions()).IsSuccessful();
-		B3D_TEST_ASSERT(otherPackageStream->Close())
-
-		B3D_TEST_ASSERT(otherPackageSaved)
-		if(!otherPackageSaved)
-			return;
-	}
-
-	const TShared<Package> otherPackage = Package::Load(otherPackagePath);
-	B3D_TEST_ASSERT(otherPackage != nullptr)
-	if(otherPackage == nullptr)
-		return;
-
-	{
-		LoggingScope logScope(*this);
-		logScope.ExpectError("has new data, but the package doesn't hold its object");
-
-		const TUnique<PackageWriteLock> writeLock = packageManager.SavePackage(otherPackage, packagePath, PackageManagerSavePackageOptions());
-		B3D_TEST_ASSERT(writeLock != nullptr)
-		if(writeLock == nullptr)
-			return;
-
-		resources.UpdateResourcesFromPackage(writeLock);
-	}
-
-	B3D_TEST_ASSERT(fnGetDataVersion() != loadedDataVersion)
-	B3D_TEST_ASSERT(table.GetShared() == loadedTable)
-	B3D_TEST_ASSERT(table->GetString("identifier", StringTable::kDefaultLanguage) == "old")
-
-	// A resource created in memory and saved by SaveAsSinglePackage() holds the data it saved
-	{
-		const HStringTable savedTable = StringTable::Create();
-		savedTable->SetString("identifier", StringTable::kDefaultLanguage, "saved");
-
-		B3D_TEST_ASSERT(resources.SaveAsSinglePackage(savedTable, folder, "single", ResourceSaveOptions()))
-
-		const Path singlePackagePath = Path::Combine(folder, String("single") + Package::kPackageExtension);
-		ScopeGuard unloadSinglePackage([&packageManager, &singlePackagePath]() { packageManager.UnloadPackage(singlePackagePath); });
-
-		// Loaded again from its file, the package holds no object for the table. A write lock doesn't load the package.
-		packageManager.UnloadPackage(singlePackagePath);
-		{
-			TUnique<PackageReadLock> readLock;
-			B3D_TEST_ASSERT(packageManager.AcquireReadLock(singlePackagePath, AcquirePackageReadLockOptions(), readLock) == AcquirePackageLockResult::Acquired)
-		}
-
-		TUnique<PackageWriteLock> writeLock;
-		packageManager.AcquireWriteLock(singlePackagePath, AcquirePackageWriteLockOptions(), writeLock);
-		B3D_TEST_ASSERT(writeLock != nullptr && writeLock->GetPackage() != nullptr)
-		if(writeLock == nullptr || writeLock->GetPackage() == nullptr)
-			return;
-
-		B3D_TEST_ASSERT(writeLock->GetPackage()->GetResource(savedTable.GetId()) == nullptr)
-
-		resources.UpdateResourcesFromPackage(writeLock);
-		B3D_TEST_ASSERT(savedTable->GetString("identifier", StringTable::kDefaultLanguage) == "saved")
-	}
-
-	// Changing an entry's streaming meta-data gives it a new version
+	// So does changing its streaming meta-data
 	{
 		const TShared<Package> package = CreatePackageWithStringTable("streaming", "value");
 		const TShared<const PackageResourceMetaData> previousMetaData = package->GetResourceMetaData(Path("table"));
@@ -6056,43 +5964,39 @@ void ImporterTestSuite::TestResourceConcurrentDestroyAndLoad()
 		B3D_TEST_ASSERT(loaded != nullptr && loaded.IsLoaded(false))
 		ResourceListenerManager::Instance().Update();
 
+		HResource reloaded;
 		SignalEvent destroyStarted;
-		SignalEvent allowDestroyToFinish;
+		SignalEvent loadStarted;
 		std::atomic<bool> loadReturned{ false };
+		std::thread loadThread([&]()
+		{
+			destroyStarted.Wait();
+			loadStarted.Signal();
+			reloaded = GetResources().Load(resId, syncNoInternalRef);
+			loadReturned.store(true, std::memory_order_release);
+		});
 
+		// Called by Destroy() below
+		bool didLoadStartDuringDestroy = false;
+		bool didLoadReturnDuringDestroy = false;
 		HEvent destroyedConn = GetResources().OnResourceDestroyed.Connect([&](const UUID& id)
 		{
 			if(id == resId)
 			{
 				destroyStarted.Signal();
-				allowDestroyToFinish.Wait();
+				didLoadStartDuringDestroy = loadStarted.WaitFor(std::chrono::seconds(10));
+				std::this_thread::sleep_for(std::chrono::milliseconds(20));
+				didLoadReturnDuringDestroy = loadReturned.load(std::memory_order_acquire);
 			}
 		});
 		ScopeGuard disconnectDestroyed([&]() { destroyedConn.Disconnect(); });
 
-		std::thread destroyThread([&]()
-		{
-			loaded.Destroy();
-		});
-
-		B3D_TEST_ASSERT(destroyStarted.WaitFor(std::chrono::seconds(10)))
-
-		HResource reloaded;
-		SignalEvent loadThreadStarted;
-		std::thread loadThread([&]()
-		{
-			loadThreadStarted.Signal();
-			reloaded = GetResources().Load(resId, syncNoInternalRef);
-			loadReturned.store(true, std::memory_order_release);
-		});
-
-		B3D_TEST_ASSERT(loadThreadStarted.WaitFor(std::chrono::seconds(10)))
-		std::this_thread::sleep_for(std::chrono::milliseconds(20));
-		B3D_TEST_ASSERT(!loadReturned.load(std::memory_order_acquire))
-
-		allowDestroyToFinish.Signal();
-		destroyThread.join();
+		loaded.Destroy();
+		destroyStarted.Signal(); // Lets the thread exit if the event wasn't raised
 		loadThread.join();
+
+		B3D_TEST_ASSERT(didLoadStartDuringDestroy)
+		B3D_TEST_ASSERT(!didLoadReturnDuringDestroy)
 
 		B3D_TEST_ASSERT(reloaded != nullptr && reloaded.IsLoaded(false))
 		B3D_TEST_ASSERT(!reloaded.GetShared()->IsDestroyed())
@@ -6124,9 +6028,59 @@ void ImporterTestSuite::TestResourceConcurrentDestroyAndLoad()
 	}
 }
 
-void ImporterTestSuite::TestUpdateHandleReleasesReplacedResourceOnMainThread()
+void ImporterTestSuite::TestResourceHandleReplaceResource()
 {
-	/** Records when and on which thread its native object was destroyed. */
+	Resources& resources = GetResources();
+
+	HStringTable table = StringTable::Create();
+	table->SetString("identifier", StringTable::kDefaultLanguage, "old");
+
+	const UUID tableId = table.GetId();
+
+	u32 modifiedEventCount = 0;
+	HEvent modifiedConnection = resources.OnResourceModified.Connect([&](const HResource& resource)
+	{
+		if(resource.GetId() != tableId)
+			return;
+
+		modifiedEventCount++;
+		B3D_TEST_ASSERT(B3DStaticResourceCast<StringTable>(resource)->GetString("identifier", StringTable::kDefaultLanguage) == "new")
+	});
+	ScopeGuard disconnectModified([&modifiedConnection]() { modifiedConnection.Disconnect(); });
+
+	const TShared<StringTable> replacementTable = CreateReplacementStringTable(table, "new");
+	{
+		const HStringTable otherHandle = table;
+		const WeakSPtr<StringTable> replacedObject = table.GetShared();
+
+		table.ReplaceResource(replacementTable);
+		B3D_TEST_ASSERT(table.GetShared() == replacementTable)
+		B3D_TEST_ASSERT(otherHandle.GetShared() == replacementTable)
+		B3D_TEST_ASSERT(table->GetHandle() == table)
+		B3D_TEST_ASSERT(replacedObject.expired())
+		B3D_TEST_ASSERT(modifiedEventCount == 1)
+	}
+
+	// Nothing to do
+	table.ReplaceResource(replacementTable);
+	B3D_TEST_ASSERT(table.GetShared() == replacementTable)
+	B3D_TEST_ASSERT(modifiedEventCount == 1)
+
+	// Not loaded
+	const TShared<StringTable> unusedTable = CreateReplacementStringTable(table, "unused");
+	table = nullptr;
+	B3D_TEST_ASSERT(!resources.IsLoaded(tableId))
+
+	const HResource unloadedTable = resources.GetOrCreateResourceHandle(tableId);
+	unloadedTable.ReplaceResource(unusedTable);
+	B3D_TEST_ASSERT(!unloadedTable.IsLoaded(false))
+	B3D_TEST_ASSERT(unusedTable.use_count() == 1)
+	B3D_TEST_ASSERT(modifiedEventCount == 1)
+}
+
+void ImporterTestSuite::TestReplacedResourceDetachesScriptObject()
+{
+	/** Records when and on which thread it's notified that its native object is destroyed. */
 	struct RecordingScriptObjectWrapper : IScriptObjectWrapper
 	{
 		using IScriptObjectWrapper::IScriptObjectWrapper;
@@ -6144,31 +6098,83 @@ void ImporterTestSuite::TestUpdateHandleReleasesReplacedResourceOnMainThread()
 	};
 
 	const HStringTable table = StringTable::Create();
+	table->SetString("identifier", StringTable::kDefaultLanguage, "old");
+
+	const WeakSPtr<StringTable> replacedObject = table.GetShared();
 	RecordingScriptObjectWrapper scriptObjectWrapper(table.Get());
 
-	const TShared<StringTable> replacementTable = StringTable::CreateShared();
-	replacementTable->SetId(table.GetId());
-
-	std::thread updateThread([&table, &replacementTable]()
+	// A worker uses the object while the main thread replaces it, and is the last to release it
+	SignalEvent isPinned;
+	SignalEvent allowRelease;
+	String pinnedValue;
+	std::thread pinThread([&]()
 	{
-		HResource handle = table;
-		GetResources().UpdateHandle(handle, replacementTable);
+		TShared<StringTable> pinnedTable = table.GetShared();
+		isPinned.Signal();
+
+		allowRelease.Wait();
+		pinnedValue = pinnedTable->GetString("identifier", StringTable::kDefaultLanguage);
+		pinnedTable = nullptr;
 	});
-	updateThread.join();
+	B3D_TEST_ASSERT(isPinned.WaitFor(std::chrono::seconds(10)))
 
-	B3D_TEST_ASSERT(table.GetShared() == replacementTable)
-	B3D_TEST_ASSERT(scriptObjectWrapper.DestroyCount == 0)
-
-	// The main thread runs the tasks posted to it, in order, while it waits
-	SignalEvent tasksCompleted;
-	GetApplication().GetMainThreadScheduler().Post(SchedulerTask([&tasksCompleted]() { tasksCompleted.Signal(); }));
-	tasksCompleted.Wait();
-
+	table.ReplaceResource(CreateReplacementStringTable(table, "new"));
+	B3D_TEST_ASSERT(table->GetString("identifier", StringTable::kDefaultLanguage) == "new")
+	B3D_TEST_ASSERT(table->GetScriptObjectWrapper() == nullptr)
 	B3D_TEST_ASSERT(scriptObjectWrapper.DestroyCount == 1)
 	B3D_TEST_ASSERT(scriptObjectWrapper.DestroyThreadId == GetApplication().GetMainThreadId())
+	B3D_TEST_ASSERT(scriptObjectWrapper.GetNativeObject() == nullptr)
+	B3D_TEST_ASSERT(!replacedObject.expired())
 
-	// Let go of the modified resource
-	ResourceListenerManager::Instance().Update();
+	allowRelease.Signal();
+	pinThread.join();
+
+	B3D_TEST_ASSERT(pinnedValue == "old")
+	B3D_TEST_ASSERT(replacedObject.expired())
+	B3D_TEST_ASSERT(scriptObjectWrapper.DestroyCount == 1)
+}
+
+void ImporterTestSuite::TestResourceHandleGetSharedDuringReplace()
+{
+	static constexpr u32 kReplaceCount = 5000;
+	static constexpr u32 kThreadCount = 2;
+
+	const HStringTable table = StringTable::Create();
+
+	std::atomic<bool> stopThreads{ false };
+	std::atomic<u32> invalidObjectCount{ 0 };
+	Vector<std::thread> threads;
+	for(u32 threadIndex = 0; threadIndex < kThreadCount; threadIndex++)
+	{
+		threads.push_back(std::thread([&]()
+		{
+			while(!stopThreads.load(std::memory_order_acquire))
+			{
+				const TShared<StringTable> pinnedTable = table.GetShared();
+				if(pinnedTable == nullptr || pinnedTable->IsDestroyed() || pinnedTable->GetId() != table.GetId())
+					invalidObjectCount++;
+			}
+		}));
+	}
+
+	Vector<WeakSPtr<StringTable>> replacedObjects;
+	replacedObjects.reserve(kReplaceCount);
+	for(u32 replaceIndex = 0; replaceIndex < kReplaceCount; replaceIndex++)
+	{
+		replacedObjects.push_back(table.GetShared());
+		table.ReplaceResource(CreateReplacementStringTable(table, "value"));
+	}
+
+	stopThreads.store(true, std::memory_order_release);
+	for(std::thread& thread : threads)
+		thread.join();
+
+	B3D_TEST_ASSERT(invalidObjectCount == 0)
+
+	// A reference counted on the wrong object would keep it alive, or destroy it too early
+	const u32 aliveObjectCount = (u32)std::count_if(replacedObjects.begin(), replacedObjects.end(), [](const WeakSPtr<StringTable>& object) { return !object.expired(); });
+	B3D_TEST_ASSERT(aliveObjectCount == 0)
+	B3D_TEST_ASSERT(table.GetShared().use_count() == 2)
 }
 
 bool ImporterTestSuite::CanOpenForWriting(const Path& path)

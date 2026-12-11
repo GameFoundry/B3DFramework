@@ -77,11 +77,6 @@ namespace b3d
 			bool DependenciesLoaded = false;
 			/** False until NotifyLoadCompleteAndGetEventHandle(), which a dependencies load holds back until all of its resources are loaded. */
 			bool LoadReported = true;
-			/**
-			 * PackageResourceMetaData::DataVersion of the saved data the resource's object holds. Empty if it wasn't loaded from a package, given
-			 * by one or saved by SaveAsSinglePackage().
-			 */
-			UUID DataVersion;
 		};
 
 		/** Kinds of in-progress loads. A resource has at most one of each kind in progress, shared by every Load() that needs it. */
@@ -105,7 +100,6 @@ namespace b3d
 			TUnique<PackageReadLock> PackageReadLock; /**< Resource loads only. */
 			TShared<Resource> DeserializedResource; /**< Resource loads only. Set once deserialized, until associated with ResourceHandle. */
 			TShared<const StreamingMetaData> StreamingMetaData; /**< Resource loads only. Of the resource's package entry, or null. */
-			UUID DataVersion; /**< Resource loads only. PackageResourceMetaData::DataVersion of the resource's package entry. */
 			Vector<HResource> StreamingDataResourceHandles; /**< Resource loads only. Released once assigned to the resource. */
 			Vector<HResource> DependencyResourceHandles; /**< Dependencies loads only. Each resource it depends on, at any level, added when the walk reaches it. */
 
@@ -211,12 +205,18 @@ namespace b3d
 		/**
 		 * Finds all resources that aren't being referenced outside of the resources system and unloads them.
 		 *
+		 * @note	Main thread only. See reason why in Resource::Destroy().
+		 *
 		 * @see		ReleaseInternalReference(const HResource&)
 		 */
 		B3D_SCRIPT_EXPORT()
 		void UnloadAllUnused();
 
-		/** Forces unload of all resources, whether they are being used or not. */
+		/**
+		 * Forces unload of all resources, whether they are being used or not.
+		 *
+		 * @note	Main thread only. See reason why in Resource::Destroy().
+		 */
 		B3D_SCRIPT_EXPORT()
 		void UnloadAll();
 
@@ -224,7 +224,7 @@ namespace b3d
 		 * Saves a resource into its own package. The package will be created in @p folder, with @p name as the package name. There will
 		 * be a single resource in the package, also named @p name. A resource that implements IStreamable also gets its StreamingData
 		 * stored in the package, as its subresources, keeping the IDs of those listed by the package it was loaded from (see
-		 * IStreamable::CreateStreamingData()).
+		 * IStreamable::CreateStreamingData()). Can be called on any thread.
 		 *
 		 * @param	resource		Resource to save.
 		 * @param	folder			Absolute path to a folder in which to create the package.
@@ -276,7 +276,7 @@ namespace b3d
 		/**
 		 * Called when the internal resource the handle is pointing to has changed.
 		 *
-		 * @note	It is undefined from which thread this will get called from.
+		 * @note	Always called on the main thread, see StrongResourceHandle::ReplaceResource().
 		 */
 		B3D_SCRIPT_EXPORT()
 		Event<void(B3D_NO_RREF const HResource&)> OnResourceModified;
@@ -302,15 +302,6 @@ namespace b3d
 
 		/** Returns an existing handle for the specified UUID if one exists, or creates a new one. */
 		HResource GetOrCreateResourceHandle(const UUID& resourceId);
-
-		/**
-		 * Gives the resources loaded by the resource system the objects set on the package locked by the provided write lock, then unloads every
-		 * resource from the package. A loaded resource whose entry holds no object keeps its own, as the entry's data in the file didn't change.
-		 */
-		void UpdateResourcesFromPackage(const TUnique<PackageWriteLock>& packageWriteLock);
-
-		/** Updates an existing resource handle with a new resource. Caller must ensure that new resource type matches the original resource type. */
-		void UpdateHandle(HResource& handle, const TShared<Resource>& resource);
 
 		/** Triggered when the last resource handle for a particular resource goes out of scope. */
 		void DestroyHandleData(ResourceHandleData& handleData);

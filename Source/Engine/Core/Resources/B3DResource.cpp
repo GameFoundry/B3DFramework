@@ -15,12 +15,18 @@ Resource::Resource(bool createRenderProxy, const String& name)
 
 void Resource::Destroy()
 {
-	IScriptObjectWrapper* const scriptObjectWrapper = GetScriptObjectWrapper();
-	if(scriptObjectWrapper != nullptr)
-		scriptObjectWrapper->NotifyNativeObjectDestroyed();
-
-	ClearAssociatedScriptObjectWrapper();
+	DetachScriptObject();
 	CoreObject::Destroy();
+}
+
+void Resource::DetachScriptObject()
+{
+	IScriptObjectWrapper* const scriptObjectWrapper = GetScriptObjectWrapper();
+	if(scriptObjectWrapper == nullptr)
+		return;
+
+	scriptObjectWrapper->NotifyNativeObjectDestroyed();
+	ClearAssociatedScriptObjectWrapper();
 }
 
 void Resource::GetResourceDependencies(FrameVector<HResource>& dependencies) const

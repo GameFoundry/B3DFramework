@@ -80,6 +80,15 @@ void ResourceHandle::BlockUntilLoaded(bool waitForDependencies) const
 
 void ResourceHandle::Destroy() const
 {
+	// Explicit destroy is only safe from the main thread because:
+	// - Script objects can only safely be destroyed from the main thread
+	// - We don't require TResourceHandle pinning on the main thread, so we can't know if something is currently using it
+	//
+	// Neither of those is an issue if the resource is destroyed due to handle going out of scope, because we know then nothing is using it.
+	// (Script objects in particular are guaranteed to hold a handle on the main thread, so they will be destroyed before the resource is destroyed.)
+	if(!EnsureMainThread())
+		return;
+
 	if(mData == nullptr || !mData->IsCreated)
 		return;
 
@@ -125,6 +134,31 @@ RTTIType* WeakResourceHandle::GetRttiStatic()
 RTTIType* WeakResourceHandle::GetRtti() const
 {
 	return GetRttiStatic();
+}
+
+void StrongResourceHandle::ReplaceResource(const TShared<Resource>& resource) const
+{
+	if(!EnsureMainThread() || !B3D_ENSURE(resource != nullptr && resource->GetId() == GetId()))
+		return;
+
+	const TShared<Resource> replacedResource = mData->GetResource();
+	if(replacedResource == nullptr || replacedResource == resource)
+		return;
+
+	const HResource handle(mData);
+	resource->SetHandle(handle.GetWeak());
+	mData->SetResource(resource);
+
+	// Detach the script object while we know we're on the main thread, otherwise some random thread may do it when the replaced resource 
+	// goes out of scope, and script objects don't support that.
+	replacedResource->DetachScriptObject();
+
+	// A resource whose dependencies are still loading is reported once they are loaded
+	if(!IsLoaded(false))
+		return;
+
+	GetResources().OnResourceModified(handle);
+	ResourceListenerManager::Instance().NotifyListeners(GetId());
 }
 
 RTTIType* StrongResourceHandle::GetRttiStatic()

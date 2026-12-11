@@ -107,12 +107,8 @@ namespace b3d
 		 * returns the same object.
 		 */
 		void TestSaveAsSinglePackageKeepsNoObjects();
-		/**
-		 * Verifies Resources::UpdateResourcesFromPackage() leaves a loaded resource as it is when the package holds no object for it, and fails
-		 * an ensure if the entry's data changed, but not for a resource Resources::SaveAsSinglePackage() saved. Also verifies when a package
-		 * entry gets a new data version.
-		 */
-		void TestUpdateResourcesFromPackageChecksDataVersion();
+		/** Verifies a package entry keeps its data version when a save copies its data, and gets a new one when its object or streaming meta-data changes. */
+		void TestPackageDataVersion();
 		/** Verifies StreamingData::AddToPackages() stores a texture's StreamingData under their names in a folder of another package, from which the texture loads its pixels. */
 		void TestStreamingDataAddToOtherPackage();
 		/** Verifies the mip tail and mip level range helpers of PixelUtility. */
@@ -129,8 +125,15 @@ namespace b3d
 		void TestResourceHandleWeakRefAfterStrongUnload();
 		/** Verifies concurrent Destroy and Load for the same resource UUID are serialized without races or returning a destroyed object. */
 		void TestResourceConcurrentDestroyAndLoad();
-		/** Verifies Resources::UpdateHandle() called on a worker thread releases the replaced resource, and its script object, on the main thread. */
-		void TestUpdateHandleReleasesReplacedResourceOnMainThread();
+		/**
+		 * Verifies StrongResourceHandle::ReplaceResource() gives all handles the new object and raises the modified event once, and does nothing
+		 * for an object the handles already have or a resource that isn't loaded.
+		 */
+		void TestResourceHandleReplaceResource();
+		/** Verifies a replaced resource loses its script object when it's replaced, so a thread that still uses the resource can release it. */
+		void TestReplacedResourceDetachesScriptObject();
+		/** Verifies other threads can call TResourceHandle::GetShared() while the main thread replaces the resource. */
+		void TestResourceHandleGetSharedDuringReplace();
 
 		/** Checks if a file can be opened for writing, which requires nothing else to have it open. */
 		bool CanOpenForWriting(const Path& path);

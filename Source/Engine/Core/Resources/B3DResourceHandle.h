@@ -75,7 +75,7 @@ namespace b3d
 		/** Returns the resource. Can be called on any thread, also while the main thread replaces the resource. */
 		TShared<Resource> GetResource() const { return std::atomic_load(&Object); }
 
-		/** Assigns the resource. Once the handle is loaded only the main thread may call this, except for StreamingData. */
+		/** Assigns the resource. Once the handle is loaded only the main thread may assign another resource. */
 		void SetResource(TShared<Resource> resource) { std::atomic_store(&Object, std::move(resource)); }
 
 		/**	Destroys the resource the handle is pointing to. */
@@ -97,10 +97,11 @@ namespace b3d
 	 *    the engine. The handle will be made valid as soon as the resource is loaded.
 	 *	- Handles can be serialized and deserialized, therefore saving/restoring references to their original resource.
 	 *
-	 * Note that main thread is allowed to replace the resource a handle is pointing to. This means you need to be careful how you
-	 * access the handle on other threads. The handle is always updated on the main thread, at a fixed point in time, so main thread
-	 * access is always safe. On other threads you must first call TResourceHandle::GetShared() to get a shared pointer to the resource, 
-	 * and then use that pointer - never access the resource directly through the handle.
+	 * Note that the resource handle can replace the resource it is pointing to. It is therefore best practice to pin the resource via 
+	 * GetShared() and reference the resource through the shared pointer, otherwise you risk the resource being replaced while you 
+	 * are using it. It is critical to pin the resource in two situations:
+	 *  - Access on worker threads. The main thread may replace the resource at any time, so you must pin it before using it on a worker thread.
+	 *  - When yielding the fiber on the main thread. By the time the fiber is resumed the resource may have been replaced.
 	 */
 	class B3D_EXPORT ResourceHandle : public IReflectable
 	{
@@ -124,7 +125,7 @@ namespace b3d
 		 */
 		void BlockUntilLoaded(bool waitForDependencies = true) const;
 
-		/** Forces the resource to be unloaded and destroyed, regardless of reference count. */
+		/** Forces the resource to be unloaded and destroyed, regardless of reference count. Main thread only. */
 		void Destroy() const;
 
 		/**
@@ -322,6 +323,13 @@ namespace b3d
 			return *this;
 		}
 
+		/**
+		 * Makes every handle to this resource point to another object with the same ID, and notifies resource listeners. Does nothing if the
+		 * resource isn't loaded, or if the handles already point to that object. Pointers and references retrieved from the handles before
+		 * the call are no longer valid after it. Main thread only.
+		 */
+		void ReplaceResource(const TShared<Resource>& resource) const;
+
 	protected:
 		void IncrementReferenceCount() const { IncrementStrongReferenceCount(); }
 		void DecrementReferenceCount() const { DecrementStrongReferenceCount(); }
@@ -488,6 +496,7 @@ namespace b3d
 
 	protected:
 		friend Resources;
+		friend StrongResourceHandle;
 
 		template <class ResourceTypeOther, bool IsWeakHandleOther>
 		friend class TResourceHandle;

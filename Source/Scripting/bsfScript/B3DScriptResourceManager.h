@@ -49,7 +49,7 @@ namespace b3d
 		void NotifyScriptRRefScriptObjectDestroyed(ScriptRRefBase* scriptRRef);
 
 	private:
-		/**	Triggered when the native resource has been unloaded and therefore destroyed. */
+		/**	Triggered when the native resource has been unloaded and therefore destroyed. Can be called on any thread. */
 		void OnResourceDestroyed(const UUID& UUID);
 
 		/**
@@ -59,6 +59,7 @@ namespace b3d
 		void ClearRRefs();
 
 		UnorderedMap<::MonoClass*, UnorderedMap<UUID, ScriptRRefBase*>> mScriptRRefsPerType;
+		Mutex mScriptRRefsMutex; /**< Guards mScriptRRefsPerType. */
 
 		HEvent mResourceDestroyedConn;
 		HEvent mOnWillUnloadAssembliesConnection;
