@@ -66,6 +66,9 @@ namespace b3d
 		ecs::Entity CurrentSceneObjectEntity = ecs::kNullEntity; /** Current scene object ECS entity for component deserialization. Set by SceneObjectRTTI, read by ComponentRTTI. */
 		UnorderedMap<UUID, UUID> GameObjectIdRemapping; /**< If provided, game object IDs will be remapped to provided values. */
 
+		/** Where the bytes of the last encoded StreamingData were written. Set by StreamingData, for Package::Save(). */
+		TOptional<RTTIEncodedField> EncodedStreamingData;
+
 		static RTTIType* GetRttiStatic();
 		RTTIType* GetRtti() const;
 	};

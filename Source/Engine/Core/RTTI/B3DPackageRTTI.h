@@ -108,6 +108,7 @@ namespace b3d
 			B3D_RTTI_MEMBER(mPackageMetaData, 2)
 			B3D_RTTI_GENERATED_MEMBER_CONTAINER(mResourceMetaData, 3)
 			B3D_RTTI_MEMBER(mMetaDataPaddingByteCount, 4)
+			B3D_RTTI_MEMBER(mVersion, 5)
 		B3D_RTTI_END_MEMBERS
 
 	public:

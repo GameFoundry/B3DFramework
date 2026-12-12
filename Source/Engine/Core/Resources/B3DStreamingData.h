@@ -25,6 +25,9 @@ namespace b3d
 		/** Returns the bytes. */
 		const TShared<MemoryDataStream>& GetData() const { return mData; }
 
+		/** Returns the alignment in a package file of streaming data with @p byteCount bytes. */
+		static u32 GetAlignment(u32 byteCount);
+
 		/**
 		 * Stores the StreamingData of a resource (see IStreamable::CreateStreamingData()): sets the meta-data that lists them on the resource's
 		 * entry in @p resourcePackage (see Package::SetStreamingMetaData()), and adds each StreamingData to @p streamingDataPackage as a

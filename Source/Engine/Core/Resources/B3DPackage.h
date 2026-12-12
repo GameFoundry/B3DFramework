@@ -225,6 +225,30 @@ namespace b3d
 	};
 
 	/**
+	 * Versions of the package file format. They cover the parts of the file that aren't serialized through RTTI: the resource headers, and how the file is
+	 * laid out. RTTI handles changes to the Package object and the resources.
+	 */
+	enum class PackageVersion : u32
+	{
+		Initial = 0, /**< Packages saved before they stored a version. */
+		StreamingDataLocation = 1, /**< Resource headers store where the bytes of StreamingData are. */
+
+		Latest = StreamingDataLocation /**< Version Package::Save() writes. */
+	};
+
+	/** Where the bytes of a StreamingData are stored. See Package::TryGetStreamingDataLocation(). */
+	struct StreamingDataLocation
+	{
+		StreamingDataLocation(Path filePath, u64 offset, u32 byteCount)
+			: FilePath(std::move(filePath)), Offset(offset), ByteCount(byteCount)
+		{ }
+
+		Path FilePath; /**< Package file. */
+		u64 Offset; /**< Offset of the first byte from the start of the file. */
+		u32 ByteCount; /**< Number of bytes. */
+	};
+
+	/**
 	 * Contains Resources in a virtual file system, along with their associated meta-data. Provides mechanisms to easily (de)serialize the package
 	 * and load the individual resources within independently.
 	 *
@@ -241,6 +265,8 @@ namespace b3d
 
 			u64 OffsetInDataStream = 0; /**< Offset in bytes at which the resource data starts in the serialized data stream. */
 			u64 SizeInDataStream = 0; /**< Size of the resource data in the serialized data stream, in bytes. */
+			u32 StreamingDataOffset = 0; /**< Offset of a StreamingData's bytes from OffsetInDataStream, in bytes. 0 if the resource isn't StreamingData, or its bytes have no known location. */
+			u32 StreamingDataByteCount = 0; /**< Number of those bytes. */
 
 			PackageResourceLoadState LoadState = PackageResourceLoadState::Unloaded; /**< Load state of the resource. */
 			std::atomic<float> LoadProgress { 0 }; /**< State of resource load, in case resource loading is in progress. */
@@ -442,6 +468,15 @@ namespace b3d
 		 */
 		u64 GetResourceSizeInDataStream(const UUID& id) const;
 
+		/**
+		 * Returns where the package's file stores the bytes of the StreamingData with the specified ID, without loading it. The location is valid while the
+		 * caller holds a read lock on the package (see PackageManager::AcquireReadLock()), as saving or moving the package changes it.
+		 *
+		 * @param	id	ID of the StreamingData.
+		 * @return		Location, or no value if the package has no such StreamingData, or if it changed or was added since the package was last saved.
+		 */
+		TOptional<StreamingDataLocation> TryGetStreamingDataLocation(const UUID& id) const;
+
 		/** @} */
 
 		/**
@@ -560,6 +595,7 @@ namespace b3d
 
 		String mName;
 		UUID mId;
+		PackageVersion mVersion = PackageVersion::Initial; /**< Version of the package's file. Set by Save(). */
 		Path mAssociatedPackageFilePath; /**< Path to the file in which the package data has been saved. Empty if package hasn't been saved yet. */
 		TShared<PackageMetaData> mPackageMetaData;
 		bool mResourceListChanged = false; /**< True if resources were added or removed since the package was last saved or loaded. Only a full save can store such a change. */

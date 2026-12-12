@@ -16,13 +16,38 @@
 
 using namespace b3d;
 
-/** Resource header serialized within the serialized package, letting us know where in the serialized data stream to find the resource data. */
+/** Resource header in packages with PackageVersion::Initial. */
+struct SerializedResourceHeaderV0
+{
+	UUID Id = UUID::kEmpty;
+	u64 OffsetInDataStream = 0;
+	u64 SizeInDataStream = 0;
+};
+
+/** Resource header in packages with PackageVersion::Latest, letting us know where in the serialized data stream to find the resource data. */
 struct SerializedResourceHeader
 {
+	SerializedResourceHeader() = default;
+	SerializedResourceHeader(const SerializedResourceHeaderV0& header)
+		: Id(header.Id), OffsetInDataStream(header.OffsetInDataStream), SizeInDataStream(header.SizeInDataStream)
+	{ }
+
 	UUID Id = UUID::kEmpty;
 	u64 OffsetInDataStream = 0; /**< Offset at which the resource begins in the data stream (in bytes). */
 	u64 SizeInDataStream = 0; /**< Size of the resources when serialized to the data stream (in bytes). */
+	u32 StreamingDataOffset = 0; /**< Offset of a StreamingData's bytes from OffsetInDataStream (in bytes). 0 if the resource isn't StreamingData. */
+	u32 StreamingDataByteCount = 0; /**< Number of those bytes. */
 };
+
+/** Reads resource headers stored as @p HeaderType, and converts them to the latest version. */
+template<class HeaderType>
+static Vector<SerializedResourceHeader> ReadResourceHeaders(const DataStream& stream, u32 resourceCount)
+{
+	Vector<HeaderType> storedHeaders(resourceCount);
+	stream.Read(storedHeaders.data(), storedHeaders.size() * sizeof(HeaderType));
+
+	return Vector<SerializedResourceHeader>(storedHeaders.begin(), storedHeaders.end());
+}
 
 RTTIType* PackageResourceMetaData::GetRttiStatic()
 {
@@ -918,6 +943,22 @@ u64 Package::GetResourceSizeInDataStream(const UUID& id) const
 	return resourceInformation ? resourceInformation->SizeInDataStream : 0;
 }
 
+TOptional<StreamingDataLocation> Package::TryGetStreamingDataLocation(const UUID& id) const
+{
+	Lock lock(mMetaDataMutex);
+
+	// Data changed since the last save isn't in the file yet
+	const ResourceInformation* const resourceInformation = GetResourceInformation(id, false);
+	if(resourceInformation == nullptr || resourceInformation->StreamingDataOffset == 0 || resourceInformation->IsLoadedResourceDirty)
+		return {};
+
+	Lock pathLock(mPathMutex);
+	if(mAssociatedPackageFilePath.IsEmpty())
+		return {};
+
+	return StreamingDataLocation(mAssociatedPackageFilePath, resourceInformation->OffsetInDataStream + resourceInformation->StreamingDataOffset, resourceInformation->StreamingDataByteCount);
+}
+
 TShared<Resource> Package::LoadAndDeserializeResource(const UUID& id, u64 offsetInStream, u64 sizeInStream, CompressionType compressionType, std::atomic<float>& outProgress) const
 {
 	Path packagePath;
@@ -1051,7 +1092,7 @@ TResult<Vector<PackageResourceChange>> Package::Save(const TShared<DataStream>& 
 
 	// Package structure:
 	// 1. Meta data
-	// 2. Per-resource headers (uuid, offset, size)
+	// 2. Per-resource headers (uuid, offset, size, location of StreamingData bytes)
 	// 3. Per-resource data
 
 	const u32 resourceCount = (u32)mResourceInformationByUUID.size();
@@ -1098,14 +1139,18 @@ TResult<Vector<PackageResourceChange>> Package::Save(const TShared<DataStream>& 
 	const u64 previousMetaDataPaddingByteCount = mMetaDataPaddingByteCount;
 	mMetaDataPaddingByteCount = options.MetaDataPaddingByteCount;
 
+	const PackageVersion previousVersion = mVersion;
+	mVersion = PackageVersion::Latest;
+
 	// The package must remain able to read from its existing file if the save fails
-	const auto fnAbortSave = [this, &previousMetaDataPerResource, previousMetaDataPaddingByteCount](const char* errorMessage)
+	const auto fnAbortSave = [this, &previousMetaDataPerResource, previousMetaDataPaddingByteCount, previousVersion](const char* errorMessage)
 	{
 		u32 metaDataIndex = 0;
 		for (auto& entry : mResourceInformationByUUID)
 			entry.second->MetaData = previousMetaDataPerResource[metaDataIndex++];
 
 		mMetaDataPaddingByteCount = previousMetaDataPaddingByteCount;
+		mVersion = previousVersion;
 
 		return SaveResult::Fail(errorMessage);
 	};
@@ -1143,7 +1188,7 @@ TResult<Vector<PackageResourceChange>> Package::Save(const TShared<DataStream>& 
 		else if (serializeFromObjectPerResource[resourceIndex])
 		{
 			// A streamable resource serializes without its bulk data: its StreamingData hold it, as entries of their own
-			RTTIOperationContext encodeContext;
+			RTTIOperationEngineContext encodeContext;
 			if(loadedResource->AsInterface<IStreamable>() != nullptr)
 			{
 				encodeContext.Flags = SerializationFlag::StreamingData;
@@ -1171,6 +1216,14 @@ TResult<Vector<PackageResourceChange>> Package::Save(const TShared<DataStream>& 
 			{
 				encoded = serializer.Encode(loadedResource.get(), stream, encodeContext);
 				resourceHeaders[resourceIndex].SizeInDataStream = stream->Tell() - resourceHeaders[resourceIndex].OffsetInDataStream;
+
+				// Encoded straight into the package's stream, so the reported position is where the bytes are in it
+				if(encoded && encodeContext.EncodedStreamingData.has_value())
+				{
+					const RTTIEncodedField& encodedStreamingData = *encodeContext.EncodedStreamingData;
+					resourceHeaders[resourceIndex].StreamingDataOffset = (u32)(encodedStreamingData.BitOffset / 8 - resourceHeaders[resourceIndex].OffsetInDataStream);
+					resourceHeaders[resourceIndex].StreamingDataByteCount = (u32)(encodedStreamingData.BitCount / 8);
+				}
 			}
 
 			if(!encoded)
@@ -1190,6 +1243,19 @@ TResult<Vector<PackageResourceChange>> Package::Save(const TShared<DataStream>& 
 			{
 				if (previousCompressionType == compressionType)
 				{
+					// Moves the bytes of StreamingData by a multiple of their alignment, so they stay aligned. The gap is always smaller than the alignment,
+					// and the wrap-around of the subtraction doesn't change the result, as the alignment is a power of two.
+					if(entry.second->StreamingDataOffset != 0)
+					{
+						const u64 alignment = StreamingData::GetAlignment(entry.second->StreamingDataByteCount);
+						const u64 gapByteCount = (entry.second->OffsetInDataStream - stream->Tell()) % alignment;
+						stream->Skip(gapByteCount);
+
+						resourceHeaders[resourceIndex].OffsetInDataStream = stream->Tell();
+						resourceHeaders[resourceIndex].StreamingDataOffset = entry.second->StreamingDataOffset;
+						resourceHeaders[resourceIndex].StreamingDataByteCount = entry.second->StreamingDataByteCount;
+					}
+
 					existingPackageFileStream->Seek(entry.second->OffsetInDataStream);
 
 					static constexpr u32 kBufferSize = 32768;
@@ -1265,6 +1331,8 @@ TResult<Vector<PackageResourceChange>> Package::Save(const TShared<DataStream>& 
 	{
 		entry.second->OffsetInDataStream = resourceHeaders[resourceIndex].OffsetInDataStream;
 		entry.second->SizeInDataStream = resourceHeaders[resourceIndex].SizeInDataStream;
+		entry.second->StreamingDataOffset = resourceHeaders[resourceIndex].StreamingDataOffset;
+		entry.second->StreamingDataByteCount = resourceHeaders[resourceIndex].StreamingDataByteCount;
 		entry.second->IsLoadedResourceDirty = false;
 
 		resourceIndex++;
@@ -1296,6 +1364,7 @@ TShared<Package> Package::Clone() const
 	Lock lock(mMetaDataMutex);
 
 	TShared<Package> output = Create(mName, mId);
+	output->mVersion = mVersion;
 	{
 		Lock pathLock(mPathMutex);
 		output->mAssociatedPackageFilePath = mAssociatedPackageFilePath;
@@ -1316,6 +1385,8 @@ TShared<Package> Package::Clone() const
 		resourceInformationClone->LoadProgress.store(resourceInformation->LoadProgress.load());
 		resourceInformationClone->OffsetInDataStream = resourceInformation->OffsetInDataStream;
 		resourceInformationClone->SizeInDataStream = resourceInformation->SizeInDataStream;
+		resourceInformationClone->StreamingDataOffset = resourceInformation->StreamingDataOffset;
+		resourceInformationClone->StreamingDataByteCount = resourceInformation->StreamingDataByteCount;
 		resourceInformationClone->LoadedResource = resourceInformation->LoadedResource;
 		resourceInformationClone->IsLoadedResourceDirty = resourceInformation->IsLoadedResourceDirty;
 
@@ -1387,8 +1458,19 @@ TShared<Package> Package::Load(const TShared<DataStream>& stream)
 	package->mSerializedMetaDataEnd = stream->Tell();
 	const u32 resourceCount = (u32)package->mResourceInformationByUUID.size();
 
-	Vector<SerializedResourceHeader> headers(resourceCount);
-	stream->Read(headers.data(), headers.size() * sizeof(SerializedResourceHeader));
+	Vector<SerializedResourceHeader> headers;
+	switch(package->mVersion)
+	{
+	case PackageVersion::Initial:
+		headers = ReadResourceHeaders<SerializedResourceHeaderV0>(*stream, resourceCount);
+		break;
+	case PackageVersion::StreamingDataLocation:
+		headers = ReadResourceHeaders<SerializedResourceHeader>(*stream, resourceCount);
+		break;
+	default:
+		B3D_LOG(Error, LogResources, "Cannot load package {0}. Its version ({1}) is newer than the latest supported version ({2}).", package->mName, (u32)package->mVersion, (u32)PackageVersion::Latest);
+		return nullptr;
+	}
 
 	for (const auto& entry : headers)
 	{
@@ -1398,6 +1480,8 @@ TShared<Package> Package::Load(const TShared<DataStream>& stream)
 		ResourceInformation* resourceInformation = found->second.get();
 		resourceInformation->OffsetInDataStream = entry.OffsetInDataStream;
 		resourceInformation->SizeInDataStream = entry.SizeInDataStream;
+		resourceInformation->StreamingDataOffset = entry.StreamingDataOffset;
+		resourceInformation->StreamingDataByteCount = entry.StreamingDataByteCount;
 	}
 
 	return package;

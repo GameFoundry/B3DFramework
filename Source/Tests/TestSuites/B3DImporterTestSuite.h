@@ -113,6 +113,18 @@ namespace b3d
 		void TestPackageDataVersion();
 		/** Verifies StreamingData::AddToPackages() stores a texture's StreamingData under their names in a folder of another package, from which the texture loads its pixels. */
 		void TestStreamingDataAddToOtherPackage();
+		/**
+		 * Verifies a package saved before it stored a version loads as the initial version, keeps it after a failed save or a meta-data save, and gets the
+		 * latest version when saved. A package with a newer version doesn't load.
+		 */
+		void TestPackageVersion();
+		/**
+		 * Verifies a package reports where its file stores the bytes of its StreamingData, aligned, after a save, after its file moves and after it loads again,
+		 * and reports nothing for other resources and for StreamingData changed or added since the last save.
+		 */
+		void TestStreamingDataLocation();
+		/** Verifies StreamingData copied by 100 saves that move them stay aligned at their locations, with a gap in front smaller than their alignment. */
+		void TestStreamingDataLocationAfterRepeatedSaves();
 		/** Verifies the mip tail and mip level range helpers of PixelUtility. */
 		void TestPixelUtilityMipTail();
 		/** Verifies a load with dependencies completes when a dependency doesn't exist. */

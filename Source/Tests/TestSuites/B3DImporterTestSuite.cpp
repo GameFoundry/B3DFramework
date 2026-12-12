@@ -1401,6 +1401,91 @@ namespace
 		std::sort(fileNames.begin(), fileNames.end());
 		return fileNames;
 	}
+
+	/** Returns the version of a package's file format. Read through the package's RTTI type, as the package doesn't expose it. */
+	PackageVersion GetPackageVersion(Package& package)
+	{
+		RTTIType* const rtti = Package::GetRttiStatic();
+		auto* const versionField = static_cast<RTTIIteratorField*>(rtti->FindField("mVersion"));
+
+		FrameAllocatorScope frameAllocatorScope;
+		FrameAllocator& frameAllocator = GetFrameAllocator();
+
+		const TShared<IRTTIIterator> iterator = versionField->GetIterator(rtti, &package, frameAllocator);
+		return *static_cast<const PackageVersion*>(versionField->GetIteratorValue(rtti, &package, frameAllocator, *iterator));
+	}
+
+	/** Sets the version of a package's file format. Set through the package's RTTI type, as the package doesn't expose it. */
+	void SetPackageVersion(Package& package, PackageVersion version)
+	{
+		RTTIType* const rtti = Package::GetRttiStatic();
+		auto* const versionField = static_cast<RTTIIteratorField*>(rtti->FindField("mVersion"));
+
+		FrameAllocatorScope frameAllocatorScope;
+		FrameAllocator& frameAllocator = GetFrameAllocator();
+
+		const TShared<IRTTIIterator> iterator = versionField->GetIterator(rtti, &package, frameAllocator);
+		versionField->SetIteratorValue(rtti, &package, frameAllocator, *iterator, &version);
+	}
+
+	/** Saves @p package to a new file at @p path, and associates the file with it. Returns true if the save succeeded. */
+	bool SavePackageToFile(Package& package, const Path& path, const SavePackageOptions& options)
+	{
+		const TShared<DataStream> stream = FileSystem::CreateAndOpenFile(path);
+		if(stream == nullptr)
+			return false;
+
+		const bool isSaved = package.Save(stream, options).IsSuccessful();
+		stream->Close();
+
+		if(isSaved)
+			package.AssociateFileWithPackage(path);
+
+		return isSaved;
+	}
+
+	/** Creates @p byteCount bytes, which differ for each @p seed. */
+	TShared<MemoryDataStream> CreateStreamingDataTestBytes(u32 byteCount, u8 seed)
+	{
+		const TShared<MemoryDataStream> bytes = B3DMakeShared<MemoryDataStream>(byteCount);
+		for(u32 byteIndex = 0; byteIndex < byteCount; ++byteIndex)
+			bytes->Data()[byteIndex] = (u8)(seed + byteIndex * 7);
+
+		return bytes;
+	}
+
+	/**
+	 * Checks @p package reports a location in the file at @p expectedFilePath for each of @p streamingData, aligned, and holding the bytes of the part
+	 * at the same index of @p parts.
+	 */
+	void CheckStreamingDataLocations(TestSuite& testSuite, const Package& package, const Path& expectedFilePath, const Vector<TShared<StreamingData>>& streamingData,
+		const Vector<TShared<MemoryDataStream>>& parts)
+	{
+		const TShared<DataStream> fileStream = FileSystem::OpenFile(expectedFilePath);
+		B3D_TEST_ASSERT_EXTERNAL(testSuite, fileStream != nullptr)
+		if(fileStream == nullptr)
+			return;
+
+		for(u32 streamingDataIndex = 0; streamingDataIndex < (u32)streamingData.size() && streamingDataIndex < (u32)parts.size(); ++streamingDataIndex)
+		{
+			const TOptional<StreamingDataLocation> location = package.TryGetStreamingDataLocation(streamingData[streamingDataIndex]->GetId());
+			B3D_TEST_ASSERT_EXTERNAL(testSuite, location.has_value())
+			if(!location.has_value())
+				continue;
+
+			MemoryDataStream& part = *parts[streamingDataIndex];
+			B3D_TEST_ASSERT_EXTERNAL(testSuite, location->FilePath == expectedFilePath)
+			B3D_TEST_ASSERT_EXTERNAL(testSuite, location->ByteCount == part.Size())
+			B3D_TEST_ASSERT_EXTERNAL(testSuite, location->Offset % StreamingData::GetAlignment(location->ByteCount) == 0)
+
+			Vector<u8> bytes(location->ByteCount);
+			fileStream->Seek(location->Offset);
+			const bool isRead = fileStream->Read(bytes.data(), bytes.size()) == bytes.size();
+			B3D_TEST_ASSERT_EXTERNAL(testSuite, isRead && location->ByteCount == part.Size() && memcmp(bytes.data(), part.Data(), bytes.size()) == 0)
+		}
+
+		fileStream->Close();
+	}
 } // anonymous namespace
 
 ImporterTestSuite::ImporterTestSuite()
@@ -1457,6 +1542,9 @@ ImporterTestSuite::ImporterTestSuite()
 	B3D_ADD_TEST(ImporterTestSuite::TestSaveAsSinglePackageKeepsNoObjects)
 	B3D_ADD_TEST(ImporterTestSuite::TestPackageDataVersion)
 	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataAddToOtherPackage)
+	B3D_ADD_TEST(ImporterTestSuite::TestPackageVersion)
+	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataLocation)
+	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataLocationAfterRepeatedSaves)
 	B3D_ADD_TEST(ImporterTestSuite::TestPixelUtilityMipTail)
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceLoadMissingDependency)
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceLoadNoDoubleDeserialization)
@@ -5095,6 +5183,282 @@ void ImporterTestSuite::TestStreamingDataAddToOtherPackage()
 	B3D_TEST_ASSERT(loadedTexture != nullptr)
 	if(loadedTexture != nullptr)
 		CheckTextureHoldsPixels(*this, *loadedTexture, writtenPixels);
+}
+
+void ImporterTestSuite::TestPackageVersion()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-package-version-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const Path packagePath = Path::Combine(folder, String("streamable") + Package::kPackageExtension);
+	const Path savedPackagePath = Path::Combine(folder, String("saved") + Package::kPackageExtension);
+	{
+		const TShared<DataStream> stream = FileSystem::CreateAndOpenFile(packagePath);
+		stream->Write(kPackageWithoutDataBlockPadding, sizeof(kPackageWithoutDataBlockPadding));
+		stream->Close();
+	}
+
+	// Checks the package's file loads with @p expectedVersion, and its resources and StreamingData deserialize from the file. Returns the loaded package.
+	const auto fnTestPackage = [this](const Path& path, PackageVersion expectedVersion)
+	{
+		const TShared<Package> package = Package::Load(path);
+		B3D_TEST_ASSERT(package != nullptr)
+		if(package == nullptr)
+			return package;
+
+		B3D_TEST_ASSERT(GetPackageVersion(*package) == expectedVersion)
+
+		const Vector<Vector<u8>> expectedParts = { { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }, { 11, 12, 13 } };
+		u32 streamingDataCount = 0;
+		for(const UUID& id : package->CreateResourceIdList())
+		{
+			const TShared<Resource> resource = package->DeserializeResource(id);
+			B3D_TEST_ASSERT(resource != nullptr)
+
+			// Saved before StreamingData had a location, and copied unchanged since
+			const TShared<StreamingData> streamingData = B3DRTTICast<StreamingData>(resource);
+			if(streamingData == nullptr)
+				continue;
+
+			B3D_TEST_ASSERT(!package->TryGetStreamingDataLocation(id).has_value())
+
+			const TShared<MemoryDataStream>& data = streamingData->GetData();
+			const Vector<u8> bytes = data != nullptr ? Vector<u8>(data->Data(), data->Data() + data->Size()) : Vector<u8>();
+			B3D_TEST_ASSERT(bytes == expectedParts[0] || bytes == expectedParts[1])
+			streamingDataCount++;
+		}
+
+		B3D_TEST_ASSERT(streamingDataCount == (u32)expectedParts.size())
+		return package;
+	};
+
+	const TShared<Package> package = fnTestPackage(packagePath, PackageVersion::Initial);
+	if(package == nullptr)
+		return;
+
+	// Replacing only the meta-data keeps the version, as the resource headers stay as they are. It may not fit, as the version is a new field.
+	{
+		const TShared<DataStream> stream = FileSystem::OpenFile(packagePath, FileAccessFlag::Read | FileAccessFlag::Write);
+		package->SaveMetaData(stream);
+		stream->Close();
+
+		fnTestPackage(packagePath, PackageVersion::Initial);
+	}
+
+	// A failed save keeps the version, as the package still reads from its old file
+	{
+		const Path movedPackagePath = Path::Combine(folder, String("moved") + Package::kPackageExtension);
+		B3D_TEST_ASSERT(FileSystem::Move(packagePath, movedPackagePath))
+		{
+			LoggingScope logScope(*this);
+			logScope.IgnoreWarning("Failed to open file");
+			logScope.ExpectError("Original data for resource cannot be found");
+
+			B3D_TEST_ASSERT(!SavePackageToFile(*package, savedPackagePath, SavePackageOptions()))
+		}
+
+		B3D_TEST_ASSERT(FileSystem::Move(movedPackagePath, packagePath))
+		B3D_TEST_ASSERT(GetPackageVersion(*package) == PackageVersion::Initial)
+
+		for(const UUID& id : package->CreateResourceIdList())
+			B3D_TEST_ASSERT(package->DeserializeResource(id) != nullptr)
+	}
+
+	// Saving writes the latest version
+	B3D_TEST_ASSERT(SavePackageToFile(*package, savedPackagePath, SavePackageOptions()))
+	B3D_TEST_ASSERT(GetPackageVersion(*package) == PackageVersion::Latest)
+
+	const TShared<Package> savedPackage = fnTestPackage(savedPackagePath, PackageVersion::Latest);
+	if(savedPackage == nullptr)
+		return;
+
+	// A version this build doesn't know isn't loaded
+	SetPackageVersion(*savedPackage, (PackageVersion)((u32)PackageVersion::Latest + 1));
+	{
+		const TShared<DataStream> stream = FileSystem::OpenFile(savedPackagePath, FileAccessFlag::Read | FileAccessFlag::Write);
+		B3D_TEST_ASSERT(savedPackage->SaveMetaData(stream))
+		stream->Close();
+	}
+
+	LoggingScope logScope(*this);
+	logScope.ExpectError("is newer than the latest supported version");
+
+	B3D_TEST_ASSERT(Package::Load(savedPackagePath) == nullptr)
+}
+
+void ImporterTestSuite::TestStreamingDataLocation()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-streaming-data-location-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const Path packagePath = Path::Combine(folder, String("package") + Package::kPackageExtension);
+	const Path movedPackagePath = Path::Combine(folder, String("moved") + Package::kPackageExtension);
+	ScopeGuard unloadPackages([&packagePath, &movedPackagePath]()
+	{
+		GetResources().UnloadAllUnused();
+		GetPackageManager().UnloadPackage(packagePath);
+		GetPackageManager().UnloadPackage(movedPackagePath);
+	});
+
+	// Smaller and larger than the size from which StreamingData is aligned to 4 KiB
+	const Vector<TShared<MemoryDataStream>> parts = { CreateStreamingDataTestBytes(1000, 1), CreateStreamingDataTestBytes(300 * 1024, 2) };
+
+	const HResource resource = UnitTestStreamableResource::Create(parts);
+	IStreamable* const streamable = resource->AsInterface<IStreamable>();
+	B3D_TEST_ASSERT(streamable != nullptr)
+	if(streamable == nullptr)
+		return;
+
+	const CreatedStreamingData createdStreamingData = streamable->CreateStreamingData(nullptr);
+	B3D_TEST_ASSERT(createdStreamingData.Entries.size() == parts.size())
+	if(createdStreamingData.Entries.size() != parts.size())
+		return;
+
+	const TShared<Package> package = Package::Create("package");
+	package->AddResource(Path("resource"), resource);
+	package->SetStreamingMetaData(resource.GetId(), createdStreamingData.MetaData);
+	for(u32 streamingDataIndex = 0; streamingDataIndex < (u32)createdStreamingData.Entries.size(); ++streamingDataIndex)
+		package->AddResource(Path("data" + ToString(streamingDataIndex)), createdStreamingData.Entries[streamingDataIndex], resource.GetId());
+
+	// Not saved yet
+	for(const TShared<StreamingData>& streamingData : createdStreamingData.Entries)
+		B3D_TEST_ASSERT(!package->TryGetStreamingDataLocation(streamingData->GetId()).has_value())
+
+	{
+		const TUnique<PackageWriteLock> writeLock = GetPackageManager().SavePackage(package, packagePath, PackageManagerSavePackageOptions());
+		B3D_TEST_ASSERT(writeLock != nullptr)
+		if(writeLock == nullptr)
+			return;
+
+		CheckStreamingDataLocations(*this, *package, packagePath, createdStreamingData.Entries, parts);
+
+		// No location for other resources, or for IDs the package doesn't have
+		B3D_TEST_ASSERT(!package->TryGetStreamingDataLocation(resource.GetId()).has_value())
+		B3D_TEST_ASSERT(!package->TryGetStreamingDataLocation(UUIDGenerator::GenerateRandom()).has_value())
+
+		// Moving the package's file moves the location with it
+		B3D_TEST_ASSERT(GetPackageManager().ChangePhysicalPackagePath(*writeLock, movedPackagePath))
+		CheckStreamingDataLocations(*this, *package, movedPackagePath, createdStreamingData.Entries, parts);
+	}
+
+	// The location is stored in the file
+	const TShared<Package> loadedPackage = Package::Load(movedPackagePath);
+	B3D_TEST_ASSERT(loadedPackage != nullptr)
+	if(loadedPackage == nullptr)
+		return;
+
+	CheckStreamingDataLocations(*this, *loadedPackage, movedPackagePath, createdStreamingData.Entries, parts);
+
+	// StreamingData changed or added since the last save have no location
+	const TShared<Resource> changedStreamingData = loadedPackage->LoadResource(createdStreamingData.Entries[0]->GetId());
+	B3D_TEST_ASSERT(changedStreamingData != nullptr)
+	if(changedStreamingData == nullptr)
+		return;
+
+	loadedPackage->SetResource(changedStreamingData, true);
+	B3D_TEST_ASSERT(!loadedPackage->TryGetStreamingDataLocation(changedStreamingData->GetId()).has_value())
+	B3D_TEST_ASSERT(loadedPackage->TryGetStreamingDataLocation(createdStreamingData.Entries[1]->GetId()).has_value())
+
+	const CreatedStreamingData addedStreamingData = streamable->CreateStreamingData(nullptr);
+	B3D_TEST_ASSERT(!addedStreamingData.Entries.empty())
+	if(addedStreamingData.Entries.empty())
+		return;
+
+	loadedPackage->AddResource(Path("added"), addedStreamingData.Entries[0], resource.GetId());
+	B3D_TEST_ASSERT(!loadedPackage->TryGetStreamingDataLocation(addedStreamingData.Entries[0]->GetId()).has_value())
+}
+
+void ImporterTestSuite::TestStreamingDataLocationAfterRepeatedSaves()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-streaming-data-repeated-saves-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+	ScopeGuard unloadResources([]() { GetResources().UnloadAllUnused(); });
+
+	const Vector<TShared<MemoryDataStream>> parts = { CreateStreamingDataTestBytes(1000, 1), CreateStreamingDataTestBytes(300 * 1024, 2), CreateStreamingDataTestBytes(5000, 3) };
+
+	const HResource resource = UnitTestStreamableResource::Create(parts);
+	IStreamable* const streamable = resource->AsInterface<IStreamable>();
+	B3D_TEST_ASSERT(streamable != nullptr)
+	if(streamable == nullptr)
+		return;
+
+	const CreatedStreamingData createdStreamingData = streamable->CreateStreamingData(nullptr);
+	B3D_TEST_ASSERT(createdStreamingData.Entries.size() == parts.size())
+	if(createdStreamingData.Entries.size() != parts.size())
+		return;
+
+	const HStringTable table = StringTable::Create();
+
+	const TShared<Package> package = Package::Create("package");
+	package->AddResource(Path("resource"), resource);
+	package->AddResource(Path("table"), table);
+	package->SetStreamingMetaData(resource.GetId(), createdStreamingData.MetaData);
+	for(u32 streamingDataIndex = 0; streamingDataIndex < (u32)createdStreamingData.Entries.size(); ++streamingDataIndex)
+		package->AddResource(Path("data" + ToString(streamingDataIndex)), createdStreamingData.Entries[streamingDataIndex], resource.GetId());
+
+	u64 alignmentByteCount = 0;
+	for(const TShared<MemoryDataStream>& part : parts)
+		alignmentByteCount += StreamingData::GetAlignment((u32)part->Size());
+
+	// Bytes of the file outside of resources: the meta-data, its padding, the resource headers, and the gaps in front of copied StreamingData
+	const auto fnCalculateBytesOutsideOfResources = [&package](const Path& path)
+	{
+		u64 resourceByteCount = 0;
+		for(const UUID& id : package->CreateResourceIdList())
+			resourceByteCount += package->GetResourceSizeInDataStream(id);
+
+		return FileSystem::GetFileSize(path) - resourceByteCount;
+	};
+
+	// Everything is encoded in the first save, so it has no gaps
+	const Path firstPath = Path::Combine(folder, String("first") + Package::kPackageExtension);
+	B3D_TEST_ASSERT(SavePackageToFile(*package, firstPath, SavePackageOptions()))
+	CheckStreamingDataLocations(*this, *package, firstPath, createdStreamingData.Entries, parts);
+
+	const u64 bytesOutsideOfResourcesWithoutGaps = fnCalculateBytesOutsideOfResources(firstPath);
+
+	// Each save changes the size of the table and of the meta-data padding, which moves the StreamingData copied after them
+	Path savedPath = firstPath;
+	for(u32 saveIndex = 1; saveIndex <= 100; ++saveIndex)
+	{
+		table->SetString("identifier", StringTable::kDefaultLanguage, String((saveIndex * 131) % 3000, 'x'));
+		package->SetResource(table.GetShared(), true);
+
+		SavePackageOptions saveOptions;
+		saveOptions.MetaDataPaddingByteCount = (saveIndex * 37) % 600;
+
+		savedPath = Path::Combine(folder, String(saveIndex % 2 == 0 ? "first" : "second") + Package::kPackageExtension);
+		const bool isSaved = SavePackageToFile(*package, savedPath, saveOptions);
+		B3D_TEST_ASSERT(isSaved)
+		if(!isSaved)
+			return;
+
+		CheckStreamingDataLocations(*this, *package, savedPath, createdStreamingData.Entries, parts);
+
+		// The gap in front of each StreamingData is always smaller than its alignment
+		const u64 gapByteCount = fnCalculateBytesOutsideOfResources(savedPath) - saveOptions.MetaDataPaddingByteCount - bytesOutsideOfResourcesWithoutGaps;
+		B3D_TEST_ASSERT(gapByteCount < alignmentByteCount)
+	}
+
+	// StreamingData copied with gaps in front still deserialize
+	const TShared<Package> loadedPackage = Package::Load(savedPath);
+	B3D_TEST_ASSERT(loadedPackage != nullptr)
+	if(loadedPackage == nullptr)
+		return;
+
+	CheckStreamingDataLocations(*this, *loadedPackage, savedPath, createdStreamingData.Entries, parts);
+
+	for(u32 streamingDataIndex = 0; streamingDataIndex < (u32)createdStreamingData.Entries.size(); ++streamingDataIndex)
+	{
+		const TShared<StreamingData> streamingData = B3DRTTICast<StreamingData>(loadedPackage->DeserializeResource(createdStreamingData.Entries[streamingDataIndex]->GetId()));
+		const TShared<MemoryDataStream> data = streamingData != nullptr ? streamingData->GetData() : nullptr;
+		B3D_TEST_ASSERT(data != nullptr && data->Size() == parts[streamingDataIndex]->Size())
+		if(data != nullptr && data->Size() == parts[streamingDataIndex]->Size())
+			B3D_TEST_ASSERT(memcmp(data->Data(), parts[streamingDataIndex]->Data(), data->Size()) == 0)
+	}
 }
 
 void ImporterTestSuite::TestPixelUtilityMipTail()

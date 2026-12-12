@@ -8,6 +8,7 @@
 #include "FileSystem/B3DDataStream.h"
 #include "RTTI/B3DUUIDRTTI.h"
 #include "RTTI/B3DStdRTTI.h"
+#include "Utility/B3DUtility.h"
 
 namespace b3d
 {
@@ -26,7 +27,7 @@ namespace b3d
 
 			// A stream of its own over the same bytes, so that concurrent serializations don't share a read position
 			const u32 byteCount = (u32)object->mData->Size();
-			return RTTIDataBlock(B3DMakeShared<MemoryDataStream>(object->mData->Data(), byteCount, false), byteCount);
+			return RTTIDataBlock(B3DMakeShared<MemoryDataStream>(object->mData->Data(), byteCount, false), byteCount, StreamingData::GetAlignment(byteCount));
 		}
 
 		void SetData(StreamingData* object, const RTTIDataBlock& dataBlock)
@@ -43,10 +44,17 @@ namespace b3d
 			object->mData = data;
 		}
 
+		void OnDataEncoded(StreamingData* object, const RTTIEncodedField& encodedField, RTTIOperationContext& context)
+		{
+			// Package::Save() stores where the bytes are in the package file
+			if(auto* const engineContext = context.As<RTTIOperationEngineContext>())
+				engineContext->EncodedStreamingData = encodedField;
+		}
+
 	public:
 		StreamingDataRTTI()
 		{
-			AddDataBlockField("mData", 0, &StreamingDataRTTI::GetData, &StreamingDataRTTI::SetData);
+			AddDataBlockField("mData", 0, &StreamingDataRTTI::GetData, &StreamingDataRTTI::SetData, &StreamingDataRTTI::OnDataEncoded);
 		}
 
 		const String& GetRttiName() override

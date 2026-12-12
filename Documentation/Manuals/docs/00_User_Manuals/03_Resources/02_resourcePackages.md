@@ -309,4 +309,16 @@ When @b3d::Resources loads a resource whose package entry has streaming meta-dat
 
 Saving a streamable resource without streaming meta-data logs a warning, since its bulk data would be lost.
 
+A package stores the bytes of each @b3d::StreamingData uncompressed and aligned in its file, as returned by @b3d::StreamingData::GetAlignment. @b3d::Package::TryGetStreamingDataLocation returns the file, offset and size of those bytes, so they can be read without loading the @b3d::StreamingData. The location is valid while you hold a read lock on the package, and there is none for a @b3d::StreamingData changed or added since the package was last saved:
+
+~~~~~~~~~~~~~{.cpp}
+TUnique<PackageReadLock> readLock;
+if (GetPackageManager().AcquireReadLock(packagePath, AcquirePackageReadLockOptions(), readLock) == AcquirePackageLockResult::Acquired)
+{
+	TOptional<StreamingDataLocation> location = readLock->GetPackage()->TryGetStreamingDataLocation(streamingDataId);
+	if (location)
+		B3D_LOG(Info, LogGeneric, "{0} bytes at offset {1} of {2}", location->ByteCount, location->Offset, location->FilePath);
+}
+~~~~~~~~~~~~~
+
 Packages serialize a streamable resource with @b3d::SerializationFlag::StreamingData set on the @b3d::RTTIOperationContext, which tells it to leave its bulk data out. Other code that serializes a streamable resource and stores its @b3d::StreamingData itself sets the same flag. Serialized without the flag, the resource holds its bulk data itself.

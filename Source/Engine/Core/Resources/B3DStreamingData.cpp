@@ -15,6 +15,16 @@ StreamingData::StreamingData(TShared<MemoryDataStream> data)
 	: Resource(false), mData(std::move(data))
 { }
 
+u32 StreamingData::GetAlignment(u32 byteCount)
+{
+	static constexpr u32 kLargeDataByteCount = 256 * 1024;
+
+	if(byteCount >= kLargeDataByteCount)
+		return 4096;
+	else
+		return 512;
+}
+
 void StreamingData::AddToPackages(Package& resourcePackage, const UUID& resourceId, const CreatedStreamingData& streamingData,
 	Package& streamingDataPackage, const Path& folder)
 {
