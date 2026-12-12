@@ -246,7 +246,7 @@ TOptional<Path> packagePath2 = GetPackageManager().TryGetPackagePathForResource(
 ~~~~~~~~~~~~~
 
 # Resource metadata
-Each resource in a package has associated metadata that can be retrieved without loading the resource:
+Each resource in a package has associated metadata that can be retrieved without loading the resource. The package manager keeps the metadata of the resources in registered packages, so @b3d::PackageManager::GetResourceMetaData reads no package and takes no package lock:
 
 ~~~~~~~~~~~~~{.cpp}
 // Get resource metadata

@@ -4051,9 +4051,17 @@ void ImporterTestSuite::TestPackageManagerSubresourceLookup()
 	const HStringTable secondSubresource = StringTable::Create();
 	const HStringTable thirdSubresource = StringTable::Create();
 
-	const auto fnCreateSortedSubresourceIdList = [&packageManager](const UUID& parentId)
+	// Returns the IDs of the entries the lookup returns for @p parentId, sorted. Each entry must be the one its registered package holds.
+	const auto fnCreateSortedSubresourceIdList = [this, &packageManager](const UUID& parentId)
 	{
-		Vector<UUID> ids = packageManager.CreateSubresourceIdList(parentId);
+		Vector<UUID> ids;
+		for(const TShared<const PackageResourceMetaData>& metaData : packageManager.CreateSubresourceMetaDataList(parentId))
+		{
+			B3D_TEST_ASSERT(metaData != nullptr && metaData->ParentId == parentId && metaData == packageManager.GetResourceMetaData(metaData->Id))
+			if(metaData != nullptr)
+				ids.push_back(metaData->Id);
+		}
+
 		std::sort(ids.begin(), ids.end());
 		return ids;
 	};
@@ -4081,7 +4089,7 @@ void ImporterTestSuite::TestPackageManagerSubresourceLookup()
 
 	B3D_TEST_ASSERT(packageManager.SavePackage(parentPackage, parentPackagePath, PackageManagerSavePackageOptions()) != nullptr)
 	B3D_TEST_ASSERT(fnCreateSortedSubresourceIdList(parent.GetId()).size() == 3)
-	B3D_TEST_ASSERT(packageManager.CreateSubresourceIdList(firstSubresource.GetId()).empty())
+	B3D_TEST_ASSERT(packageManager.CreateSubresourceMetaDataList(firstSubresource.GetId()).empty())
 
 	// Saving a package again replaces its subresources
 	{
@@ -4096,8 +4104,41 @@ void ImporterTestSuite::TestPackageManagerSubresourceLookup()
 		}
 
 		changedPackage->RemoveResource(Path("second"), false);
-		B3D_TEST_ASSERT(packageManager.SavePackage(changedPackage, firstPackagePath, PackageManagerSavePackageOptions()) != nullptr)
+
+		// Leaves room for the user meta-data below
+		PackageManagerSavePackageOptions saveOptions;
+		saveOptions.MetaDataPaddingByteCount = 1024;
+
+		B3D_TEST_ASSERT(packageManager.SavePackage(changedPackage, firstPackagePath, saveOptions) != nullptr)
 		B3D_TEST_ASSERT(fnCreateSortedSubresourceIdList(parent.GetId()) == fnCreateSortedIdList({ firstSubresource.GetId(), thirdSubresource.GetId() }))
+	}
+
+	// Saving the package's meta-data refreshes its entries, so the lookup returns the user meta-data set on one
+	{
+		const TShared<PackageResourceUserMetaData> userMetaData = B3DMakeShared<PackageResourceUserMetaData>();
+		{
+			TUnique<PackageWriteLock> writeLock;
+			B3D_TEST_ASSERT(packageManager.AcquireWriteLock(firstPackagePath, AcquirePackageWriteLockOptions(), writeLock) == AcquirePackageLockResult::Acquired)
+			if(writeLock == nullptr)
+				return;
+
+			writeLock->GetPackage()->SetResourceMetaData(Path("first"), userMetaData);
+			B3D_TEST_ASSERT(packageManager.SavePackageMetaData(*writeLock))
+		}
+
+		B3D_TEST_ASSERT(fnCreateSortedSubresourceIdList(parent.GetId()) == fnCreateSortedIdList({ firstSubresource.GetId(), thirdSubresource.GetId() }))
+
+		u32 entriesWithUserMetaDataCount = 0;
+		for(const TShared<const PackageResourceMetaData>& metaData : packageManager.CreateSubresourceMetaDataList(parent.GetId()))
+		{
+			if(metaData->AdditionalMetaData == userMetaData)
+			{
+				B3D_TEST_ASSERT(metaData->Id == firstSubresource.GetId())
+				entriesWithUserMetaDataCount++;
+			}
+		}
+
+		B3D_TEST_ASSERT(entriesWithUserMetaDataCount == 1)
 	}
 
 	// Unloading a package removes its subresources, while unloading the parent's package changes nothing
@@ -4108,7 +4149,7 @@ void ImporterTestSuite::TestPackageManagerSubresourceLookup()
 	B3D_TEST_ASSERT(fnCreateSortedSubresourceIdList(parent.GetId()) == fnCreateSortedIdList({ firstSubresource.GetId() }))
 
 	packageManager.UnloadPackage(firstPackagePath);
-	B3D_TEST_ASSERT(packageManager.CreateSubresourceIdList(parent.GetId()).empty())
+	B3D_TEST_ASSERT(packageManager.CreateSubresourceMetaDataList(parent.GetId()).empty())
 }
 
 void ImporterTestSuite::TestPackageTrackedRejectsChanges()

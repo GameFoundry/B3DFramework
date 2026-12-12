@@ -76,7 +76,10 @@ namespace b3d
 		void TestPackageSubresourceParent();
 		/** Verifies folders with a parent, and resources naming themselves as parent, are rejected. */
 		void TestPackageSubresourceInvalidParent();
-		/** Verifies the package manager finds a parent's subresources across registered packages, and follows packages being saved and unloaded. */
+		/**
+		 * Verifies the package manager finds the entries of a parent's subresources across registered packages, and follows packages being saved,
+		 * having their meta-data saved and being unloaded.
+		 */
 		void TestPackageManagerSubresourceLookup();
 		/** Verifies a package tracked by the package manager rejects changes other than to user meta-data, while its clones and untracked packages accept them. */
 		void TestPackageTrackedRejectsChanges();

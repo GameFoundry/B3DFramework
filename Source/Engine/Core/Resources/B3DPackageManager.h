@@ -269,7 +269,9 @@ namespace b3d
 
 		/**
 		 * Updates meta-data of a previously saved package. The package file gets opened for writing, so OnPackageFileWillChange is triggered first.
-		 * 
+		 * Afterwards GetResourceMetaData() returns the package's entries as the package holds them, with any user meta-data set since it was
+		 * registered (see Package::SetResourceMetaData()).
+		 *
 		 * @param	packageWriteLock	Write lock for the package to update the meta-data for.
 		 * @return						True if no errors occurred during the process. False if errors occurred, or if the meta-data doesn't fit in the package,
 		 *								in which case you should re-attempt a full save.
@@ -338,8 +340,11 @@ namespace b3d
 		 */
 		TOptional<Path> TryGetPackagePathForResource(const UUID& resourceId);
 
-		/** Retrieves resource meta-data from the associated (previously loaded) package. Returns null if resource cannot be found. */
-		TShared<const PackageResourceMetaData> GetResourceMetaData(const UUID& resourceId);
+		/**
+		 * Returns the package entry of the resource with ID @p resourceId, if a registered package holds the resource. Null otherwise.
+		 * Reads no package and takes no package lock.
+		 */
+		TShared<const PackageResourceMetaData> GetResourceMetaData(const UUID& resourceId) const;
 
 		/**
 		 * Returns the IDs of the subresources of @p parentId in registered packages, in no particular order. Empty if it has none. The
@@ -376,6 +381,7 @@ namespace b3d
 		UnorderedMap<UUID, RuntimePackageInformation*> mPackagesById;
 
 		UnorderedMap<UUID, UUID> mResourceIdToPackageId;
+		UnorderedMap<UUID, TShared<const PackageResourceMetaData>> mResourceIdToMetaData;
 		UnorderedMap<UUID, UnorderedSet<UUID>> mSubresourceIdsByParentId;
 		UnorderedMap<Path, ResourcePackagePath> mVirtualPathToResourcePackagePath;
 
