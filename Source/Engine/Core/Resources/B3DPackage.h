@@ -73,8 +73,8 @@ namespace b3d
 		TShared<StreamingMetaData> StreamingMetaData; /**< If set, lists the StreamingData that hold the resource's bulk data (see IStreamable). */
 
 		/**
-		 * Identifies the resource's saved data. Updates whenever the package serializes the resource from its object, or its streaming meta-data
-		 * changes. A save that copies the resource's data from the package's file keeps it.
+		 * Identifies the resource's data. Changes whenever the package is given a new or changed object for the resource (see
+		 * Package::AddResource() and Package::SetResource()), or its streaming meta-data changes. Saving the package keeps it.
 		 */
 		UUID DataVersion;
 
@@ -381,7 +381,8 @@ namespace b3d
 		 * Changes a resource instance associated with a particular ID. Resource must have already been registered with the package.
 		 * 
 		 * @param	resource		Resource to assign. Id of the resource will be used for determining which resource to update.
-		 * @param	markAsDirty		If true the resource will be serialized during the next SerializePackage call. Non-dirty resources will just have their source data copied without re-serializing.
+		 * @param	markAsDirty		If true the resource will be serialized during the next SerializePackage call, and its entry gets a new
+		 *							PackageResourceMetaData::DataVersion. Non-dirty resources will just have their source data copied without re-serializing.
 		 */
 		void SetResource( const TShared<Resource>& resource, bool markAsDirty = true);
 
@@ -485,8 +486,7 @@ namespace b3d
 		 */
 
 		/**
-		 * Saves the package into the provided data stream. Each resource serialized from its object gets a new
-		 * PackageResourceMetaData::DataVersion.
+		 * Saves the package into the provided data stream. Keeps the PackageResourceMetaData::DataVersion of each resource.
 		 *
 		 * @param	stream		Stream into which to save the package.
 		 * @param	options		Options controlling the save operation.

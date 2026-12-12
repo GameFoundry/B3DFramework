@@ -5061,22 +5061,53 @@ void ImporterTestSuite::TestPackageDataVersion()
 		return tableMetaData != nullptr ? tableMetaData->DataVersion : UUID::kEmpty;
 	};
 
-	const UUID firstDataVersion = fnSaveAndGetDataVersion(CreatePackageWithStringTable("package", "old"));
-	B3D_TEST_ASSERT(!firstDataVersion.Empty())
+	// Adding the table gives it a version. Saves keep it, also those that serialize the table from its object, as saves without a file do.
+	const TShared<Package> package = CreatePackageWithStringTable("package", "old");
+	const TShared<const PackageResourceMetaData> addedMetaData = package->GetResourceMetaData(Path("table"));
+	B3D_TEST_ASSERT(addedMetaData != nullptr && !addedMetaData->DataVersion.Empty())
+	if(addedMetaData == nullptr)
+		return;
 
-	// A save that copies the table's data from the file keeps its version
+	const UUID firstDataVersion = addedMetaData->DataVersion;
+	for(u32 saveIndex = 0; saveIndex < 2; saveIndex++)
+	{
+		B3D_TEST_ASSERT(package->Save(B3DMakeShared<MemoryDataStream>(), SavePackageOptions()).IsSuccessful())
+		B3D_TEST_ASSERT(package->GetResourceMetaData(Path("table"))->DataVersion == firstDataVersion)
+	}
+
+	B3D_TEST_ASSERT(fnSaveAndGetDataVersion(package) == firstDataVersion)
+
+	// A save that copies the table's data from the file keeps its version, also to another file
 	TShared<Package> clone;
+	TShared<Package> otherFileClone;
 	{
 		TUnique<PackageReadLock> readLock;
 		packageManager.AcquireReadLock(packagePath, AcquirePackageReadLockOptions(false), readLock);
 		if(readLock != nullptr && readLock->GetPackage() != nullptr)
+		{
 			clone = readLock->GetPackage()->Clone();
+			otherFileClone = readLock->GetPackage()->Clone();
+		}
+
+		B3D_TEST_ASSERT(otherFileClone != nullptr)
+		if(otherFileClone == nullptr)
+			return;
+
+		const TShared<DataStream> otherFileStream = FileSystem::CreateAndOpenFile(Path::Combine(folder, String("other") + Package::kPackageExtension));
+		B3D_TEST_ASSERT(otherFileClone->Save(otherFileStream, SavePackageOptions()).IsSuccessful())
+		otherFileStream->Close();
 	}
+	B3D_TEST_ASSERT(otherFileClone->GetResourceMetaData(Path("table"))->DataVersion == firstDataVersion)
 	B3D_TEST_ASSERT(fnSaveAndGetDataVersion(clone) == firstDataVersion)
 
-	// A save of another object gives it a new one
-	const UUID changedDataVersion = fnSaveAndGetDataVersion(CloneWithChangedStringTable(packagePath, "new"));
-	B3D_TEST_ASSERT(!changedDataVersion.Empty() && changedDataVersion != firstDataVersion)
+	// Giving the package a changed object gives the table a new version, which the save keeps
+	const TShared<Package> changedClone = CloneWithChangedStringTable(packagePath, "new");
+	const TShared<const PackageResourceMetaData> changedMetaData = changedClone != nullptr ? changedClone->GetResourceMetaData(Path("table")) : nullptr;
+	B3D_TEST_ASSERT(changedMetaData != nullptr && !changedMetaData->DataVersion.Empty() && changedMetaData->DataVersion != firstDataVersion)
+	if(changedMetaData == nullptr)
+		return;
+
+	B3D_TEST_ASSERT(fnSaveAndGetDataVersion(changedClone) == changedMetaData->DataVersion)
 
 	// So does changing its streaming meta-data
 	{

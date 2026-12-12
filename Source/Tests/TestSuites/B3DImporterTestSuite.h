@@ -109,7 +109,10 @@ namespace b3d
 		 * returns the same object.
 		 */
 		void TestSaveAsSinglePackageKeepsNoObjects();
-		/** Verifies a package entry keeps its data version when a save copies its data, and gets a new one when its object or streaming meta-data changes. */
+		/**
+		 * Verifies a package entry gets a data version when its resource is added, a new one when its object or streaming meta-data changes, and keeps it
+		 * through saves.
+		 */
 		void TestPackageDataVersion();
 		/** Verifies StreamingData::AddToPackages() stores a texture's StreamingData under their names in a folder of another package, from which the texture loads its pixels. */
 		void TestStreamingDataAddToOtherPackage();

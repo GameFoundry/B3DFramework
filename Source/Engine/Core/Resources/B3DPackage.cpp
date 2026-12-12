@@ -430,6 +430,8 @@ void Package::AddResource(const Path& path, const TShared<Resource>& resource, c
 
 		if(!resource->IsCompressible())
 			metaData->Flags.Set(PackageResourceFlag::DontCompress);
+
+		metaData->DataVersion = UUIDGenerator::GenerateRandom();
 	}
 	else
 	{
@@ -566,6 +568,9 @@ void Package::SetResource(const TShared<Resource>& resource, bool markAsDirty)
 		metaDataCopy->Flags.Unset(PackageResourceFlag::DontCompress);
 	else
 		metaDataCopy->Flags.Set(PackageResourceFlag::DontCompress);
+
+	if(markAsDirty)
+		metaDataCopy->DataVersion = UUIDGenerator::GenerateRandom();
 
 	resourceInformation->LoadedResource = resource;
 	resourceInformation->MetaData = metaDataCopy;
@@ -1124,12 +1129,8 @@ TResult<Vector<PackageResourceChange>> Package::Save(const TShared<DataStream>& 
 		const bool compress = options.CompressResources && !metaDataCopy->Flags.IsSet(PackageResourceFlag::DontCompress);
 		metaDataCopy->CompressionType = compress ? CompressionType::Default : CompressionType::Uncompressed;
 
-		// Data serialized from the object is new, while data copied from the existing file keeps its version
-		const bool serializeFromObject = !metaDataCopy->Flags.IsSet(PackageResourceFlag::Folder) && resourceInformation->LoadedResource != nullptr &&
+		serializeFromObjectPerResource[resourceIndex] = !metaDataCopy->Flags.IsSet(PackageResourceFlag::Folder) && resourceInformation->LoadedResource != nullptr &&
 			(resourceInformation->IsLoadedResourceDirty || resourceInformation->SizeInDataStream == 0 || existingPackageFileStream == nullptr);
-		serializeFromObjectPerResource[resourceIndex] = serializeFromObject;
-		if(serializeFromObject)
-			metaDataCopy->DataVersion = UUIDGenerator::GenerateRandom();
 
 		resourceInformation->MetaData = metaDataCopy;
 
