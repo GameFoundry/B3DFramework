@@ -75,8 +75,6 @@ namespace b3d
 		 * deprecated field to be loaded without writing that field to new serialized data.
 		 */
 		ReadOnly = 1 << 6,
-		/** The type is told where the field's value was written when an object is encoded to a binary stream. See TRTTIType::OnFieldEncoded(). */
-		NotifyOnEncode = 1 << 7,
 	};
 
 	typedef Flags<RTTIFieldFlag> RTTIFieldFlags;

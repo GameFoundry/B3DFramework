@@ -7,7 +7,6 @@
 #include "Animation/B3DAnimationCurve.h"
 #include "Particles/B3DParticleDistribution.h"
 #include "Reflection/B3DRTTIObjectWrapper.h"
-#include "RTTI/B3DStringRTTI.h"
 #include "Serialization/B3DBinarySerializer.h"
 #include "FileSystem/B3DDataStream.h"
 #include "B3DUnitTestSerializableObjects.h"

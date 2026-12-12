@@ -263,7 +263,6 @@ Available field flags include:
 - **SkipInDeltaCompare** - Field won't be compared when generating deltas
 - **SkipInDeltaCopy** - Field won't be copied when applying deltas
 - **WeakRef** - Field is a weak reference and won't be serialized deeply
-- **NotifyOnEncode** - The RTTI type is told where in the file or stream the field was written. See the [Advanced RTTI](../14_advancedRtti.md) manual
 
 ## Generated members
 Sometimes you need to serialize data that isn't directly stored in the class, but is computed or transformed. Use @B3D_RTTI_GENERATED_MEMBER for such fields:

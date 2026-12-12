@@ -17,7 +17,7 @@ namespace b3d
 			B3D_RTTI_MEMBER(StrA, 1)
 			B3D_RTTI_MEMBER(StrB, 2)
 
-			B3D_RTTI_MEMBER_INFO(ObjA, 3, RTTIFieldInfo(RTTIFieldFlag::NotifyOnEncode))
+			B3D_RTTI_MEMBER(ObjA, 3)
 			B3D_RTTI_MEMBER(ObjB, 4)
 
 			B3D_RTTI_MEMBER(ObjPtrA, 5)
@@ -51,11 +51,6 @@ namespace b3d
 		B3D_RTTI_END_MEMBERS
 
 	public:
-		void OnFieldEncoded(UnitTestSerializationObjectA& object, u32 fieldId, const RTTIEncodedField& encodedField, RTTIOperationContext& context) override
-		{
-			object.EncodedFields.emplace_back(fieldId, encodedField);
-		}
-
 		const String& GetRttiName() override
 		{
 			static String name = "UnitTestSerializationObjectA";
@@ -78,7 +73,7 @@ namespace b3d
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
 			B3D_RTTI_MEMBER(IntA, 0)
-			B3D_RTTI_MEMBER_INFO(StrA, 1, RTTIFieldInfo(RTTIFieldFlag::NotifyOnEncode))
+			B3D_RTTI_MEMBER(StrA, 1)
 			B3D_RTTI_MEMBER_INFO(ReadOnlyValue, 3, RTTIFieldInfo(RTTIFieldFlag::ReadOnly))
 		B3D_RTTI_END_MEMBERS
 

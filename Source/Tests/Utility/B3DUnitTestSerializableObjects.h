@@ -102,9 +102,6 @@ namespace b3d
 																					  { "d", B3DMakeShared<UnitTestSerializationObjectB>() },
 																					  { "e", nullptr } };
 
-		/** ID and location of each field reported through OnFieldEncoded(), in order. Not serialized. */
-		Vector<std::pair<u32, RTTIEncodedField>> EncodedFields;
-
 		/************************************************************************/
 		/* 								RTTI		                     		*/
 		/************************************************************************/
