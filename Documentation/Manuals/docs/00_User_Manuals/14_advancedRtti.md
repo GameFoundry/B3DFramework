@@ -1241,6 +1241,36 @@ class AudioClipRTTI : public TRTTIType<AudioClip, Resource, AudioClipRTTI>
 
 This approach is particularly useful for resources that don't need all data in memory at once (streaming audio, texture mipmaps, large meshes). The cloned stream can be read from incrementally during runtime without blocking deserialization.
 
+To learn where @b3d::BinarySerializer wrote the block, pass a method after the setter. For example, so the block can later be read directly from the file, without deserializing the object. Other kinds of serialization don't call it:
+
+~~~~~~~~~~~~~{.cpp}
+class MyComponentRTTI : public TRTTIType<MyComponent, Component, MyComponentRTTI>
+{
+	// ... GetRawData, SetRawData ...
+
+	void OnRawDataEncoded(MyComponent* object, const RTTIEncodedField& encodedField, RTTIOperationContext& context)
+	{
+		// Hand the offset to the code that started the operation, through its context
+		auto* myContext = context.As<MySerializationContext>();
+		if (myContext)
+			myContext->RawDataOffset = encodedField.BitOffset / 8;
+	}
+
+public:
+	MyComponentRTTI()
+	{
+		AddDataBlockField("rawData", 0,
+			&MyComponentRTTI::GetRawData,
+			&MyComponentRTTI::SetRawData,
+			&MyComponentRTTI::OnRawDataEncoded);
+	}
+
+	// ... GetRttiName, GetRttiId, NewRttiObject ...
+};
+~~~~~~~~~~~~~
+
+@b3d::RTTIEncodedField holds the offset of the block's bytes from the start of the stream, and their size, both in bits. Both are always whole bytes, and don't include the block's size or padding.
+
 # ECS fragment fields
 
 The RTTI system supports native serialization of ECS fragments through @b3d::TRTTIECSField. This field type allows RTTI to read and write ECS component data directly from the registry, without requiring the owning object to store a separate copy.

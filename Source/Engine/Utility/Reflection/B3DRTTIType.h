@@ -100,6 +100,18 @@ namespace b3d
 	using RTTIOperationTypeFlags = Flags<RTTIOperationType>;
 	B3D_FLAGS_OPERATORS(RTTIOperationType);
 
+	/** Where BinarySerializer wrote the value of a field, in the output stream. */
+	struct RTTIEncodedField
+	{
+		RTTIEncodedField() = default;
+		RTTIEncodedField(u64 bitOffset, u64 bitCount)
+			: BitOffset(bitOffset), BitCount(bitCount)
+		{}
+
+		u64 BitOffset = 0; /**< Offset of the value from the start of the stream. Always a whole byte for a data block. */
+		u64 BitCount = 0; /**< Size of the value. For a data block only its bytes, without its size and padding. */
+	};
+
 	/** @} */
 
 	/** @addtogroup Internal-Utility
@@ -164,6 +176,16 @@ namespace b3d
 
 		/** Called after any operation that is iterating over the type's fields ends. */
 		virtual void NotifyOperationEnded(IReflectable& object, RTTIOperationTypeFlags operationType, RTTIOperationContext& context) = 0;
+
+		/**
+		 * Called by serializer after it writes a field with RTTIFieldFlag::NotifyOnEncode.
+		 *
+		 * @param	object			Object being encoded.
+		 * @param	fieldId			ID of the field.
+		 * @param	encodedField	Where the field's value was written.
+		 * @param	context			Context provided by the caller of the serializer.
+		 */
+		virtual void NotifyFieldEncoded(IReflectable& object, u32 fieldId, const RTTIEncodedField& encodedField, RTTIOperationContext& context) = 0;
 
 		/**
 		 * Returns a handler that determines how are deltas generated and applied when it comes to objects of this RTTI
@@ -458,7 +480,19 @@ namespace b3d
 		void AddDataBlockField(const String& name, u32 uniqueId, RTTIDataBlock (InterfaceType::*getter)(ObjectType*), void (InterfaceType::*setter)(ObjectType*, const RTTIDataBlock&), const RTTIFieldInfo& info = RTTIFieldInfo::DEFAULT)
 		{
 			auto newField = B3DNew<RTTIDataBlockField<InterfaceType, u8*, ObjectType>>();
-			newField->InitSingle(name, uniqueId, getter, setter, info);
+			newField->InitSingle(name, uniqueId, getter, setter, nullptr, info);
+			AddNewField(newField);
+		}
+
+		/**
+		 * Registers a field referencing a blob of memory. @p notifyEncodedCallback is called after a binary serializer encodes the block, with the
+		 * location of the block's bytes in the output stream. Other kinds of serialization don't call it.
+		 */
+		template <class InterfaceType, class ObjectType>
+		void AddDataBlockField(const String& name, u32 uniqueId, RTTIDataBlock (InterfaceType::*getter)(ObjectType*), void (InterfaceType::*setter)(ObjectType*, const RTTIDataBlock&), void (InterfaceType::*notifyEncodedCallback)(ObjectType*, const RTTIEncodedField&, RTTIOperationContext&), const RTTIFieldInfo& info = RTTIFieldInfo::DEFAULT)
+		{
+			auto newField = B3DNew<RTTIDataBlockField<InterfaceType, u8*, ObjectType>>();
+			newField->InitSingle(name, uniqueId, getter, setter, notifyEncodedCallback, info);
 			AddNewField(newField);
 		}
 
@@ -479,6 +513,9 @@ namespace b3d
 		/** @copydoc NotifyOperationEnded(IReflectable&, RTTIOperationTypeFlags, RTTIOperationContext&) */
 		virtual void OnOperationEnded(Type& object, RTTIOperationTypeFlags operationType, RTTIOperationContext& context) {}
 
+		/** @copydoc NotifyFieldEncoded(IReflectable&, u32, const RTTIEncodedField&, RTTIOperationContext&) */
+		virtual void OnFieldEncoded(Type& object, u32 fieldId, const RTTIEncodedField& encodedField, RTTIOperationContext& context) {}
+
 		void NotifyOperationStarted(IReflectable& object, RTTIOperationTypeFlags operationType, RTTIOperationContext& context) final
 		{
 			OnOperationStarted(static_cast<Type&>(object), operationType, context);
@@ -487,6 +524,11 @@ namespace b3d
 		void NotifyOperationEnded(IReflectable& object, RTTIOperationTypeFlags operationType, RTTIOperationContext& context) final
 		{
 			OnOperationEnded(static_cast<Type&>(object), operationType, context);
+		}
+
+		void NotifyFieldEncoded(IReflectable& object, u32 fieldId, const RTTIEncodedField& encodedField, RTTIOperationContext& context) final
+		{
+			OnFieldEncoded(static_cast<Type&>(object), fieldId, encodedField, context);
 		}
 
 		static Type* DefaultObject;

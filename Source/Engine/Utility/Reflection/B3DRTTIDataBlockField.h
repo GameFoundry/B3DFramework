@@ -7,6 +7,8 @@
 
 namespace b3d
 {
+	struct RTTIOperationContext;
+
 	/** @addtogroup Internal-Utility
 	 *  @{
 	 */
@@ -33,6 +35,18 @@ namespace b3d
 		u32 Alignment = 1;
 	};
 
+	/** Where BinarySerializer wrote the value of a field, in the output stream. */
+	struct RTTIEncodedField
+	{
+		RTTIEncodedField() = default;
+		RTTIEncodedField(u64 bitOffset, u64 bitCount)
+			: BitOffset(bitOffset), BitCount(bitCount)
+		{}
+
+		u64 BitOffset = 0; /**< Offset of the value from the start of the stream. Always a whole byte for a data block. */
+		u64 BitCount = 0; /**< Size of the value. For a data block only its bytes, without its size and padding. */
+	};
+
 	/**
 	 * Base class containing common functionality for a data block class field.
 	 *
@@ -48,6 +62,9 @@ namespace b3d
 
 		/** Sets a data block on the specified instance. */
 		virtual void SetValue(RTTIType* rtti, void* object, const RTTIDataBlock& dataBlock) = 0;
+
+		/** Calls the field's notify encoded callback, if it has one, with where a binary serializer wrote the block of the specified instance. */
+		virtual void NotifyEncoded(RTTIType* rtti, void* object, const RTTIEncodedField& encodedField, RTTIOperationContext& context) = 0;
 	};
 
 	/** Class containing a data block field containing a specific type. */
@@ -56,22 +73,25 @@ namespace b3d
 	{
 		typedef RTTIDataBlock (InterfaceType::*GetterType)(ObjectType*);
 		typedef void (InterfaceType::*SetterType)(ObjectType*, const RTTIDataBlock&);
+		typedef void (InterfaceType::*NotifyEncodedCallbackType)(ObjectType*, const RTTIEncodedField&, RTTIOperationContext&);
 
 		/**
 		 * Initializes a field that returns a block of bytes. Can be used for serializing pretty much anything.
 		 *
-		 * @param[in]	name			Name of the field.
-		 * @param[in]	uniqueId		Unique identifier for this field. Although name is also a unique identifier we want a
-		 *								small data type that can be used for efficiently serializing data to disk and similar.
-		 *								It is primarily used for compatibility between different versions of serialized data.
-		 * @param[in]	getter  		The getter method for the field.
-		 * @param[in]	setter  		The setter method for the field.
-		 * @param[in]	info			Various optional information about the field.
+		 * @param	name					Name of the field.
+		 * @param	uniqueId				Unique identifier for this field. Although name is also a unique identifier we want a
+		 *									small data type that can be used for efficiently serializing data to disk and similar.
+		 *									It is primarily used for compatibility between different versions of serialized data.
+		 * @param	getter					The getter method for the field.
+		 * @param	setter					The setter method for the field.
+		 * @param	notifyEncodedCallback	Method called with where a binary serializer wrote the block. Null if not needed.
+		 * @param	info					Various optional information about the field.
 		 */
-		void InitSingle(String name, u16 uniqueId, GetterType getter, SetterType setter, const RTTIFieldInfo& info)
+		void InitSingle(String name, u16 uniqueId, GetterType getter, SetterType setter, NotifyEncodedCallbackType notifyEncodedCallback, const RTTIFieldInfo& info)
 		{
 			this->getter = getter;
 			this->setter = setter;
+			NotifyEncodedCallback = notifyEncodedCallback;
 
 			Init(std::move(name), RTTIFieldSchema(uniqueId, false, RTTIFieldType::DataBlock,  info));
 		}
@@ -106,9 +126,21 @@ namespace b3d
 			(rttiObject->*setter)(castObj, dataBlock);
 		}
 
+		void NotifyEncoded(RTTIType* rtti, void* object, const RTTIEncodedField& encodedField, RTTIOperationContext& context) override
+		{
+			if(NotifyEncodedCallback == nullptr)
+				return;
+
+			InterfaceType* rttiObject = static_cast<InterfaceType*>(rtti);
+			ObjectType* castObj = static_cast<ObjectType*>(object);
+
+			(rttiObject->*NotifyEncodedCallback)(castObj, encodedField, context);
+		}
+
 	private:
 		GetterType getter;
 		SetterType setter;
+		NotifyEncodedCallbackType NotifyEncodedCallback = nullptr;
 	};
 
 	/** @} */

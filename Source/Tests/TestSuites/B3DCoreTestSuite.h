@@ -22,6 +22,8 @@ namespace b3d
 		void TestDataBlockOfUnknownField();
 		/** Verifies data blocks encoded before they were stored with padding still decode. */
 		void TestDataBlockWithoutPadding();
+		/** Verifies a data block's encoded callback receives where the block was written, and is called only by the binary serializer. */
+		void TestDataBlockEncodedCallback();
 		void TestSerializedDataBlockClone();
 		void TestSerializedObject();
 		void TestReadOnlySerialization();

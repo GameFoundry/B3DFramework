@@ -7,6 +7,7 @@
 #include "Animation/B3DAnimationCurve.h"
 #include "Particles/B3DParticleDistribution.h"
 #include "Reflection/B3DRTTIObjectWrapper.h"
+#include "RTTI/B3DStringRTTI.h"
 #include "Serialization/B3DBinarySerializer.h"
 #include "FileSystem/B3DDataStream.h"
 #include "B3DUnitTestSerializableObjects.h"
@@ -46,6 +47,7 @@ CoreTestSuite::CoreTestSuite()
 	B3D_ADD_TEST(CoreTestSuite::TestDataBlockAlignment)
 	B3D_ADD_TEST(CoreTestSuite::TestDataBlockOfUnknownField)
 	B3D_ADD_TEST(CoreTestSuite::TestDataBlockWithoutPadding)
+	B3D_ADD_TEST(CoreTestSuite::TestDataBlockEncodedCallback)
 	B3D_ADD_TEST(CoreTestSuite::TestSerializedDataBlockClone)
 	B3D_ADD_TEST(CoreTestSuite::TestSerializedObject)
 	B3D_ADD_TEST(CoreTestSuite::TestReadOnlySerialization)
@@ -536,6 +538,50 @@ void CoreTestSuite::TestDataBlockWithoutPadding()
 		const TShared<UnitTestSerializationObjectB> decodedObject = B3DRTTICast<UnitTestSerializationObjectB>(DecodeFromBytes(bytes, 0, BinarySerializerFlag::None, nullptr, path));
 		B3D_TEST_ASSERT(decodedObject != nullptr && *decodedObject == object)
 	}
+}
+
+void CoreTestSuite::TestDataBlockEncodedCallback()
+{
+	// The child object is stored inline in its parent, after the preceding bytes, so the reported location must count from the start of the stream
+	const TShared<UnitTestSerializationObjectA> object = B3DMakeShared<UnitTestSerializationObjectA>();
+	UnitTestSerializationObjectB& childObject = object->ObjA;
+	childObject.DataBlock = CreateDataBlock(100);
+	childObject.DataBlockAlignment = 512;
+
+	// The longer string doesn't fit the encoder's buffer, so it's written to the stream before the data block is encoded
+	for(const u32 stringLength : { 4, 5000 })
+	{
+		childObject.StrA = String(stringLength, 's');
+
+		for(const BinarySerializerFlag flag : { BinarySerializerFlag::None, BinarySerializerFlag::NoMeta })
+		{
+			for(const size_t startOffset : { 0, 3 })
+			{
+				childObject.EncodedDataBlocks.clear();
+
+				const TShared<MemoryDataStream> stream = B3DMakeShared<MemoryDataStream>();
+				const Vector<u8> precedingBytes(startOffset, 0xFF);
+				stream->Write(precedingBytes.data(), precedingBytes.size());
+
+				BinarySerializer serializer;
+				B3D_TEST_ASSERT(serializer.Encode(object.get(), stream, flag))
+
+				B3D_TEST_ASSERT(childObject.EncodedDataBlocks.size() == 1)
+				if(childObject.EncodedDataBlocks.size() != 1)
+					return;
+
+				const RTTIEncodedField& encodedDataBlock = childObject.EncodedDataBlocks[0];
+				const u64 dataBlockEnd = encodedDataBlock.BitOffset + encodedDataBlock.BitCount;
+				B3D_TEST_ASSERT(encodedDataBlock.BitOffset % (512 * 8) == 0 && dataBlockEnd <= (u64)stream->Size() * 8)
+				B3D_TEST_ASSERT(encodedDataBlock.BitCount == childObject.DataBlock.size() * 8)
+				B3D_TEST_ASSERT(memcmp(stream->Data() + encodedDataBlock.BitOffset / 8, childObject.DataBlock.data(), childObject.DataBlock.size()) == 0)
+			}
+		}
+	}
+
+	childObject.EncodedDataBlocks.clear();
+	B3D_TEST_ASSERT(SerializedObject::Create(*object) != nullptr)
+	B3D_TEST_ASSERT(childObject.EncodedDataBlocks.empty())
 }
 
 void CoreTestSuite::TestSerializedDataBlockClone()

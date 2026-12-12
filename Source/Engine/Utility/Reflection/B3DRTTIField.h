@@ -13,6 +13,30 @@ namespace b3d
 {
 	class RTTIType;
 	struct RTTISchema;
+	struct RTTIOperationContext;
+
+	/** @addtogroup Utility
+	 *  @{
+	 */
+
+	/** @addtogroup RTTI
+	 *  @{
+	 */
+
+	/** Where BinarySerializer wrote the value of a field, in the output stream. */
+	struct RTTIEncodedField
+	{
+		RTTIEncodedField() = default;
+		RTTIEncodedField(u64 bitOffset, u64 bitCount)
+			: BitOffset(bitOffset), BitCount(bitCount)
+		{}
+
+		u64 BitOffset = 0; /**< Offset of the value from the start of the stream. Always a whole byte for a data block. */
+		u64 BitCount = 0; /**< Size of the value. For a data block only its bytes, without its size and padding. */
+	};
+
+	/** @} */
+	/** @} */
 
 	/** @addtogroup Internal-Utility
 	 *  @{

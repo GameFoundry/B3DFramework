@@ -2,6 +2,7 @@
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #pragma once
 #include "B3DPrerequisites.h"
+#include "Reflection/B3DRTTIDataBlockField.h"
 #include "Resources/B3DPackage.h"
 #include "Resources/B3DIStreamable.h"
 #include "Resources/B3DStreamingData.h"
@@ -26,6 +27,9 @@ namespace b3d
 		 * Not serialized; used by tests to verify the serializer hands the consumer a correctly-sized data-block stream.
 		 */
 		u32 DataBlockStreamSize = 0;
+
+		/** Location of the data block, reported to its encoded callback each time the object is encoded. Not serialized. */
+		Vector<RTTIEncodedField> EncodedDataBlocks;
 
 		bool operator==(const UnitTestSerializationObjectB& other) const
 		{
@@ -97,6 +101,9 @@ namespace b3d
 																					  { "c", B3DMakeShared<UnitTestSerializationObjectB>() },
 																					  { "d", B3DMakeShared<UnitTestSerializationObjectB>() },
 																					  { "e", nullptr } };
+
+		/** ID and location of each field reported through OnFieldEncoded(), in order. Not serialized. */
+		Vector<std::pair<u32, RTTIEncodedField>> EncodedFields;
 
 		/************************************************************************/
 		/* 								RTTI		                     		*/

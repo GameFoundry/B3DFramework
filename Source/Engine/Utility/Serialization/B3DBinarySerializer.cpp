@@ -1178,6 +1178,8 @@ bool BinarySerializationContext::SerializeReflectableObject(IReflectable* object
 					mStream.WritePadding(paddingByteCount);
 
 					// Data block data
+					const u64 dataBlockPosition = mStream.Tell();
+
 					auto dataToStore = (u8*)B3DStackAllocate(dataBlock.ByteCount);
 					dataBlock.Stream->Read(dataToStore, dataBlock.ByteCount);
 
@@ -1185,6 +1187,8 @@ bool BinarySerializationContext::SerializeReflectableObject(IReflectable* object
 					B3DStackFree(dataToStore);
 
 					dataBlock.Stream->Seek(originalBlockStreamLocation);
+
+					curField->NotifyEncoded(rttiInstance, object, RTTIEncodedField(dataBlockPosition, (u64)dataBlock.ByteCount * 8), mRTTIContext);
 				}
 				break;
 			default:
