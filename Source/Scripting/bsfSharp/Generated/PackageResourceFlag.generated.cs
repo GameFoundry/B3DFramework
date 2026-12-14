@@ -10,6 +10,11 @@ namespace b3d
 	public enum PackageResourceFlag
 	{
 		None = 0,
+		/// <summary>
+		/// The resource is saved without its bulk data, which its StreamingData hold (see IStreamable). A load gives it the 
+		/// StreamingData of its data version, from registered packages.
+		/// </summary>
+		HasStreamingData = 4,
 		/// <summary>Resource entry represents a folder and has no associated resource data.</summary>
 		Folder = 1,
 		/// <summary>

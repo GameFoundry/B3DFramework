@@ -18,8 +18,19 @@ namespace b3d
 			this.KeepInternalReference = keepInternalReference;
 		}
 
+		/// <summary>
+		/// If true, Load() returns right away and the resource loads in the background. Resources whose type doesn&apos;t allow 
+		/// asynchronous loading load synchronously regardless.
+		/// </summary>
 		public bool AsynchronousLoad;
+		/// <summary>If true, every resource the resource depends on is loaded as well, at every level.</summary>
 		public bool LoadDependencies;
+		/// <summary>
+		/// If true, the resource system keeps an internal reference to the resource, so it stays loaded when all handles to it 
+		/// are released. Each Load() with this option adds one, which Resources::ReleaseInternalReference() or 
+		/// Resources::UnloadAllUnused() releases. Resources loaded as dependencies never get an internal reference, regardless 
+		/// of this option: the resources that reference them keep them loaded.
+		/// </summary>
 		public bool KeepInternalReference;
 	}
 #endif

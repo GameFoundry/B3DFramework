@@ -77,8 +77,8 @@ namespace b3d
 		/** Verifies folders with a parent, and resources naming themselves as parent, are rejected. */
 		void TestPackageSubresourceInvalidParent();
 		/**
-		 * Verifies the package manager finds the entries of a parent's subresources across registered packages, and follows packages being saved,
-		 * having their meta-data saved and being unloaded.
+		 * Verifies the package manager finds a parent's subresources across registered packages and returns their entries, and follows packages
+		 * being saved, having their meta-data saved and being unloaded.
 		 */
 		void TestPackageManagerSubresourceLookup();
 		/** Verifies a package tracked by the package manager rejects changes other than to user meta-data, while its clones and untracked packages accept them. */
@@ -87,16 +87,32 @@ namespace b3d
 		void TestPackageManagerSaveRejectsTrackedPackage();
 		/** Verifies a streamable resource saved with Resources::SaveAsSinglePackage() stores its StreamingData as subresources, and loads get them back without handles. */
 		void TestStreamingDataSaveAndLoad();
-		/** Verifies a resource and its StreamingData load from a package saved before data blocks were stored with padding. */
+		/**
+		 * Verifies StreamingData load from a package saved before data blocks were stored with padding, and that its resource, saved before
+		 * PackageResourceFlag::HasStreamingData, loads without them.
+		 */
 		void TestStreamingDataWithoutPadding();
 		/** Verifies a load finds and assigns StreamingData stored in packages other than the resource's. */
 		void TestStreamingDataInOtherPackages();
-		/** Verifies re-saving a loaded streamable resource keeps the IDs of its StreamingData. */
+		/**
+		 * Verifies re-saving a loaded streamable resource keeps the IDs of its StreamingData, and that IStreamable::CreateStreamingData() keeps
+		 * the IDs of the parts its previous StreamingData held and gives the others new ones.
+		 */
 		void TestStreamingDataKeepsIds();
-		/** Verifies a load completes when some of the resource's StreamingData can't be found, and assigns the rest. */
-		void TestStreamingDataMissing();
-		/** Verifies saving a streamable resource without streaming meta-data logs a warning. */
-		void TestPackageSaveWarnsWithoutStreamingMetaData();
+		/** Verifies a resource with StreamingData in two packages gets all of them, and without one of the packages, the others without an error. */
+		void TestStreamingDataPartlyPresent();
+		/** Verifies a streamable resource saved without StreamingData, or whose StreamingData package isn't registered, loads without them and with an error. */
+		void TestStreamingDataNone();
+		/** Verifies a resource saved again without its StreamingData loads without those of its previous data version, with an error that counts them. */
+		void TestStreamingDataObsolete();
+		/** Verifies two streamable resources in one package each get their own StreamingData. */
+		void TestStreamingDataTwoResources();
+		/** Verifies StreamingData::AddToPackages() refuses an empty list and a resource without an entry, and skips StreamingData without meta-data. */
+		void TestStreamingDataAddToPackagesRejects();
+		/** Verifies StreamingData::CreatePackageEntryList() returns the StreamingData of a resource, with their meta-data, and no other subresource. */
+		void TestStreamingDataPackageEntryList();
+		/** Verifies the package sets PackageResourceFlag::HasStreamingData for streamable resources and no others, and stores it in its file. */
+		void TestPackageHasStreamingDataFlag();
 		/** Verifies a texture saved with Resources::SaveAsSinglePackage() stores its pixels in StreamingData, with the mip tail together, and loads them back. */
 		void TestTextureStreamingDataSaveAndLoad();
 		/** Verifies a CPU-cached cube map creates StreamingData from its CPU copy, laid out level after level, for every face. */
@@ -107,15 +123,14 @@ namespace b3d
 		void TestTextureStreamingDataKeepsIds();
 		/** Verifies a texture serialized other than as a streamable package entry keeps its pixels in itself. */
 		void TestTexturePixelFallback();
+		/** Verifies a texture whose package entry has no PackageResourceFlag::HasStreamingData, saved with its pixels inside, loads with them. */
+		void TestTextureWithPixelsInside();
 		/**
 		 * Verifies the package saved by Resources::SaveAsSinglePackage() keeps no objects, and that loading the saved resource while it is loaded
 		 * returns the same object.
 		 */
 		void TestSaveAsSinglePackageKeepsNoObjects();
-		/**
-		 * Verifies a package entry gets a data version when its resource is added, a new one when its object or streaming meta-data changes, and keeps it
-		 * through saves.
-		 */
+		/** Verifies a package entry gets a data version when its resource is added, a new one when its object changes, and keeps it through saves. */
 		void TestPackageDataVersion();
 		/** Verifies StreamingData::AddToPackages() stores a texture's StreamingData under their names in a folder of another package, from which the texture loads its pixels. */
 		void TestStreamingDataAddToOtherPackage();

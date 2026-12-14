@@ -519,7 +519,6 @@ namespace b3d
 	class StreamingMetaData;
 	class TextureStreamingData;
 	class TextureStreamingMetaData;
-	struct TextureStreamingDataEntry;
 	class VectorPath;
 	// Scene
 	class SceneObject;
@@ -853,7 +852,7 @@ namespace b3d
 		TID_UnitTestStreamableResource = 1311,
 		TID_TextureStreamingData = 1312,
 		TID_TextureStreamingMetaData = 1313,
-		TID_TextureStreamingDataEntry = 1314,
+		//TID_TextureStreamingDataEntry = 1314,
 
 		// Moved from Engine layer
 		TID_Camera = 30000,

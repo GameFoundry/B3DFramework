@@ -92,9 +92,14 @@ namespace b3d
 
 		return object;
 	}
-	TShared<UnitTestStreamingData> UnitTestStreamingData::CreateShared(TShared<MemoryDataStream> data)
+	UnitTestStreamingData::UnitTestStreamingData(TShared<UnitTestStreamingMetaData> metaData, TShared<MemoryDataStream> data)
+		: StreamingData(std::move(metaData), std::move(data))
+	{ }
+
+	TShared<UnitTestStreamingData> UnitTestStreamingData::CreateShared(TShared<UnitTestStreamingMetaData> metaData, TShared<MemoryDataStream> data)
 	{
-		TShared<UnitTestStreamingData> streamingData = B3DMakeSharedFromExisting<UnitTestStreamingData>(new(B3DAllocate<UnitTestStreamingData>()) UnitTestStreamingData(std::move(data)));
+		TShared<UnitTestStreamingData> streamingData = B3DMakeSharedFromExisting<UnitTestStreamingData>(new(B3DAllocate<UnitTestStreamingData>())
+			UnitTestStreamingData(std::move(metaData), std::move(data)));
 		streamingData->SetShared(streamingData);
 		streamingData->Initialize();
 
@@ -139,69 +144,52 @@ namespace b3d
 		return resource;
 	}
 
-	CreatedStreamingData UnitTestStreamableResource::CreateStreamingData(const TShared<const StreamingMetaData>& previousMetaData)
+	Vector<TShared<StreamingData>> UnitTestStreamableResource::CreateStreamingData(const Vector<StreamingDataPackageEntry>& previousStreamingData)
 	{
-		const UnitTestStreamingMetaData* const previousTestMetaData = previousMetaData != nullptr ? previousMetaData->As<UnitTestStreamingMetaData>() : nullptr;
-
-		const TShared<UnitTestStreamingMetaData> metaData = B3DMakeShared<UnitTestStreamingMetaData>();
-		Vector<TShared<StreamingData>> entries;
-
+		Vector<TShared<StreamingData>> output;
 		for(u32 partIndex = 0; partIndex < (u32)Parts.size(); ++partIndex)
 		{
 			UUID id = UUIDGenerator::GenerateRandom();
-			if(previousTestMetaData != nullptr)
+			for(const StreamingDataPackageEntry& previous : previousStreamingData)
 			{
-				for(u32 previousIndex = 0; previousIndex < (u32)previousTestMetaData->PartIndices.size(); ++previousIndex)
-				{
-					if(previousTestMetaData->PartIndices[previousIndex] == partIndex)
-						id = previousTestMetaData->StreamingDataIds[previousIndex];
-				}
+				const UnitTestStreamingMetaData* const previousMetaData = previous.MetaData != nullptr ? previous.MetaData->As<UnitTestStreamingMetaData>() : nullptr;
+				if(previousMetaData != nullptr && previousMetaData->PartIndex == partIndex)
+					id = previous.Id;
 			}
 
 			const TShared<MemoryDataStream>& part = Parts[partIndex];
 			const TShared<MemoryDataStream> partCopy = B3DMakeShared<MemoryDataStream>(part->Size());
 			memcpy(partCopy->Data(), part->Data(), part->Size());
 
-			const TShared<UnitTestStreamingData> streamingData = UnitTestStreamingData::CreateShared(partCopy);
+			const TShared<UnitTestStreamingData> streamingData = UnitTestStreamingData::CreateShared(B3DMakeShared<UnitTestStreamingMetaData>(partIndex), partCopy);
 			streamingData->SetId(id);
 			streamingData->SetName(StringUtility::Format("Part{0}", partIndex));
 
-			metaData->StreamingDataIds.push_back(id);
-			metaData->PartIndices.push_back(partIndex);
-			entries.push_back(streamingData);
+			output.push_back(streamingData);
 		}
 
-		return CreatedStreamingData(metaData, std::move(entries));
+		return output;
 	}
 
-	void UnitTestStreamableResource::AssignStreamingData(const StreamingMetaData& metaData, const StreamingData& data)
+	void UnitTestStreamableResource::AssignStreamingData(const StreamingData& data)
 	{
-		const UnitTestStreamingMetaData* const testMetaData = metaData.As<UnitTestStreamingMetaData>();
+		const TShared<StreamingMetaData> metaData = data.GetStreamingMetaData();
+		const UnitTestStreamingMetaData* const testMetaData = metaData != nullptr ? metaData->As<UnitTestStreamingMetaData>() : nullptr;
 		if(!B3D_ENSURE(testMetaData != nullptr))
 			return;
 
-		for(u32 index = 0; index < (u32)testMetaData->StreamingDataIds.size(); ++index)
-		{
-			if(testMetaData->StreamingDataIds[index] != data.GetId())
-				continue;
+		if(Parts.size() < PartCount)
+			Parts.resize(PartCount);
 
-			const u32 partIndex = testMetaData->PartIndices[index];
-			if(Parts.size() < PartCount)
-				Parts.resize(PartCount);
-
-			if(!B3D_ENSURE(partIndex < (u32)Parts.size()))
-				return;
-
-			const TShared<MemoryDataStream>& bytes = data.GetData();
-			const TShared<MemoryDataStream> part = B3DMakeShared<MemoryDataStream>(bytes->Size());
-			memcpy(part->Data(), bytes->Data(), bytes->Size());
-
-			Parts[partIndex] = part;
-			AssignedStreamingDataCount++;
+		if(!B3D_ENSURE(testMetaData->PartIndex < (u32)Parts.size()))
 			return;
-		}
 
-		B3D_ENSURE_LOG(false, "Streaming data {0} isn't listed by the meta-data.", data.GetId());
+		const TShared<MemoryDataStream>& bytes = data.GetData();
+		const TShared<MemoryDataStream> part = B3DMakeShared<MemoryDataStream>(bytes->Size());
+		memcpy(part->Data(), bytes->Data(), bytes->Size());
+
+		Parts[testMetaData->PartIndex] = part;
+		AssignedStreamingDataCount++;
 	}
 
 	Function<void(const UUID&)> UnitTestStreamingData::sOnDeserialize;

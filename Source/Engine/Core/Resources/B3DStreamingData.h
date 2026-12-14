@@ -4,20 +4,46 @@
 
 #include "B3DPrerequisites.h"
 #include "Resources/B3DResource.h"
+#include "Resources/B3DResourceMetaData.h"
 
 namespace b3d
 {
 	class Package;
-	struct CreatedStreamingData;
 
 	/** @addtogroup Resources
 	 *  @{
 	 */
 
 	/**
-	 * Base class for resources that hold a block of bulk data of another resource, their parent, such as the pixels of some of a
-	 * texture's mip levels. Stored as a subresource of the parent (see Package::AddResource()). The parent's StreamingMetaData describes
-	 * the bytes. Each parent type has its own subclass. See IStreamable.
+	 * Base class for the meta-data that describes one StreamingData: which part of the parent resource it holds, as defined by a
+	 * subclass (e.g. texture mip/face for texture meta-data).
+	 *
+	 * Never changed once its StreamingData is added to a package: readers of the package index share the object.
+	 */
+	class B3D_EXPORT StreamingMetaData : public ResourceMetaData
+	{
+		/************************************************************************/
+		/* 								SERIALIZATION                      		*/
+		/************************************************************************/
+	public:
+		friend class StreamingMetaDataRTTI;
+		static RTTIType* GetRttiStatic();
+		RTTIType* GetRtti() const override;
+	};
+
+	/** ID, meta-data and parent data version of a StreamingData, as its package entry holds them. */
+	struct B3D_EXPORT StreamingDataPackageEntry
+	{
+		StreamingDataPackageEntry(const UUID& id, TShared<const StreamingMetaData> metaData, const UUID& parentDataVersion);
+
+		UUID Id; /**< ID of the StreamingData. */
+		TShared<const StreamingMetaData> MetaData; /**< Meta-data that describes the StreamingData. */
+		UUID ParentDataVersion; /**< PackageResourceMetaData::DataVersion of the parent's entry that the StreamingData belongs to. */
+	};
+
+	/**
+	 * Base class for resources that hold a block of bulk data of another resource (e.g. pixels for a face/mip of a texture). 
+	 * Each parent resource type has its own subclass. See IStreamable.
 	 */
 	class B3D_EXPORT StreamingData : public Resource
 	{
@@ -25,27 +51,38 @@ namespace b3d
 		/** Returns the bytes. */
 		const TShared<MemoryDataStream>& GetData() const { return mData; }
 
+		/** Returns the meta-data that describes the StreamingData, or null if it has none. */
+		TShared<StreamingMetaData> GetStreamingMetaData() const;
+
 		/** Returns the alignment in a package file of streaming data with @p byteCount bytes. */
 		static u32 GetAlignment(u32 byteCount);
 
 		/**
-		 * Stores the StreamingData of a resource (see IStreamable::CreateStreamingData()): sets the meta-data that lists them on the resource's
-		 * entry in @p resourcePackage (see Package::SetStreamingMetaData()), and adds each StreamingData to @p streamingDataPackage as a
-		 * subresource of the resource, at its name in @p folder, or at its ID if it has no name. A name must be a file name without an
-		 * extension, since a package names each resource it loads after its entry's file name.
+		 * Stores the StreamingData of a resource (see IStreamable::CreateStreamingData()). Adds each to @p streamingDataPackage as a
+		 * subresource of the resource that belongs to the data version of its entry in @p resourcePackage, at its name in @p folder, or at
+		 * its ID if it has no name. Add or change the resource in @p resourcePackage first.
 		 *
 		 * @param	resourcePackage			Package with an entry for the resource.
 		 * @param	resourceId				ID of the resource.
-		 * @param	streamingData			The resource's StreamingData and the meta-data that lists them.
+		 * @param	streamingData			StreamingData of the resource, all of them or some, at least one. Each has meta-data.
 		 * @param	streamingDataPackage	Package to add the StreamingData to. May be @p resourcePackage.
 		 * @param	folder					Folder in @p streamingDataPackage to add the StreamingData to. Empty for its root.
 		 */
-		static void AddToPackages(Package& resourcePackage, const UUID& resourceId, const CreatedStreamingData& streamingData,
+		static void AddToPackages(const Package& resourcePackage, const UUID& resourceId, const Vector<TShared<StreamingData>>& streamingData,
 			Package& streamingDataPackage, const Path& folder);
+
+		/**
+		 * Returns the package entry of each StreamingData of a resource in registered packages, in no particular order. Empty if there are
+		 * none. Reads no package and takes no package lock. They can belong to any data version of the resource: compare
+		 * StreamingDataPackageEntry::ParentDataVersion with the data version of the resource's package entry.
+		 *
+		 * @param	resourceId	ID of the resource. It doesn't need to be in a registered package itself.
+		 */
+		static Vector<StreamingDataPackageEntry> CreatePackageEntryList(const UUID& resourceId);
 
 	protected:
 		StreamingData();
-		explicit StreamingData(TShared<MemoryDataStream> data);
+		StreamingData(TShared<StreamingMetaData> metaData, TShared<MemoryDataStream> data);
 
 		bool IsCompressible() const override { return false; }
 
@@ -56,27 +93,6 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class StreamingDataRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
-	};
-
-	/**
-	 * Base class for the meta-data that lists the StreamingData of a resource (see IStreamable), stored in the resource's package entry
-	 * (see Package::SetStreamingMetaData()). Each resource type's subclass describes what each StreamingData holds.
-	 *
-	 * Never changed once it is set on a package: readers of the package index share the object.
-	 */
-	class B3D_EXPORT StreamingMetaData : public IReflectable
-	{
-	public:
-		/** IDs of the resource's StreamingData, all loaded with it. Subclasses describe each one by its index in this list. */
-		Vector<UUID> StreamingDataIds;
-
-		/************************************************************************/
-		/* 								SERIALIZATION                      		*/
-		/************************************************************************/
-	public:
-		friend class StreamingMetaDataRTTI;
 		static RTTIType* GetRttiStatic();
 		RTTIType* GetRtti() const override;
 	};

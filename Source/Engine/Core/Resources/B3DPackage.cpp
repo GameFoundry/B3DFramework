@@ -327,25 +327,6 @@ void Package::SetResourceMetaData(const Path& path, const TShared<PackageResourc
 	}
 }
 
-void Package::SetStreamingMetaData(const UUID& id, const TShared<StreamingMetaData>& metaData)
-{
-	if(!ValidateNotTrackedByPackageManager("change streaming meta-data"))
-		return;
-
-	Lock lock(mMetaDataMutex);
-	ResourceInformation* const resourceInformation = GetResourceInformation(id);
-
-	if (resourceInformation)
-	{
-		// Always make a copy and user might be reading from the meta-data, and we cannot modify it in a thread safe way
-		const TShared<PackageResourceMetaData> metaDataCopy = B3DRTTIClone(resourceInformation->MetaData);
-
-		metaDataCopy->StreamingMetaData = metaData;
-		metaDataCopy->DataVersion = UUIDGenerator::GenerateRandom();
-		resourceInformation->MetaData = metaDataCopy;
-	}
-}
-
 PackageResourceLoadState Package::GetResourceLoadState(const UUID& id) const
 {
 	Lock lock(mMetaDataMutex);
@@ -362,13 +343,13 @@ float Package::GetResourceLoadProgress(const UUID& id) const
 	return resourceInformation ? resourceInformation->LoadProgress.load(std::memory_order_relaxed) : 0.0f;
 }
 
-void Package::AddResource(const Path& path, const HResource& resource, const UUID& parentId)
+void Package::AddResource(const Path& path, const HResource& resource, const UUID& parentId, const UUID& parentDataVersion)
 {
 	B3D_ASSERT(!resource.IsLoaded(false) || resource->GetId() == resource.GetId());
-	AddResource(path, resource.GetShared(), parentId);
+	AddResource(path, resource.GetShared(), parentId, parentDataVersion);
 }
 
-void Package::AddResource(const Path& path, const TShared<Resource>& resource, const UUID& parentId)
+void Package::AddResource(const Path& path, const TShared<Resource>& resource, const UUID& parentId, const UUID& parentDataVersion)
 {
 	if(!ValidateNotTrackedByPackageManager("add a resource"))
 		return;
@@ -389,10 +370,17 @@ void Package::AddResource(const Path& path, const TShared<Resource>& resource, c
 			B3D_LOG(Error, LogResources, "Cannot register resource in package {0} ({1}) at path {2}. A resource cannot be its own parent.", mName, mAssociatedPackageFilePath, path);
 			return;
 		}
+
+		if (parentId.Empty() != parentDataVersion.Empty())
+		{
+			B3D_LOG(Error, LogResources, "Cannot register resource in package {0} ({1}) at path {2}. A subresource needs both the ID and the data version of its "
+				"parent, and other resources neither.", mName, mAssociatedPackageFilePath, path);
+			return;
+		}
 	}
 	else
 	{
-		if (!parentId.Empty())
+		if (!parentId.Empty() || !parentDataVersion.Empty())
 		{
 			B3D_LOG(Error, LogResources, "Cannot register folder in package {0} ({1}) at path {2}. Folders cannot have a parent.", mName, mAssociatedPackageFilePath, path);
 			return;
@@ -417,6 +405,7 @@ void Package::AddResource(const Path& path, const TShared<Resource>& resource, c
 	metaData->Path = path;
 	metaData->Id = id;
 	metaData->ParentId = parentId;
+	metaData->ParentDataVersion = parentDataVersion;
 	metaData->TypeId = resource != nullptr ? resource->GetTypeId() : 0;
 	metaData->ResourceMetaData = resource != nullptr ? resource->GetMetaData() : nullptr;
 
@@ -430,6 +419,9 @@ void Package::AddResource(const Path& path, const TShared<Resource>& resource, c
 
 		if(!resource->IsCompressible())
 			metaData->Flags.Set(PackageResourceFlag::DontCompress);
+
+		if(resource->AsInterface<IStreamable>() != nullptr)
+			metaData->Flags.Set(PackageResourceFlag::HasStreamingData);
 
 		metaData->DataVersion = UUIDGenerator::GenerateRandom();
 	}
@@ -568,6 +560,11 @@ void Package::SetResource(const TShared<Resource>& resource, bool markAsDirty)
 		metaDataCopy->Flags.Unset(PackageResourceFlag::DontCompress);
 	else
 		metaDataCopy->Flags.Set(PackageResourceFlag::DontCompress);
+
+	if(resource->AsInterface<IStreamable>() != nullptr)
+		metaDataCopy->Flags.Set(PackageResourceFlag::HasStreamingData);
+	else
+		metaDataCopy->Flags.Unset(PackageResourceFlag::HasStreamingData);
 
 	if(markAsDirty)
 		metaDataCopy->DataVersion = UUIDGenerator::GenerateRandom();
@@ -1188,18 +1185,10 @@ TResult<Vector<PackageResourceChange>> Package::Save(const TShared<DataStream>& 
 		}
 		else if (serializeFromObjectPerResource[resourceIndex])
 		{
-			// A streamable resource serializes without its bulk data: its StreamingData hold it, as entries of their own
+			// Serialized without its bulk data: its StreamingData hold it, as entries of their own
 			RTTIOperationEngineContext encodeContext;
-			if(loadedResource->AsInterface<IStreamable>() != nullptr)
-			{
+			if(entry.second->MetaData->Flags.IsSet(PackageResourceFlag::HasStreamingData))
 				encodeContext.Flags = SerializationFlag::StreamingData;
-
-				if(entry.second->MetaData->StreamingMetaData == nullptr)
-				{
-					B3D_LOG(Warning, LogResources, "Saving resource {2} to package {0} ({1}) without streaming meta-data. The resource serializes without its "
-						"bulk data, and nothing lists the StreamingData that hold it (see Package::SetStreamingMetaData()).", mName, existingPackagePath, entry.second->MetaData->Id);
-				}
-			}
 
 			bool encoded;
 			if (compressionType != CompressionType::Uncompressed)

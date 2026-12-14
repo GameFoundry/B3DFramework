@@ -209,7 +209,7 @@ namespace b3d
 
 		TShared<IReflectable> NewRttiObject() override
 		{
-			return UnitTestStreamingData::CreateShared(nullptr);
+			return UnitTestStreamingData::CreateShared(nullptr, nullptr);
 		}
 	};
 
@@ -217,7 +217,7 @@ namespace b3d
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
-			B3D_RTTI_MEMBER(PartIndices, 0)
+			B3D_RTTI_MEMBER(PartIndex, 1)
 		B3D_RTTI_END_MEMBERS
 
 	public:

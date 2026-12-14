@@ -22,6 +22,7 @@ namespace b3d
 		None = 0,
 		Folder = 1 << 0, /**< Resource entry represents a folder and has no associated resource data. */
 		DontCompress = 1 << 1, /**< Resource data is always stored uncompressed, no matter which options the package is saved with. See Resource::IsCompressible(). */
+		HasStreamingData = 1 << 2 /**< The resource is saved without its bulk data, which is instead stored as separate StreamingData resources (see IStreamable). */
 	};
 
 	using PackageResourceFlags = Flags<PackageResourceFlag>;
@@ -70,13 +71,19 @@ namespace b3d
 		B3D_SCRIPT_EXPORT()
 		TShared<ResourceMetaData> ResourceMetaData; /**< Meta-data that is inherited from the Resource object. */
 
-		TShared<StreamingMetaData> StreamingMetaData; /**< If set, lists the StreamingData that hold the resource's bulk data (see IStreamable). */
-
 		/**
 		 * Identifies the resource's data. Changes whenever the package is given a new or changed object for the resource (see
-		 * Package::AddResource() and Package::SetResource()), or its streaming meta-data changes. Saving the package keeps it.
+		 * Package::AddResource() and Package::SetResource()).
 		 */
+		B3D_SCRIPT_EXPORT()
 		UUID DataVersion;
+
+		/**
+		 * If the resource is a subresource, the DataVersion of its parent's entry that it belongs to (see Package::AddResource()). Empty
+		 * otherwise.
+		 */
+		B3D_SCRIPT_EXPORT()
+		UUID ParentDataVersion;
 
 		/************************************************************************/
 		/* 								SERIALIZATION                      		*/
@@ -345,13 +352,6 @@ namespace b3d
 		/** Assigns additional meta-data for the resource at the specified path. Paths are case sensitive. */
 		void SetResourceMetaData(const Path& path, const TShared<PackageResourceUserMetaData>& data);
 
-		/**
-		 * Sets the meta-data that lists the StreamingData of the resource with ID @p id (see IStreamable::CreateStreamingData()). The
-		 * StreamingData are stored separately, as subresources of the resource. Null clears it. Gives the resource's entry a new
-		 * PackageResourceMetaData::DataVersion.
-		 */
-		void SetStreamingMetaData(const UUID& id, const TShared<StreamingMetaData>& metaData);
-
 		/** Check if the resource is unloaded, loaded or in progress of being loaded. */
 		PackageResourceLoadState GetResourceLoadState(const UUID& id) const;
 
@@ -361,15 +361,17 @@ namespace b3d
 		/**
 		 * Registers a new resource with the package at the specified path. Paths are case sensitive. Empty entries are treated as folders.
 		 *
-		 * @param	path		Path of the resource within the package.
-		 * @param	resource	Resource to add, or null to add a folder.
-		 * @param	parentId	If not empty, the resource is added as a subresource of the resource with this ID.
-		 *						Must be empty for folders, and must not be the resource's own ID.
+		 * @param	path				Path of the resource within the package.
+		 * @param	resource			Resource to add, or null to add a folder.
+		 * @param	parentId			If not empty, the resource is added as a subresource of the resource with this ID.
+		 *								Must be empty for folders, and must not be the resource's own ID.
+		 * @param	parentDataVersion	PackageResourceMetaData::DataVersion of the parent's entry that the subresource belongs to. Set exactly
+		 *								when @p parentId is.
 		 */
-		void AddResource(const Path& path, const HResource& resource, const UUID& parentId = UUID::kEmpty);
+		void AddResource(const Path& path, const HResource& resource, const UUID& parentId = UUID::kEmpty, const UUID& parentDataVersion = UUID::kEmpty);
 
-		/** @copydoc AddResource(const Path&, const HResource&, const UUID&) */
-		void AddResource(const Path& path, const TShared<Resource>& resource, const UUID& parentId = UUID::kEmpty);
+		/** @copydoc AddResource(const Path&, const HResource&, const UUID&, const UUID&) */
+		void AddResource(const Path& path, const TShared<Resource>& resource, const UUID& parentId = UUID::kEmpty, const UUID& parentDataVersion = UUID::kEmpty);
 
 		/** Removes one or multiple resources from the provided path. Paths are case sensitive. If the path represents a folder and @p recursive is true, all resources within the folder will be removed. */
 		void RemoveResource(const Path& path, bool recursive);

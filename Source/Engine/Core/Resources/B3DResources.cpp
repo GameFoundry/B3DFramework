@@ -289,7 +289,6 @@ TShared<Resources::InProgressLoadInformation> Resources::StartResourceLoad(TUniq
 		{
 			resourceLoad = B3DMakeShared<InProgressLoadInformation>(InProgressLoadType::Resource, resourceId, resourceHandle);
 			resourceLoad->PackageReadLock = std::move(packageReadLock);
-			resourceLoad->StreamingMetaData = metaData->StreamingMetaData;
 			resourceLoad->ReportLoaded = flags.IsSet(LoadStartFlag::ReportLoaded);
 			resourceLoad->InternalReferenceCount = flags.IsSet(LoadStartFlag::KeepInternalReference) ? 1 : 0;
 			resourceLoad->RemainingWaitCount = 1; // Until deserialized
@@ -314,28 +313,56 @@ TShared<Resources::InProgressLoadInformation> Resources::StartResourceLoad(TUniq
 	}
 
 	// Its own count, released once deserialized, keeps this from finishing before every StreamingData resource load is started
-	if(metaData->StreamingMetaData != nullptr)
+	if(metaData->Flags.IsSet(PackageResourceFlag::HasStreamingData))
 	{
+		// Found without reading or locking their packages. The read lock of the resource's package keeps its data version.
+		Vector<UUID> streamingDataIds;
+		u32 otherDataVersionCount = 0;
+		for(const StreamingDataPackageEntry& streamingDataPackageEntry : StreamingData::CreatePackageEntryList(resourceId))
+		{
+			if(streamingDataPackageEntry.ParentDataVersion == metaData->DataVersion)
+				streamingDataIds.push_back(streamingDataPackageEntry.Id);
+			else
+				otherDataVersionCount++;
+		}
+
+		if(streamingDataIds.empty())
+		{
+			B3D_LOG(Error, LogResources, "Resource '{0}' ({1}) in package '{2}' loads without its bulk data. Registered packages hold none of its streaming "
+				"data of its data version, and {3} of other versions.", metaData->Path, resourceId, package->GetPackageName(), otherDataVersionCount);
+		}
+
 		LoadStartFlags streamingDataStartFlags(LoadStartFlag::ReportLoaded);
 		if(asyncLoad)
 			streamingDataStartFlags.Set(LoadStartFlag::Asynchronous);
 
 		Vector<HResource> streamingDataHandles;
-		streamingDataHandles.reserve(metaData->StreamingMetaData->StreamingDataIds.size());
+		streamingDataHandles.reserve(streamingDataIds.size());
 
-		for(const UUID& streamingDataId : metaData->StreamingMetaData->StreamingDataIds)
+		for(const UUID& streamingDataId : streamingDataIds)
 		{
 			B3D_ASSERT(streamingDataId != resourceId);
-			streamingDataHandles.push_back(GetOrCreateResourceHandle(streamingDataId));
 
 			TUnique<PackageReadLock> streamingDataPackageReadLock;
 			Path streamingDataPackagePath;
 			if(!TryAcquirePackageLockForResourceLoad(streamingDataId, "Load resource", streamingDataPackageReadLock, streamingDataPackagePath))
 			{
+				// Reported as missing once the resource is deserialized
 				B3D_LOG(Warning, LogResources, "Cannot load resource. Resource with ID '{0}' doesn't exist.", streamingDataId);
+				streamingDataHandles.push_back(GetOrCreateResourceHandle(streamingDataId));
 				continue;
 			}
 
+			// Its package can be saved after it was found. Its load keeps this lock until it is deserialized.
+			const TShared<const PackageResourceMetaData> streamingDataMetaData = streamingDataPackageReadLock->GetPackage()->GetResourceMetaData(streamingDataId);
+			if(streamingDataMetaData != nullptr && streamingDataMetaData->ParentDataVersion != metaData->DataVersion)
+			{
+				B3D_LOG(Error, LogResources, "Resource '{0}' ({1}) in package '{2}' is missing part of its data. Its streaming data {3} was replaced with data "
+					"of another version after it was found.", metaData->Path, resourceId, package->GetPackageName(), streamingDataId);
+				continue;
+			}
+
+			streamingDataHandles.push_back(GetOrCreateResourceHandle(streamingDataId));
 			StartResourceLoad(std::move(streamingDataPackageReadLock), streamingDataId, streamingDataStartFlags, resourceLoad);
 		}
 
@@ -543,7 +570,6 @@ void Resources::TryFinalizeResourceLoad(const TShared<InProgressLoadInformation>
 
 	HResource resourceHandle;
 	TShared<Resource> deserializedResource;
-	TShared<const StreamingMetaData> streamingMetaData;
 	Vector<HResource> streamingDataHandles;
 	TUnique<PackageReadLock> packageReadLock;
 	{
@@ -558,7 +584,6 @@ void Resources::TryFinalizeResourceLoad(const TShared<InProgressLoadInformation>
 
 		resourceHandle = std::move(resourceLoad->ResourceHandle);
 		deserializedResource = std::move(resourceLoad->DeserializedResource);
-		streamingMetaData = resourceLoad->StreamingMetaData;
 		streamingDataHandles = std::move(resourceLoad->StreamingDataResourceHandles);
 		packageReadLock = std::move(resourceLoad->PackageReadLock);
 	}
@@ -566,11 +591,11 @@ void Resources::TryFinalizeResourceLoad(const TShared<InProgressLoadInformation>
 	const bool isMainThread = GetApplication().GetMainThreadId() == B3D_CURRENT_THREAD_ID;
 
 	// Assign StreamingData outside mLoadedResourceMutex before exposing the resource
-	if(deserializedResource != nullptr && streamingMetaData != nullptr)
+	if(deserializedResource != nullptr && !streamingDataHandles.empty())
 	{
 		IStreamable* const streamable = deserializedResource->AsInterface<IStreamable>();
 		if(streamable == nullptr)
-			B3D_LOG(Error, LogResources, "Cannot give resource '{0}' ({1}) its streaming data. It has streaming meta-data, but doesn't implement IStreamable.", deserializedResource->GetName(), deserializedResource->GetId());
+			B3D_LOG(Error, LogResources, "Cannot give resource '{0}' ({1}) its streaming data. Its package entry says it has some, but it doesn't implement IStreamable.", deserializedResource->GetName(), deserializedResource->GetId());
 		else
 		{
 			for(const HResource& streamingDataHandle : streamingDataHandles)
@@ -592,7 +617,7 @@ void Resources::TryFinalizeResourceLoad(const TShared<InProgressLoadInformation>
 					continue;
 				}
 
-				streamable->AssignStreamingData(*streamingMetaData, *streamingData);
+				streamable->AssignStreamingData(*streamingData);
 			}
 		}
 	}
@@ -973,20 +998,9 @@ bool Resources::SaveAsSinglePackage(const HResource& resource, const Path& folde
 
 	if(IStreamable* const streamable = resourceToSave->AsInterface<IStreamable>())
 	{
-		// Keep the IDs of the StreamingData listed by the package the resource is in. Its read lock must be released before saving.
-		TShared<const StreamingMetaData> previousMetaData;
-		{
-			TUnique<PackageReadLock> previousPackageReadLock;
-			Path previousPackagePath;
-			if(TryAcquirePackageLockForResourceLoad(resource.GetId(), "Save resource", previousPackageReadLock, previousPackagePath) && previousPackageReadLock->GetPackage() != nullptr)
-			{
-				if(const TShared<const PackageResourceMetaData> previousResourceMetaData = previousPackageReadLock->GetPackage()->GetResourceMetaData(resource.GetId()))
-					previousMetaData = previousResourceMetaData->StreamingMetaData;
-			}
-		}
-
-		const CreatedStreamingData createdStreamingData = streamable->CreateStreamingData(previousMetaData);
-		StreamingData::AddToPackages(*package, resource.GetId(), createdStreamingData, *package, Path(name + ".StreamingData"));
+		// The StreamingData in registered packages keep their IDs
+		const Vector<TShared<StreamingData>> streamingData = streamable->CreateStreamingData(StreamingData::CreatePackageEntryList(resource.GetId()));
+		StreamingData::AddToPackages(*package, resource.GetId(), streamingData, *package, Path(name + ".StreamingData"));
 	}
 
 	PackageManagerSavePackageOptions packageSaveOptions;

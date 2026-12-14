@@ -99,7 +99,6 @@ namespace b3d
 
 			TUnique<PackageReadLock> PackageReadLock; /**< Resource loads only. */
 			TShared<Resource> DeserializedResource; /**< Resource loads only. Set once deserialized, until associated with ResourceHandle. */
-			TShared<const StreamingMetaData> StreamingMetaData; /**< Resource loads only. Of the resource's package entry, or null. */
 			Vector<HResource> StreamingDataResourceHandles; /**< Resource loads only. Released once assigned to the resource. */
 			Vector<HResource> DependencyResourceHandles; /**< Dependencies loads only. Each resource it depends on, at any level, added when the walk reaches it. */
 
@@ -223,7 +222,7 @@ namespace b3d
 		/**
 		 * Saves a resource into its own package. The package will be created in @p folder, with @p name as the package name. There will
 		 * be a single resource in the package, also named @p name. A resource that implements IStreamable also gets its StreamingData
-		 * stored in the package, as its subresources, keeping the IDs of those listed by the package it was loaded from (see
+		 * stored in the package, as its subresources, keeping the IDs of its StreamingData in registered packages (see
 		 * IStreamable::CreateStreamingData()). Can be called on any thread.
 		 *
 		 * @param	resource		Resource to save.
@@ -338,10 +337,10 @@ namespace b3d
 		HResource LoadFromPackage(TUnique<PackageReadLock> packageReadLock, const UUID& resourceId, const ResourceLoadOptions& loadOptions);
 
 		/**
-		 * Starts the resource load of @p resourceId from the package locked by @p packageReadLock: deserializes the resource and loads the
-		 * StreamingData its package entry lists. If the resource load is in progress, joins it instead, and if the resource is loaded,
-		 * starts nothing. Unlike Load(), never loads the resource's dependencies, and returns the resource load to wait for instead of a
-		 * handle.
+		 * Starts the resource load of @p resourceId from the package locked by @p packageReadLock: deserializes the resource and loads its
+		 * StreamingData of its entry's data version (see StreamingData::CreatePackageEntryList()). If the resource load is in progress, joins
+		 * it instead, and if the resource is loaded, starts nothing. Unlike Load(), never loads the resource's dependencies, and returns the
+		 * resource load to wait for instead of a handle.
 		 *
 		 * If @p waitingLoad isn't null and the resource load is in progress, @p waitingLoad waits for it. Returns the resource load, or null
 		 * if the resource is loaded or the package doesn't contain it.

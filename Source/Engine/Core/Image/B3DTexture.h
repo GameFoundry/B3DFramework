@@ -509,14 +509,14 @@ namespace b3d
 		 * kStreamingDataMipTailByteCountThreshold bytes share one. Reads the pixels from the CPU copy if the texture keeps one
 		 * (TextureUsageFlag::CPUCached), otherwise from the GPU. Must not be called on the render thread.
 		 */
-		CreatedStreamingData CreateStreamingData(const TShared<const StreamingMetaData>& previousMetaData) override;
+		Vector<TShared<StreamingData>> CreateStreamingData(const Vector<StreamingDataPackageEntry>& previousStreamingData) override;
 
 		/**
 		 * @copydoc IStreamable::AssignStreamingData
 		 *
 		 * Converts the pixels to the texture's format if they are in another one, and writes them as WriteData() does.
 		 */
-		void AssignStreamingData(const StreamingMetaData& metaData, const StreamingData& data) override;
+		void AssignStreamingData(const StreamingData& data) override;
 
 		/** @} */
 
@@ -568,11 +568,11 @@ namespace b3d
 	class B3D_EXPORT TextureStreamingData : public StreamingData
 	{
 	public:
-		/** Creates StreamingData that holds @p data. */
-		static TShared<TextureStreamingData> CreateShared(TShared<MemoryDataStream> data);
+		/** Creates StreamingData that holds @p data, which @p metaData describes. */
+		static TShared<TextureStreamingData> CreateShared(TShared<TextureStreamingMetaData> metaData, TShared<MemoryDataStream> data);
 
 	private:
-		explicit TextureStreamingData(TShared<MemoryDataStream> data);
+		TextureStreamingData(TShared<TextureStreamingMetaData> metaData, TShared<MemoryDataStream> data);
 
 		/************************************************************************/
 		/* 								SERIALIZATION                      		*/
@@ -583,39 +583,22 @@ namespace b3d
 		RTTIType* GetRtti() const override;
 	};
 
-	/** Describes one TextureStreamingData of a texture: consecutive mip levels of one face. */
-	struct B3D_EXPORT TextureStreamingDataEntry : IReflectable
+	/**
+	 * Describes one TextureStreamingData: consecutive mip levels of one face of a texture. Its bytes are those mip levels in order, largest
+	 * first, each laid out as a PixelData of that level's size in PixelFormat, with no padding between them.
+	 */
+	class B3D_EXPORT TextureStreamingMetaData : public StreamingMetaData
 	{
-		TextureStreamingDataEntry() = default;
-		TextureStreamingDataEntry(u32 face, u32 firstMipLevel, u32 mipLevelCount)
-			: Face(face), FirstMipLevel(firstMipLevel), MipLevelCount(mipLevelCount)
-		{ }
+	public:
+		TextureStreamingMetaData() = default;
+		TextureStreamingMetaData(u32 face, u32 firstMipLevel, u32 mipLevelCount, b3d::PixelFormat pixelFormat);
 
 		u32 Face = 0; /**< Face of the texture, numbered as Texture::ReadData() and Texture::WriteData() number them. */
 		u32 FirstMipLevel = 0; /**< Largest mip level held. */
 		u32 MipLevelCount = 1; /**< Number of mip levels held, from FirstMipLevel down. */
 
-		/************************************************************************/
-		/* 								SERIALIZATION                      		*/
-		/************************************************************************/
-	public:
-		friend class TextureStreamingDataEntryRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
-	};
-
-	/**
-	 * Streaming meta-data of a Texture. The bytes of each TextureStreamingData are its mip levels in order, largest first, each laid out
-	 * as a PixelData of that level's size in Format, with no padding between them.
-	 */
-	class B3D_EXPORT TextureStreamingMetaData : public StreamingMetaData
-	{
-	public:
-		/** Describes each StreamingData, in the order of StreamingDataIds. */
-		Vector<TextureStreamingDataEntry> Entries;
-
 		/** Format of the pixels. Can differ from the format of a loaded texture: a load changes the texture's format to one the GPU supports. */
-		PixelFormat Format = PF_UNKNOWN;
+		b3d::PixelFormat PixelFormat = PF_UNKNOWN;
 
 		/************************************************************************/
 		/* 								SERIALIZATION                      		*/

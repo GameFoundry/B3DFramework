@@ -182,20 +182,20 @@ namespace b3d
 		RTTIType* GetRtti() const override;
 	};
 
+	class UnitTestStreamingMetaData;
+
 	/** StreamingData of UnitTestStreamableResource: one of its parts. */
 	class UnitTestStreamingData : public StreamingData
 	{
 	public:
-		/** Creates the object, holding @p data. */
-		static TShared<UnitTestStreamingData> CreateShared(TShared<MemoryDataStream> data);
+		/** Creates the object, holding @p data, which @p metaData describes. */
+		static TShared<UnitTestStreamingData> CreateShared(TShared<UnitTestStreamingMetaData> metaData, TShared<MemoryDataStream> data);
 
 		/** Optional test hook invoked when an instance is deserialized, with its resource ID. */
 		static Function<void(const UUID&)> sOnDeserialize;
 
 	private:
-		explicit UnitTestStreamingData(TShared<MemoryDataStream> data)
-			: StreamingData(std::move(data))
-		{ }
+		UnitTestStreamingData(TShared<UnitTestStreamingMetaData> metaData, TShared<MemoryDataStream> data);
 
 		/************************************************************************/
 		/* 								RTTI		                     		*/
@@ -206,12 +206,16 @@ namespace b3d
 		RTTIType* GetRtti() const override;
 	};
 
-	/** Streaming meta-data of UnitTestStreamableResource. */
+	/** Describes one UnitTestStreamingData: which part of its UnitTestStreamableResource it holds. */
 	class UnitTestStreamingMetaData : public StreamingMetaData
 	{
 	public:
-		/** Index of the part each StreamingData holds, by its index in StreamingDataIds. */
-		Vector<u32> PartIndices;
+		UnitTestStreamingMetaData() = default;
+		explicit UnitTestStreamingMetaData(u32 partIndex)
+			: PartIndex(partIndex)
+		{ }
+
+		u32 PartIndex = 0; /**< Index of the part held. */
 
 		/************************************************************************/
 		/* 								RTTI		                     		*/
@@ -232,8 +236,8 @@ namespace b3d
 		/** Creates the resource. */
 		static TShared<UnitTestStreamableResource> CreateShared(Vector<TShared<MemoryDataStream>> parts);
 
-		CreatedStreamingData CreateStreamingData(const TShared<const StreamingMetaData>& previousMetaData) override;
-		void AssignStreamingData(const StreamingMetaData& metaData, const StreamingData& data) override;
+		Vector<TShared<StreamingData>> CreateStreamingData(const Vector<StreamingDataPackageEntry>& previousStreamingData) override;
+		void AssignStreamingData(const StreamingData& data) override;
 
 		Vector<TShared<MemoryDataStream>> Parts; /**< Not serialized. Null for parts not assigned since deserialization. */
 		u32 PartCount = 0;

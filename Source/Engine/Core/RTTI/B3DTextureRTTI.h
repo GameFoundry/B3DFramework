@@ -37,34 +37,7 @@ namespace b3d
 
 		TShared<IReflectable> NewRttiObject() override
 		{
-			return TextureStreamingData::CreateShared(nullptr);
-		}
-	};
-
-	class B3D_EXPORT TextureStreamingDataEntryRTTI : public TRTTIType<TextureStreamingDataEntry, IReflectable, TextureStreamingDataEntryRTTI>
-	{
-	private:
-		B3D_RTTI_BEGIN_MEMBERS
-			B3D_RTTI_MEMBER(Face, 0)
-			B3D_RTTI_MEMBER(FirstMipLevel, 1)
-			B3D_RTTI_MEMBER(MipLevelCount, 2)
-		B3D_RTTI_END_MEMBERS
-
-	public:
-		const String& GetRttiName() override
-		{
-			static String name = "TextureStreamingDataEntry";
-			return name;
-		}
-
-		u32 GetRttiId() const override
-		{
-			return TID_TextureStreamingDataEntry;
-		}
-
-		TShared<IReflectable> NewRttiObject() override
-		{
-			return B3DMakeShared<TextureStreamingDataEntry>();
+			return TextureStreamingData::CreateShared(nullptr, nullptr);
 		}
 	};
 
@@ -72,8 +45,10 @@ namespace b3d
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
-			B3D_RTTI_MEMBER_CONTAINER(Entries, 0)
-			B3D_RTTI_MEMBER(Format, 1)
+			B3D_RTTI_MEMBER(Face, 2)
+			B3D_RTTI_MEMBER(FirstMipLevel, 3)
+			B3D_RTTI_MEMBER(MipLevelCount, 4)
+			B3D_RTTI_MEMBER(PixelFormat, 5)
 		B3D_RTTI_END_MEMBERS
 
 	public:

@@ -3869,6 +3869,30 @@ Whether or not an audio source is spatial is controlled by the assigned AudioCli
 			<doc>Determines was video mode user created or provided by the API/OS. API/OS created video modes can contain additional information that allows the video mode to be used more accurately and you should use them when possible.</doc>
 		</field>
 	</struct>
+	<enum native="FontWeight" script="FontWeight">
+		<doc>Weight of a font face, on the same 100-900 scale used by the OS/2 table of a font file and by CSS. Values other than the named ones are valid, as some families ship intermediate weights.</doc>
+		<enumentry native="Thin" script="Thin">
+		</enumentry>
+		<enumentry native="ExtraBold" script="ExtraBold">
+		</enumentry>
+		<enumentry native="Normal" script="Normal">
+		</enumentry>
+		<enumentry native="ExtraLight" script="ExtraLight">
+		</enumentry>
+		<enumentry native="Light" script="Light">
+		</enumentry>
+		<enumentry native="Medium" script="Medium">
+		</enumentry>
+		<enumentry native="Bold" script="Bold">
+		</enumentry>
+		<enumentry native="Black" script="Black">
+		</enumentry>
+		<enumentry native="SemiBold" script="SemiBold">
+		</enumentry>
+	</enum>
+	<class native="ResourceMetaData" script="ResourceMetaData">
+		<doc>Class containing meta-information describing a resource.</doc>
+	</class>
 	<enum native="TextureUsageFlag" script="TextureUsageFlag">
 		<doc>@{</doc>
 		<enumentry native="MutableFormat" script="MutableFormat">
@@ -7900,30 +7924,6 @@ Attributes are split into up to three vertex streams: positions in stream 0; nor
 		<enumentry native="PNTU" script="PNTU">
 		</enumentry>
 	</enum>
-	<enum native="FontWeight" script="FontWeight">
-		<doc>Weight of a font face, on the same 100-900 scale used by the OS/2 table of a font file and by CSS. Values other than the named ones are valid, as some families ship intermediate weights.</doc>
-		<enumentry native="Thin" script="Thin">
-		</enumentry>
-		<enumentry native="ExtraBold" script="ExtraBold">
-		</enumentry>
-		<enumentry native="Normal" script="Normal">
-		</enumentry>
-		<enumentry native="ExtraLight" script="ExtraLight">
-		</enumentry>
-		<enumentry native="Light" script="Light">
-		</enumentry>
-		<enumentry native="Medium" script="Medium">
-		</enumentry>
-		<enumentry native="Bold" script="Bold">
-		</enumentry>
-		<enumentry native="Black" script="Black">
-		</enumentry>
-		<enumentry native="SemiBold" script="SemiBold">
-		</enumentry>
-	</enum>
-	<class native="ResourceMetaData" script="ResourceMetaData">
-		<doc>Class containing meta-information describing a resource.</doc>
-	</class>
 	<struct native="ShaderVariationParameterValue" script="ShaderVariationParameterValue">
 		<doc>Represents a single potential value of a shader variation parameter and optionally its name.</doc>
 		<ctor>
@@ -8000,6 +8000,9 @@ Attributes are split into up to three vertex streams: positions in stream 0; nor
 	<enum native="PackageResourceFlag" script="PackageResourceFlag">
 		<doc>Flags that can be set per-resource package meta-data.</doc>
 		<enumentry native="None" script="None">
+		</enumentry>
+		<enumentry native="HasStreamingData" script="HasStreamingData">
+			<doc>The resource is saved without its bulk data, which its StreamingData hold (see IStreamable). A load gives it the StreamingData of its data version, from registered packages.</doc>
 		</enumentry>
 		<enumentry native="Folder" script="Folder">
 			<doc>Resource entry represents a folder and has no associated resource data.</doc>
@@ -11860,10 +11863,13 @@ In range [-1.0f, 1.0f].</doc>
 			</param>
 		</ctor>
 		<field name="AsynchronousLoad" type="bool">
+			<doc>If true, Load() returns right away and the resource loads in the background. Resources whose type doesn&apos;t allow asynchronous loading load synchronously regardless.</doc>
 		</field>
 		<field name="LoadDependencies" type="bool">
+			<doc>If true, every resource the resource depends on is loaded as well, at every level.</doc>
 		</field>
 		<field name="KeepInternalReference" type="bool">
+			<doc>If true, the resource system keeps an internal reference to the resource, so it stays loaded when all handles to it are released. Each Load() with this option adds one, which Resources::ReleaseInternalReference() or Resources::UnloadAllUnused() releases. Resources loaded as dependencies never get an internal reference, regardless of this option: the resources that reference them keep them loaded.</doc>
 		</field>
 	</struct>
 	<class native="Resources" script="Resources">

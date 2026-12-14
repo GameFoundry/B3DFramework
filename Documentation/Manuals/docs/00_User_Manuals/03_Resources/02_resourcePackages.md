@@ -262,14 +262,15 @@ if (metadata)
 ~~~~~~~~~~~~~
 
 # Subresources
-A resource can be added to a package as a subresource of another resource, its parent. The parent is identified by its UUID and can be stored in a different package. The parent's ID is stored in the subresource's metadata as @b3d::PackageResourceMetaData::ParentId, which is empty for other resources.
+A resource can be added to a package as a subresource of another resource, its parent. The parent is identified by its UUID and can be stored in a different package. A subresource also belongs to one data version of its parent: the @b3d::PackageResourceMetaData::DataVersion of the parent's entry, which changes whenever the package is given a new or changed object for the parent. The subresource's metadata stores both, as @b3d::PackageResourceMetaData::ParentId and @b3d::PackageResourceMetaData::ParentDataVersion, which are empty for other resources.
 
 ~~~~~~~~~~~~~{.cpp}
-// Add a resource as a subresource of the texture
-package->AddResource("BrickAlbedo/Mip0", mipData, brickAlbedoTexture.GetId());
+// Add a resource as a subresource of the texture, which brickAlbedoPackage holds
+UUID textureDataVersion = brickAlbedoPackage->GetResourceMetaData(brickAlbedoTexture.GetId())->DataVersion;
+package->AddResource("BrickAlbedo/Mip0", mipData, brickAlbedoTexture.GetId(), textureDataVersion);
 ~~~~~~~~~~~~~
 
-Subresources are not dependencies of their parent, and being a subresource doesn't make loading the parent load it; the parent's streaming meta-data does that (see below). Otherwise they are loaded by their own UUID or path, like any other resource. Removing the parent from a package doesn't remove its subresources either.
+Subresources are not dependencies of their parent, and being a subresource doesn't make loading the parent load it, unless it is one of the parent's @b3d::StreamingData (see below). Otherwise they are loaded by their own UUID or path, like any other resource. Removing the parent from a package doesn't remove its subresources either.
 
 @b3d::PackageManager::CreateSubresourceIdList returns the subresources of a parent across all registered packages:
 
@@ -284,30 +285,31 @@ for (const UUID& subresourceId : subresourceIds)
 ~~~~~~~~~~~~~
 
 # Streaming data
-A resource can store its bulk data, such as the pixels of a texture, outside of itself, in @b3d::StreamingData resources. Such a resource implements @b3d::IStreamable and, saved in a package, serializes without its bulk data. Its @b3d::StreamingData are stored as its subresources, in the same package or in others, and a @b3d::StreamingMetaData lists them. The package entry of the resource holds that meta-data, as @b3d::PackageResourceMetaData::StreamingMetaData.
+A resource can store its bulk data, such as the pixels of a texture, outside of itself, in @b3d::StreamingData resources. Such a resource implements @b3d::IStreamable. A package marks its entry with @b3d::PackageResourceFlag::HasStreamingData and saves it without its bulk data. Its @b3d::StreamingData are stored as its subresources, in the same package or in others, each belonging to the data version of the resource it was created from. The package entry of each holds its @b3d::StreamingMetaData, which describes the part of the data it holds.
+
+@b3d::StreamingData::CreatePackageEntryList returns the package entry of each @b3d::StreamingData of a resource in registered packages, without reading or locking those packages: its ID, its meta-data, and the data version of the resource it belongs to.
 
 To store a streamable resource in a package yourself:
- - call @b3d::IStreamable::CreateStreamingData, which creates the @b3d::StreamingData and the meta-data from the resource's current data. Pass the streaming meta-data of an earlier version of the resource, if there is one, so the new @b3d::StreamingData keep its IDs and replace the old subresources;
- - add the resource and set its streaming meta-data with @b3d::Package::SetStreamingMetaData;
- - add each @b3d::StreamingData as a subresource of the resource, to the package of your choice. The package must be registered with the package manager whenever the resource is loaded;
- - remove any old subresources the earlier meta-data listed that the new one doesn't.
+ - add the resource to its package;
+ - call @b3d::IStreamable::CreateStreamingData, which creates the @b3d::StreamingData from the resource's current data. Pass the resource's current @b3d::StreamingData, so the new ones that replace them keep their IDs;
+ - add them with @b3d::StreamingData::AddToPackages, as subresources of the resource that belong to the data version of the resource's entry, to the package of your choice. The package must be registered with the package manager whenever the resource is loaded;
+ - remove old @b3d::StreamingData that weren't replaced, if there are any.
 
 ~~~~~~~~~~~~~{.cpp}
-IStreamable* streamable = resource->AsInterface<IStreamable>();
-CreatedStreamingData streamingData = streamable->CreateStreamingData(previousStreamingMetaData);
-
 package->AddResource("Brick", resource);
-package->SetStreamingMetaData(resource.GetId(), streamingData.MetaData);
 
-for (const TShared<StreamingData>& entry : streamingData.Entries)
-	package->AddResource(Path("Brick.StreamingData/" + entry->GetId().ToString()), entry, resource.GetId());
+IStreamable* streamable = resource->AsInterface<IStreamable>();
+Vector<StreamingDataPackageEntry> previousStreamingData = StreamingData::CreatePackageEntryList(resource.GetId());
+Vector<TShared<StreamingData>> streamingData = streamable->CreateStreamingData(previousStreamingData);
+
+StreamingData::AddToPackages(*package, resource.GetId(), streamingData, *package, Path("Brick.StreamingData"));
 ~~~~~~~~~~~~~
 
 @b3d::Resources::SaveAsSinglePackage does all of this for you, storing the @b3d::StreamingData in the same package.
 
-When @b3d::Resources loads a resource whose package entry has streaming meta-data, it also loads every @b3d::StreamingData the meta-data lists, whether or not dependencies are loaded, and gives them to the resource through @b3d::IStreamable::AssignStreamingData before the load completes. They load like any other resource, but nothing keeps their handles once the resource has taken their data, so they are unloaded and their memory freed. They raise no @b3d::Resources::OnResourceLoaded or @b3d::Resources::OnResourceDestroyed events. A @b3d::StreamingData that can't be found is logged, and the resource loads without that part of its data.
+When @b3d::Resources loads a resource whose package entry has the flag, it also loads the resource's @b3d::StreamingData of the entry's data version from registered packages, whether or not dependencies are loaded, and gives them to the resource through @b3d::IStreamable::AssignStreamingData before the load completes. They load like any other resource, but nothing keeps their handles once the resource has taken their data, so they are unloaded and their memory freed. They raise no @b3d::Resources::OnResourceLoaded or @b3d::Resources::OnResourceDestroyed events. If registered packages hold none of them, the resource loads without its bulk data, and an error is logged. Otherwise it gets the ones they hold, and a @b3d::StreamingData that can't be loaded is logged.
 
-Saving a streamable resource without streaming meta-data logs a warning, since its bulk data would be lost.
+A resource whose entry doesn't have the flag, such as one saved before the flag existed, holds its bulk data itself, and loads without @b3d::StreamingData.
 
 A package stores the bytes of each @b3d::StreamingData uncompressed and aligned in its file, as returned by @b3d::StreamingData::GetAlignment. @b3d::Package::TryGetStreamingDataLocation returns the file, offset and size of those bytes, so they can be read without loading the @b3d::StreamingData. The location is valid while you hold a read lock on the package, and there is none for a @b3d::StreamingData changed or added since the package was last saved:
 
@@ -321,4 +323,4 @@ if (GetPackageManager().AcquireReadLock(packagePath, AcquirePackageReadLockOptio
 }
 ~~~~~~~~~~~~~
 
-Packages serialize a streamable resource with @b3d::SerializationFlag::StreamingData set on the @b3d::RTTIOperationContext, which tells it to leave its bulk data out. Other code that serializes a streamable resource and stores its @b3d::StreamingData itself sets the same flag. Serialized without the flag, the resource holds its bulk data itself.
+Packages serialize a resource whose entry has @b3d::PackageResourceFlag::HasStreamingData with @b3d::SerializationFlag::StreamingData set on the @b3d::RTTIOperationContext, which tells it to leave its bulk data out. Other code that serializes a streamable resource and stores its @b3d::StreamingData itself sets the same flag. Serialized without the flag, the resource holds its bulk data itself.
