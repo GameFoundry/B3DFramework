@@ -49,6 +49,12 @@ namespace b3d
 		const Path& GetPath() const override { return mPath; }
 
 	protected:
+		/** Opens and locks the file before truncating a write-only stream. The platform sets the file size after opening. */
+		bool OpenDescriptor(int additionalFlags = 0);
+
+		/** Takes a whole-file lock before truncation. Overrides call the base before acquiring additional locks. */
+		virtual bool LockDescriptor(int fileDescriptor) const;
+
 		Path mPath;
 		FileAccessFlags mAccess; /**< How the file was opened (read/write/async). */
 		int mFd = -1; /**< POSIX file descriptor; -1 when the stream is closed. */

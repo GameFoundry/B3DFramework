@@ -115,7 +115,7 @@ Finally, use @b3d::DataStream::Size to find out the size of a stream in bytes.
 # Unbuffered reads
 Use **Unbuffered** for large regions that you expect to read once. Leave buffering enabled for small, frequent reads or files you read repeatedly. Each unbuffered read covers whole sectors even when you request just a few bytes.
 
-On Windows, **ReadAsync** uses native overlapped I/O on unbuffered streams even when you omit **Async**. **Read** still waits for the data.
+**Unbuffered** enables native asynchronous reads even when you omit **Async**.
 
 ~~~~~~~~~~~~~{.cpp}
 auto stream = FileSystem::OpenFile("C:/Data/Package.bin", FileAccessFlag::Read | FileAccessFlag::Unbuffered);
@@ -128,7 +128,9 @@ if (stream)
 }
 ~~~~~~~~~~~~~
 
-Both **Read** and **ReadAsync** accept any byte range and destination address. On Windows, a range aligned to logical sectors can be read directly into memory aligned to the physical sector size. The stream handles any padding internally. Only the requested bytes up to the end of the file are returned.
+Both **Read** and **ReadAsync** accept any byte range and destination address. On Windows, a range aligned to logical sectors can be read directly into memory aligned to the physical sector size. On Linux, direct I/O alignment depends on the file and filesystem. The stream handles any padding internally. Only the requested bytes up to the end of the file are returned.
+
+Linux opens the file with **O_DIRECT**. If the filesystem rejects direct I/O, opening the stream fails. When the kernel does not report the required alignment, the stream uses the filesystem block size or 4 KiB, whichever is larger.
 
 # Asynchronous reads
 Open a file with @b3d::FileAccessFlag::Async to read from it asynchronously through @b3d::DataStream::ReadAsync. On platforms that support it this uses a native asynchronous IO path, so the read can overlap with other work; on other platforms it falls back to a synchronous read. Unlike @b3d::DataStream::Read, **ReadAsync** is positioned: it reads starting from an explicit offset and neither uses nor advances the stream's read/write cursor.

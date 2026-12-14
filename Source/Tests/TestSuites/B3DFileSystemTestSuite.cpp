@@ -75,7 +75,8 @@ FileSystemTestSuite::FileSystemTestSuite()
 	B3D_ADD_TEST(FileSystemTestSuite::TestFileSharingUnderHandlePressure);
 	B3D_ADD_TEST(FileSystemTestSuite::TestConcurrentFileSharing);
 	B3D_ADD_TEST(FileSystemTestSuite::TestReadPathsAgree);
-#if B3D_PLATFORM_WIN32
+#if B3D_PLATFORM_WIN32 || B3D_PLATFORM_LINUX
+	B3D_ADD_TEST(FileSystemTestSuite::TestFileSharingModes);
 	B3D_ADD_TEST(FileSystemTestSuite::TestUnbufferedReads);
 	B3D_ADD_TEST(FileSystemTestSuite::TestUnbufferedFileSharing);
 #endif
@@ -162,7 +163,9 @@ void FileSystemTestSuite::TestFileSharing()
 	B3D_TEST_ASSERT(FileSystem::OpenFile(path, readWrite) == nullptr);
 	firstReader = nullptr;
 	B3D_TEST_ASSERT(FileSystem::OpenFile(path, readWrite) == nullptr);
+	B3D_TEST_ASSERT(FileSystem::CreateAndOpenFile(path) == nullptr);
 	secondReader = nullptr;
+	B3D_TEST_ASSERT(ReadFile(path) == "unchanged");
 
 	TShared<DataStream> writer = FileSystem::OpenFile(path, readWrite);
 	B3D_TEST_ASSERT(writer != nullptr);
@@ -170,19 +173,28 @@ void FileSystemTestSuite::TestFileSharing()
 		return;
 	B3D_TEST_ASSERT(FileSystem::OpenFile(path) == nullptr);
 	B3D_TEST_ASSERT(FileSystem::OpenFile(path, readWrite) == nullptr);
+	B3D_TEST_ASSERT(!FileSystem::OpenFile(path, FileAccessFlag::Read | FileAccessFlag::Shared));
+	B3D_TEST_ASSERT(!FileSystem::OpenFile(path, readWrite | FileAccessFlag::Shared));
 	B3D_TEST_ASSERT(writer->Close());
 	B3D_TEST_ASSERT(writer->Close());
 	B3D_TEST_ASSERT(FileSystem::OpenFile(path) != nullptr);
 
-	// Deliberately shared writers and readers must all opt into sharing.
-	writer = FileSystem::OpenFile(path, readWrite | FileAccessFlag::Shared);
+	// Shared readers and writers can coexist, but each must still exclude an ordinary writer.
 	TShared<DataStream> sharedReader = FileSystem::OpenFile(path, FileAccessFlag::Read | FileAccessFlag::Shared);
+	B3D_TEST_ASSERT(!FileSystem::OpenFile(path, readWrite));
+	writer = FileSystem::OpenFile(path, readWrite | FileAccessFlag::Shared);
 	TShared<DataStream> sharedWriter = FileSystem::OpenFile(path, readWrite | FileAccessFlag::Shared);
 	B3D_TEST_ASSERT(writer != nullptr && sharedReader != nullptr && sharedWriter != nullptr);
 	writer = nullptr;
 	sharedReader = nullptr;
+	B3D_TEST_ASSERT(!FileSystem::OpenFile(path, readWrite));
 	sharedWriter = nullptr;
 	B3D_TEST_ASSERT(FileSystem::OpenFile(path, readWrite) != nullptr);
+	B3D_TEST_ASSERT(ReadFile(path) == "unchanged");
+
+	// A write-only open truncates the file once all readers and writers have released it.
+	B3D_TEST_ASSERT(FileSystem::CreateAndOpenFile(path) != nullptr);
+	B3D_TEST_ASSERT(FileSystem::GetFileSize(path) == 0);
 
 	const Path missingPath = mTestDirectory + "sharing-failed-open";
 	B3D_TEST_ASSERT(FileSystem::OpenFile(missingPath) == nullptr);
@@ -213,6 +225,10 @@ void FileSystemTestSuite::TestFileSharingBlocksRemoveAndMove()
 
 	fnTestFileIsProtected(FileSystem::OpenFile(path));
 	fnTestFileIsProtected(FileSystem::OpenFile(path, FileAccessFlag::Read | FileAccessFlag::Write));
+#if B3D_PLATFORM_WIN32 || B3D_PLATFORM_LINUX || B3D_PLATFORM_MACOS
+	fnTestFileIsProtected(FileSystem::OpenFile(path, FileAccessFlag::Read | FileAccessFlag::Shared));
+	fnTestFileIsProtected(FileSystem::OpenFile(path, FileAccessFlag::Read | FileAccessFlag::Write | FileAccessFlag::Shared));
+#endif
 
 	B3D_TEST_ASSERT(!FileSystem::Exists(movedPath));
 	B3D_TEST_ASSERT(FileSystem::Exists(replacementPath));
@@ -392,11 +408,62 @@ void FileSystemTestSuite::TestReadPathsAgree()
 	}
 }
 
-#if B3D_PLATFORM_WIN32
+#if B3D_PLATFORM_WIN32 || B3D_PLATFORM_LINUX
+void FileSystemTestSuite::TestFileSharingModes()
+{
+	const Path path = mTestDirectory + "file-sharing-modes";
+	CreateFile(path, "unchanged");
+	LoggingScope logScope(*this);
+	logScope.IgnoreWarning("Failed to open file");
+	logScope.IgnoreError("Failed to open file");
+	logScope.IgnoreError("Failed to acquire");
+
+	// Use read/write handles for writers so successful opens leave the test file intact.
+	const FileAccessFlags read = FileAccessFlag::Read;
+	const FileAccessFlags write = read | FileAccessFlag::Write;
+	struct Mode
+	{
+		const char* Name;
+		FileAccessFlags Access;
+		bool Compatible[5];
+	};
+
+	// Each row lists the second opens allowed while that mode is held, in the same order as the rows.
+	const Mode modes[] = {
+		{ "reader",            read,                              { true,  true,  true,  false, false } },
+		{ "unbuffered reader", read | FileAccessFlag::Unbuffered, { true,  true,  true,  false, false } },
+		{ "shared reader",     read | FileAccessFlag::Shared,     { true,  true,  true,  false, true  } },
+		{ "exclusive writer",  write,                             { false, false, false, false, false } },
+		{ "shared writer",     write | FileAccessFlag::Shared,    { false, false, true,  false, true  } }
+	};
+
+	for(const Mode& first : modes)
+	{
+		const auto stream = FileSystem::OpenFile(path, first.Access);
+		B3D_TEST_ASSERT_MSG(stream != nullptr, first.Name);
+		if(!stream)
+			continue;
+
+		for(size_t i = 0; i < std::size(modes); ++i)
+		{
+			const auto second = FileSystem::OpenFile(path, modes[i].Access);
+			B3D_TEST_ASSERT_MSG((second != nullptr) == first.Compatible[i], String(first.Name) + " then " + modes[i].Name);
+		}
+
+		// A refused write-only open must fail before truncating the file.
+		B3D_TEST_ASSERT(!FileSystem::CreateAndOpenFile(path));
+		if(!first.Access.IsSet(FileAccessFlag::Shared))
+			B3D_TEST_ASSERT(!FileSystem::CreateAndOpenFile(path, FileAccessFlag::Write | FileAccessFlag::Shared));
+	}
+
+	B3D_TEST_ASSERT(ReadFile(path) == "unchanged");
+}
+
 void FileSystemTestSuite::TestUnbufferedReads()
 {
 	const Path path = mTestDirectory + "unbuffered-reads";
-	constexpr size_t fileSize = 5 * 1024 * 1024 + 73;
+	// Cross both the scratch buffer boundary and Linux's 16 MiB submission limit.
+	constexpr size_t fileSize = 17 * 1024 * 1024 + 73;
 	MemoryDataStream contents(fileSize);
 	for(size_t byteIndex = 0; byteIndex < fileSize; byteIndex++)
 		contents.Data()[byteIndex] = (u8)(byteIndex * 37 + byteIndex / 251);
@@ -456,6 +523,7 @@ void FileSystemTestSuite::TestUnbufferedReads()
 		};
 
 		fnCheckRange(4096, 8192, 0);
+		fnCheckRange(0, fileSize - 73, 0);
 		fnCheckRange(4096, 8193, 0);
 		fnCheckRange(4095, 2, 0);
 		fnCheckRange(512, 512, 1);
@@ -503,6 +571,7 @@ void FileSystemTestSuite::TestUnbufferedFileSharing()
 	logScope.IgnoreWarning("Failed to open file");
 	logScope.IgnoreError("Failed to open file");
 	logScope.IgnoreError("Unbuffered file access");
+	logScope.IgnoreError("Failed to acquire");
 
 	B3D_TEST_ASSERT(!FileSystem::CreateAndOpenFile(path, FileAccessFlag::Write | FileAccessFlag::Unbuffered));
 	B3D_TEST_ASSERT(!FileSystem::OpenFile(path, read | FileAccessFlag::Write));
@@ -517,12 +586,18 @@ void FileSystemTestSuite::TestUnbufferedFileSharing()
 	auto clone = stream->Clone();
 	B3D_TEST_ASSERT(FileSystem::OpenFile(path) != nullptr);
 	B3D_TEST_ASSERT(!FileSystem::OpenFile(path, readWrite | FileAccessFlag::Shared));
+	B3D_TEST_ASSERT(!FileSystem::CreateAndOpenFile(path));
+	B3D_TEST_ASSERT(!FileSystem::CreateAndOpenFile(path, FileAccessFlag::Write | FileAccessFlag::Shared));
 
 	stream->Close();
 	B3D_TEST_ASSERT(!FileSystem::OpenFile(path, readWrite));
 	B3D_TEST_ASSERT(clone && clone->GetAsString() == content);
 	clone = nullptr;
 	B3D_TEST_ASSERT(FileSystem::OpenFile(path, readWrite) != nullptr);
+
+	auto sharedWriter = FileSystem::OpenFile(path, readWrite | FileAccessFlag::Shared);
+	B3D_TEST_ASSERT(sharedWriter != nullptr);
+	B3D_TEST_ASSERT(!FileSystem::OpenFile(path, read));
 }
 #endif
 

@@ -4,7 +4,8 @@
 
 #include "B3DUtilityPrerequisites.h"
 #include "Private/Unix/B3DUnixFileDataStream.h"
-#include "Threading/B3DThreading.h"
+#include "Private/FileSystem/B3DFileReadRequest.h"
+#include "Threading/B3DThread.h"
 #include "Utility/B3DModule.h"
 #include "Utility/B3DPool.h"
 
@@ -31,16 +32,17 @@ namespace b3d
 	class LinuxFileIOManager final : public Module<LinuxFileIOManager>
 	{
 	public:
-		/** Describes a single async read. The owning stream fills it in and passes it to RequestRead(). */
-		struct AsyncReadRequest
+		/** The stream keeps the descriptor open until the manager calls OnAsyncReadComplete(). */
+		struct ReadSource
 		{
-			LinuxFileDataStream* Stream = nullptr; /**< Owning stream; receives OnAsyncReadComplete() after finalize. */
-			int FileDescriptor = -1; /**< Descriptor to read from; the stream keeps it alive for the operation's lifetime. */
-			void* Buffer = nullptr; /**< Destination the read writes into. */
-			bool OwnsBuffer = false; /**< True if the manager should free Buffer (via B3DFree) when the read fails. */
-			u64 BaseOffset = 0; /**< File offset where the read begins. */
-			u64 TotalByteCount = 0; /**< Total bytes to read (already clamped to EOF by the caller). */
-			TAsyncOp<TShared<MemoryDataStream>> Op; /**< Completed with the read result, or a null stream on failure. */
+			ReadSource(LinuxFileDataStream& stream, int fileDescriptor, size_t sectorSize, size_t bufferAlignment)
+				: Stream(stream), FileDescriptor(fileDescriptor), SectorSize(sectorSize), BufferAlignment(bufferAlignment)
+			{ }
+
+			LinuxFileDataStream& Stream;
+			int FileDescriptor;
+			size_t SectorSize;
+			size_t BufferAlignment;
 		};
 
 		/** True iff OnStartUp() successfully brought the ring online and the reaper is reaping. */
@@ -54,7 +56,7 @@ namespace b3d
 		 * If the manager is not running (e.g. shutting down), the read is finalized inline as a failure - the stream's
 		 * OnAsyncReadComplete() still runs so the outstanding-read counter is consistent.
 		 */
-		void RequestRead(const AsyncReadRequest& request);
+		void RequestRead(const ReadSource& source, u64 offset, size_t byteCount, void* destination, const TAsyncOp<TShared<MemoryDataStream>>& operation);
 
 	protected:
 		/** Brings up the ring + eventfd + reaper thread. Logs Warning and leaves IsRunning() == false on any failure. */
@@ -68,10 +70,13 @@ namespace b3d
 		 * One in-flight async read: the caller's request plus the reaper-internal chunk accumulator. Pooled in
 		 * mOperationPool, so its address (used as the SQE user_data) stays stable for the operation's whole lifetime.
 		 */
-		struct AsyncReadOperation
+		struct AsyncReadOperation : FileReadRequest
 		{
-			AsyncReadRequest Request;
-			u64 BytesRead = 0; /**< Bytes accumulated so far across all chunks. */
+			AsyncReadOperation(const ReadSource& source, u64 offset, size_t byteCount, void* destination, const TAsyncOp<TShared<MemoryDataStream>>& operation);
+
+			LinuxFileDataStream& Stream;
+			const int FileDescriptor;
+			TAsyncOp<TShared<MemoryDataStream>> Op;
 		};
 
 		/** Reaper thread entry point: waits on the ring, reaps CQEs, drains the pending queue, chains chunks. */
@@ -81,13 +86,7 @@ namespace b3d
 		bool SubmitChunk(AsyncReadOperation* operation);
 
 		/** Builds the result, completes the AsyncOp, notifies the owning stream, then returns the operation to the pool. */
-		void FinalizeOperation(AsyncReadOperation* operation, size_t bytesRead, bool succeeded);
-
-		/** Returns a freshly-constructed pooled operation slot, recycling a free one if available or growing the pool. Safe from any thread. */
-		AsyncReadOperation* AllocateOperation();
-
-		/** Destructs @p operation and returns its slot to the pool for reuse. Safe from any thread. */
-		void ReleaseOperation(AsyncReadOperation* operation);
+		void FinalizeOperation(AsyncReadOperation* operation, bool succeeded);
 
 		struct io_uring mRing;
 		int mEventFd = -1;
@@ -106,19 +105,15 @@ namespace b3d
 		Mutex mOperationMutex;
 		TPool<AsyncReadOperation, 64> mOperationPool;
 
-		std::atomic<bool> mRunning{false};
-		std::atomic<bool> mStopping{false};
+		std::atomic<bool> mRunning = false;
+		std::atomic<bool> mStopping = false;
 		u32 mWaitFailureCount = 0; /**< Reaper-local; log-throttle counter for io_uring_wait_cqe failures. */
 	};
 
 	/**
-	 * Linux-specific file data stream. Inherits the synchronous POSIX surface from UnixFileDataStream and adds a native
-	 * asynchronous ReadAsync() backed by the shared LinuxFileIOManager when FileAccessFlag::Async is set.
-	 *
-	 * When opened without Async, no async machinery is touched and ReadAsync() falls back to the synchronous default
-	 * inherited from DataStream. When opened with Async, Open() checks that LinuxFileIOManager is running; if not (e.g.
-	 * pre-5.1 kernel, sandboxed environment), the stream stays usable and ReadAsync() degrades to the synchronous
-	 * fallback.
+	 * Linux file stream using pread() for synchronous reads and the shared io_uring for asynchronous reads.
+	 * Either Async or Unbuffered enables the ring. If the ring is unavailable, reads complete synchronously.
+	 * Unbuffered streams use O_DIRECT on both paths.
 	 *
 	 * The stream itself owns no ring/reaper - those live in the process-shared manager. The stream's per-instance state
 	 * tracks only outstanding-read counting so Close() can drain in-flight reads before the fd is released.
@@ -133,8 +128,9 @@ namespace b3d
 		LinuxFileDataStream(const Path& filePath, FileAccessFlags access = FileAccessFlag::Read);
 		~LinuxFileDataStream() override;
 
-		/** Opens the file stream and (if Async was requested) checks the shared LinuxFileIOManager is running. */
+		/** Opens the file stream and (if Async or Unbuffered was requested) checks the shared LinuxFileIOManager is running. */
 		bool Open() override;
+		size_t Read(void* outData, size_t byteCount) const override;
 		TAsyncOp<TShared<MemoryDataStream>> ReadAsync(u64 offset, size_t byteCount, TOptional<DataRange> userSuppliedMemory = TOptional<DataRange>()) override;
 		TShared<DataStream> Clone(bool copyData = true) const override;
 		bool Close() override;
@@ -146,6 +142,13 @@ namespace b3d
 		void OnAsyncReadComplete();
 
 	private:
+		bool LockDescriptor(int fileDescriptor) const override;
+
+		/** Reads directly from the file at the requested offset without moving the stream cursor. */
+		bool ReadDirect(FileReadRequest& request) const;
+
+		size_t mSectorSize = 1;
+		size_t mBufferAlignment = 1;
 		Mutex mAsyncMutex;
 		ConditionVariable mAllReadsComplete;
 		u32 mOutstandingReads = 0;

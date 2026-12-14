@@ -50,7 +50,6 @@ namespace b3d
 		const Path& GetPath() const override { return mPath; }
 
 	private:
-		struct ReadRequest;
 		struct AsyncChunkReadRequest;
 
 		/** Callback fired when an overlapped read's event is signaled. Advances to the next chunk or finalizes the read. */

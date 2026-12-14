@@ -39,8 +39,26 @@ UnixFileDataStream::~UnixFileDataStream()
 
 bool UnixFileDataStream::Open()
 {
+	if(!OpenDescriptor())
+		return false;
+
+	struct stat st{};
+	if(::fstat(mFd, &st) == 0)
+		mSize = (size_t)st.st_size;
+	else
+		mSize = 0;
+
+	return true;
+}
+
+bool UnixFileDataStream::OpenDescriptor(int additionalFlags)
+{
 	// Open() must be called on a stream that isn't already open; re-opening would overwrite (and leak) the live descriptor.
 	if(!B3D_ENSURE(mFd < 0))
+		return false;
+
+	// O_TRUNC would destroy the contents before we know whether another stream holds a read lock.
+	if(!B3D_ENSURE((additionalFlags & O_TRUNC) == 0))
 		return false;
 
 	const bool wantRead = mAccess.IsSet(FileAccessFlag::Read);
@@ -50,44 +68,51 @@ bool UnixFileDataStream::Open()
 	if(wantRead && wantWrite)
 		flags = O_RDWR | O_CLOEXEC;
 	else if(wantWrite)
-		// Write-only mirrors CreateAndOpenFile: create the file (truncating any existing one). Otherwise open an existing file.
-		flags = O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC;
+		flags = O_WRONLY | O_CREAT | O_CLOEXEC;
 	else
 		flags = O_RDONLY | O_CLOEXEC;
 
 	const String pathStr = mPath.ToString();
-	const int fd = ::open(pathStr.c_str(), flags, 0644);
+	const int fd = ::open(pathStr.c_str(), flags | additionalFlags, 0644);
 	if(fd < 0)
 	{
 		B3D_LOG(Error, LogFileSystem, "Failed to open file '{0}' (error {1}).", mPath, String(strerror(errno)));
 		return false;
 	}
 
-	// Strict sharing: read-only handles permit other readers (FILE_SHARE_READ); any write-capable handle is exclusive
-	// (dwShareMode = 0). Shared permits sharing.
-	// Note: flock() is advisory and does not interoperate with fcntl() byte-range locks or all NFS setups; local-disk targets only.
-	if(!mAccess.IsSet(FileAccessFlag::Shared))
+	if(!LockDescriptor(fd))
 	{
-		const int lockOp = wantWrite ? (LOCK_EX | LOCK_NB) : (LOCK_SH | LOCK_NB);
-		if(::flock(fd, lockOp) != 0)
-		{
-			B3D_LOG(Error, LogFileSystem, "Failed to acquire {0} lock on file '{1}' (error {2}).",
-					wantWrite ? "exclusive" : "shared", mPath, String(strerror(errno)));
-			::close(fd);
-			return false;
-		}
+		::close(fd);
+		return false;
+	}
+
+	// Write-only mirrors CreateAndOpenFile: create the file, truncating any existing one.
+	if(wantWrite && !wantRead && ::ftruncate(fd, 0) != 0)
+	{
+		B3D_LOG(Error, LogFileSystem, "Failed to truncate file '{0}' (error {1}).", mPath, String(strerror(errno)));
+		::close(fd);
+		return false;
 	}
 
 	mFd = fd;
-
-	struct stat st{};
-	if(::fstat(fd, &st) == 0)
-		mSize = (size_t)st.st_size;
-	else
-		mSize = 0;
-
 	mCursor = 0;
 	mEof = false;
+
+	return true;
+}
+
+bool UnixFileDataStream::LockDescriptor(int fileDescriptor) const
+{
+	// Even streams opened with Shared must conflict with exclusive writers, removal and replacement.
+	// flock() is advisory. We rely on local filesystem semantics, which can differ on NFS.
+	const bool exclusive = IsWriteable() && !mAccess.IsSet(FileAccessFlag::Shared);
+	const int lockOp = (exclusive ? LOCK_EX : LOCK_SH) | LOCK_NB;
+	if(::flock(fileDescriptor, lockOp) != 0)
+	{
+		B3D_LOG(Error, LogFileSystem, "Failed to acquire {0} lock on file '{1}' (error {2}).",
+				exclusive ? "exclusive" : "shared", mPath, String(strerror(errno)));
+		return false;
+	}
 
 	return true;
 }

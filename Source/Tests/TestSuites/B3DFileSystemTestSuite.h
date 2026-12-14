@@ -26,7 +26,9 @@ namespace b3d
 		void TestConcurrentFileSharing();
 		/** Verifies synchronous, asynchronous, chunked and concurrent reads of a large file all return the same bytes. */
 		void TestReadPathsAgree();
-#if B3D_PLATFORM_WIN32
+#if B3D_PLATFORM_WIN32 || B3D_PLATFORM_LINUX
+		/** Checks both opening orders for every pair of reader and writer sharing modes. */
+		void TestFileSharingModes();
 		/** Checks aligned and unaligned reads, cursor state and buffer bounds with and without the Async flag. */
 		void TestUnbufferedReads();
 		/** Checks strict sharing, invalid flag combinations and cloned unbuffered streams. */

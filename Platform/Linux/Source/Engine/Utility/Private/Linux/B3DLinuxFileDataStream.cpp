@@ -5,6 +5,8 @@
 #include "Debug/B3DDebug.h"
 
 #include <errno.h>
+#include <fcntl.h>
+#include <sys/stat.h>
 #include <poll.h>
 #include <sys/eventfd.h>
 #include <unistd.h>
@@ -18,8 +20,8 @@ namespace
 	/** Maximum number of in-flight chunks for the entire process. */
 	constexpr u32 kRingQueueDepth = 256;
 
-	/** Per-chunk read size for the shared ring. 16MB, Larger requests are chained across CQEs by the reaper. */
-	constexpr u64 kAsyncChunkBytes = 0x1000000ull;
+	/** Maximum size for direct reads and ring submissions. The reaper chains larger requests across CQEs. */
+	constexpr u32 kReadChunkBytes = 16 * 1024 * 1024;
 
 	/** Sentinel user_data for the eventfd-poll SQE so the reaper can distinguish wake-ups from actual chunk completions. */
 	constexpr u64 kEventFdSentinel = 1ull;
@@ -109,22 +111,30 @@ void LinuxFileIOManager::OnShutDown()
 	mEventFd = -1;
 }
 
-void LinuxFileIOManager::RequestRead(const AsyncReadRequest& request)
-{
-	AsyncReadOperation* operation = AllocateOperation();
-	operation->Request = request;
+LinuxFileIOManager::AsyncReadOperation::AsyncReadOperation(const ReadSource& source, u64 offset, size_t byteCount, void* destination, const TAsyncOp<TShared<MemoryDataStream>>& operation)
+	: FileReadRequest(offset, byteCount, destination, source.SectorSize, source.BufferAlignment),
+	  Stream(source.Stream), FileDescriptor(source.FileDescriptor), Op(operation)
+{ }
 
-	// Defensive: the stream is supposed to check IsRunning() before calling, but a race between that check and here can
-	// land us with mStopping flipped under us. Finalize the operation inline so the stream's outstanding-read counter
-	// still rebalances and Close() can make progress.
-	if(mStopping.load(std::memory_order_acquire))
+void LinuxFileIOManager::RequestRead(const ReadSource& source, u64 offset, size_t byteCount, void* destination, const TAsyncOp<TShared<MemoryDataStream>>& op)
+{
+	AsyncReadOperation* operation;
 	{
-		FinalizeOperation(operation, 0, false);
-		return;
+		Lock lock(mOperationMutex);
+		operation = mOperationPool.Allocate(source, offset, byteCount, destination, op);
 	}
 
+	// Check for shutdown under the same lock as the reaper's exit check. The stream may have checked IsRunning()
+	// before shutdown began, so a late request must complete inline to let Close() drain.
 	{
 		Lock lock(mSubmitMutex);
+		if(mStopping.load(std::memory_order_acquire))
+		{
+			lock.unlock();
+			FinalizeOperation(operation, false);
+			return;
+		}
+
 		mPending.push_back(operation);
 	}
 
@@ -213,7 +223,7 @@ void LinuxFileIOManager::ReaperThreadMain()
 				if(stopping)
 				{
 					// Manager going away: fail the operation inline so the stream's outstanding counter rebalances.
-					FinalizeOperation(operation, 0, false);
+					FinalizeOperation(operation, false);
 				}
 				else if(SubmitChunk(operation))
 				{
@@ -255,32 +265,21 @@ void LinuxFileIOManager::ReaperThreadMain()
 				// Negative result is a kernel error. The bytes already accumulated from prior chunks are discarded
 				// to match the Win32 behaviour where any in-flight failure aborts the whole operation.
 				B3D_LOG(Warning, LogFileSystem, "Asynchronous read failed (error {0}).", String(strerror(-res)));
-				FinalizeOperation(operation, (size_t)operation->BytesRead, false);
+				FinalizeOperation(operation, false);
 				inFlightCount--;
 			}
-			else if(res == 0)
+			else if(operation->CompleteChunk((size_t)res))
 			{
-				// EOF before the clamped total was reached - finish with whatever we have. Reads are clamped to file
-				// size at issue time so this is rare in practice (only happens if the file was truncated under us).
-				FinalizeOperation(operation, (size_t)operation->BytesRead, true);
-				inFlightCount--;
+				// Chain the next chunk. SubmitChunk reuses the same in-flight slot (the SQE we just had a CQE
+				// for is being replaced); on submit failure it finalizes the operation and we drop the slot.
+				if(!SubmitChunk(operation))
+					inFlightCount--;
 			}
 			else
 			{
-				operation->BytesRead += (u64)res;
-
-				if(operation->BytesRead < operation->Request.TotalByteCount)
-				{
-					// Chain the next chunk. SubmitChunk reuses the same in-flight slot (the SQE we just had a CQE
-					// for is being replaced); on submit failure it finalizes the operation and we drop the slot.
-					if(!SubmitChunk(operation))
-						inFlightCount--;
-				}
-				else
-				{
-					FinalizeOperation(operation, (size_t)operation->BytesRead, true);
-					inFlightCount--;
-				}
+				// A short read at EOF finishes with whatever we have.
+				FinalizeOperation(operation, true);
+				inFlightCount--;
 			}
 		}
 
@@ -290,10 +289,12 @@ void LinuxFileIOManager::ReaperThreadMain()
 
 bool LinuxFileIOManager::SubmitChunk(AsyncReadOperation* operation)
 {
-	const AsyncReadRequest& request = operation->Request;
-	const u64 fileOffset = request.BaseOffset + operation->BytesRead;
-	const u64 remaining = request.TotalByteCount - operation->BytesRead;
-	const u32 chunkLen = remaining > kAsyncChunkBytes ? (u32)kAsyncChunkBytes : (u32)remaining;
+	if(!operation->PrepareChunk(kReadChunkBytes))
+	{
+		B3D_LOG(Error, LogFileSystem, "Failed to allocate a buffer for an asynchronous read.");
+		FinalizeOperation(operation, false);
+		return false;
+	}
 
 	// Only the reaper touches the SQ, so a null SQE here means the queue genuinely filled up. Flush what we have and
 	// retry; rare enough that the extra syscall is negligible.
@@ -304,7 +305,7 @@ bool LinuxFileIOManager::SubmitChunk(AsyncReadOperation* operation)
 		if(flushRet < 0)
 		{
 			B3D_LOG(Warning, LogFileSystem, "io_uring_submit failed while flushing for the shared ring (error {0}).", String(strerror(-flushRet)));
-			FinalizeOperation(operation, (size_t)operation->BytesRead, false);
+			FinalizeOperation(operation, false);
 			return false;
 		}
 
@@ -312,12 +313,12 @@ bool LinuxFileIOManager::SubmitChunk(AsyncReadOperation* operation)
 		if(sqe == nullptr)
 		{
 			B3D_LOG(Warning, LogFileSystem, "io_uring submission queue exhausted on the shared ring.");
-			FinalizeOperation(operation, (size_t)operation->BytesRead, false);
+			FinalizeOperation(operation, false);
 			return false;
 		}
 	}
 
-	::io_uring_prep_read(sqe, request.FileDescriptor, static_cast<u8*>(request.Buffer) + operation->BytesRead, chunkLen, fileOffset);
+	::io_uring_prep_read(sqe, operation->FileDescriptor, operation->GetChunkBuffer(), operation->GetChunkSize(), operation->GetChunkOffset());
 	::io_uring_sqe_set_data(sqe, operation);
 
 	// liburing returns negative errno directly on failure - don't consult the global errno.
@@ -325,50 +326,26 @@ bool LinuxFileIOManager::SubmitChunk(AsyncReadOperation* operation)
 	if(submitRet < 0)
 	{
 		B3D_LOG(Warning, LogFileSystem, "io_uring_submit failed on the shared ring (error {0}).", String(strerror(-submitRet)));
-		FinalizeOperation(operation, (size_t)operation->BytesRead, false);
+		FinalizeOperation(operation, false);
 		return false;
 	}
 
 	return true;
 }
 
-void LinuxFileIOManager::FinalizeOperation(AsyncReadOperation* operation, size_t bytesRead, bool succeeded)
+void LinuxFileIOManager::FinalizeOperation(AsyncReadOperation* operation, bool succeeded)
 {
-	AsyncReadRequest& request = operation->Request;
-
 	TShared<MemoryDataStream> result;
 	if(succeeded)
-	{
-		if(request.OwnsBuffer)
-			result = B3DMakeShared<MemoryDataStream>(request.Buffer, bytesRead, true);
-		else
-			result = B3DMakeShared<MemoryDataStream>(request.Buffer, bytesRead);
-	}
-	else if(request.OwnsBuffer && request.Buffer != nullptr)
-	{
-		B3DFree(request.Buffer);
-	}
+		result = operation->TakeResult();
 
-	request.Op.CompleteOperation(result);
+	operation->Op.CompleteOperation(result);
 
 	// Tell the owning stream the read finalized before the operation is recycled - the stream uses this signal to
 	// decrement its per-stream outstanding count and wake any Close()-side drain.
-	if(request.Stream != nullptr)
-		request.Stream->OnAsyncReadComplete();
+	operation->Stream.OnAsyncReadComplete();
 
-	ReleaseOperation(operation);
-}
-
-LinuxFileIOManager::AsyncReadOperation* LinuxFileIOManager::AllocateOperation()
-{
-	Lock lock(mOperationMutex);
-	return mOperationPool.Allocate();
-}
-
-void LinuxFileIOManager::ReleaseOperation(AsyncReadOperation* operation)
-{
-	// Releasing destructs the operation, dropping its AsyncOp/stream references (and stale chunk progress); the next
-	// Allocate() default-constructs a clean slot. The caller no longer touches the operation, so this is safe.
+	// Releasing destructs the operation, dropping its AsyncOp and any remaining buffers.
 	Lock lock(mOperationMutex);
 	mOperationPool.Release(operation);
 }
@@ -386,12 +363,102 @@ LinuxFileDataStream::~LinuxFileDataStream()
 	LinuxFileDataStream::Close();
 }
 
-bool LinuxFileDataStream::Open()
+bool LinuxFileDataStream::LockDescriptor(int fileDescriptor) const
 {
-	if(!UnixFileDataStream::Open())
+	if(!UnixFileDataStream::LockDescriptor(fileDescriptor))
 		return false;
 
-	if(!mAccess.IsSet(FileAccessFlag::Async))
+	// A reader without Shared must also exclude shared writers. Lock the entire range for these readers
+	// (zero length includes future growth) and a distinct byte per shared writer so writers can coexist.
+	// These advisory locks can extend past EOF without changing the file and last until the descriptor closes.
+	const bool writer = IsWriteable();
+	const bool shared = mAccess.IsSet(FileAccessFlag::Shared);
+	if((!writer && !shared) || (writer && shared))
+	{
+		struct flock range{};
+		range.l_whence = SEEK_SET;
+		range.l_type = writer ? F_WRLCK : F_RDLCK;
+		if(writer)
+		{
+			range.l_start = ((off_t)::getpid() << 32) | fileDescriptor;
+			range.l_len = 1;
+		}
+
+		if(::fcntl(fileDescriptor, F_OFD_SETLK, &range) != 0)
+		{
+			B3D_LOG(Error, LogFileSystem, "Failed to acquire file lock for '{0}' (error {1}).", mPath, String(strerror(errno)));
+			return false;
+		}
+	}
+
+	return true;
+}
+
+bool LinuxFileDataStream::Open()
+{
+	const bool unbuffered = mAccess.IsSet(FileAccessFlag::Unbuffered);
+	if(unbuffered && (!IsReadable() || IsWriteable() || mAccess.IsSet(FileAccessFlag::Shared)))
+	{
+		B3D_LOG(Error, LogFileSystem, "Unbuffered file access requires Read without Write or Shared for file '{0}'.", mPath);
+		return false;
+	}
+
+	if(!OpenDescriptor(unbuffered ? O_DIRECT : 0))
+		return false;
+
+	mClosed = false;
+
+	// Query size and both direct I/O alignments together when the kernel supports it.
+	bool haveAlignment = false;
+#if defined(STATX_DIOALIGN)
+	if(unbuffered)
+	{
+		unsigned int mask = STATX_SIZE | STATX_DIOALIGN;
+#if defined(STATX_DIO_READ_ALIGN)
+		mask |= STATX_DIO_READ_ALIGN;
+#endif
+		struct statx information{};
+		if(::statx(mFd, "", AT_EMPTY_PATH, mask, &information) == 0 && (information.stx_mask & STATX_SIZE) && (information.stx_mask & STATX_DIOALIGN))
+		{
+			// A reported zero means the file doesn't support direct I/O.
+			mSize = (size_t)information.stx_size;
+			mSectorSize = information.stx_dio_offset_align;
+			mBufferAlignment = information.stx_dio_mem_align;
+#if defined(STATX_DIO_READ_ALIGN)
+			if((information.stx_mask & STATX_DIO_READ_ALIGN) && information.stx_dio_read_offset_align != 0)
+				mSectorSize = information.stx_dio_read_offset_align;
+#endif
+			haveAlignment = true;
+		}
+	}
+#endif
+
+	if(!haveAlignment)
+	{
+		struct stat information{};
+		if(::fstat(mFd, &information) != 0)
+		{
+			B3D_LOG(Error, LogFileSystem, "Failed to query file '{0}' (error {1}).", mPath, String(strerror(errno)));
+			Close();
+			return false;
+		}
+
+		mSize = (size_t)information.st_size;
+
+		// Older kernels and some filesystems don't report alignment. Keep O_DIRECT and use a conservative
+		// alignment of at least one filesystem block and at least 4 KiB.
+		if(unbuffered)
+			mSectorSize = mBufferAlignment = std::max<size_t>(4096, information.st_blksize);
+	}
+
+	if(!mSectorSize || !mBufferAlignment || !Bitwise::IsPow2(mSectorSize) || !Bitwise::IsPow2(mBufferAlignment) || mSectorSize > FileReadRequest::kMaxScratchSize || kReadChunkBytes % mBufferAlignment != 0)
+	{
+		B3D_LOG(Error, LogFileSystem, "Unsupported unbuffered read alignment for file '{0}' (sector size {1}, buffer alignment {2}).", mPath, mSectorSize, mBufferAlignment);
+		Close();
+		return false;
+	}
+
+	if(!unbuffered && !mAccess.IsSet(FileAccessFlag::Async))
 		return true;
 
 	mAsyncReady = Module<LinuxFileIOManager>::IsStarted() && LinuxFileIOManager::Instance().IsRunning();
@@ -401,27 +468,87 @@ bool LinuxFileDataStream::Open()
 	return true;
 }
 
+size_t LinuxFileDataStream::Read(void* outData, size_t byteCount) const
+{
+	if(!mAccess.IsSet(FileAccessFlag::Unbuffered))
+		return UnixFileDataStream::Read(outData, byteCount);
+
+	if(!B3D_ENSURE(mFd >= 0) || byteCount == 0 || !B3D_ENSURE(outData != nullptr))
+		return 0;
+
+	const size_t readSize = mCursor < mSize ? std::min(byteCount, mSize - (size_t)mCursor) : 0;
+	FileReadRequest request(mCursor, readSize, outData, mSectorSize, mBufferAlignment);
+	ReadDirect(request);
+
+	mCursor += request.GetBytesRead();
+	if(request.GetBytesRead() < byteCount)
+		mEof = true;
+
+	return request.GetBytesRead();
+}
+
+bool LinuxFileDataStream::ReadDirect(FileReadRequest& request) const
+{
+	while(request.GetBytesRead() < request.GetTotalByteCount())
+	{
+		if(!request.PrepareChunk(kReadChunkBytes))
+		{
+			B3D_LOG(Error, LogFileSystem, "Failed to allocate a read buffer for file '{0}'.", mPath);
+			return false;
+		}
+
+		const ssize_t bytesRead = ::pread(mFd, request.GetChunkBuffer(), request.GetChunkSize(), (off_t)request.GetChunkOffset());
+		if(bytesRead < 0)
+		{
+			if(errno == EINTR)
+				continue;
+
+			B3D_LOG(Error, LogFileSystem, "Error while reading from file '{0}' (error {1}).", mPath, String(strerror(errno)));
+			return false;
+		}
+
+		if(!request.CompleteChunk((size_t)bytesRead))
+			break;
+	}
+
+	return true;
+}
+
 TAsyncOp<TShared<MemoryDataStream>> LinuxFileDataStream::ReadAsync(u64 offset, size_t byteCount, TOptional<DataRange> userSuppliedMemory)
 {
-	// No async backend: manager isn't running (init failed, or the stream wasn't opened with Async). Use the
-	// synchronous default - it issues a positioned Read and completes inline.
-	if(!mAsyncReady)
+	// Buffered streams without an async backend use the synchronous default implementation.
+	if(!mAsyncReady && !mAccess.IsSet(FileAccessFlag::Unbuffered))
 		return UnixFileDataStream::ReadAsync(offset, byteCount, userSuppliedMemory);
 
 	TAsyncOp<TShared<MemoryDataStream>> op;
-
-	if(byteCount == 0)
+	const size_t totalByteCount = offset < mSize ? std::min(byteCount, mSize - (size_t)offset) : 0;
+	if(totalByteCount == 0)
 	{
 		op.CompleteOperation(B3DMakeShared<MemoryDataStream>());
 		return op;
 	}
 
-	const u64 available = offset < mSize ? (mSize - offset) : 0;
-	const size_t totalByteCount = byteCount > available ? (size_t)available : byteCount;
-
-	if(totalByteCount == 0)
+	void* destination = nullptr;
+	if(userSuppliedMemory.has_value())
 	{
-		op.CompleteOperation(B3DMakeShared<MemoryDataStream>());
+		if(!FileReadRequest::CanReadInto(*userSuppliedMemory, totalByteCount))
+		{
+			op.CompleteOperation(nullptr);
+			return op;
+		}
+
+		destination = userSuppliedMemory->Data;
+	}
+
+	// io_uring may be disabled by the host. Keep the read positioned and unbuffered in that case.
+	if(!mAsyncReady)
+	{
+		FileReadRequest request(offset, totalByteCount, destination, mSectorSize, mBufferAlignment);
+		if(mFd >= 0 && ReadDirect(request))
+			op.CompleteOperation(request.TakeResult());
+		else
+			op.CompleteOperation(nullptr);
+
 		return op;
 	}
 
@@ -436,36 +563,8 @@ TAsyncOp<TShared<MemoryDataStream>> LinuxFileDataStream::ReadAsync(u64 offset, s
 		mOutstandingReads++;
 	}
 
-	// The manager copies this into a pooled operation, so a stack-local request is fine.
-	LinuxFileIOManager::AsyncReadRequest request;
-	request.Stream = this;
-	request.FileDescriptor = mFd;
-	request.BaseOffset = offset;
-	request.TotalByteCount = totalByteCount;
-	request.Op = op;
-
-	if(userSuppliedMemory.has_value())
-	{
-		request.Buffer = userSuppliedMemory->Data;
-		request.OwnsBuffer = false;
-	}
-	else
-	{
-		request.Buffer = B3DAllocate(totalByteCount);
-		request.OwnsBuffer = true;
-
-		if(request.Buffer == nullptr)
-		{
-			B3D_LOG(Error, LogFileSystem, "Failed to allocate {0} bytes for an asynchronous read.", (u64)totalByteCount);
-			// Bypass the manager: with no buffer there is nothing to submit. Complete the op with null and rebalance the
-			// outstanding counter we bumped above so Close() can make progress.
-			op.CompleteOperation(nullptr);
-			OnAsyncReadComplete();
-			return op;
-		}
-	}
-
-	LinuxFileIOManager::Instance().RequestRead(request);
+	const LinuxFileIOManager::ReadSource source(*this, mFd, mSectorSize, mBufferAlignment);
+	LinuxFileIOManager::Instance().RequestRead(source, offset, totalByteCount, destination, op);
 	return op;
 }
 
@@ -506,8 +605,7 @@ bool LinuxFileDataStream::Close()
 	{
 		// Block until every in-flight read finalizes via OnAsyncReadComplete(). In-flight kernel reads complete
 		// naturally; cancelling them with IORING_OP_ASYNC_CANCEL is possible but adds complexity for what is
-		// typically a millisecond-scale wait. The drain is bounded by the chunk currently inside the kernel (at most
-		// kAsyncChunkBytes = 16 MiB), which on any modern storage is well under a frame.
+		// typically a millisecond-scale wait. Outstanding operations keep the descriptor alive across all their chunks.
 		Lock lock(mAsyncMutex);
 		mAllReadsComplete.wait(lock, [this] { return mOutstandingReads == 0; });
 		mAsyncReady = false;
