@@ -15,10 +15,9 @@ namespace b3d
 	/**
 	 * Data stream for handling files using native Win32 file APIs (CreateFile/ReadFile/WriteFile).
 	 *
-	 * When opened with FileAccessFlag::Async the underlying handle is created with FILE_FLAG_OVERLAPPED, enabling true
-	 * asynchronous reads via ReadAsync(). The same overlapped handle also serves the synchronous Read()/Write() calls
-	 * (which issue an overlapped operation and wait for it to complete). Without the Async flag the handle is a regular
-	 * synchronous handle and ReadAsync() falls back to the synchronous implementation.
+	 * FileAccessFlag::Async and FileAccessFlag::Unbuffered each enable native asynchronous reads via ReadAsync().
+	 * Synchronous Read()/Write() calls wait for the overlapped operation to complete. When neither flag is set,
+	 * ReadAsync() falls back to the synchronous implementation.
 	 */
 	class Win32FileDataStream final : public DataStream
 	{
@@ -27,8 +26,8 @@ namespace b3d
 		 * Constructs a file stream.
 		 *
 		 * @param	filePath	Path of the file to open.
-		 * @param	access		Combination of FileAccessFlag values determining how the file is accessed. May include
-		 *						FileAccessFlag::Async to enable overlapped IO and native asynchronous reads.
+		 * @param	access		Combination of FileAccessFlag values determining how the file is accessed. Unbuffered
+		 *						reads use overlapped IO even without FileAccessFlag::Async.
 		 */
 		Win32FileDataStream(const Path& filePath, FileAccessFlags access = FileAccessFlag::Read);
 		~Win32FileDataStream() override;
@@ -51,10 +50,10 @@ namespace b3d
 		const Path& GetPath() const override { return mPath; }
 
 	private:
-		/** State for a single in-flight asynchronous read of a single chunk. The OVERLAPPED must be the first member so it can be recovered via CONTAINING_RECORD. */
+		struct ReadRequest;
 		struct AsyncChunkReadRequest;
 
-		/** Callback fired when an overlapped read's event is signaled. Advances to the next check or finalizes the read. */
+		/** Callback fired when an overlapped read's event is signaled. Advances to the next chunk or finalizes the read. */
 		static void __stdcall OnAsyncChunkReadComplete(void* parameter, unsigned char timedOut);
 
 		/**
@@ -72,12 +71,14 @@ namespace b3d
 		void FinalizeAsyncChunkRead(AsyncChunkReadRequest* request, unsigned long errorCode, size_t bytesTransferred);
 
 		/** Builds the result, completes the operation, releases the context and decrements the outstanding read count. */
-		void FinalizeAsyncRead(AsyncChunkReadRequest* request, size_t bytesRead, bool succeeded);
+		void FinalizeAsyncRead(AsyncChunkReadRequest* request, bool succeeded);
 
 		Path mPath;
-		FileAccessFlags mAccess; /**< How the file was opened (read/write/async). */
+		FileAccessFlags mAccess;
 		void* mHandle = nullptr; /**< Win32 HANDLE; null when the stream is closed. */
-		bool mIsOverlapped = false; /**< True if the handle was opened with FILE_FLAG_OVERLAPPED (FileAccessFlag::Async). */
+		size_t mSectorSize = 1; /**< File offset and transfer size alignment in bytes. */
+		size_t mBufferAlignment = 1; /**< Destination alignment in bytes. */
+		bool mIsOverlapped = false; /**< True if the handle was opened with FILE_FLAG_OVERLAPPED. */
 		void* mSyncEvent = nullptr; /**< Event used to wait on synchronous overlapped Read()/Write() calls. */
 		mutable u64 mCursor = 0; /**< Current read/write byte offset from the start of the file. */
 		mutable bool mEof = false; /**< Set once a read couldn't satisfy the full request (end of file reached). */

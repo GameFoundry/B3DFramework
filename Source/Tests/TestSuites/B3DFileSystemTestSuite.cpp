@@ -75,6 +75,10 @@ FileSystemTestSuite::FileSystemTestSuite()
 	B3D_ADD_TEST(FileSystemTestSuite::TestFileSharingUnderHandlePressure);
 	B3D_ADD_TEST(FileSystemTestSuite::TestConcurrentFileSharing);
 	B3D_ADD_TEST(FileSystemTestSuite::TestReadPathsAgree);
+#if B3D_PLATFORM_WIN32
+	B3D_ADD_TEST(FileSystemTestSuite::TestUnbufferedReads);
+	B3D_ADD_TEST(FileSystemTestSuite::TestUnbufferedFileSharing);
+#endif
 	B3D_ADD_TEST(FileSystemTestSuite::TestReadAfterDescriptorEviction);
 	B3D_ADD_TEST(FileSystemTestSuite::TestExistsYesFile);
 	B3D_ADD_TEST(FileSystemTestSuite::TestExistsYesDir);
@@ -387,6 +391,140 @@ void FileSystemTestSuite::TestReadPathsAgree()
 		B3D_TEST_ASSERT(concurrentBytes == expectedBytes);
 	}
 }
+
+#if B3D_PLATFORM_WIN32
+void FileSystemTestSuite::TestUnbufferedReads()
+{
+	const Path path = mTestDirectory + "unbuffered-reads";
+	constexpr size_t fileSize = 5 * 1024 * 1024 + 73;
+	MemoryDataStream contents(fileSize);
+	for(size_t byteIndex = 0; byteIndex < fileSize; byteIndex++)
+		contents.Data()[byteIndex] = (u8)(byteIndex * 37 + byteIndex / 251);
+
+	CreateBinaryFile(path, contents.Data(), fileSize);
+
+	const FileAccessFlags read = FileAccessFlag::Read | FileAccessFlag::Unbuffered;
+	constexpr size_t alignment = 4096;
+	u8* allocation = static_cast<u8*>(B3DAllocateAligned(fileSize + 2 * alignment, alignment));
+	for(FileAccessFlags access : { read, read | FileAccessFlag::Async })
+	{
+		TShared<DataStream> stream = FileSystem::OpenFile(path, access);
+		B3D_TEST_ASSERT(stream != nullptr);
+		if(!stream)
+			continue;
+
+		B3D_TEST_ASSERT(stream->Size() == fileSize);
+		B3D_TEST_ASSERT(stream->Seek(7) == 7);
+		B3D_TEST_ASSERT(stream->Skip(4) == 4);
+		B3D_TEST_ASSERT(stream->Read(allocation, 5) == 5);
+		B3D_TEST_ASSERT(memcmp(allocation, contents.Data() + 11, 5) == 0);
+		B3D_TEST_ASSERT(stream->Read(allocation, 9) == 9);
+		B3D_TEST_ASSERT(memcmp(allocation, contents.Data() + 16, 9) == 0);
+
+		const auto fnCheckRange = [this, &stream, &contents, allocation, alignment](size_t offset, size_t byteCount, size_t misalignment)
+		{
+			u8* destination = allocation + alignment + misalignment;
+			const size_t expected = std::min(byteCount, contents.Size() - offset);
+			constexpr u8 sentinel = 0xCD;
+
+			memset(destination - 1, sentinel, byteCount + 2);
+			B3D_TEST_ASSERT(stream->Seek(offset) == offset);
+			B3D_TEST_ASSERT(stream->Read(destination, byteCount) == expected);
+			B3D_TEST_ASSERT(stream->Tell() == offset + expected);
+			B3D_TEST_ASSERT(stream->Eof() == (expected < byteCount));
+			B3D_TEST_ASSERT(memcmp(destination, contents.Data() + offset, expected) == 0);
+			B3D_TEST_ASSERT(destination[-1] == sentinel && destination[expected] == sentinel);
+
+			memset(destination - 1, sentinel, byteCount + 2);
+			auto suppliedRead = stream->ReadAsync(offset, byteCount, DataRange(destination, byteCount));
+			auto ownedRead = stream->ReadAsync(offset, byteCount);
+
+			suppliedRead.BlockUntilComplete();
+			ownedRead.BlockUntilComplete();
+			const auto supplied = suppliedRead.GetReturnValue();
+			const auto owned = ownedRead.GetReturnValue();
+
+			B3D_TEST_ASSERT(supplied && supplied->Data() == destination && supplied->Size() == expected);
+			B3D_TEST_ASSERT(memcmp(destination, contents.Data() + offset, expected) == 0);
+			B3D_TEST_ASSERT(destination[-1] == sentinel && destination[expected] == sentinel);
+			B3D_TEST_ASSERT(owned && owned->Size() == expected && memcmp(owned->Data(), contents.Data() + offset, expected) == 0);
+			if(offset == 4096)
+				B3D_TEST_ASSERT(owned && (uintptr_t)owned->Data() % 512 == 0);
+
+			B3D_TEST_ASSERT(stream->Tell() == offset + expected);
+			B3D_TEST_ASSERT(stream->Eof() == (expected < byteCount));
+		};
+
+		fnCheckRange(4096, 8192, 0);
+		fnCheckRange(4096, 8193, 0);
+		fnCheckRange(4095, 2, 0);
+		fnCheckRange(512, 512, 1);
+		fnCheckRange(13, fileSize - 13, 3);
+		fnCheckRange(fileSize - 17, 100, 1);
+
+		B3D_TEST_ASSERT(stream->Read(allocation, 1) == 0);
+		B3D_TEST_ASSERT(stream->Seek(fileSize + 1) == fileSize + 1);
+		B3D_TEST_ASSERT(stream->Read(allocation, 1) == 0 && stream->Eof());
+		auto pastEnd = stream->ReadAsync(fileSize + 1, 100);
+		auto empty = stream->ReadAsync(13, 0);
+		B3D_TEST_ASSERT(pastEnd.HasCompleted() && pastEnd.GetReturnValue() && pastEnd.GetReturnValue()->Size() == 0);
+		B3D_TEST_ASSERT(empty.HasCompleted() && empty.GetReturnValue() && empty.GetReturnValue()->Size() == 0);
+
+		auto tooSmall = stream->ReadAsync(0, 1024, DataRange(allocation, 1023));
+		B3D_TEST_ASSERT(tooSmall.HasCompleted() && !tooSmall.GetReturnValue());
+
+		// The synchronous read uses a separate event and cursor while the positioned read is in flight.
+		stream->Seek(7);
+		auto pending = stream->ReadAsync(0, fileSize, DataRange(allocation + 1, fileSize));
+		u8 sample[9];
+		B3D_TEST_ASSERT(stream->Read(sample, sizeof(sample)) == sizeof(sample));
+		B3D_TEST_ASSERT(stream->Tell() == 7 + sizeof(sample));
+		B3D_TEST_ASSERT(memcmp(sample, contents.Data() + 7, sizeof(sample)) == 0);
+
+		// Close may cancel between chunks. The destination must be safe to reuse as soon as Close returns.
+		stream->Close();
+		B3D_TEST_ASSERT(pending.HasCompleted());
+		const auto result = pending.GetReturnValue();
+		B3D_TEST_ASSERT(!result || (result->Size() == fileSize && memcmp(allocation + 1, contents.Data(), fileSize) == 0));
+	}
+
+	B3DFreeAligned(allocation);
+}
+
+void FileSystemTestSuite::TestUnbufferedFileSharing()
+{
+	const Path path = mTestDirectory + "unbuffered-sharing";
+	const FileAccessFlags read = FileAccessFlag::Read | FileAccessFlag::Unbuffered;
+	const FileAccessFlags readWrite = FileAccessFlag::Read | FileAccessFlag::Write;
+	const String content = "unchanged";
+	CreateFile(path, content);
+
+	LoggingScope logScope(*this);
+	logScope.IgnoreWarning("Failed to open file");
+	logScope.IgnoreError("Failed to open file");
+	logScope.IgnoreError("Unbuffered file access");
+
+	B3D_TEST_ASSERT(!FileSystem::CreateAndOpenFile(path, FileAccessFlag::Write | FileAccessFlag::Unbuffered));
+	B3D_TEST_ASSERT(!FileSystem::OpenFile(path, read | FileAccessFlag::Write));
+	B3D_TEST_ASSERT(!FileSystem::OpenFile(path, read | FileAccessFlag::Shared));
+	B3D_TEST_ASSERT(ReadFile(path) == content);
+
+	auto stream = FileSystem::OpenFile(path, read | FileAccessFlag::Async);
+	B3D_TEST_ASSERT(stream != nullptr);
+	if(!stream)
+		return;
+
+	auto clone = stream->Clone();
+	B3D_TEST_ASSERT(FileSystem::OpenFile(path) != nullptr);
+	B3D_TEST_ASSERT(!FileSystem::OpenFile(path, readWrite | FileAccessFlag::Shared));
+
+	stream->Close();
+	B3D_TEST_ASSERT(!FileSystem::OpenFile(path, readWrite));
+	B3D_TEST_ASSERT(clone && clone->GetAsString() == content);
+	clone = nullptr;
+	B3D_TEST_ASSERT(FileSystem::OpenFile(path, readWrite) != nullptr);
+}
+#endif
 
 void FileSystemTestSuite::TestReadAfterDescriptorEviction()
 {

@@ -5,6 +5,8 @@
 #include "FileSystem/B3DDataStream.h"
 #include "Debug/B3DDebug.h"
 #include "String/B3DUnicode.h"
+#include "Utility/B3DBitwise.h"
+#include "Utility/B3DNonCopyable.h"
 #include <windows.h>
 
 using namespace b3d;
@@ -15,15 +17,143 @@ namespace
 	constexpr u64 kMaxTransferPerCall = 0xFFFF0000ull;
 }
 
-struct Win32FileDataStream::AsyncChunkReadRequest
+/** Maps each physical transfer to the part of the requested range it covers. */
+struct Win32FileDataStream::ReadRequest : INonCopyable
 {
-	OVERLAPPED Overlapped; /**< Must be the first member so the OVERLAPPED can be recovered via CONTAINING_RECORD. */
-	Win32FileDataStream* Stream = nullptr;
-	void* Buffer = nullptr;
-	bool OwnsBuffer = false;
-	u64 BaseOffset = 0; /**< File offset where the read began. */
-	u64 TotalByteCount = 0; /**< Total number of bytes to read (clamped to the end of file). */
-	u64 BytesRead = 0; /**< Bytes read so far across all chunks. */
+	ReadRequest(u64 offset, size_t byteCount, void* destination, size_t sectorSize, size_t bufferAlignment)
+		: BaseOffset(offset), TotalByteCount(byteCount), Buffer(static_cast<u8*>(destination)), SectorSize(sectorSize), BufferAlignment(bufferAlignment)
+	{
+		if(Buffer == nullptr && TotalByteCount != 0)
+		{
+			if(SectorSize == 1)
+			{
+				Allocation = B3DAllocate(TotalByteCount);
+				Buffer = static_cast<u8*>(Allocation);
+			}
+			else
+			{
+				// An owned result can include the surrounding sectors. Only the requested slice is exposed.
+				const size_t prefix = BaseOffset & (SectorSize - 1);
+				const size_t allocationSize = Bitwise::AlignUp(prefix + TotalByteCount, SectorSize);
+
+				Allocation = B3DAllocateAligned(allocationSize, BufferAlignment);
+				if(Allocation)
+					Buffer = static_cast<u8*>(Allocation) + prefix;
+			}
+		}
+	}
+
+	~ReadRequest()
+	{
+		if(Scratch)
+			B3DFreeAligned(Scratch);
+
+		if(Allocation)
+		{
+			if(SectorSize == 1)
+				B3DFree(Allocation);
+			else
+				B3DFreeAligned(Allocation);
+		}
+	}
+
+	/** Selects the destination and file range for the next ReadFile call. */
+	bool PrepareChunk()
+	{
+		if(!Buffer)
+			return false;
+
+		const u64 offset = BaseOffset + BytesRead;
+		const size_t remaining = TotalByteCount - BytesRead;
+		u8* destination = Buffer + BytesRead;
+
+		Prefix = offset & (SectorSize - 1);
+		ChunkOffset = offset - Prefix;
+
+		// Buffered reads, no need to align to sector size
+		if(SectorSize == 1)
+		{
+			ChunkBuffer = destination;
+			ChunkSize = (DWORD)std::min<size_t>(remaining, kMaxTransferPerCall);
+		}
+		// Unbuffered reads into our internal allocation buffer, which is always at least SectorSize-aligned
+		else if(Allocation)
+		{
+			ChunkBuffer = destination - Prefix;
+			ChunkSize = (DWORD)std::min<size_t>(Bitwise::AlignUp(Prefix + remaining, SectorSize), kMaxTransferPerCall);
+		}
+		// Unbuffered reads into an external allocation buffer that is aligned
+		else if(Prefix == 0 && ((uintptr_t)destination & (BufferAlignment - 1)) == 0 && remaining >= SectorSize)
+		{
+			// Read whole sectors directly. A partial final sector must never overwrite the end of the destination.
+			ChunkBuffer = destination;
+			ChunkSize = (DWORD)(std::min<size_t>(remaining, kMaxTransferPerCall) & ~(SectorSize - 1));
+		}
+		// Unbuffered reads into a misaligned external buffer needs a scratch buffer to hold the aligned sectors
+		else
+		{
+			// Reuse a bounded buffer even when the entire destination is misaligned.
+			constexpr size_t kMaxScratchSize = 4 * 1024 * 1024;
+			ChunkSize = (DWORD)std::min(Bitwise::AlignUp(Prefix + remaining, SectorSize), kMaxScratchSize);
+			if(!Scratch)
+				Scratch = static_cast<u8*>(B3DAllocateAligned(ChunkSize, BufferAlignment));
+
+			ChunkBuffer = Scratch;
+		}
+
+		return ChunkBuffer != nullptr;
+	}
+
+	/** Counts only bytes within the requested range. Returns true if another chunk is needed. */
+	bool CompleteChunk(size_t bytesTransferred)
+	{
+		if(bytesTransferred <= Prefix)
+			return false;
+
+		const size_t byteCount = std::min(bytesTransferred - Prefix, TotalByteCount - BytesRead);
+		if(ChunkBuffer == Scratch)
+			memcpy(Buffer + BytesRead, Scratch + Prefix, byteCount);
+
+		BytesRead += byteCount;
+		return BytesRead < TotalByteCount;
+	}
+
+	/** Transfers ownership of the allocation, if any, to the result stream. */
+	TShared<MemoryDataStream> TakeResult()
+	{
+		if(!Allocation)
+			return B3DMakeShared<MemoryDataStream>(Buffer, BytesRead);
+
+		void* allocation = std::exchange(Allocation, nullptr);
+		if(SectorSize == 1)
+			return B3DMakeShared<MemoryDataStream>(Buffer, BytesRead, true);
+		else
+			return B3DMakeShared<MemoryDataStream>(Buffer, BytesRead, [allocation](void*) { B3DFreeAligned(allocation); });
+	}
+
+	u64 BaseOffset;
+	size_t TotalByteCount;
+	size_t BytesRead = 0;
+	u8* Buffer;
+	size_t SectorSize;
+	size_t BufferAlignment;
+	void* Allocation = nullptr;
+	u8* Scratch = nullptr;
+
+	u64 ChunkOffset = 0;
+	u8* ChunkBuffer = nullptr;
+	DWORD ChunkSize = 0;
+	size_t Prefix = 0;
+};
+
+struct Win32FileDataStream::AsyncChunkReadRequest : ReadRequest
+{
+	AsyncChunkReadRequest(Win32FileDataStream* stream, u64 offset, size_t byteCount, void* destination)
+		: ReadRequest(offset, byteCount, destination, stream->mSectorSize, stream->mBufferAlignment), Stream(stream)
+	{ }
+
+	OVERLAPPED Overlapped;
+	Win32FileDataStream* Stream;
 	HANDLE Event = nullptr; /**< Manual-reset completion event; also stored in Overlapped.hEvent. */
 	HANDLE WaitHandle = nullptr; /**< Threadpool wait registration for the current chunk. */
 	TAsyncOp<TShared<MemoryDataStream>> Op;
@@ -50,7 +180,14 @@ bool Win32FileDataStream::Open()
 
 	const bool wantRead = mAccess.IsSet(FileAccessFlag::Read);
 	const bool wantWrite = mAccess.IsSet(FileAccessFlag::Write);
-	mIsOverlapped = mAccess.IsSet(FileAccessFlag::Async);
+	const bool unbuffered = mAccess.IsSet(FileAccessFlag::Unbuffered);
+	if(unbuffered && (!wantRead || wantWrite || mAccess.IsSet(FileAccessFlag::Shared)))
+	{
+		B3D_LOG(Error, LogFileSystem, "Unbuffered file access requires Read without Write or Shared for file '{0}'.", mPath);
+		return false;
+	}
+
+	mIsOverlapped = unbuffered || mAccess.IsSet(FileAccessFlag::Async);
 
 	DWORD access = 0;
 	if(wantRead)
@@ -62,11 +199,14 @@ bool Win32FileDataStream::Open()
 	// Write-only mirrors CreateAndOpenFile: create the file (truncating any existing one). Otherwise open an existing file.
 	const DWORD disposition = (wantWrite && !wantRead) ? CREATE_ALWAYS : OPEN_EXISTING;
 
-	// Streams opened with the ASYNC flag use overlapped IO so ReadAsync() can issue true asynchronous reads. The same
+	// Async and unbuffered streams use overlapped IO so ReadAsync() can issue native asynchronous reads. The same
 	// overlapped handle also serves synchronous Read()/Write() (which issue an overlapped operation and wait for it).
 	DWORD flags = FILE_ATTRIBUTE_NORMAL;
 	if(mIsOverlapped)
 		flags |= FILE_FLAG_OVERLAPPED;
+
+	if(unbuffered)
+		flags |= FILE_FLAG_NO_BUFFERING;
 
 	// Strict sharing: read-only handles permit other readers (FILE_SHARE_READ); any write-capable handle is exclusive
 	// (dwShareMode = 0). Shared permits sharing.
@@ -83,7 +223,38 @@ bool Win32FileDataStream::Open()
 		return false;
 	}
 
+	if(unbuffered)
+	{
+		FILE_STORAGE_INFO storage;
+		if(!GetFileInformationByHandleEx(handle, FileStorageInfo, &storage, sizeof(storage)))
+		{
+			B3D_LOG(Error, LogFileSystem, "Failed to query sector sizes for file '{0}' (error {1}).", mPath, (u32)GetLastError());
+			CloseHandle(handle);
+			return false;
+		}
+
+		// Transfer offsets and sizes use logical sectors. The destination may require stricter physical alignment.
+		mSectorSize = storage.LogicalBytesPerSector;
+		mBufferAlignment = std::max<size_t>(mSectorSize, std::max(storage.PhysicalBytesPerSectorForAtomicity, storage.PhysicalBytesPerSectorForPerformance));
+		if(mSectorSize <= 1 || !Bitwise::IsPow2(mSectorSize) || !Bitwise::IsPow2(mBufferAlignment) || kMaxTransferPerCall % mBufferAlignment != 0)
+		{
+			B3D_LOG(Error, LogFileSystem, "Unsupported unbuffered read alignment for file '{0}' (sector size {1}, buffer alignment {2}).", mPath, mSectorSize, mBufferAlignment);
+			CloseHandle(handle);
+			return false;
+		}
+	}
+
+	LARGE_INTEGER size{};
+	if(!GetFileSizeEx(handle, &size) && unbuffered)
+	{
+		B3D_LOG(Error, LogFileSystem, "Failed to query the size of file '{0}' (error {1}).", mPath, (u32)GetLastError());
+		CloseHandle(handle);
+		return false;
+	}
+
+	mSize = (size_t)size.QuadPart;
 	mHandle = handle;
+	mClosed = false;
 
 	if(mIsOverlapped)
 	{
@@ -99,12 +270,6 @@ bool Win32FileDataStream::Open()
 		}
 	}
 
-	LARGE_INTEGER size{};
-	if(GetFileSizeEx(handle, &size))
-		mSize = (size_t)size.QuadPart;
-	else
-		mSize = 0;
-
 	mCursor = 0;
 	mEof = false;
 
@@ -113,78 +278,60 @@ bool Win32FileDataStream::Open()
 
 size_t Win32FileDataStream::Read(void* outData, size_t byteCount) const
 {
-	if(!B3D_ENSURE(mHandle != nullptr))
+	if(!B3D_ENSURE(mHandle != nullptr) || byteCount == 0 || !B3D_ENSURE(outData != nullptr))
 		return 0;
 
-	u8* out = static_cast<u8*>(outData);
-	size_t totalBytesRead = 0;
-	while(totalBytesRead < byteCount)
-	{
-		const u64 remaining = byteCount - totalBytesRead;
-		const DWORD bytesToRead = remaining > kMaxTransferPerCall ? (DWORD)kMaxTransferPerCall : (DWORD)remaining;
+	size_t readSize = byteCount;
+	if(mSectorSize > 1)
+		readSize = mCursor < mSize ? std::min(byteCount, mSize - (size_t)mCursor) : 0;
 
-		DWORD bytesRead = 0;
+	ReadRequest request(mCursor, readSize, outData, mSectorSize, mBufferAlignment);
+	while(request.BytesRead < request.TotalByteCount)
+	{
+		if(!request.PrepareChunk())
+		{
+			B3D_LOG(Error, LogFileSystem, "Failed to allocate a read buffer for file '{0}'.", mPath);
+			break;
+		}
+
+		// An unbuffered read can start within a sector, so the transfer offset may precede the logical cursor.
+		OVERLAPPED position{};
 		if(mIsOverlapped)
 		{
-			// Overlapped handles ignore the file pointer, so the read position is supplied via the OVERLAPPED and the
-			// completion is waited on synchronously. The per-stream event makes the wait unambiguous even if async reads
-			// are concurrently in flight on the same handle.
-			const u64 fileOffset = mCursor + totalBytesRead;
+			position.Offset = (DWORD)request.ChunkOffset;
+			position.OffsetHigh = (DWORD)(request.ChunkOffset >> 32);
+			position.hEvent = (HANDLE)mSyncEvent;
 
-			OVERLAPPED ov{};
-			ov.Offset = (DWORD)(fileOffset & 0xFFFFFFFFull);
-			ov.OffsetHigh = (DWORD)(fileOffset >> 32);
-			ov.hEvent = (HANDLE)mSyncEvent;
+			// Async reads use their own events, so the per-stream wait remains unambiguous.
 			ResetEvent((HANDLE)mSyncEvent);
-
-			if(!ReadFile((HANDLE)mHandle, out + totalBytesRead, bytesToRead, &bytesRead, &ov))
-			{
-				const DWORD error = GetLastError();
-				if(error == ERROR_IO_PENDING)
-				{
-					if(!GetOverlappedResult((HANDLE)mHandle, &ov, &bytesRead, TRUE))
-					{
-						const DWORD waitError = GetLastError();
-						if(waitError == ERROR_HANDLE_EOF)
-							bytesRead = 0;
-						else
-						{
-							B3D_LOG(Error, LogFileSystem, "Error while reading from file '{0}' (error {1}).", mPath, (u32)waitError);
-							break;
-						}
-					}
-				}
-				else if(error == ERROR_HANDLE_EOF)
-				{
-					bytesRead = 0;
-				}
-				else
-				{
-					B3D_LOG(Error, LogFileSystem, "Error while reading from file '{0}' (error {1}).", mPath, (u32)error);
-					break;
-				}
-			}
 		}
-		else
+
+		DWORD bytesRead = 0;
+		if(!ReadFile((HANDLE)mHandle, request.ChunkBuffer, request.ChunkSize, &bytesRead, mIsOverlapped ? &position : nullptr))
 		{
-			if(!ReadFile((HANDLE)mHandle, out + totalBytesRead, bytesToRead, &bytesRead, nullptr))
+			DWORD error = GetLastError();
+			if(error == ERROR_IO_PENDING)
+				error = GetOverlappedResult((HANDLE)mHandle, &position, &bytesRead, TRUE) ? ERROR_SUCCESS : GetLastError();
+
+			if(error == ERROR_HANDLE_EOF)
+				break;
+
+			if(error != ERROR_SUCCESS)
 			{
-				B3D_LOG(Error, LogFileSystem, "Error while reading from file '{0}' (error {1}).", mPath, (u32)GetLastError());
+				B3D_LOG(Error, LogFileSystem, "Error while reading from file '{0}' (error {1}).", mPath, (u32)error);
 				break;
 			}
 		}
 
-		if(bytesRead == 0) // End of file reached.
+		if(!request.CompleteChunk(bytesRead))
 			break;
-
-		totalBytesRead += bytesRead;
 	}
 
-	mCursor += totalBytesRead;
-	if(totalBytesRead < byteCount)
+	mCursor += request.BytesRead;
+	if(request.BytesRead < byteCount)
 		mEof = true;
 
-	return totalBytesRead;
+	return request.BytesRead;
 }
 
 TAsyncOp<TShared<MemoryDataStream>> Win32FileDataStream::ReadAsync(u64 offset, size_t byteCount, TOptional<DataRange> userSuppliedMemory)
@@ -194,20 +341,25 @@ TAsyncOp<TShared<MemoryDataStream>> Win32FileDataStream::ReadAsync(u64 offset, s
 		return DataStream::ReadAsync(offset, byteCount, userSuppliedMemory);
 
 	TAsyncOp<TShared<MemoryDataStream>> op;
-
-	if(byteCount == 0)
+	const size_t totalByteCount = offset < mSize ? std::min(byteCount, mSize - (size_t)offset) : 0;
+	if(totalByteCount == 0)
 	{
 		op.CompleteOperation(B3DMakeShared<MemoryDataStream>());
 		return op;
 	}
 
-	const u64 available = offset < mSize ? (mSize - offset) : 0;
-	const u64 totalByteCount = byteCount > available ? available : byteCount;
-
-	if(totalByteCount == 0)
+	void* destination = nullptr;
+	if(userSuppliedMemory.has_value())
 	{
-		op.CompleteOperation(B3DMakeShared<MemoryDataStream>());
-		return op;
+		const size_t stride = std::max<size_t>(1, userSuppliedMemory->ExplicitStrideInBytes);
+		const size_t requiredElements = 1 + (totalByteCount - 1) / stride;
+		if(!userSuppliedMemory->Data || userSuppliedMemory->ElementCount < requiredElements)
+		{
+			op.CompleteOperation(nullptr);
+			return op;
+		}
+
+		destination = userSuppliedMemory->Data;
 	}
 
 	{
@@ -221,36 +373,15 @@ TAsyncOp<TShared<MemoryDataStream>> Win32FileDataStream::ReadAsync(u64 offset, s
 		mOutstandingReads++;
 	}
 
-	AsyncChunkReadRequest* request = B3DNew<AsyncChunkReadRequest>();
-	request->Stream = this;
-	request->BaseOffset = offset;
-	request->TotalByteCount = totalByteCount;
+	AsyncChunkReadRequest* request = B3DNew<AsyncChunkReadRequest>(this, offset, totalByteCount, destination);
 	request->Op = op;
 	request->Event = CreateEventW(nullptr, TRUE, FALSE, nullptr); // Manual-reset, initially nonsignaled.
 
 	if(request->Event == nullptr)
 	{
 		B3D_LOG(Error, LogFileSystem, "Failed to create an event for an asynchronous read (error {0}).", (u32)GetLastError());
-		FinalizeAsyncRead(request, 0, false);
+		FinalizeAsyncRead(request, false);
 		return op;
-	}
-
-	if(userSuppliedMemory.has_value())
-	{
-		request->Buffer = userSuppliedMemory->Data;
-		request->OwnsBuffer = false;
-	}
-	else
-	{
-		request->Buffer = B3DAllocate((size_t)totalByteCount);
-		request->OwnsBuffer = true;
-
-		if(request->Buffer == nullptr)
-		{
-			B3D_LOG(Error, LogFileSystem, "Failed to allocate {0} bytes for an asynchronous read.", totalByteCount);
-			FinalizeAsyncRead(request, 0, false);
-			return op;
-		}
 	}
 
 	IssueAsyncChunkRead(request);
@@ -259,19 +390,18 @@ TAsyncOp<TShared<MemoryDataStream>> Win32FileDataStream::ReadAsync(u64 offset, s
 
 bool Win32FileDataStream::IssueAsyncChunkRead(AsyncChunkReadRequest* request)
 {
-	// A single ReadFile transfers at most a DWORD's worth of bytes, so reads larger than that are split into chunks and
-	// chained from the completion callback. This keeps the per-call count valid while supporting reads beyond 4 GiB.
-	const u64 fileOffset = request->BaseOffset + request->BytesRead;
-	const u64 remaining = request->TotalByteCount - request->BytesRead;
-	const DWORD bytesToRead = remaining > kMaxTransferPerCall ? (DWORD)kMaxTransferPerCall : (DWORD)remaining;
+	if(!request->PrepareChunk())
+	{
+		B3D_LOG(Error, LogFileSystem, "Failed to allocate a read buffer for file '{0}'.", mPath);
+		FinalizeAsyncRead(request, false);
+		return false;
+	}
 
 	ZeroMemory(&request->Overlapped, sizeof(OVERLAPPED));
-	request->Overlapped.Offset = (DWORD)(fileOffset & 0xFFFFFFFFull);
-	request->Overlapped.OffsetHigh = (DWORD)(fileOffset >> 32);
+	request->Overlapped.Offset = (DWORD)request->ChunkOffset;
+	request->Overlapped.OffsetHigh = (DWORD)(request->ChunkOffset >> 32);
 	request->Overlapped.hEvent = request->Event;
 	ResetEvent(request->Event);
-
-	u8* const out = static_cast<u8*>(request->Buffer) + request->BytesRead;
 
 	// Register the wait on the completion event before issuing the read so the completion can't be missed.
 	// The wait fires once (WT_EXECUTEONLYONCE) when the event is signaled, and is re-registered for each chunk.
@@ -280,12 +410,12 @@ bool Win32FileDataStream::IssueAsyncChunkRead(AsyncChunkReadRequest* request)
 		B3D_LOG(Warning, LogFileSystem, "Failed to register an IO wait for an asynchronous read (error {0}).", (u32)GetLastError());
 
 		request->WaitHandle = nullptr;
-		FinalizeAsyncRead(request, (size_t)request->BytesRead, false);
+		FinalizeAsyncRead(request, false);
 
 		return false;
 	}
 
-	const BOOL ok = ReadFile((HANDLE)mHandle, out, bytesToRead, nullptr, &request->Overlapped);
+	const BOOL ok = ReadFile((HANDLE)mHandle, request->ChunkBuffer, request->ChunkSize, nullptr, &request->Overlapped);
 	if(!ok)
 	{
 		const DWORD error = GetLastError();
@@ -299,12 +429,12 @@ bool Win32FileDataStream::IssueAsyncChunkRead(AsyncChunkReadRequest* request)
 
 			if(error == ERROR_HANDLE_EOF)
 			{
-				FinalizeAsyncRead(request, (size_t)request->BytesRead, true);
+				FinalizeAsyncRead(request, true);
 			}
 			else
 			{
 				B3D_LOG(Warning, LogFileSystem, "Asynchronous read failed (error {0}).", (u32)error);
-				FinalizeAsyncRead(request, (size_t)request->BytesRead, false);
+				FinalizeAsyncRead(request, false);
 			}
 
 			return false;
@@ -341,16 +471,11 @@ void Win32FileDataStream::FinalizeAsyncChunkRead(AsyncChunkReadRequest* request,
 	// reads - finishes the operation as a failure, discarding whatever was read so far.
 	if(errorCode != ERROR_SUCCESS && errorCode != ERROR_HANDLE_EOF)
 	{
-		FinalizeAsyncRead(request, (size_t)request->BytesRead, false);
+		FinalizeAsyncRead(request, false);
 		return;
 	}
 
-	request->BytesRead += bytesTransferred;
-
-	const bool reachedEof = (errorCode == ERROR_HANDLE_EOF) || (bytesTransferred == 0);
-	const bool moreToRead = request->BytesRead < request->TotalByteCount;
-
-	if(moreToRead && !reachedEof)
+	if(errorCode != ERROR_HANDLE_EOF && request->CompleteChunk(bytesTransferred))
 	{
 		bool closing;
 		{
@@ -366,27 +491,18 @@ void Win32FileDataStream::FinalizeAsyncChunkRead(AsyncChunkReadRequest* request,
 
 		// Close() was requested between chunks: stop chaining and finish as a failure (matching an in-flight chunk that
 		// gets cancelled via CancelIoEx).
-		FinalizeAsyncRead(request, (size_t)request->BytesRead, false);
+		FinalizeAsyncRead(request, false);
 		return;
 	}
 
-	FinalizeAsyncRead(request, (size_t)request->BytesRead, true);
+	FinalizeAsyncRead(request, true);
 }
 
-void Win32FileDataStream::FinalizeAsyncRead(AsyncChunkReadRequest* request, size_t bytesRead, bool succeeded)
+void Win32FileDataStream::FinalizeAsyncRead(AsyncChunkReadRequest* request, bool succeeded)
 {
 	TShared<MemoryDataStream> result;
 	if(succeeded)
-	{
-		if(request->OwnsBuffer)
-			result = B3DMakeShared<MemoryDataStream>(request->Buffer, bytesRead, true);
-		else
-			result = B3DMakeShared<MemoryDataStream>(request->Buffer, bytesRead);
-	}
-	else if(request->OwnsBuffer && request->Buffer != nullptr)
-	{
-		B3DFree(request->Buffer);
-	}
+		result = request->TakeResult();
 
 	if(request->Event != nullptr)
 		CloseHandle(request->Event);
@@ -472,7 +588,7 @@ size_t Win32FileDataStream::Skip(size_t count)
 
 	if(mIsOverlapped)
 	{
-		// Overlapped IO is positioned, so the cursor is tracked purely in software.
+		// Positioned reads track the logical cursor in software.
 		mCursor += count;
 		mEof = false;
 		return count;
@@ -502,7 +618,7 @@ size_t Win32FileDataStream::Seek(size_t pos)
 
 	if(mIsOverlapped)
 	{
-		// Overlapped IO is positioned, so the cursor is tracked purely in software.
+		// Positioned reads track the logical cursor in software.
 		mCursor = (u64)pos;
 		mEof = false;
 		return (size_t)mCursor;
