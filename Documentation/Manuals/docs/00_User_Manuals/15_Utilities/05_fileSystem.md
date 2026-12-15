@@ -113,7 +113,7 @@ Each time you read or write from the stream, the current read/write indices will
 Finally, use @b3d::DataStream::Size to find out the size of a stream in bytes.
 
 # Unbuffered reads
-Use **Unbuffered** for large regions that you expect to read once. Leave buffering enabled for small, frequent reads or files you read repeatedly. Each unbuffered read covers whole sectors even when you request just a few bytes.
+Use **Unbuffered** for large regions that you expect to read once. Leave buffering enabled for small, frequent reads or files you read repeatedly. On platforms that require sector alignment, even a small read can transfer a whole sector.
 
 **Unbuffered** enables native asynchronous reads even when you omit **Async**.
 
@@ -129,7 +129,6 @@ if (stream)
 ~~~~~~~~~~~~~
 
 Both **Read** and **ReadAsync** accept any byte range and destination address. On Windows, a range aligned to logical sectors can be read directly into memory aligned to the physical sector size. On Linux, direct I/O alignment depends on the file and filesystem. The stream handles any padding internally. Only the requested bytes up to the end of the file are returned.
-
 
 # Asynchronous reads
 Open a file with @b3d::FileAccessFlag::Async to read from it asynchronously through @b3d::DataStream::ReadAsync. On platforms that support it this uses a native asynchronous IO path, so the read can overlap with other work; on other platforms it falls back to a synchronous read. Unlike @b3d::DataStream::Read, **ReadAsync** is positioned: it reads starting from an explicit offset and neither uses nor advances the stream's read/write cursor.

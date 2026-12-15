@@ -75,11 +75,9 @@ FileSystemTestSuite::FileSystemTestSuite()
 	B3D_ADD_TEST(FileSystemTestSuite::TestFileSharingUnderHandlePressure);
 	B3D_ADD_TEST(FileSystemTestSuite::TestConcurrentFileSharing);
 	B3D_ADD_TEST(FileSystemTestSuite::TestReadPathsAgree);
-#if B3D_PLATFORM_WIN32 || B3D_PLATFORM_LINUX || B3D_PLATFORM_MACOS
 	B3D_ADD_TEST(FileSystemTestSuite::TestFileSharingModes);
 	B3D_ADD_TEST(FileSystemTestSuite::TestUnbufferedReads);
 	B3D_ADD_TEST(FileSystemTestSuite::TestUnbufferedFileSharing);
-#endif
 	B3D_ADD_TEST(FileSystemTestSuite::TestReadAfterDescriptorEviction);
 	B3D_ADD_TEST(FileSystemTestSuite::TestExistsYesFile);
 	B3D_ADD_TEST(FileSystemTestSuite::TestExistsYesDir);
@@ -225,10 +223,9 @@ void FileSystemTestSuite::TestFileSharingBlocksRemoveAndMove()
 
 	fnTestFileIsProtected(FileSystem::OpenFile(path));
 	fnTestFileIsProtected(FileSystem::OpenFile(path, FileAccessFlag::Read | FileAccessFlag::Write));
-#if B3D_PLATFORM_WIN32 || B3D_PLATFORM_LINUX || B3D_PLATFORM_MACOS
 	fnTestFileIsProtected(FileSystem::OpenFile(path, FileAccessFlag::Read | FileAccessFlag::Shared));
 	fnTestFileIsProtected(FileSystem::OpenFile(path, FileAccessFlag::Read | FileAccessFlag::Write | FileAccessFlag::Shared));
-#endif
+	fnTestFileIsProtected(FileSystem::OpenFile(path, FileAccessFlag::Read | FileAccessFlag::Unbuffered));
 
 	B3D_TEST_ASSERT(!FileSystem::Exists(movedPath));
 	B3D_TEST_ASSERT(FileSystem::Exists(replacementPath));
@@ -349,6 +346,20 @@ void FileSystemTestSuite::TestReadPathsAgree()
 	Vector<u8> expectedBytes(byteCount);
 	B3D_TEST_ASSERT(stream->Read(expectedBytes.data(), byteCount) == byteCount);
 
+	// Large reads from the application mount can use a different I/O path than reads from temporary storage.
+	{
+		auto unbuffered = FileSystem::OpenFile(largestFilePath, FileAccessFlag::Read | FileAccessFlag::Unbuffered);
+		B3D_TEST_ASSERT(unbuffered != nullptr);
+		if(unbuffered)
+		{
+			const size_t length = std::min<size_t>(byteCount, 1024 * 1024);
+			auto op = unbuffered->ReadAsync(0, length);
+			op.BlockUntilComplete();
+			const auto data = op.GetReturnValue();
+			B3D_TEST_ASSERT(data && data->Size() == length && std::memcmp(data->Data(), expectedBytes.data(), length) == 0);
+		}
+	}
+
 	// Asynchronous read of the whole range
 	{
 		TAsyncOp<TShared<MemoryDataStream>> op = stream->ReadAsync(0, byteCount);
@@ -408,7 +419,6 @@ void FileSystemTestSuite::TestReadPathsAgree()
 	}
 }
 
-#if B3D_PLATFORM_WIN32 || B3D_PLATFORM_LINUX || B3D_PLATFORM_MACOS
 void FileSystemTestSuite::TestFileSharingModes()
 {
 	const Path path = mTestDirectory + "file-sharing-modes";
@@ -471,7 +481,7 @@ void FileSystemTestSuite::TestUnbufferedReads()
 	CreateBinaryFile(path, contents.Data(), fileSize);
 
 	const FileAccessFlags read = FileAccessFlag::Read | FileAccessFlag::Unbuffered;
-	constexpr size_t alignment = 4096;
+	static constexpr size_t alignment = 4096;
 	u8* allocation = static_cast<u8*>(B3DAllocateAligned(fileSize + 2 * alignment, alignment));
 	for(FileAccessFlags access : { read, read | FileAccessFlag::Async })
 	{
@@ -488,7 +498,7 @@ void FileSystemTestSuite::TestUnbufferedReads()
 		B3D_TEST_ASSERT(stream->Read(allocation, 9) == 9);
 		B3D_TEST_ASSERT(memcmp(allocation, contents.Data() + 16, 9) == 0);
 
-		const auto fnCheckRange = [this, &stream, &contents, allocation, alignment](size_t offset, size_t byteCount, size_t misalignment)
+		const auto fnCheckRange = [this, &stream, &contents, allocation](size_t offset, size_t byteCount, size_t misalignment)
 		{
 			u8* destination = allocation + alignment + misalignment;
 			const size_t expected = std::min(byteCount, contents.Size() - offset);
@@ -607,7 +617,6 @@ void FileSystemTestSuite::TestUnbufferedFileSharing()
 	B3D_TEST_ASSERT(sharedWriter != nullptr);
 	B3D_TEST_ASSERT(!FileSystem::OpenFile(path, read));
 }
-#endif
 
 void FileSystemTestSuite::TestReadAfterDescriptorEviction()
 {
@@ -617,28 +626,36 @@ void FileSystemTestSuite::TestReadAfterDescriptorEviction()
 
 	const String contentPrefix = "descriptor-eviction-";
 
-	Vector<TShared<DataStream>> readers;
-	readers.reserve(kReaderCount);
 	for(u32 readerIndex = 0; readerIndex < kReaderCount; ++readerIndex)
 	{
 		const Path path = mTestDirectory + ("eviction-" + ToString(readerIndex));
 		CreateFile(path, contentPrefix + ToString(readerIndex));
-
-		TShared<DataStream> reader = FileSystem::OpenFile(path);
-		B3D_TEST_ASSERT(reader != nullptr);
-		if(reader == nullptr)
-			return;
-
-		readers.push_back(std::move(reader));
 	}
 
-	for(u32 readerIndex = 0; readerIndex < kReaderCount; ++readerIndex)
+	// Force descriptor eviction independently for buffered and unbuffered readers.
+	const FileAccessFlags read = FileAccessFlag::Read;
+	for(FileAccessFlags access : { read, read | FileAccessFlag::Unbuffered })
 	{
-		const String expectedContent = contentPrefix + ToString(readerIndex);
+		Vector<TShared<DataStream>> readers;
+		readers.reserve(kReaderCount);
+		for(u32 readerIndex = 0; readerIndex < kReaderCount; ++readerIndex)
+		{
+			const Path path = mTestDirectory + ("eviction-" + ToString(readerIndex));
+			TShared<DataStream> reader = FileSystem::OpenFile(path, access);
+			B3D_TEST_ASSERT(reader != nullptr);
+			if(reader == nullptr)
+				return;
 
-		String content(expectedContent.size(), '\0');
-		B3D_TEST_ASSERT(readers[readerIndex]->Read(content.data(), content.size()) == content.size());
-		B3D_TEST_ASSERT(content == expectedContent);
+			readers.push_back(std::move(reader));
+		}
+
+		for(u32 readerIndex = 0; readerIndex < kReaderCount; ++readerIndex)
+		{
+			const String expectedContent = contentPrefix + ToString(readerIndex);
+			String content(expectedContent.size(), '\0');
+			B3D_TEST_ASSERT(readers[readerIndex]->Read(content.data(), content.size()) == content.size());
+			B3D_TEST_ASSERT(content == expectedContent);
+		}
 	}
 }
 
