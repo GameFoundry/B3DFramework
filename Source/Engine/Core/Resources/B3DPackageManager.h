@@ -141,6 +141,17 @@ namespace b3d
 		Mutex& LockMutex;
 	};
 
+	/** A subresource, with a read lock on the package that holds it. See PackageManager::AcquireSubresourceReadLocks(). */
+	struct SubresourceReadLock
+	{
+		SubresourceReadLock(TShared<const PackageResourceMetaData> metaData, TUnique<PackageReadLock> packageReadLock)
+			: MetaData(std::move(metaData)), PackageReadLock(std::move(packageReadLock))
+		{ }
+
+		TShared<const PackageResourceMetaData> MetaData; /**< Package entry of the subresource. */
+		TUnique<PackageReadLock> PackageReadLock; /**< Lock on the package that holds the subresource. */
+	};
+
 	/** Contains a path to a resource within a package. */
 	struct ResourcePackagePath
 	{
@@ -290,6 +301,18 @@ namespace b3d
 		AcquirePackageLockResult AcquireReadLock(const Path& physicalPackagePath, const AcquirePackageReadLockOptions& options, TUnique<PackageReadLock>& outLock);
 
 		/**
+		 * Same as the overload that accepts a path, but locks the registered package that holds a resource. Finds and locks the package in one
+		 * step, so it can't be moved or removed in between.
+		 *
+		 * @param	resourceId					ID of the resource.
+		 * @param	options						Options that control how is the lock acquired. AcquirePackageReadLockOptions::LoadIfMissing and
+		 *										AcquirePackageReadLockOptions::VirtualPathPrefix are ignored, as a package must be registered to be found.
+		 * @param	outLock						Acquired lock, if successful. Package will remain locked until this object goes out of scope.
+		 * @return								Information if the lock was acquired or not.
+		 */
+		AcquirePackageLockResult AcquireReadLock(const UUID& resourceId, const AcquirePackageReadLockOptions& options, TUnique<PackageReadLock>& outLock);
+
+		/**
 		 * Attempts to lock a package for writing. Locking the package before performing write operations ensures that any existing read or write operations
 		 * are allowed to finish, and that any new read or write operations do not start until the write lock is released.
 		 *
@@ -313,6 +336,19 @@ namespace b3d
 		 */
 		AcquirePackageLockResult AcquireWriteLocks(const Vector<Path>& physicalPackagePaths, const AcquirePackageWriteLockOptions& options,
 			Vector<TUnique<PackageWriteLock>>& outLocks);
+
+		/**
+		 * Finds the subresources of a resource in registered packages, and locks the packages that hold them for reading, in one step: no package
+		 * can change between being found and being locked. Only returns subresources that belong to the data version of the resource's entry (see
+		 * PackageResourceMetaData::ParentDataVersion). Waits while one of the packages is locked for writing.
+		 *
+		 * @param	parentPackageReadLock	Lock on the package that holds the resource.
+		 * @param	parentId				ID of the resource.
+		 * @param	lockReason				Reason for acquiring the locks, for debugging only.
+		 * @return							One entry for each subresource, in no particular order. Each has its own lock, also if they share a
+		 *									package. Empty if there are none.
+		 */
+		Vector<SubresourceReadLock> AcquireSubresourceReadLocks(const PackageReadLock& parentPackageReadLock, const UUID& parentId, const char* lockReason = nullptr);
 
 		/**
 		 * Resolves a physical path to a resource into a physical path to the package, and a path to the resource within the package.
@@ -378,7 +414,7 @@ namespace b3d
 		void ClearPackageResourceInformation(Package& package, const Path& virtualPathPrefix);
 
 		UnorderedMap<Path, TShared<RuntimePackageInformation>> mPackagesByPath;
-		UnorderedMap<UUID, RuntimePackageInformation*> mPackagesById;
+		UnorderedMap<UUID, TShared<RuntimePackageInformation>> mPackagesById;
 
 		UnorderedMap<UUID, UUID> mResourceIdToPackageId;
 		UnorderedMap<UUID, TShared<const PackageResourceMetaData>> mResourceIdToMetaData;

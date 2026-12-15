@@ -338,9 +338,9 @@ namespace b3d
 
 		/**
 		 * Starts the resource load of @p resourceId from the package locked by @p packageReadLock: deserializes the resource and loads its
-		 * StreamingData of its entry's data version (see StreamingData::CreatePackageEntryList()). If the resource load is in progress, joins
-		 * it instead, and if the resource is loaded, starts nothing. Unlike Load(), never loads the resource's dependencies, and returns the
-		 * resource load to wait for instead of a handle.
+		 * StreamingData of its entry's data version (see PackageManager::AcquireSubresourceReadLocks()). If the resource load is in progress,
+		 * joins it instead, and if the resource is loaded, starts nothing. Unlike Load(), never loads the resource's dependencies, and returns
+		 * the resource load to wait for instead of a handle.
 		 *
 		 * If @p waitingLoad isn't null and the resource load is in progress, @p waitingLoad waits for it. Returns the resource load, or null
 		 * if the resource is loaded or the package doesn't contain it.

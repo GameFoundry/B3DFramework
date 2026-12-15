@@ -56,25 +56,13 @@ static bool TryAcquirePackageLockForResourceLoad(const Path& resourcePath, const
 }
 
 /**
- * Attempts to acquire a write lock on the package containing the resource with the provided ID. Returns true if the lock was acquired, in which case also
- * outputs the lock and the physical path of the package containing the resource . Also see PackageManager::AcquireWriteLock().
+ * Attempts to acquire a read lock on the package containing the resource with the provided ID. Returns true if the lock was acquired, in which case also
+ * outputs the lock. Also see PackageManager::AcquireReadLock().
  */
-static bool TryAcquirePackageLockForResourceLoad(const UUID& resourceId, const char* lockReason, TUnique<PackageReadLock>& outReadLock, Path& outPackagePath)
+static bool TryAcquirePackageLockForResourceLoad(const UUID& resourceId, const char* lockReason, TUnique<PackageReadLock>& outReadLock)
 {
-	PackageManager& packageManager = GetPackageManager();
-
-	const TOptional<Path> maybePackagePath = packageManager.TryGetPackagePathForResource(resourceId);
-	if(!maybePackagePath.has_value())
-		return false;
-
-	outPackagePath = *maybePackagePath;
-
-	AcquirePackageReadLockOptions readLockOptions(true, true, lockReason);
-	const AcquirePackageLockResult lockResult = packageManager.AcquireReadLock(outPackagePath, readLockOptions, outReadLock);
-	if(!B3D_ENSURE(lockResult == AcquirePackageLockResult::Acquired && outReadLock != nullptr))
-		return false;
-
-	return true;
+	const AcquirePackageReadLockOptions readLockOptions(false, true, lockReason);
+	return GetPackageManager().AcquireReadLock(resourceId, readLockOptions, outReadLock) == AcquirePackageLockResult::Acquired;
 }
 
 Resources::Resources()
@@ -151,8 +139,7 @@ HResource Resources::Load(const UUID& resourceId, const ResourceLoadOptions& loa
 	}
 
 	TUnique<PackageReadLock> packageReadLock;
-	Path packagePath;
-	if(!TryAcquirePackageLockForResourceLoad(resourceId, "Load resource", packageReadLock, packagePath))
+	if(!TryAcquirePackageLockForResourceLoad(resourceId, "Load resource", packageReadLock))
 	{
 		// Package cannot be found, look up the loaded resources again as this could be a runtime created resource. This time ignore dependency loads.
 		auto result = fnTryGetLoadedResource(true);
@@ -184,8 +171,7 @@ bool Resources::Exists(const UUID& resourceId) const
 	}
 
 	TUnique<PackageReadLock> packageReadLock;
-	Path packagePath;
-	return TryAcquirePackageLockForResourceLoad(resourceId, "Check resource exists", packageReadLock, packagePath);
+	return TryAcquirePackageLockForResourceLoad(resourceId, "Check resource exists", packageReadLock);
 }
 
 HResource Resources::LoadFromPackage(TUnique<PackageReadLock> packageReadLock, const UUID& resourceId, const ResourceLoadOptions& loadOptions)
@@ -315,55 +301,35 @@ TShared<Resources::InProgressLoadInformation> Resources::StartResourceLoad(TUniq
 	// Its own count, released once deserialized, keeps this from finishing before every StreamingData resource load is started
 	if(metaData->Flags.IsSet(PackageResourceFlag::HasStreamingData))
 	{
-		// Found without reading or locking their packages. The read lock of the resource's package keeps its data version.
-		Vector<UUID> streamingDataIds;
-		u32 otherDataVersionCount = 0;
-		for(const StreamingDataPackageEntry& streamingDataPackageEntry : StreamingData::CreatePackageEntryList(resourceId))
-		{
-			if(streamingDataPackageEntry.ParentDataVersion == metaData->DataVersion)
-				streamingDataIds.push_back(streamingDataPackageEntry.Id);
-			else
-				otherDataVersionCount++;
-		}
-
-		if(streamingDataIds.empty())
-		{
-			B3D_LOG(Error, LogResources, "Resource '{0}' ({1}) in package '{2}' loads without its bulk data. Registered packages hold none of its streaming "
-				"data of its data version, and {3} of other versions.", metaData->Path, resourceId, package->GetPackageName(), otherDataVersionCount);
-		}
-
 		LoadStartFlags streamingDataStartFlags(LoadStartFlag::ReportLoaded);
 		if(asyncLoad)
 			streamingDataStartFlags.Set(LoadStartFlag::Asynchronous);
 
 		Vector<HResource> streamingDataHandles;
-		streamingDataHandles.reserve(streamingDataIds.size());
-
-		for(const UUID& streamingDataId : streamingDataIds)
+		for(SubresourceReadLock& subresourceReadLock : GetPackageManager().AcquireSubresourceReadLocks(*resourceLoad->PackageReadLock, resourceId, "Load resource"))
 		{
+			if(B3DRTTICast<StreamingMetaData>(subresourceReadLock.MetaData->ResourceMetaData) == nullptr)
+				continue;
+
+			const UUID& streamingDataId = subresourceReadLock.MetaData->Id;
 			B3D_ASSERT(streamingDataId != resourceId);
 
-			TUnique<PackageReadLock> streamingDataPackageReadLock;
-			Path streamingDataPackagePath;
-			if(!TryAcquirePackageLockForResourceLoad(streamingDataId, "Load resource", streamingDataPackageReadLock, streamingDataPackagePath))
-			{
-				// Reported as missing once the resource is deserialized
-				B3D_LOG(Warning, LogResources, "Cannot load resource. Resource with ID '{0}' doesn't exist.", streamingDataId);
-				streamingDataHandles.push_back(GetOrCreateResourceHandle(streamingDataId));
-				continue;
-			}
-
-			// Its package can be saved after it was found. Its load keeps this lock until it is deserialized.
-			const TShared<const PackageResourceMetaData> streamingDataMetaData = streamingDataPackageReadLock->GetPackage()->GetResourceMetaData(streamingDataId);
-			if(streamingDataMetaData != nullptr && streamingDataMetaData->ParentDataVersion != metaData->DataVersion)
-			{
-				B3D_LOG(Error, LogResources, "Resource '{0}' ({1}) in package '{2}' is missing part of its data. Its streaming data {3} was replaced with data "
-					"of another version after it was found.", metaData->Path, resourceId, package->GetPackageName(), streamingDataId);
-				continue;
-			}
-
+			// Its load keeps the lock until it is deserialized
 			streamingDataHandles.push_back(GetOrCreateResourceHandle(streamingDataId));
-			StartResourceLoad(std::move(streamingDataPackageReadLock), streamingDataId, streamingDataStartFlags, resourceLoad);
+			StartResourceLoad(std::move(subresourceReadLock.PackageReadLock), streamingDataId, streamingDataStartFlags, resourceLoad);
+		}
+
+		if(streamingDataHandles.empty())
+		{
+			u32 otherDataVersionCount = 0;
+			for(const StreamingDataPackageEntry& entry : StreamingData::CreatePackageEntryList(resourceId))
+			{
+				if(entry.ParentDataVersion != metaData->DataVersion)
+					otherDataVersionCount++;
+			}
+
+			B3D_LOG(Error, LogResources, "Resource '{0}' ({1}) in package '{2}' loads without its bulk data. Registered packages hold none of its streaming "
+				"data of its data version, and {3} of other versions.", metaData->Path, resourceId, package->GetPackageName(), otherDataVersionCount);
 		}
 
 		Lock lock(mLoadedResourceMutex);
@@ -457,11 +423,11 @@ TShared<Resources::InProgressLoadInformation> Resources::StartDependenciesLoad(T
 	// load does it on a worker
 	auto fnLoadDependencies = [this, dependenciesLoad, metaData, resourceLoadStartFlags]()
 	{
-		FrameAllocatorScope frameScope;
-		FrameUnorderedSet<UUID> visitedIds;
+		// Not allocated from the frame allocator, as the walk waits for package locks, during which other tasks on this thread may use it
+		UnorderedSet<UUID> visitedIds;
 		visitedIds.insert(dependenciesLoad->ResourceId);
 
-		FrameVector<UUID> idsToVisit(metaData->Dependencies.begin(), metaData->Dependencies.end());
+		Vector<UUID> idsToVisit(metaData->Dependencies.begin(), metaData->Dependencies.end());
 		while(!idsToVisit.empty())
 		{
 			const UUID dependencyId = idsToVisit.back();
@@ -479,8 +445,7 @@ TShared<Resources::InProgressLoadInformation> Resources::StartDependenciesLoad(T
 			}
 
 			TUnique<PackageReadLock> dependencyPackageReadLock;
-			Path dependencyPackagePath;
-			if(!TryAcquirePackageLockForResourceLoad(dependencyId, "Load resource", dependencyPackageReadLock, dependencyPackagePath))
+			if(!TryAcquirePackageLockForResourceLoad(dependencyId, "Load resource", dependencyPackageReadLock))
 			{
 				// Resources created at runtime have no package
 				if(!IsLoaded(dependencyId, false))
@@ -797,8 +762,8 @@ void Resources::UnloadAllUnused()
 	if(!EnsureMainThread())
 		return;
 
-	FrameAllocatorScope frameScope;
-	FrameVector<HResource> resourcesToUnload;
+	// Not allocated from the frame allocator, as Destroy() can wait, during which other tasks on this thread may use it
+	Vector<HResource> resourcesToUnload;
 
 	{
 		Lock lock(mLoadedResourceMutex);
@@ -833,8 +798,8 @@ void Resources::UnloadAll()
 	if(!EnsureMainThread())
 		return;
 
-	FrameAllocatorScope frameScope;
-	FrameVector<HResource> resourcesToUnload;
+	// Not allocated from the frame allocator, as Destroy() can wait, during which other tasks on this thread may use it
+	Vector<HResource> resourcesToUnload;
 
 	// Unload and invalidate all resources
 	{
@@ -861,51 +826,48 @@ void Resources::Destroy(ResourceHandleData& handleData)
 	const UUID resourceId = handleData.Id;
 
 	// Wait for any in-progress loads or another in-progress destroy for this resource before tearing it down
+	while(true)
 	{
-		FrameAllocatorScope frameScope;
-		while(true)
+		TInlineArray<TShared<InProgressLoadInformation>, 2> inProgressLoadsToWaitOn;
 		{
-			FrameVector<TShared<InProgressLoadInformation>> inProgressLoadsToWaitOn;
+			Lock lock(mLoadedResourceMutex);
+
+			// Wait for any other in-progress destroy
+			mDestroyCompletedCondition.Wait(lock, [this, &resourceId]()
 			{
-				Lock lock(mLoadedResourceMutex);
+				return mInProgressDestroys.find(resourceId) == mInProgressDestroys.end();
+			});
 
-				// Wait for any other in-progress destroy
-				mDestroyCompletedCondition.Wait(lock, [this, &resourceId]()
+			// If the other destroy completed and removed the resource, we're done
+			if(!handleData.IsCreated)
+				return;
+
+			// Wait for any in-progress loads to complete before destroying the resource. A dependencies load still has to report the
+			// resource loaded, until which the check above would skip the destroy.
+			if(const auto found = mInProgressResourceLoads.find(resourceId); found != mInProgressResourceLoads.end())
+				inProgressLoadsToWaitOn.Add(found->second);
+
+			if(const auto found = mInProgressDependencyLoads.find(resourceId); found != mInProgressDependencyLoads.end())
+				inProgressLoadsToWaitOn.Add(found->second);
+
+			if(inProgressLoadsToWaitOn.Empty())
+			{
+				// A handle whose load failed holds no resource and has nothing registered, while its ID may be registered by a newer
+				// handle, so only the handle is reset
+				if(handleData.GetResource() == nullptr)
 				{
-					return mInProgressDestroys.find(resourceId) == mInProgressDestroys.end();
-				});
-
-				// If the other destroy completed and removed the resource, we're done
-				if(!handleData.IsCreated)
+					handleData.IsCreated = false;
 					return;
-
-				// Wait for any in-progress loads to complete before destroying the resource. A dependencies load still has to report the
-				// resource loaded, until which the check above would skip the destroy.
-				if(const auto found = mInProgressResourceLoads.find(resourceId); found != mInProgressResourceLoads.end())
-					inProgressLoadsToWaitOn.push_back(found->second);
-
-				if(const auto found = mInProgressDependencyLoads.find(resourceId); found != mInProgressDependencyLoads.end())
-					inProgressLoadsToWaitOn.push_back(found->second);
-
-				if(inProgressLoadsToWaitOn.empty())
-				{
-					// A handle whose load failed holds no resource and has nothing registered, while its ID may be registered by a newer
-					// handle, so only the handle is reset
-					if(handleData.GetResource() == nullptr)
-					{
-						handleData.IsCreated = false;
-						return;
-					}
-
-					// Mark the resource as being destroyed so no new loads can start while it's being destroyed
-					mInProgressDestroys.insert(resourceId);
-					break;
 				}
-			}
 
-			for(const TShared<InProgressLoadInformation>& entry : inProgressLoadsToWaitOn)
-				entry->LoadingEvent.Wait();
+				// Mark the resource as being destroyed so no new loads can start while it's being destroyed
+				mInProgressDestroys.insert(resourceId);
+				break;
+			}
 		}
+
+		for(const TShared<InProgressLoadInformation>& entry : inProgressLoadsToWaitOn)
+			entry->LoadingEvent.Wait();
 	}
 
 	// Notify external systems before we actually destroy it (skip StreamingData, which are transient internal subresources)
@@ -915,10 +877,8 @@ void Resources::Destroy(ResourceHandleData& handleData)
 		OnResourceDestroyed(resourceId);
 
 	// Must be acquired before locking the loaded resources, as a thread holding a write lock on the package might be waiting on them
-	PackageManager& packageManager = GetPackageManager();
 	TUnique<PackageReadLock> packageReadLock;
-	if(const auto& packagePath = packageManager.TryGetPackagePathForResource(resourceId); packagePath.has_value())
-		packageManager.AcquireReadLock(*packagePath, AcquirePackageReadLockOptions(false, true, "Destroy resource"), packageReadLock);
+	GetPackageManager().AcquireReadLock(resourceId, AcquirePackageReadLockOptions(false, true, "Destroy resource"), packageReadLock);
 
 	{
 		Lock lock(mLoadedResourceMutex);
@@ -1113,17 +1073,9 @@ void Resources::GetLoadProgressRecursive(const HResource& resource, UnorderedMap
 
 	auto fnGetLoadProgress = [](const UUID& resourceId) -> LoadProgress
 	{
-		PackageManager& packageManager = GetPackageManager();
-
-		TOptional<Path> maybePackagePath = packageManager.TryGetPackagePathForResource(resourceId);
-		if(!maybePackagePath.has_value())
-			return LoadProgress();
-
-		const Path& packagePath = *maybePackagePath;
-
 		AcquirePackageReadLockOptions readLockOptions(false, true, "GetLoadProgress");
 		TUnique<PackageReadLock> packageReadLock;
-		const AcquirePackageLockResult lockResult = packageManager.AcquireReadLock(packagePath, readLockOptions, packageReadLock);
+		const AcquirePackageLockResult lockResult = GetPackageManager().AcquireReadLock(resourceId, readLockOptions, packageReadLock);
 		if(lockResult != AcquirePackageLockResult::Acquired || packageReadLock == nullptr)
 			return LoadProgress();
 

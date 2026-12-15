@@ -167,6 +167,16 @@ if (result == AcquirePackageLockResult::Acquired)
 }
 ~~~~~~~~~~~~~
 
+To lock the package that holds a resource, provide the UUID of the resource instead of a path. The package must already be loaded:
+
+~~~~~~~~~~~~~{.cpp}
+AcquirePackageLockResult result = GetPackageManager().AcquireReadLock(
+	brickAlbedoTexture.GetId(),
+	AcquirePackageReadLockOptions(),
+	readLock
+);
+~~~~~~~~~~~~~
+
 ## Write locks
 A **write lock** (@b3d::PackageWriteLock) allows modifying a package. Only one write lock can exist, and no read locks can exist while it's held:
 
@@ -281,6 +291,21 @@ for (const UUID& subresourceId : subresourceIds)
 	TOptional<Path> packagePath = GetPackageManager().TryGetPackagePathForResource(subresourceId);
 	if (packagePath)
 		B3D_LOG(Info, LogGeneric, "Subresource {0} is in package {1}", subresourceId, *packagePath);
+}
+~~~~~~~~~~~~~
+
+A package can be saved, moved or unloaded between those two calls. To read the subresources, use @b3d::PackageManager::AcquireSubresourceReadLocks instead. It finds them and locks their packages for reading in one step, and returns only those that belong to the data version of the parent's entry:
+
+~~~~~~~~~~~~~{.cpp}
+TUnique<PackageReadLock> parentReadLock = GetPackageManager().LoadOrGetPackage("D:/MyGame/Assets/BrickAlbedo.b3d");
+if (parentReadLock != nullptr)
+{
+	for (const SubresourceReadLock& subresourceReadLock : GetPackageManager().AcquireSubresourceReadLocks(*parentReadLock, brickAlbedoTexture.GetId()))
+	{
+		// The package can't change until its lock goes out of scope
+		const TShared<Package>& package = subresourceReadLock.PackageReadLock->GetPackage();
+		B3D_LOG(Info, LogGeneric, "Subresource {0} is in package {1}", subresourceReadLock.MetaData->Path, package->GetPackageName());
+	}
 }
 ~~~~~~~~~~~~~
 

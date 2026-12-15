@@ -24,19 +24,18 @@ PackageReadLock::PackageReadLock(struct RuntimePackageInformation& runtimePackag
 
 PackageReadLock::~PackageReadLock()
 {
-	{
-		Lock lock(LockMutex);
+	// Kept until the end, as once it is released a writer can unload the package, which frees its information
+	Lock lock(LockMutex);
 
-		if(B3D_ENSURE(RuntimePackageInformation.AcquiredReadLockCount > 0))
-		{
-			RuntimePackageInformation.AcquiredReadLockCount--;
+	if(B3D_ENSURE(RuntimePackageInformation.AcquiredReadLockCount > 0))
+	{
+		RuntimePackageInformation.AcquiredReadLockCount--;
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
-			auto found = std::find(RuntimePackageInformation.ReadLockReasons.begin(), RuntimePackageInformation.ReadLockReasons.end(), LockReason);
-			if(found != RuntimePackageInformation.ReadLockReasons.end())
-				RuntimePackageInformation.ReadLockReasons.erase(found);
+		auto found = std::find(RuntimePackageInformation.ReadLockReasons.begin(), RuntimePackageInformation.ReadLockReasons.end(), LockReason);
+		if(found != RuntimePackageInformation.ReadLockReasons.end())
+			RuntimePackageInformation.ReadLockReasons.erase(found);
 #endif
-		}
 	}
 
 	RuntimePackageInformation.LoadSignal.NotifyAll();
@@ -330,7 +329,7 @@ Vector<TUnique<PackageWriteLock>> PackageManager::SavePackages(const Vector<Pack
 			if(originalPackages[requestIndex] != nullptr && request.Options.CopyLoadStatesOnOverwrite)
 				request.PackageToSave->CopyResourceLoadStatesFromClone(*originalPackages[requestIndex]);
 
-			mPackagesById[request.PackageToSave->GetPackageId()] = runtimePackageInformation;
+			mPackagesById[request.PackageToSave->GetPackageId()] = mPackagesByPath[request.DestinationPath];
 			LoadPackageResourceInformation(*request.PackageToSave, request.DestinationPath, request.Options.VirtualPathPrefix);
 
 			runtimePackageInformation->LoadedPackage = request.PackageToSave;
@@ -383,6 +382,10 @@ void PackageManager::UnloadPackage(const Path& packagePath)
 		ClearPackageResourceInformation(*package, packageWriteLock->RuntimePackageInformation->VirtualPathPrefix);
 
 		package->AssociateFileWithPackage(Path::kBlank);
+
+		// Clear the package here, because if anything releases the last instance of TShared<Package> while mMutex is held, it will try to
+		// destroy the resources within the package, will try to acquire mMutex, and will deadlock.
+		packageWriteLock->RuntimePackageInformation->LoadedPackage = nullptr;
 
 		// Threads waiting for the package find it gone once woken
 		packageWriteLock->RuntimePackageInformation->AcquiredWriteLock = false;
@@ -666,7 +669,7 @@ AcquirePackageLockResult PackageManager::AcquireReadLock(const Path& physicalPac
 		if(!B3D_ENSURE(found != mPackagesByPath.end()))
 			return AcquirePackageLockResult::NotAcquiredPackageNotFound;
 
-		RuntimePackageInformation* const runtimePackageInformation = found->second.get();
+		const TShared<RuntimePackageInformation>& runtimePackageInformation = found->second;
 		B3D_ENSURE(runtimePackageInformation->AcquiredWriteLock);
 
 		if(package)
@@ -700,6 +703,32 @@ AcquirePackageLockResult PackageManager::AcquireReadLock(const Path& physicalPac
 			runtimePackageInformationCopy->LoadSignal.NotifyAll();
 			return AcquirePackageLockResult::NotAcquiredPackageNotFound;
 		}
+	}
+}
+
+AcquirePackageLockResult PackageManager::AcquireReadLock(const UUID& resourceId, const AcquirePackageReadLockOptions& options, TUnique<PackageReadLock>& outLock)
+{
+	Lock lock(mMutex);
+
+	while(true)
+	{
+		const auto foundPackageId = mResourceIdToPackageId.find(resourceId);
+		const auto foundPackage = foundPackageId != mResourceIdToPackageId.end() ? mPackagesById.find(foundPackageId->second) : mPackagesById.end();
+		if(foundPackage == mPackagesById.end())
+			return AcquirePackageLockResult::NotAcquiredPackageNotFound;
+
+		const TShared<RuntimePackageInformation> runtimePackageInformation = foundPackage->second;
+		if(!runtimePackageInformation->AcquiredWriteLock)
+		{
+			outLock = B3DMakeUnique<PackageReadLock>(*runtimePackageInformation, mMutex, options.LockReason);
+			return AcquirePackageLockResult::Acquired;
+		}
+
+		if(!options.BlockUntilAcquired)
+			return AcquirePackageLockResult::NotAcquiredWriteLockHeld;
+
+		// Then look the resource up again, as it may have been moved to another package or removed meanwhile
+		runtimePackageInformation->LoadSignal.Wait(lock, [&runtimePackageInformation]() { return !runtimePackageInformation->AcquiredWriteLock; });
 	}
 }
 
@@ -868,6 +897,65 @@ AcquirePackageLockResult PackageManager::AcquireWriteLocks(const Vector<Path>& p
 	}
 
 	return AcquirePackageLockResult::Acquired;
+}
+
+Vector<SubresourceReadLock> PackageManager::AcquireSubresourceReadLocks(const PackageReadLock& parentPackageReadLock, const UUID& parentId, const char* lockReason)
+{
+	// The caller's lock keeps its data version from changing
+	const TShared<const PackageResourceMetaData> parentMetaData = parentPackageReadLock.GetPackage()->GetResourceMetaData(parentId);
+	if(!B3D_ENSURE(parentMetaData != nullptr))
+		return {};
+
+	Lock lock(mMutex);
+
+	while(true)
+	{
+		const auto foundSubresourceIds = mSubresourceIdsByParentId.find(parentId);
+		if(foundSubresourceIds == mSubresourceIdsByParentId.end())
+			return {};
+
+		TShared<RuntimePackageInformation> busyPackageInformation;
+		{
+			// Must end before the wait below, during which other tasks on this thread may use the frame allocator
+			FrameAllocatorScope frameScope;
+
+			// Nothing is locked until no package is locked for writing, so this holds none of the locks while it waits
+			FrameVector<std::pair<TShared<const PackageResourceMetaData>, RuntimePackageInformation*>> subresources;
+			for(const UUID& subresourceId : foundSubresourceIds->second)
+			{
+				const auto foundPackageId = mResourceIdToPackageId.find(subresourceId);
+				const auto foundPackage = foundPackageId != mResourceIdToPackageId.end() ? mPackagesById.find(foundPackageId->second) : mPackagesById.end();
+				if(foundPackage == mPackagesById.end())
+				{
+					B3D_LOG(Error, LogResources, "Cannot lock the package of subresource {0} of resource '{1}' ({2}). The package isn't registered.", subresourceId, parentMetaData->Path, parentId);
+					continue;
+				}
+
+				const TShared<RuntimePackageInformation>& runtimePackageInformation = foundPackage->second;
+				if(runtimePackageInformation->AcquiredWriteLock)
+				{
+					busyPackageInformation = runtimePackageInformation;
+					break;
+				}
+
+				const TShared<const PackageResourceMetaData> metaData = runtimePackageInformation->LoadedPackage->GetResourceMetaData(subresourceId);
+				if(B3D_ENSURE(metaData != nullptr) && metaData->ParentDataVersion == parentMetaData->DataVersion)
+					subresources.push_back(std::make_pair(metaData, runtimePackageInformation.get()));
+			}
+
+			if(busyPackageInformation == nullptr)
+			{
+				Vector<SubresourceReadLock> subresourceReadLocks;
+				for(const auto& [metaData, runtimePackageInformation] : subresources)
+					subresourceReadLocks.push_back(SubresourceReadLock(metaData, B3DMakeUnique<PackageReadLock>(*runtimePackageInformation, mMutex, lockReason)));
+
+				return subresourceReadLocks;
+			}
+		}
+
+		// Then look them all up again, as any may have been saved, moved or removed meanwhile
+		busyPackageInformation->LoadSignal.Wait(lock, [&busyPackageInformation]() { return !busyPackageInformation->AcquiredWriteLock; });
+	}
 }
 
 void PackageManager::LoadPackageResourceInformation(Package& package, const Path& physicalPackagePath, const Path& virtualPathPrefix)

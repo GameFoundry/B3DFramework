@@ -48,7 +48,7 @@ namespace b3d
 		void TestPackageWriteLockWithWaitingWriters();
 		/** Verifies a write lock that doesn't wait gives up while a reader holds the package, and leaves it free for later writers. */
 		void TestPackageNonBlockingWriteLockGivesUp();
-		/** Verifies a thread waiting for a package that gets unloaded finds it gone instead of waiting forever. */
+		/** Verifies a thread waiting for a package that gets unloaded finds it gone instead of waiting forever, also if the package was the last to reference another resource. */
 		void TestPackageUnloadWakesWaitingLocks();
 		/** Verifies PackageManager::AcquireWriteLocks() that doesn't wait takes none of the locks while one package is held or missing. */
 		void TestPackageNonBlockingWriteLocksTakeNone();
@@ -72,6 +72,11 @@ namespace b3d
 		void TestPackageSetResourcePath();
 		/** Verifies threads locking the same missing package don't wait forever for each other. */
 		void TestPackageConcurrentLockOfMissingPackage();
+		/**
+		 * Verifies PackageManager::AcquireReadLock() finds the package to lock by the ID of a resource in it, and that a load by ID that starts while
+		 * that package is being moved loads the resource from the new location.
+		 */
+		void TestPackageManagerReadLockByResourceId();
 		/** Verifies a resource added as a subresource keeps its parent when changed, saved and loaded again, and that packages saved before subresources existed read with no parent. */
 		void TestPackageSubresourceParent();
 		/** Verifies folders with a parent, and resources naming themselves as parent, are rejected. */
@@ -81,6 +86,18 @@ namespace b3d
 		 * being saved, having their meta-data saved and being unloaded.
 		 */
 		void TestPackageManagerSubresourceLookup();
+		/**
+		 * Verifies PackageManager::AcquireSubresourceReadLocks() finds the subresources of a resource's data version in its own package and in others,
+		 * and locks the package of each until that one's lock is released.
+		 */
+		void TestPackageManagerSubresourceReadLocks();
+		/**
+		 * Verifies PackageManager::AcquireSubresourceReadLocks() waits for a package being saved, moved or unloaded, and returns the subresources
+		 * as they are afterwards.
+		 */
+		void TestPackageManagerSubresourceReadLocksDuringWrite();
+		/** Verifies PackageManager::AcquireSubresourceReadLocks() doesn't wait for a writer that waits for the resource's package. */
+		void TestPackageManagerSubresourceReadLocksWithWaitingWriter();
 		/** Verifies a package tracked by the package manager rejects changes other than to user meta-data, while its clones and untracked packages accept them. */
 		void TestPackageTrackedRejectsChanges();
 		/** Verifies the package manager refuses to save a package it tracks, and saves a clone of it. */
@@ -94,6 +111,8 @@ namespace b3d
 		void TestStreamingDataWithoutPadding();
 		/** Verifies a load finds and assigns StreamingData stored in packages other than the resource's. */
 		void TestStreamingDataInOtherPackages();
+		/** Verifies a load that starts while the package of the resource's StreamingData is being moved loads them from the new location. */
+		void TestStreamingDataLoadDuringPackageMove();
 		/**
 		 * Verifies re-saving a loaded streamable resource keeps the IDs of its StreamingData, and that IStreamable::CreateStreamingData() keeps
 		 * the IDs of the parts its previous StreamingData held and gives the others new ones.

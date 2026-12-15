@@ -1542,14 +1542,19 @@ ImporterTestSuite::ImporterTestSuite()
 	B3D_ADD_TEST(ImporterTestSuite::TestPackageRemoveResourceById)
 	B3D_ADD_TEST(ImporterTestSuite::TestPackageSetResourcePath)
 	B3D_ADD_TEST(ImporterTestSuite::TestPackageConcurrentLockOfMissingPackage)
+	B3D_ADD_TEST(ImporterTestSuite::TestPackageManagerReadLockByResourceId)
 	B3D_ADD_TEST(ImporterTestSuite::TestPackageSubresourceParent)
 	B3D_ADD_TEST(ImporterTestSuite::TestPackageSubresourceInvalidParent)
 	B3D_ADD_TEST(ImporterTestSuite::TestPackageManagerSubresourceLookup)
+	B3D_ADD_TEST(ImporterTestSuite::TestPackageManagerSubresourceReadLocks)
+	B3D_ADD_TEST(ImporterTestSuite::TestPackageManagerSubresourceReadLocksDuringWrite)
+	B3D_ADD_TEST(ImporterTestSuite::TestPackageManagerSubresourceReadLocksWithWaitingWriter)
 	B3D_ADD_TEST(ImporterTestSuite::TestPackageTrackedRejectsChanges)
 	B3D_ADD_TEST(ImporterTestSuite::TestPackageManagerSaveRejectsTrackedPackage)
 	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataSaveAndLoad)
 	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataWithoutPadding)
 	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataInOtherPackages)
+	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataLoadDuringPackageMove)
 	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataKeepsIds)
 	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataPartlyPresent)
 	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataNone)
@@ -3331,11 +3336,30 @@ void ImporterTestSuite::TestPackageUnloadWakesWaitingLocks()
 
 	const Path packagePath = Path::Combine(folder, String("package") + Package::kPackageExtension);
 	PackageManager& packageManager = GetPackageManager();
+
+	UUID dependencyId;
 	{
-		const TShared<Package> package = Package::Create("package");
-		package->AddResource(Path("table"), StringTable::Create());
-		B3D_TEST_ASSERT(packageManager.SavePackage(package, packagePath, PackageManagerSavePackageOptions()) != nullptr)
+		const HResource dependency = UnitTestStreamableResource::Create({});
+		dependencyId = dependency.GetId();
+
+		UUID resourceId;
+		{
+			const HResource resource = UnitTestStreamableResource::Create({});
+			resourceId = resource.GetId();
+			B3DRTTICast<UnitTestStreamableResource>(resource.GetShared())->Dependency = dependency;
+
+			const TShared<Package> package = Package::Create("package");
+			package->AddResource(Path("resource"), resource);
+			B3D_TEST_ASSERT(packageManager.SavePackage(package, packagePath, PackageManagerSavePackageOptions()) != nullptr)
+		}
+
+		// Loaded without a handle, so only the package references it, and with it the dependency
+		TUnique<PackageReadLock> readLock;
+		B3D_TEST_ASSERT(packageManager.AcquireReadLock(packagePath, AcquirePackageReadLockOptions(false), readLock) == AcquirePackageLockResult::Acquired)
+		B3D_TEST_ASSERT(readLock != nullptr && readLock->GetPackage()->LoadResource(resourceId) != nullptr)
 	}
+
+	B3D_TEST_ASSERT(GetResources().IsLoaded(dependencyId))
 
 	const TShared<std::atomic<AcquirePackageLockResult>> readerResult = B3DMakeShared<std::atomic<AcquirePackageLockResult>>(AcquirePackageLockResult::Acquired);
 	const TShared<std::atomic<u32>> finishedThreadCount = B3DMakeShared<std::atomic<u32>>(0);
@@ -3362,6 +3386,7 @@ void ImporterTestSuite::TestPackageUnloadWakesWaitingLocks()
 	B3D_TEST_ASSERT(readers.size() == 1)
 	B3D_TEST_ASSERT(JoinThreadsUnlessHung(readers, *finishedThreadCount))
 	B3D_TEST_ASSERT(readerResult->load() == AcquirePackageLockResult::NotAcquiredPackageNotFound)
+	B3D_TEST_ASSERT(!GetResources().IsLoaded(dependencyId))
 }
 
 void ImporterTestSuite::TestPackageNonBlockingWriteLocksTakeNone()
@@ -3994,6 +4019,80 @@ void ImporterTestSuite::TestPackageConcurrentLockOfMissingPackage()
 	}
 }
 
+void ImporterTestSuite::TestPackageManagerReadLockByResourceId()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-package-lock-by-resource-id-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const Path packagePath = Path::Combine(folder, String("package") + Package::kPackageExtension);
+	const Path movedPackagePath = Path::Combine(folder, String("moved") + Package::kPackageExtension);
+	PackageManager& packageManager = GetPackageManager();
+
+	const TShared<Package> package = Package::Create("package");
+	UUID resourceId;
+	{
+		const HStringTable table = StringTable::Create();
+		resourceId = table.GetId();
+
+		package->AddResource(Path("table"), table);
+		B3D_TEST_ASSERT(packageManager.SavePackage(package, packagePath, PackageManagerSavePackageOptions()) != nullptr)
+	}
+
+	{
+		TUnique<PackageReadLock> readLock;
+		B3D_TEST_ASSERT(packageManager.AcquireReadLock(UUIDGenerator::GenerateRandom(), AcquirePackageReadLockOptions(), readLock) == AcquirePackageLockResult::NotAcquiredPackageNotFound)
+		B3D_TEST_ASSERT(readLock == nullptr)
+
+		B3D_TEST_ASSERT(packageManager.AcquireReadLock(resourceId, AcquirePackageReadLockOptions(), readLock) == AcquirePackageLockResult::Acquired)
+		B3D_TEST_ASSERT(readLock != nullptr && readLock->GetPackage() == package)
+
+		TUnique<PackageWriteLock> writeLock;
+		B3D_TEST_ASSERT(packageManager.AcquireWriteLock(packagePath, AcquirePackageWriteLockOptions(false, false), writeLock) == AcquirePackageLockResult::NotAcquiredReadLockHeld)
+	}
+
+	struct LoaderState
+	{
+		HResource LoadedHandle;
+		std::atomic<u32> FinishedThreadCount { 0 };
+	};
+
+	const TShared<LoaderState> state = B3DMakeShared<LoaderState>();
+	Vector<std::thread> loaders;
+	{
+		TUnique<PackageWriteLock> writeLock;
+		B3D_TEST_ASSERT(packageManager.AcquireWriteLock(packagePath, AcquirePackageWriteLockOptions(), writeLock) == AcquirePackageLockResult::Acquired)
+
+		TUnique<PackageReadLock> readLock;
+		B3D_TEST_ASSERT(packageManager.AcquireReadLock(resourceId, AcquirePackageReadLockOptions(false, false), readLock) == AcquirePackageLockResult::NotAcquiredWriteLockHeld)
+
+		loaders.emplace_back([resourceId, state]()
+		{
+			state->LoadedHandle = GetResources().Load(resourceId, ResourceLoadOptions(false));
+			state->FinishedThreadCount.fetch_add(1);
+		});
+
+		// The load waits for the package before it moves
+		std::this_thread::sleep_for(std::chrono::milliseconds(100));
+		B3D_TEST_ASSERT(state->FinishedThreadCount.load() == 0)
+		B3D_TEST_ASSERT(writeLock != nullptr && packageManager.ChangePhysicalPackagePath(*writeLock, movedPackagePath))
+	}
+
+	const bool allFinished = JoinThreadsUnlessHung(loaders, state->FinishedThreadCount);
+	B3D_TEST_ASSERT(allFinished)
+	if(!allFinished)
+		return;
+
+	B3D_TEST_ASSERT(state->LoadedHandle.IsLoaded(false) && state->LoadedHandle.GetId() == resourceId)
+	state->LoadedHandle = nullptr;
+	GetResources().UnloadAllUnused();
+
+	packageManager.UnloadPackage(movedPackagePath);
+
+	TUnique<PackageReadLock> readLock;
+	B3D_TEST_ASSERT(packageManager.AcquireReadLock(resourceId, AcquirePackageReadLockOptions(), readLock) == AcquirePackageLockResult::NotAcquiredPackageNotFound)
+}
+
 void ImporterTestSuite::TestPackageSubresourceParent()
 {
 	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-package-subresource-" + UUIDGenerator::GenerateRandom().ToString() + "/");
@@ -4185,6 +4284,262 @@ void ImporterTestSuite::TestPackageManagerSubresourceLookup()
 
 	packageManager.UnloadPackage(firstPackagePath);
 	B3D_TEST_ASSERT(packageManager.CreateSubresourceIdList(parent.GetId()).empty())
+}
+
+void ImporterTestSuite::TestPackageManagerSubresourceReadLocks()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-package-subresource-locks-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const Path parentPackagePath = Path::Combine(folder, String("parent") + Package::kPackageExtension);
+	const Path otherPackagePath = Path::Combine(folder, String("other") + Package::kPackageExtension);
+	ScopeGuard unloadPackages([&]()
+	{
+		GetPackageManager().UnloadPackage(parentPackagePath);
+		GetPackageManager().UnloadPackage(otherPackagePath);
+	});
+
+	PackageManager& packageManager = GetPackageManager();
+
+	const HStringTable parent = StringTable::Create();
+	const HStringTable ownPackageSubresource = StringTable::Create();
+	const HStringTable firstOtherPackageSubresource = StringTable::Create();
+	const HStringTable secondOtherPackageSubresource = StringTable::Create();
+
+	const TShared<Package> parentPackage = Package::Create("parent");
+	parentPackage->AddResource(Path("parent"), parent);
+
+	const UUID parentDataVersion = parentPackage->GetResourceMetaData(parent.GetId())->DataVersion;
+	parentPackage->AddResource(Path("subresource"), ownPackageSubresource, parent.GetId(), parentDataVersion);
+
+	// The last two belong to another data version, and to another resource
+	const TShared<Package> otherPackage = Package::Create("other");
+	otherPackage->AddResource(Path("first"), firstOtherPackageSubresource, parent.GetId(), parentDataVersion);
+	otherPackage->AddResource(Path("second"), secondOtherPackageSubresource, parent.GetId(), parentDataVersion);
+	otherPackage->AddResource(Path("other-version"), StringTable::Create(), parent.GetId(), UUIDGenerator::GenerateRandom());
+	otherPackage->AddResource(Path("other-parent"), StringTable::Create(), UUIDGenerator::GenerateRandom(), parentDataVersion);
+
+	B3D_TEST_ASSERT(packageManager.SavePackage(parentPackage, parentPackagePath, PackageManagerSavePackageOptions()) != nullptr)
+	B3D_TEST_ASSERT(packageManager.SavePackage(otherPackage, otherPackagePath, PackageManagerSavePackageOptions()) != nullptr)
+
+	const auto fnTryWriteLock = [&packageManager](const Path& packagePath)
+	{
+		TUnique<PackageWriteLock> writeLock;
+		return packageManager.AcquireWriteLock(packagePath, AcquirePackageWriteLockOptions(false, false), writeLock);
+	};
+
+	TUnique<PackageReadLock> parentReadLock;
+	B3D_TEST_ASSERT(packageManager.AcquireReadLock(parentPackagePath, AcquirePackageReadLockOptions(false), parentReadLock) == AcquirePackageLockResult::Acquired)
+	if(parentReadLock == nullptr)
+		return;
+
+	B3D_TEST_ASSERT(packageManager.AcquireSubresourceReadLocks(*parentReadLock, ownPackageSubresource.GetId()).empty())
+
+	Vector<SubresourceReadLock> subresourceReadLocks = packageManager.AcquireSubresourceReadLocks(*parentReadLock, parent.GetId());
+
+	Vector<UUID> subresourceIds;
+	for(const SubresourceReadLock& subresourceReadLock : subresourceReadLocks)
+	{
+		const UUID& subresourceId = subresourceReadLock.MetaData->Id;
+		const TShared<Package>& expectedPackage = subresourceId == ownPackageSubresource.GetId() ? parentPackage : otherPackage;
+
+		B3D_TEST_ASSERT(subresourceReadLock.PackageReadLock->GetPackage() == expectedPackage)
+		B3D_TEST_ASSERT(subresourceReadLock.MetaData == expectedPackage->GetResourceMetaData(subresourceId))
+		subresourceIds.push_back(subresourceId);
+	}
+
+	Vector<UUID> expectedSubresourceIds = { ownPackageSubresource.GetId(), firstOtherPackageSubresource.GetId(), secondOtherPackageSubresource.GetId() };
+	std::sort(subresourceIds.begin(), subresourceIds.end());
+	std::sort(expectedSubresourceIds.begin(), expectedSubresourceIds.end());
+	B3D_TEST_ASSERT(subresourceIds == expectedSubresourceIds)
+
+	// Each lock keeps its package locked, also after another lock on the same package is released
+	while(!subresourceReadLocks.empty())
+	{
+		const bool isInOwnPackage = subresourceReadLocks.back().MetaData->Id == ownPackageSubresource.GetId();
+		B3D_TEST_ASSERT(fnTryWriteLock(isInOwnPackage ? parentPackagePath : otherPackagePath) == AcquirePackageLockResult::NotAcquiredReadLockHeld)
+		subresourceReadLocks.pop_back();
+	}
+
+	B3D_TEST_ASSERT(fnTryWriteLock(otherPackagePath) == AcquirePackageLockResult::Acquired)
+
+	parentReadLock = nullptr;
+	B3D_TEST_ASSERT(fnTryWriteLock(parentPackagePath) == AcquirePackageLockResult::Acquired)
+}
+
+void ImporterTestSuite::TestPackageManagerSubresourceReadLocksDuringWrite()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-package-subresource-locks-write-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const Path parentPackagePath = Path::Combine(folder, String("parent") + Package::kPackageExtension);
+	const Path otherPackagePath = Path::Combine(folder, String("other") + Package::kPackageExtension);
+	const Path movedPackagePath = Path::Combine(folder, String("moved") + Package::kPackageExtension);
+
+	PackageManager& packageManager = GetPackageManager();
+
+	const HStringTable parent = StringTable::Create();
+	const HStringTable ownPackageSubresource = StringTable::Create();
+	const HStringTable savedSubresource = StringTable::Create();
+
+	const TShared<Package> parentPackage = Package::Create("parent");
+	parentPackage->AddResource(Path("parent"), parent);
+
+	const UUID parentId = parent.GetId();
+	const UUID parentDataVersion = parentPackage->GetResourceMetaData(parentId)->DataVersion;
+	parentPackage->AddResource(Path("subresource"), ownPackageSubresource, parentId, parentDataVersion);
+
+	const TShared<Package> otherPackage = Package::Create("other");
+	otherPackage->AddResource(Path("old"), StringTable::Create(), parentId, parentDataVersion);
+
+	const TShared<Package> changedOtherPackage = Package::Create("other");
+	changedOtherPackage->AddResource(Path("new"), savedSubresource, parentId, parentDataVersion);
+
+	B3D_TEST_ASSERT(packageManager.SavePackage(parentPackage, parentPackagePath, PackageManagerSavePackageOptions()) != nullptr)
+	B3D_TEST_ASSERT(packageManager.SavePackage(otherPackage, otherPackagePath, PackageManagerSavePackageOptions()) != nullptr)
+
+	struct ReaderState
+	{
+		Vector<UUID> SubresourceIds;
+		std::atomic<u32> FinishedThreadCount { 0 };
+	};
+
+	// Calls @p fnWrite, which changes the other package, and starts a thread that locks the subresources while @p fnWrite holds the write lock.
+	// Returns true if the thread waits for it, and then finds @p expectedSubresourceIds. A hung thread would keep every later write waiting too.
+	const auto fnFindsDuringWrite = [&](Vector<UUID> expectedSubresourceIds, const std::function<void()>& fnWrite)
+	{
+		const TShared<ReaderState> state = B3DMakeShared<ReaderState>();
+		Vector<std::thread> readers;
+		bool hasWaited = false;
+
+		HEvent connection = packageManager.OnPackageFileWillChange.Connect([&](const Package&, const Path&)
+		{
+			readers.emplace_back([state, parentPackagePath, parentId]()
+			{
+				{
+					TUnique<PackageReadLock> parentReadLock;
+					GetPackageManager().AcquireReadLock(parentPackagePath, AcquirePackageReadLockOptions(false), parentReadLock);
+					if(parentReadLock != nullptr)
+					{
+						for(const SubresourceReadLock& subresourceReadLock : GetPackageManager().AcquireSubresourceReadLocks(*parentReadLock, parentId))
+							state->SubresourceIds.push_back(subresourceReadLock.MetaData->Id);
+					}
+				}
+
+				state->FinishedThreadCount.fetch_add(1);
+			});
+
+			std::this_thread::sleep_for(std::chrono::milliseconds(100));
+			hasWaited = state->FinishedThreadCount.load() == 0;
+		});
+
+		fnWrite();
+		connection.Disconnect();
+
+		if(!JoinThreadsUnlessHung(readers, state->FinishedThreadCount))
+			return false;
+
+		std::sort(state->SubresourceIds.begin(), state->SubresourceIds.end());
+		std::sort(expectedSubresourceIds.begin(), expectedSubresourceIds.end());
+		return hasWaited && state->SubresourceIds == expectedSubresourceIds;
+	};
+
+	const bool findsSavedSubresources = fnFindsDuringWrite({ ownPackageSubresource.GetId(), savedSubresource.GetId() }, [&]()
+	{
+		B3D_TEST_ASSERT(packageManager.SavePackage(changedOtherPackage, otherPackagePath, PackageManagerSavePackageOptions()) != nullptr)
+	});
+
+	B3D_TEST_ASSERT(findsSavedSubresources)
+	if(!findsSavedSubresources)
+		return;
+
+	const bool findsMovedSubresources = fnFindsDuringWrite({ ownPackageSubresource.GetId(), savedSubresource.GetId() }, [&]()
+	{
+		TUnique<PackageWriteLock> writeLock;
+		B3D_TEST_ASSERT(packageManager.AcquireWriteLock(otherPackagePath, AcquirePackageWriteLockOptions(), writeLock) == AcquirePackageLockResult::Acquired)
+		B3D_TEST_ASSERT(writeLock != nullptr && packageManager.ChangePhysicalPackagePath(*writeLock, movedPackagePath))
+	});
+
+	B3D_TEST_ASSERT(findsMovedSubresources)
+	if(!findsMovedSubresources)
+		return;
+
+	const bool findsRemainingSubresources = fnFindsDuringWrite({ ownPackageSubresource.GetId() }, [&]() { packageManager.UnloadPackage(movedPackagePath); });
+	B3D_TEST_ASSERT(findsRemainingSubresources)
+	if(findsRemainingSubresources)
+		packageManager.UnloadPackage(parentPackagePath);
+}
+
+void ImporterTestSuite::TestPackageManagerSubresourceReadLocksWithWaitingWriter()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-package-subresource-locks-waiting-writer-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const Path packagePath = Path::Combine(folder, String("package") + Package::kPackageExtension);
+	PackageManager& packageManager = GetPackageManager();
+
+	const HStringTable parent = StringTable::Create();
+	const UUID parentId = parent.GetId();
+	{
+		const TShared<Package> package = Package::Create("package");
+		package->AddResource(Path("parent"), parent);
+		package->AddResource(Path("subresource"), StringTable::Create(), parentId, package->GetResourceMetaData(parentId)->DataVersion);
+		B3D_TEST_ASSERT(packageManager.SavePackage(package, packagePath, PackageManagerSavePackageOptions()) != nullptr)
+	}
+
+	struct ThreadState
+	{
+		TUnique<PackageReadLock> ParentReadLock;
+		std::atomic<bool> WriterAcquired { false };
+		std::atomic<u32> FinishedWriterCount { 0 };
+		std::atomic<u32> SubresourceCount { 0 };
+		std::atomic<u32> FinishedReaderCount { 0 };
+	};
+
+	const TShared<ThreadState> state = B3DMakeShared<ThreadState>();
+	B3D_TEST_ASSERT(packageManager.AcquireReadLock(packagePath, AcquirePackageReadLockOptions(false), state->ParentReadLock) == AcquirePackageLockResult::Acquired)
+	if(state->ParentReadLock == nullptr)
+		return;
+
+	Vector<std::thread> writers;
+	writers.emplace_back([packagePath, state]()
+	{
+		{
+			TUnique<PackageWriteLock> writeLock;
+			state->WriterAcquired.store(GetPackageManager().AcquireWriteLock(packagePath, AcquirePackageWriteLockOptions(), writeLock) == AcquirePackageLockResult::Acquired);
+		}
+
+		state->FinishedWriterCount.fetch_add(1);
+	});
+
+	// The writer waits for the read lock before the subresources are locked
+	std::this_thread::sleep_for(std::chrono::milliseconds(100));
+	B3D_TEST_ASSERT(state->FinishedWriterCount.load() == 0)
+
+	Vector<std::thread> readers;
+	readers.emplace_back([parentId, state]()
+	{
+		state->SubresourceCount.store((u32)GetPackageManager().AcquireSubresourceReadLocks(*state->ParentReadLock, parentId).size());
+		state->FinishedReaderCount.fetch_add(1);
+	});
+
+	const bool readerFinished = JoinThreadsUnlessHung(readers, state->FinishedReaderCount);
+	B3D_TEST_ASSERT(readerFinished)
+	B3D_TEST_ASSERT(state->SubresourceCount.load() == 1)
+
+	// A hung reader still uses the lock
+	if(readerFinished)
+		state->ParentReadLock = nullptr;
+
+	const bool writerFinished = JoinThreadsUnlessHung(writers, state->FinishedWriterCount);
+	B3D_TEST_ASSERT(writerFinished)
+	B3D_TEST_ASSERT(state->WriterAcquired.load())
+
+	if(writerFinished)
+		packageManager.UnloadPackage(packagePath);
 }
 
 void ImporterTestSuite::TestPackageTrackedRejectsChanges()
@@ -4569,6 +4924,77 @@ void ImporterTestSuite::TestStreamingDataInOtherPackages()
 
 	B3D_TEST_ASSERT(loadedResource->Parts[0] != nullptr && loadedResource->Parts[0]->Size() == 32 && loadedResource->Parts[0]->Data()[31] == 1)
 	B3D_TEST_ASSERT(loadedResource->Parts[1] != nullptr && loadedResource->Parts[1]->Size() == 64 && loadedResource->Parts[1]->Data()[63] == 2)
+}
+
+void ImporterTestSuite::TestStreamingDataLoadDuringPackageMove()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-streaming-data-package-move-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const Path resourcePackagePath = Path::Combine(folder, String("resource") + Package::kPackageExtension);
+	const Path streamingDataPackagePath = Path::Combine(folder, String("streaming-data") + Package::kPackageExtension);
+	const Path movedPackagePath = Path::Combine(folder, String("moved") + Package::kPackageExtension);
+
+	PackageManager& packageManager = GetPackageManager();
+	const TShared<MemoryDataStream> part = CreateStreamingDataTestBytes(64, 1);
+	{
+		const HResource resource = UnitTestStreamableResource::Create({ part });
+
+		const TShared<Package> resourcePackage = Package::Create("resource");
+		resourcePackage->AddResource(Path("resource"), resource);
+
+		const TShared<Package> streamingDataPackage = Package::Create("streaming-data");
+		StreamingData::AddToPackages(*resourcePackage, resource.GetId(), resource->AsInterface<IStreamable>()->CreateStreamingData({}), *streamingDataPackage, Path::kBlank);
+
+		B3D_TEST_ASSERT(packageManager.SavePackage(resourcePackage, resourcePackagePath, PackageManagerSavePackageOptions()) != nullptr)
+		B3D_TEST_ASSERT(packageManager.SavePackage(streamingDataPackage, streamingDataPackagePath, PackageManagerSavePackageOptions()) != nullptr)
+	}
+
+	GetResources().UnloadAllUnused();
+
+	struct LoaderState
+	{
+		HResource LoadedHandle;
+		std::atomic<u32> FinishedThreadCount { 0 };
+	};
+
+	const TShared<LoaderState> state = B3DMakeShared<LoaderState>();
+	Vector<std::thread> loaders;
+	{
+		TUnique<PackageWriteLock> writeLock;
+		B3D_TEST_ASSERT(packageManager.AcquireWriteLock(streamingDataPackagePath, AcquirePackageWriteLockOptions(), writeLock) == AcquirePackageLockResult::Acquired)
+
+		loaders.emplace_back([resourcePackagePath, state]()
+		{
+			state->LoadedHandle = GetResources().Load(Path(resourcePackagePath.ToString() + "/resource"), ResourceLoadOptions(false));
+			state->FinishedThreadCount.fetch_add(1);
+		});
+
+		// The load waits for the package before it moves
+		std::this_thread::sleep_for(std::chrono::milliseconds(100));
+		B3D_TEST_ASSERT(state->FinishedThreadCount.load() == 0)
+		B3D_TEST_ASSERT(writeLock != nullptr && packageManager.ChangePhysicalPackagePath(*writeLock, movedPackagePath))
+	}
+
+	const bool allFinished = JoinThreadsUnlessHung(loaders, state->FinishedThreadCount);
+	B3D_TEST_ASSERT(allFinished)
+	if(!allFinished)
+		return;
+
+	B3D_TEST_ASSERT(state->LoadedHandle.IsLoaded(false))
+	if(state->LoadedHandle.IsLoaded(false))
+	{
+		const TShared<UnitTestStreamableResource> loadedResource = B3DRTTICast<UnitTestStreamableResource>(state->LoadedHandle.GetShared());
+		B3D_TEST_ASSERT(loadedResource != nullptr && loadedResource->Parts.size() == 1 && loadedResource->Parts[0] != nullptr)
+		if(loadedResource != nullptr && loadedResource->Parts.size() == 1 && loadedResource->Parts[0] != nullptr)
+			B3D_TEST_ASSERT(loadedResource->Parts[0]->Size() == part->Size() && memcmp(loadedResource->Parts[0]->Data(), part->Data(), part->Size()) == 0)
+	}
+
+	state->LoadedHandle = nullptr;
+	GetResources().UnloadAllUnused();
+	packageManager.UnloadPackage(resourcePackagePath);
+	packageManager.UnloadPackage(movedPackagePath);
 }
 
 void ImporterTestSuite::TestStreamingDataKeepsIds()
