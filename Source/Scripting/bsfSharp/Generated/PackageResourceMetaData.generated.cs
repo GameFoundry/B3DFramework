@@ -115,6 +115,40 @@ namespace b3d
 			set { Internal_SetResourceMetaData(mCachedPtr, value); }
 		}
 
+		/// <summary>
+		/// Identifies the resource&apos;s data. Changes whenever the package is given a new or changed object for the resource 
+		/// (see Package::AddResource() and Package::SetResource()).
+		/// </summary>
+		[ShowInInspector]
+		[NativeWrapper]
+		public UUID DataVersion
+		{
+			get
+			{
+				UUID temp;
+				Internal_GetDataVersion(mCachedPtr, out temp);
+				return temp;
+			}
+			set { Internal_SetDataVersion(mCachedPtr, ref value); }
+		}
+
+		/// <summary>
+		/// If the resource is a subresource, the DataVersion of its parent&apos;s entry that it belongs to (see 
+		/// Package::AddResource()). Empty otherwise.
+		/// </summary>
+		[ShowInInspector]
+		[NativeWrapper]
+		public UUID ParentDataVersion
+		{
+			get
+			{
+				UUID temp;
+				Internal_GetParentDataVersion(mCachedPtr, out temp);
+				return temp;
+			}
+			set { Internal_SetParentDataVersion(mCachedPtr, ref value); }
+		}
+
 		/// <summary>Returns managed type of the resource described by the meta-data.</summary>
 		[NativeWrapper]
 		public Type ResourceType
@@ -160,6 +194,14 @@ namespace b3d
 		private static extern ResourceMetaData Internal_GetResourceMetaData(IntPtr thisPtr);
 		[MethodImpl(MethodImplOptions.InternalCall)]
 		private static extern void Internal_SetResourceMetaData(IntPtr thisPtr, ResourceMetaData value);
+		[MethodImpl(MethodImplOptions.InternalCall)]
+		private static extern void Internal_GetDataVersion(IntPtr thisPtr, out UUID __output);
+		[MethodImpl(MethodImplOptions.InternalCall)]
+		private static extern void Internal_SetDataVersion(IntPtr thisPtr, ref UUID value);
+		[MethodImpl(MethodImplOptions.InternalCall)]
+		private static extern void Internal_GetParentDataVersion(IntPtr thisPtr, out UUID __output);
+		[MethodImpl(MethodImplOptions.InternalCall)]
+		private static extern void Internal_SetParentDataVersion(IntPtr thisPtr, ref UUID value);
 		[MethodImpl(MethodImplOptions.InternalCall)]
 		private static extern Type Internal_GetResourceType(IntPtr thisPtr);
 	}

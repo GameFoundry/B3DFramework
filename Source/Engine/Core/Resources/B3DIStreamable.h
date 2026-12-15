@@ -19,7 +19,7 @@ namespace b3d
 	enum class StreamingDataLoadFlag
 	{
 		None = 0,
-		Blocking = 1 << 0 /**< A thread waits for the load, so its work goes ahead of the work of other loads. */
+		Blocking = 1 << 0 /**< A thread is waiting for the load, so it should take priority over other loads. */
 	};
 
 	using StreamingDataLoadFlags = Flags<StreamingDataLoadFlag>;
@@ -57,14 +57,12 @@ namespace b3d
 		virtual Vector<TShared<StreamingData>> CreateStreamingData(const Vector<StreamingDataPackageEntry>& previousStreamingData) = 0;
 
 		/**
-		 * Loads the resource's bulk data from @p sources: every StreamingData of the resource's data version that registered packages hold.
-		 * Called once by a load, after the resource is deserialized. The files of @p sources don't change until the returned operation completes.
+		 * Loads the parts of the resource's bulk data that @p sources hold. The other parts don't change.
 		 *
-		 * @param	sources	Empty if registered packages hold none, or if the resource was saved with its bulk data inside (see
-		 *					PackageResourceFlag::HasStreamingData). Valid only during the call.
+		 * @param	sources	StreamingData of the resource, all of them or some. May be empty. The array is only used during the call, but the
+		 *					locations in it must stay valid until the returned operation completes.
 		 * @param	flags	Options that control the load.
-		 * @return			Operation that completes once the resource holds the data and can be used, or with a failure. The load finishes when
-		 *					it completes, and fails if it failed.
+		 * @return			Operation that completes once the resource can be used with the loaded data. Fails if the data couldn't be loaded.
 		 */
 		virtual TAsyncOp<Result> LoadStreamingData(TArrayView<const StreamingDataSource> sources, StreamingDataLoadFlags flags) = 0;
 	};

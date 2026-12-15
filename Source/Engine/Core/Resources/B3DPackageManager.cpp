@@ -504,8 +504,8 @@ bool PackageManager::SavePackageMetaData(const PackageWriteLock& packageWriteLoc
 			if(!B3D_ENSURE(resourceMetaData))
 				continue;
 
-			if(const auto found = mResourceIdToMetaData.find(resourceId); found != mResourceIdToMetaData.end())
-				found->second = resourceMetaData;
+			if(const auto found = mResourceInformationById.find(resourceId); found != mResourceInformationById.end())
+				found->second.MetaData = resourceMetaData;
 		}
 	}
 
@@ -538,9 +538,9 @@ TOptional<ResourcePackagePath> PackageManager::TryResolveVirtualResourcePath(con
 TOptional<Path> PackageManager::TryGetPackagePathForResource(const UUID& resourceId)
 {
 	Lock lock(mMutex);
-	if(auto foundResource = mResourceIdToPackageId.find(resourceId); foundResource != mResourceIdToPackageId.end())
+	if(auto foundResource = mResourceInformationById.find(resourceId); foundResource != mResourceInformationById.end())
 	{
-		if(auto foundPackage = mPackagesById.find(foundResource->second); foundPackage != mPackagesById.end())
+		if(auto foundPackage = mPackagesById.find(foundResource->second.PackageId); foundPackage != mPackagesById.end())
 			return foundPackage->second->PhysicalPath;
 	}
 
@@ -551,11 +551,19 @@ TShared<const PackageResourceMetaData> PackageManager::GetResourceMetaData(const
 {
 	Lock lock(mMutex);
 
-	const auto found = mResourceIdToMetaData.find(resourceId);
-	if(found == mResourceIdToMetaData.end())
+	const auto found = mResourceInformationById.find(resourceId);
+	if(found == mResourceInformationById.end())
 		return nullptr;
 
-	return found->second;
+	return found->second.MetaData;
+}
+
+u64 PackageManager::GetResourceSizeInDataStream(const UUID& resourceId) const
+{
+	Lock lock(mMutex);
+
+	const auto found = mResourceInformationById.find(resourceId);
+	return found != mResourceInformationById.end() ? found->second.SizeInDataStream : 0;
 }
 
 Vector<UUID> PackageManager::CreateSubresourceIdList(const UUID& parentId) const
@@ -712,8 +720,8 @@ AcquirePackageLockResult PackageManager::AcquireReadLock(const UUID& resourceId,
 
 	while(true)
 	{
-		const auto foundPackageId = mResourceIdToPackageId.find(resourceId);
-		const auto foundPackage = foundPackageId != mResourceIdToPackageId.end() ? mPackagesById.find(foundPackageId->second) : mPackagesById.end();
+		const auto foundResource = mResourceInformationById.find(resourceId);
+		const auto foundPackage = foundResource != mResourceInformationById.end() ? mPackagesById.find(foundResource->second.PackageId) : mPackagesById.end();
 		if(foundPackage == mPackagesById.end())
 			return AcquirePackageLockResult::NotAcquiredPackageNotFound;
 
@@ -923,8 +931,8 @@ Vector<SubresourceReadLock> PackageManager::AcquireSubresourceReadLocks(const Pa
 			FrameVector<std::pair<TShared<const PackageResourceMetaData>, RuntimePackageInformation*>> subresources;
 			for(const UUID& subresourceId : foundSubresourceIds->second)
 			{
-				const auto foundPackageId = mResourceIdToPackageId.find(subresourceId);
-				const auto foundPackage = foundPackageId != mResourceIdToPackageId.end() ? mPackagesById.find(foundPackageId->second) : mPackagesById.end();
+				const auto foundSubresource = mResourceInformationById.find(subresourceId);
+				const auto foundPackage = foundSubresource != mResourceInformationById.end() ? mPackagesById.find(foundSubresource->second.PackageId) : mPackagesById.end();
 				if(foundPackage == mPackagesById.end())
 				{
 					B3D_LOG(Error, LogResources, "Cannot lock the package of subresource {0} of resource '{1}' ({2}). The package isn't registered.", subresourceId, parentMetaData->Path, parentId);
@@ -965,13 +973,11 @@ void PackageManager::LoadPackageResourceInformation(Package& package, const Path
 	const Vector<UUID>& resourceIds = package.CreateResourceIdList();
 	for(const auto& resourceId : resourceIds)
 	{
-		mResourceIdToPackageId[resourceId] = package.GetPackageId();
-
 		const TShared<const PackageResourceMetaData>& resourceMetaData = package.GetResourceMetaData(resourceId);
 		if(!B3D_ENSURE(resourceMetaData))
 			continue;
 
-		mResourceIdToMetaData[resourceId] = resourceMetaData;
+		mResourceInformationById.insert_or_assign(resourceId, RegisteredResourceInformation(package.GetPackageId(), resourceMetaData, package.GetResourceSizeInDataStream(resourceId)));
 
 		if(!resourceMetaData->ParentId.Empty())
 			mSubresourceIdsByParentId[resourceMetaData->ParentId].insert(resourceId);
@@ -1009,8 +1015,7 @@ void PackageManager::ClearPackageResourceInformation(Package& package, const Pat
 	const Vector<UUID>& resourceIds = package.CreateResourceIdList();
 	for(const auto& resourceId : resourceIds)
 	{
-		mResourceIdToPackageId.erase(resourceId);
-		mResourceIdToMetaData.erase(resourceId);
+		mResourceInformationById.erase(resourceId);
 
 		const TShared<const PackageResourceMetaData>& resourceMetaData = package.GetResourceMetaData(resourceId);
 		if(!B3D_ENSURE(resourceMetaData))

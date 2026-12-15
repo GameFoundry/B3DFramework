@@ -383,6 +383,12 @@ namespace b3d
 		TShared<const PackageResourceMetaData> GetResourceMetaData(const UUID& resourceId) const;
 
 		/**
+		 * Returns the size of the resource with ID @p resourceId in the file of the registered package that holds it, in bytes (see
+		 * Package::GetResourceSizeInDataStream()). 0 if no registered package holds the resource. Reads no package and takes no package lock.
+		 */
+		u64 GetResourceSizeInDataStream(const UUID& resourceId) const;
+
+		/**
 		 * Returns the IDs of the subresources of @p parentId in registered packages, in no particular order. Empty if it has none. The
 		 * parent itself doesn't need to be registered. Use TryGetPackagePathForResource() to find the package of each.
 		 */
@@ -413,11 +419,22 @@ namespace b3d
 		 */
 		void ClearPackageResourceInformation(Package& package, const Path& virtualPathPrefix);
 
+		/** Information about a resource in a registered package. */
+		struct RegisteredResourceInformation
+		{
+			RegisteredResourceInformation(const UUID& packageId, TShared<const PackageResourceMetaData> metaData, u64 sizeInDataStream)
+				: PackageId(packageId), MetaData(std::move(metaData)), SizeInDataStream(sizeInDataStream)
+			{ }
+
+			UUID PackageId; /**< ID of the package that holds the resource. */
+			TShared<const PackageResourceMetaData> MetaData; /**< Package entry of the resource. Never null. */
+			u64 SizeInDataStream; /**< Size of the resource in the package file, in bytes. */
+		};
+
 		UnorderedMap<Path, TShared<RuntimePackageInformation>> mPackagesByPath;
 		UnorderedMap<UUID, TShared<RuntimePackageInformation>> mPackagesById;
 
-		UnorderedMap<UUID, UUID> mResourceIdToPackageId;
-		UnorderedMap<UUID, TShared<const PackageResourceMetaData>> mResourceIdToMetaData;
+		UnorderedMap<UUID, RegisteredResourceInformation> mResourceInformationById;
 		UnorderedMap<UUID, UnorderedSet<UUID>> mSubresourceIdsByParentId;
 		UnorderedMap<Path, ResourcePackagePath> mVirtualPathToResourcePackagePath;
 

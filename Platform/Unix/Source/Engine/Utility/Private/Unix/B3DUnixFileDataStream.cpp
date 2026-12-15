@@ -54,10 +54,14 @@ bool UnixFileDataStream::Open()
 	return true;
 }
 
-bool UnixFileDataStream::OpenDescriptor()
+bool UnixFileDataStream::OpenDescriptor(int optionalFlags)
 {
 	// Open() must be called on a stream that isn't already open; re-opening would overwrite (and leak) the live descriptor.
 	if(!B3D_ENSURE(mFd < 0))
+		return false;
+
+	// O_TRUNC would destroy the contents before we know whether another stream holds a read lock.
+	if(!B3D_ENSURE((optionalFlags & O_TRUNC) == 0))
 		return false;
 
 	const bool wantRead = mAccess.IsSet(FileAccessFlag::Read);
@@ -77,7 +81,10 @@ bool UnixFileDataStream::OpenDescriptor()
 		flags = O_RDONLY | O_CLOEXEC;
 
 	const String pathStr = mPath.ToString();
-	const int fd = ::open(pathStr.c_str(), flags, 0644);
+	int fd = ::open(pathStr.c_str(), flags | optionalFlags, 0644);
+	if(fd < 0 && errno == EINVAL && optionalFlags != 0)
+		fd = ::open(pathStr.c_str(), flags, 0644);
+
 	if(fd < 0)
 	{
 		B3D_LOG(Error, LogFileSystem, "Failed to open file '{0}' (error {1}).", mPath, String(strerror(errno)));

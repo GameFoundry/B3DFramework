@@ -53,13 +53,13 @@ namespace b3d
 		u32 ByteCount; /**< Number of bytes. */
 	};
 
-	/** One StreamingData of a resource, as a load gives it to the resource. See IStreamable::LoadStreamingData(). */
+	/** A StreamingData and the location of its bytes, which can be read without loading it. See StreamingData::TryReadSourceBytes(). */
 	struct B3D_EXPORT StreamingDataSource
 	{
 		StreamingDataSource(StreamingDataPackageEntry packageEntry, StreamingDataLocation location);
 
 		StreamingDataPackageEntry PackageEntry; /**< ID, meta-data and parent data version of the StreamingData. */
-		StreamingDataLocation Location; /**< Where its bytes are. Valid until the operation of LoadStreamingData() completes. */
+		StreamingDataLocation Location; /**< Where its bytes are. Valid while the package that holds it is locked for reading. */
 	};
 
 	/**

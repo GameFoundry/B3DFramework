@@ -45,6 +45,10 @@ namespace b3d
 		static void InternalSetAdditionalMetaData(ScriptPackageResourceMetaData* self, MonoObject* value);
 		static MonoObject* InternalGetResourceMetaData(ScriptPackageResourceMetaData* self);
 		static void InternalSetResourceMetaData(ScriptPackageResourceMetaData* self, MonoObject* value);
+		static void InternalGetDataVersion(ScriptPackageResourceMetaData* self, UUID* __output);
+		static void InternalSetDataVersion(ScriptPackageResourceMetaData* self, UUID* value);
+		static void InternalGetParentDataVersion(ScriptPackageResourceMetaData* self, UUID* __output);
+		static void InternalSetParentDataVersion(ScriptPackageResourceMetaData* self, UUID* value);
 		static MonoReflectionType* InternalGetResourceType(ScriptPackageResourceMetaData* self);
 	};
 }

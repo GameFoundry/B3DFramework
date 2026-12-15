@@ -1584,6 +1584,7 @@ ImporterTestSuite::ImporterTestSuite()
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceLoadAllLevels)
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceLoadCircularDependency)
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceLoadProgress)
+	B3D_ADD_TEST(ImporterTestSuite::TestPackageManagerResourceSize)
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceHandleWeakRefAfterStrongUnload)
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceConcurrentDestroyAndLoad)
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceHandleReplaceResource)
@@ -5432,6 +5433,31 @@ void ImporterTestSuite::TestStreamingDataLoadOperation()
 
 	fnUnload();
 
+	// An asynchronous load returns while the package of the StreamingData is locked for writing, and finishes once it isn't
+	{
+		TUnique<PackageWriteLock> writeLock;
+		B3D_TEST_ASSERT(packageManager.AcquireWriteLock(streamingDataPackagePath, AcquirePackageWriteLockOptions(), writeLock) == AcquirePackageLockResult::Acquired)
+
+		// On another thread, so that the test fails instead of hanging if the load waits before it returns
+		HResource resource;
+		SignalEvent loadReturned;
+		std::thread loadThread([&]()
+		{
+			resource = GetResources().Load(resourcePath, ResourceLoadOptions(true, false));
+			loadReturned.Signal();
+		});
+
+		const bool isLoadReturned = loadReturned.WaitFor(std::chrono::seconds(10));
+		B3D_TEST_ASSERT(isLoadReturned && !resource.IsLoaded(false) && GetResources().GetLoadProgress(resource) == 0.0f)
+
+		writeLock = nullptr;
+		loadThread.join();
+		resource.BlockUntilLoaded(false);
+		B3D_TEST_ASSERT(resource.IsLoaded(false) && GetResources().GetLoadProgress(resource) == 1.0f)
+	}
+
+	fnUnload();
+
 	// While the operation is open, neither the resource nor the one that depends on it is loaded, and both of its packages stay locked
 	{
 		TAsyncOp<Result> heldOperation;
@@ -7706,17 +7732,27 @@ void ImporterTestSuite::TestResourceLoadProgress()
 		return completedOperation;
 	};
 
+	// Keeps the load of the dependency from starting
+	TUnique<PackageWriteLock> dependencyWriteLock;
+	B3D_TEST_ASSERT(GetPackageManager().AcquireWriteLock(dependencyPackagePath, AcquirePackageWriteLockOptions(), dependencyWriteLock) == AcquirePackageLockResult::Acquired)
+
 	const HResource resource = GetResources().Load(resourceId, ResourceLoadOptions(true, true));
 	const HResource dependency = GetResources().GetOrCreateResourceHandle(dependencyId);
-	B3D_TEST_ASSERT(dependencyLoadStarted.WaitFor(std::chrono::seconds(10)))
 
+	// The dependency counts from when the load finds it, which can be after the resource itself is loaded
 	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
-	while(!GetResources().IsLoaded(resourceId, false) && std::chrono::steady_clock::now() < deadline)
+	while((!GetResources().IsLoaded(resourceId, false) || GetResources().GetLoadProgress(resource) == 1.0f) && std::chrono::steady_clock::now() < deadline)
 		std::this_thread::sleep_for(std::chrono::milliseconds(1));
 
-	// The resource itself is loaded, but its dependency isn't
+	// The resource itself is loaded, but the load of its dependency hasn't started
 	const float expectedProgress = (float)((double)resourceByteCount / (double)(resourceByteCount + dependencyByteCount));
-	B3D_TEST_ASSERT(GetResources().IsLoaded(resourceId, false) && !resource.IsLoaded(false))
+	B3D_TEST_ASSERT(GetResources().IsLoaded(resourceId, false) && !GetResources().IsLoaded(dependencyId, true) && !resource.IsLoaded(false))
+	B3D_TEST_ASSERT(std::abs(GetResources().GetLoadProgress(resource) - expectedProgress) < 0.0001f)
+
+	// The load of the dependency started, but isn't finished
+	dependencyWriteLock = nullptr;
+	B3D_TEST_ASSERT(dependencyLoadStarted.WaitFor(std::chrono::seconds(10)))
+	B3D_TEST_ASSERT(GetResources().IsLoaded(dependencyId, true) && !resource.IsLoaded(false))
 	B3D_TEST_ASSERT(std::abs(GetResources().GetLoadProgress(resource) - expectedProgress) < 0.0001f)
 	B3D_TEST_ASSERT(GetResources().GetLoadProgress(dependency) == 0.0f)
 
@@ -7724,6 +7760,75 @@ void ImporterTestSuite::TestResourceLoadProgress()
 	resource.BlockUntilLoaded(false);
 
 	B3D_TEST_ASSERT(GetResources().GetLoadProgress(resource) == 1.0f && GetResources().GetLoadProgress(dependency) == 1.0f)
+
+	// On another thread, so that the test fails instead of hanging if the progress waits for the lock
+	TUnique<PackageWriteLock> writeLock;
+	B3D_TEST_ASSERT(GetPackageManager().AcquireWriteLock(resourcePackagePath, AcquirePackageWriteLockOptions(), writeLock) == AcquirePackageLockResult::Acquired)
+
+	float progressWhileLocked = 0.0f;
+	SignalEvent progressReturned;
+	std::thread progressThread([&]()
+	{
+		progressWhileLocked = GetResources().GetLoadProgress(resource);
+		progressReturned.Signal();
+	});
+
+	B3D_TEST_ASSERT(progressReturned.WaitFor(std::chrono::seconds(10)))
+	writeLock = nullptr;
+	progressThread.join();
+	B3D_TEST_ASSERT(progressWhileLocked == 1.0f)
+
+	const HResource runtimeResource = UnitTestStreamableResource::Create({ CreateStreamingDataTestBytes(8, 1) });
+	B3D_TEST_ASSERT(GetResources().GetLoadProgress(runtimeResource) == 1.0f)
+}
+
+void ImporterTestSuite::TestPackageManagerResourceSize()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-package-manager-resource-size-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const Path packagePath = Path::Combine(folder, String("resource") + Package::kPackageExtension);
+	ScopeGuard unloadPackage([&packagePath]() { GetPackageManager().UnloadPackage(packagePath); });
+
+	// Returns the size of all resources in the package, after checking that the package manager returns the same size for each
+	const auto fnCheckSizes = [&]()
+	{
+		u64 byteCount = 0;
+
+		TUnique<PackageReadLock> readLock;
+		B3D_TEST_ASSERT(GetPackageManager().AcquireReadLock(packagePath, AcquirePackageReadLockOptions(), readLock) == AcquirePackageLockResult::Acquired)
+		if(readLock != nullptr)
+		{
+			for(const UUID& id : readLock->GetPackage()->CreateResourceIdList())
+			{
+				const u64 resourceByteCount = readLock->GetPackage()->GetResourceSizeInDataStream(id);
+				B3D_TEST_ASSERT(resourceByteCount > 0 && GetPackageManager().GetResourceSizeInDataStream(id) == resourceByteCount)
+
+				byteCount += resourceByteCount;
+			}
+		}
+
+		return byteCount;
+	};
+
+	const HResource resource = UnitTestStreamableResource::Create({ CreateStreamingDataTestBytes(100 * 1024, 1) });
+	B3D_TEST_ASSERT(GetPackageManager().GetResourceSizeInDataStream(resource.GetId()) == 0)
+
+	// Registered by a save
+	B3D_TEST_ASSERT(GetResources().SaveAsSinglePackage(resource, folder, "resource"))
+	const u64 savedByteCount = fnCheckSizes();
+	B3D_TEST_ASSERT(savedByteCount > 100 * 1024)
+
+	// Registered by loading the package file
+	GetPackageManager().UnloadPackage(packagePath);
+	B3D_TEST_ASSERT(GetPackageManager().GetResourceSizeInDataStream(resource.GetId()) == 0)
+	B3D_TEST_ASSERT(fnCheckSizes() == savedByteCount)
+
+	// Saved over the registered package with more data
+	B3DRTTICast<UnitTestStreamableResource>(resource.GetShared())->Parts.push_back(CreateStreamingDataTestBytes(200 * 1024, 2));
+	B3D_TEST_ASSERT(GetResources().SaveAsSinglePackage(resource, folder, "resource"))
+	B3D_TEST_ASSERT(fnCheckSizes() > savedByteCount + 200 * 1024)
 }
 
 void ImporterTestSuite::TestResourceHandleWeakRefAfterStrongUnload()

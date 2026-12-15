@@ -11,8 +11,8 @@ namespace b3d
 	{
 		None = 0,
 		/// <summary>
-		/// The resource is saved without its bulk data, which its StreamingData hold (see IStreamable). A load gives it the 
-		/// StreamingData of its data version, from registered packages.
+		/// The resource is saved without its bulk data, which is instead stored as separate StreamingData resources (see 
+		/// IStreamable).
 		/// </summary>
 		HasStreamingData = 4,
 		/// <summary>Resource entry represents a folder and has no associated resource data.</summary>

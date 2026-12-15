@@ -47,8 +47,12 @@ namespace b3d
 		const Path& GetPath() const override { return mPath; }
 
 	protected:
-		/** Opens and locks the file before truncating a write-only stream. The platform sets the file size after opening. */
-		bool OpenDescriptor();
+		/**
+		 * Opens and locks the file before truncating a write-only stream. The platform sets the file size after opening.
+		 *
+		 * @param	optionalFlags	Additional open() flags. If the file system doesn't support them, the file opens without them.
+		 */
+		bool OpenDescriptor(int optionalFlags = 0);
 
 		/** Enforces the stream's sharing mode before truncation. The default takes a whole-file lock. */
 		virtual bool LockDescriptor(int fileDescriptor) const;

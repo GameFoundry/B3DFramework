@@ -8002,7 +8002,7 @@ Attributes are split into up to three vertex streams: positions in stream 0; nor
 		<enumentry native="None" script="None">
 		</enumentry>
 		<enumentry native="HasStreamingData" script="HasStreamingData">
-			<doc>The resource is saved without its bulk data, which its StreamingData hold (see IStreamable). A load gives it the StreamingData of its data version, from registered packages.</doc>
+			<doc>The resource is saved without its bulk data, which is instead stored as separate StreamingData resources (see IStreamable).</doc>
 		</enumentry>
 		<enumentry native="Folder" script="Folder">
 			<doc>Resource entry represents a folder and has no associated resource data.</doc>
@@ -8042,6 +8042,12 @@ Attributes are split into up to three vertex streams: positions in stream 0; nor
 		</property>
 		<property name="ResourceMetaData" type="ResourceMetaData" getter="GetResourceMetaData" setter="SetResourceMetaData" static="false">
 			<doc>Meta-data that is inherited from the Resource object.</doc>
+		</property>
+		<property name="DataVersion" type="UUID" getter="GetDataVersion" setter="SetDataVersion" static="false">
+			<doc>Identifies the resource&apos;s data. Changes whenever the package is given a new or changed object for the resource (see Package::AddResource() and Package::SetResource()).</doc>
+		</property>
+		<property name="ParentDataVersion" type="UUID" getter="GetParentDataVersion" setter="SetParentDataVersion" static="false">
+			<doc>If the resource is a subresource, the DataVersion of its parent&apos;s entry that it belongs to (see Package::AddResource()). Empty otherwise.</doc>
 		</property>
 		<property name="ResourceType" type="Type" getter="GetResourceType" setter="" static="false">
 			<doc>Returns managed type of the resource described by the meta-data.</doc>
@@ -11917,7 +11923,7 @@ Alternatively you can also skip manually calling ReleaseInternalReference() and 
 			</returns>
 		</method>
 		<method native="GetLoadProgress" script="GetLoadProgress" static="false">
-			<doc>Returns the loading progress of a resource that&apos;s being loaded</doc>
+			<doc>Returns the loading progress of a resource that&apos;s being loaded, and of the dependencies being loaded with it. This is the share of their bytes that belongs to resources that finished loading, so it doesn&apos;t change while a single resource loads.</doc>
 			<param name="resource" type="RRefBase">
 				<doc>Resource whose load progress to check.</doc>
 			</param>

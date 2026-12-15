@@ -190,8 +190,14 @@ namespace b3d
 		void TestResourceLoadAllLevels();
 		/** Verifies loads of resources that reference each other complete, each only once the other is loaded, deserializing each once. */
 		void TestResourceLoadCircularDependency();
-		/** Verifies the progress of a load with dependencies is the share of the bytes that are loaded, including those of StreamingData, and reaches one. */
+		/**
+		 * Verifies the progress of a load with dependencies is the share of the bytes that are loaded, including those of StreamingData, and
+		 * reaches one. Also verifies that it counts a dependency whose load waits for a package that is locked for writing, that reading it
+		 * doesn't wait for such a package, and that it is one for a resource that wasn't loaded from a package.
+		 */
 		void TestResourceLoadProgress();
+		/** Verifies the resource sizes of PackageManager match those of the packages, after they are saved, loaded, saved with other data, and unloaded. */
+		void TestPackageManagerResourceSize();
 		/** Verifies reloading a resource while an expired weak handle still exists does not corrupt handle refcounts or mHandles entries. */
 		void TestResourceHandleWeakRefAfterStrongUnload();
 		/** Verifies concurrent Destroy and Load for the same resource UUID are serialized without races or returning a destroyed object. */

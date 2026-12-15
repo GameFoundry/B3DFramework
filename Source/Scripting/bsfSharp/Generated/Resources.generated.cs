@@ -84,7 +84,11 @@ namespace b3d
 			return Internal_IsLoaded(ref uuid, checkInProgress);
 		}
 
-		/// <summary>Returns the loading progress of a resource that&apos;s being loaded</summary>
+		/// <summary>
+		/// Returns the loading progress of a resource that&apos;s being loaded, and of the dependencies being loaded with it. 
+		/// This is the share of their bytes that belongs to resources that finished loading, so it doesn&apos;t change while a 
+		/// single resource loads.
+		/// </summary>
 		/// <param name="resource">Resource whose load progress to check.</param>
 		/// <returns>Load progress in range [0, 1].</returns>
 		public static float GetLoadProgress(RRefBase resource)

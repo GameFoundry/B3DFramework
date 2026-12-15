@@ -79,6 +79,7 @@ namespace b3d
 			bool DependenciesLoaded = false;
 			/** False until NotifyLoadCompleteAndGetEventHandle(), which a dependencies load holds back until all of its resources are loaded. */
 			bool LoadReported = true;
+			u64 SizeInDataStream = 0; /**< See InProgressLoadInformation::SizeInDataStream. 0 if the resource wasn't loaded from a package. */
 		};
 
 		/** Kinds of in-progress loads. A resource has at most one of each kind in progress, shared by every Load() that needs it. */
@@ -101,6 +102,7 @@ namespace b3d
 
 			TUnique<PackageReadLock> PackageReadLock; /**< Resource loads only. Lock on the package that holds the resource. */
 			Vector<SubresourceReadLock> SubresourceReadLocks; /**< Resource loads only. Locks on the packages that hold the resource's StreamingData. */
+			u64 SizeInDataStream = 0; /**< Resource loads only. Size of the resource and its StreamingData in their package files, in bytes. */
 			Vector<HResource> DependencyResourceHandles; /**< Dependencies loads only. Each resource it depends on, at any level, added when the walk reaches it. */
 
 			u32 RemainingWaitCount = 0; /**< Dependencies loads only. Resource loads it waits for, plus 1 for its own walk. */
@@ -247,7 +249,8 @@ namespace b3d
 		bool IsLoaded(const UUID& uuid, bool checkInProgress = true);
 
 		/**
-		 * Returns the loading progress of a resource that's being loaded
+		 * Returns the loading progress of a resource that's being loaded, and of the dependencies being loaded with it. This is the share of
+		 * their bytes that belongs to resources that finished loading, so it doesn't change while a single resource loads.
 		 *
 		 * @param	resource	Resource whose load progress to check.
 		 * @return				Load progress in range [0, 1].
@@ -311,23 +314,11 @@ namespace b3d
 		friend class ResourceHandle;
 		friend struct ResourceHandleData;
 
-		/** Stores load progress for a single resource. */
-		struct LoadProgress
-		{
-			LoadProgress(u64 totalSize = 0, float progress = 0.0f)
-				:TotalSize(totalSize), Progress(progress)
-			{ }
-
-			u64 TotalSize; /**< Total size of the resource and its StreamingData, in bytes. Excludes dependencies. */
-			float Progress; /**< Current loading progress, in range [0, 1]. */
-		};
-
 		/**
-		 * Calculates the load progress of the provided resource and appends the progress information to the @p loadProgressMap.
-		 * Then calls this method recursively for any in-progress dependency loads. The size is 0 if no registered package holds
-		 * the resource.
+		 * Returns the size of a resource and its StreamingData in their package files, in bytes. 0 if no registered package holds the resource.
+		 * Takes no package lock.
 		 */
-		void GetLoadProgressRecursive(const HResource& resource, UnorderedMap<UUID, LoadProgress>& loadProgressMap);
+		static u64 CalculateLoadSizeInDataStream(const UUID& resourceId);
 
 		/**
 		 * Loads the resource from the package locked by @p packageReadLock: starts its resource load (see StartResourceLoad()), or with
@@ -374,7 +365,7 @@ namespace b3d
 
 		/**
 		 * Loads the bulk data of @p resource if it implements IStreamable, and blocks until it is loaded (see IStreamable::LoadStreamingData()).
-		 * Finds the StreamingData of its entry's data version in registered packages, and locks those packages for @p resourceLoad.
+		 * The packages that hold the bulk data stay locked for reading until @p resourceLoad finishes.
 		 *
 		 * @param	resourceLoad	Resource load that deserialized the resource, and that holds the lock on its package.
 		 * @param	resource		Deserialized resource.
@@ -387,8 +378,8 @@ namespace b3d
 			StreamingDataLoadFlags flags);
 
 		/**
-		 * Finishes @p resourceLoad: registers the resource as loaded, notifies its handle if a Load() without dependencies needs it, releases
-		 * the package locks, tells the loads waiting for it, and signals its LoadingEvent. Called once for each resource load.
+		 * Finishes @p resourceLoad. From then on the resource counts as loaded, or its load as failed, and nothing waits for the load anymore.
+		 * Must be called once for each resource load.
 		 *
 		 * @param	resourceLoad	Resource load to finish.
 		 * @param	resource		Loaded resource, or null if the load failed.

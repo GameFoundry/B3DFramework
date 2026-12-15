@@ -274,6 +274,7 @@ TShared<Resources::InProgressLoadInformation> Resources::StartResourceLoad(TUniq
 		{
 			resourceLoad = B3DMakeShared<InProgressLoadInformation>(InProgressLoadType::Resource, resourceId, resourceHandle);
 			resourceLoad->PackageReadLock = std::move(packageReadLock);
+			resourceLoad->SizeInDataStream = CalculateLoadSizeInDataStream(resourceId);
 			resourceLoad->ReportLoaded = flags.IsSet(LoadStartFlag::ReportLoaded);
 			resourceLoad->InternalReferenceCount = flags.IsSet(LoadStartFlag::KeepInternalReference) ? 1 : 0;
 
@@ -482,11 +483,16 @@ void Resources::WaitForDestroy(Lock& lock, const UUID& resourceId)
 bool Resources::TryLoadStreamingData(InProgressLoadInformation& resourceLoad, Resource& resource, const PackageResourceMetaData& metaData,
 	StreamingDataLoadFlags flags)
 {
+	const UUID& resourceId = resourceLoad.ResourceId;
+
 	IStreamable* const streamable = resource.AsInterface<IStreamable>();
 	if(streamable == nullptr)
-		return true;
+	{
+		if(metaData.Flags.IsSet(PackageResourceFlag::HasStreamingData))
+			B3D_LOG(Error, LogResources, "Resource '{0}' ({1}) loads without its bulk data. Its package entry says it has streaming data, but it doesn't implement IStreamable.", metaData.Path, resourceId);
 
-	const UUID& resourceId = resourceLoad.ResourceId;
+		return true;
+	}
 
 	Vector<StreamingDataSource> sources;
 	if(metaData.Flags.IsSet(PackageResourceFlag::HasStreamingData))
@@ -565,6 +571,7 @@ void Resources::FinalizeResourceLoad(const TShared<InProgressLoadInformation>& r
 			TUnique<LoadedResourceInformation> newLoadedResourceInformation = B3DMakeUnique<LoadedResourceInformation>();
 			newLoadedResourceInformation->ResourceHandle = resourceHandle.GetWeak();
 			newLoadedResourceInformation->LoadReported = false;
+			newLoadedResourceInformation->SizeInDataStream = resourceLoad->SizeInDataStream;
 
 			LoadedResourceInformation* const loadedResourceInformation = newLoadedResourceInformation.get();
 			mLoadedResourceInformation[resourceId] = std::move(newLoadedResourceInformation);
@@ -999,81 +1006,59 @@ bool Resources::IsLoaded(const UUID& uuid, bool checkInProgress)
 	return false;
 }
 
+u64 Resources::CalculateLoadSizeInDataStream(const UUID& resourceId)
+{
+	const PackageManager& packageManager = GetPackageManager();
+	const TShared<const PackageResourceMetaData> metaData = packageManager.GetResourceMetaData(resourceId);
+	if(metaData == nullptr)
+		return 0;
+
+	u64 sizeInDataStream = packageManager.GetResourceSizeInDataStream(resourceId);
+	if(metaData->Flags.IsSet(PackageResourceFlag::HasStreamingData))
+	{
+		for(const StreamingDataPackageEntry& streamingDataEntry : StreamingData::CreatePackageEntryList(resourceId))
+		{
+			if(streamingDataEntry.ParentDataVersion == metaData->DataVersion)
+				sizeInDataStream += packageManager.GetResourceSizeInDataStream(streamingDataEntry.Id);
+		}
+	}
+
+	return sizeInDataStream;
+}
+
 float Resources::GetLoadProgress(const HResource& resource)
 {
-	UnorderedMap<UUID, LoadProgress> loadProgressMap;
-	GetLoadProgressRecursive(resource, loadProgressMap);
+	const UUID& resourceId = resource.GetId();
 
 	u64 totalSize = 0;
 	u64 loadedSize = 0;
-	for(const auto& entry : loadProgressMap)
+	auto fnAddResource = [this, &totalSize, &loadedSize](const UUID& id)
 	{
-		totalSize += entry.second.TotalSize;
-		loadedSize += (u64)((double)entry.second.TotalSize * entry.second.Progress);
-	}
-
-	return totalSize != 0 ? (float)((double)loadedSize / (double)totalSize) : 0.0f;
-}
-
-void Resources::GetLoadProgressRecursive(const HResource& resource, UnorderedMap<UUID, LoadProgress>& loadProgressMap)
-{
-	const UUID& resourceId = resource.GetId();
-	if(resourceId.Empty() || loadProgressMap.find(resourceId) != loadProgressMap.end())
-		return;
-
-	auto fnGetLoadProgress = [](const UUID& resourceId) -> LoadProgress
-	{
-		PackageManager& packageManager = GetPackageManager();
-
-		AcquirePackageReadLockOptions readLockOptions(false, true, "GetLoadProgress");
-		TUnique<PackageReadLock> packageReadLock;
-		const AcquirePackageLockResult lockResult = packageManager.AcquireReadLock(resourceId, readLockOptions, packageReadLock);
-		if(lockResult != AcquirePackageLockResult::Acquired || packageReadLock == nullptr)
-			return LoadProgress();
-
-		const TShared<Package>& package = packageReadLock->GetPackage();
-		if(!B3D_ENSURE(package != nullptr))
-			return LoadProgress();
-
-		const float progress = package->GetResourceLoadProgress(resourceId);
-
-		u64 size = package->GetResourceSizeInDataStream(resourceId);
-		for(const SubresourceReadLock& subresourceReadLock : packageManager.AcquireSubresourceReadLocks(*packageReadLock, resourceId, "GetLoadProgress"))
+		if(const auto foundLoaded = mLoadedResourceInformation.find(id); foundLoaded != mLoadedResourceInformation.end())
 		{
-			if(B3DRTTICast<StreamingMetaData>(subresourceReadLock.MetaData->ResourceMetaData) != nullptr)
-				size += subresourceReadLock.PackageReadLock->GetPackage()->GetResourceSizeInDataStream(subresourceReadLock.MetaData->Id);
+			totalSize += foundLoaded->second->SizeInDataStream;
+			loadedSize += foundLoaded->second->SizeInDataStream;
 		}
-
-		return LoadProgress(size, progress);
+		else if(const auto foundInProgress = mInProgressResourceLoads.find(id); foundInProgress != mInProgressResourceLoads.end())
+			totalSize += foundInProgress->second->SizeInDataStream;
+		else // A dependency whose load is yet to start, e.g. because its package is being saved, or one that failed to load
+			totalSize += CalculateLoadSizeInDataStream(id);
 	};
 
-	LoadProgress selfLoadProgress = fnGetLoadProgress(resourceId);
+	Lock lock(mLoadedResourceMutex);
 
-	UnorderedMap<UUID, HResource> uniqueDependencies;
-
+	fnAddResource(resourceId);
+	if(const auto found = mInProgressDependencyLoads.find(resourceId); found != mInProgressDependencyLoads.end())
 	{
-		Lock lock(mLoadedResourceMutex);
-
-		if(mInProgressResourceLoads.find(resourceId) == mInProgressResourceLoads.end())
-		{
-			// Either loaded or not being loaded at all
-			if(const auto foundLoaded = mLoadedResourceInformation.find(resourceId); foundLoaded != mLoadedResourceInformation.end())
-				selfLoadProgress.Progress = 1.0f;
-			else
-				selfLoadProgress.Progress = 0.0f;
-		}
-
-		if(const auto found = mInProgressDependencyLoads.find(resourceId); found != mInProgressDependencyLoads.end())
-		{
-			for(const auto& dependency : found->second->DependencyResourceHandles)
-				uniqueDependencies[dependency.GetId()] = dependency;
-		}
+		for(const auto& dependency : found->second->DependencyResourceHandles)
+			fnAddResource(dependency.GetId());
 	}
 
-	loadProgressMap[resourceId] = selfLoadProgress;
+	// Resources that weren't loaded from a package have no size
+	if(totalSize == 0)
+		return mLoadedResourceInformation.find(resourceId) != mLoadedResourceInformation.end() ? 1.0f : 0.0f;
 
-	for(const auto& dependency : uniqueDependencies)
-		GetLoadProgressRecursive(dependency.second, loadProgressMap);
+	return (float)((double)loadedSize / (double)totalSize);
 }
 
 HResource Resources::CreateResourceHandle(const TShared<Resource>& resource)

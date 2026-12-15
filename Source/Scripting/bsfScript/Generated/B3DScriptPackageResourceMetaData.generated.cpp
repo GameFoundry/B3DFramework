@@ -44,6 +44,10 @@ namespace b3d
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_SetAdditionalMetaData", (void*)&ScriptPackageResourceMetaData::InternalSetAdditionalMetaData);
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_GetResourceMetaData", (void*)&ScriptPackageResourceMetaData::InternalGetResourceMetaData);
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_SetResourceMetaData", (void*)&ScriptPackageResourceMetaData::InternalSetResourceMetaData);
+		sInteropMetaData.ScriptClass->AddInternalCall("Internal_GetDataVersion", (void*)&ScriptPackageResourceMetaData::InternalGetDataVersion);
+		sInteropMetaData.ScriptClass->AddInternalCall("Internal_SetDataVersion", (void*)&ScriptPackageResourceMetaData::InternalSetDataVersion);
+		sInteropMetaData.ScriptClass->AddInternalCall("Internal_GetParentDataVersion", (void*)&ScriptPackageResourceMetaData::InternalGetParentDataVersion);
+		sInteropMetaData.ScriptClass->AddInternalCall("Internal_SetParentDataVersion", (void*)&ScriptPackageResourceMetaData::InternalSetParentDataVersion);
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_GetResourceType", (void*)&ScriptPackageResourceMetaData::InternalGetResourceType);
 
 	}
@@ -314,5 +318,53 @@ namespace b3d
 		if(scriptObjectWrappervalue != nullptr)
 			tmpvalue = std::static_pointer_cast<ResourceMetaData>(scriptObjectWrappervalue->GetBaseNativeObjectAsShared());
 		static_cast<PackageResourceMetaData*>(self->GetNativeObject())->ResourceMetaData = tmpvalue;
+	}
+
+	void ScriptPackageResourceMetaData::InternalGetDataVersion(ScriptPackageResourceMetaData* self, UUID* __output)
+	{
+		UUID tmp__output;
+		if(!self->IsNativeObjectValid())
+		{
+			*__output = {};
+			return;
+		}
+
+		tmp__output = static_cast<PackageResourceMetaData*>(self->GetNativeObject())->DataVersion;
+
+		*__output = tmp__output;
+
+
+	}
+
+	void ScriptPackageResourceMetaData::InternalSetDataVersion(ScriptPackageResourceMetaData* self, UUID* value)
+	{
+		if(!self->IsNativeObjectValid())
+			return;
+
+		static_cast<PackageResourceMetaData*>(self->GetNativeObject())->DataVersion = *value;
+	}
+
+	void ScriptPackageResourceMetaData::InternalGetParentDataVersion(ScriptPackageResourceMetaData* self, UUID* __output)
+	{
+		UUID tmp__output;
+		if(!self->IsNativeObjectValid())
+		{
+			*__output = {};
+			return;
+		}
+
+		tmp__output = static_cast<PackageResourceMetaData*>(self->GetNativeObject())->ParentDataVersion;
+
+		*__output = tmp__output;
+
+
+	}
+
+	void ScriptPackageResourceMetaData::InternalSetParentDataVersion(ScriptPackageResourceMetaData* self, UUID* value)
+	{
+		if(!self->IsNativeObjectValid())
+			return;
+
+		static_cast<PackageResourceMetaData*>(self->GetNativeObject())->ParentDataVersion = *value;
 	}
 }
