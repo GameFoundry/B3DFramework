@@ -481,53 +481,81 @@ Vector<TShared<StreamingData>> Texture::CreateStreamingData(const Vector<Streami
 	return output;
 }
 
-void Texture::AssignStreamingData(const StreamingData& data)
+TAsyncOp<Result> Texture::LoadStreamingData(TArrayView<const StreamingDataSource> sources, StreamingDataLoadFlags flags)
 {
-	const TShared<StreamingMetaData> metaData = data.GetStreamingMetaData();
-	const TextureStreamingMetaData* const textureMetaData = metaData != nullptr ? metaData->As<TextureStreamingMetaData>() : nullptr;
-	if(textureMetaData == nullptr)
-	{
-		B3D_LOG(Error, LogTexture, "Cannot assign streaming data {0} to texture '{1}': its meta-data isn't texture streaming meta-data.", data.GetId(), GetName());
-		return;
-	}
-
 	const u32 mipLevelCount = mProperties.MipMapCount + 1;
-	if(textureMetaData->Face >= mProperties.GetFaceCount() || textureMetaData->MipLevelCount == 0 || textureMetaData->FirstMipLevel >= mipLevelCount ||
-		textureMetaData->MipLevelCount > mipLevelCount - textureMetaData->FirstMipLevel)
+
+	Vector<StreamingDataSource> validSources;
+	for(const StreamingDataSource& source : sources)
 	{
-		B3D_LOG(Error, LogTexture, "Cannot assign streaming data {0} to texture '{1}': it holds {2} mip levels from level {3} of face {4}, which the texture "
-			"doesn't have.", data.GetId(), GetName(), textureMetaData->MipLevelCount, textureMetaData->FirstMipLevel, textureMetaData->Face);
-		return;
+		const UUID& streamingDataId = source.PackageEntry.Id;
+		const TShared<const StreamingMetaData>& metaData = source.PackageEntry.MetaData;
+		const TextureStreamingMetaData* const textureMetaData = metaData != nullptr ? metaData->As<TextureStreamingMetaData>() : nullptr;
+		if(textureMetaData == nullptr)
+		{
+			B3D_LOG(Error, LogTexture, "Cannot load streaming data {0} into texture '{1}': its meta-data isn't texture streaming meta-data.", streamingDataId, GetName());
+			continue;
+		}
+
+		if(textureMetaData->Face >= mProperties.GetFaceCount() || textureMetaData->MipLevelCount == 0 || textureMetaData->FirstMipLevel >= mipLevelCount ||
+			textureMetaData->MipLevelCount > mipLevelCount - textureMetaData->FirstMipLevel)
+		{
+			B3D_LOG(Error, LogTexture, "Cannot load streaming data {0} into texture '{1}': it holds {2} mip levels from level {3} of face {4}, which the texture "
+				"doesn't have.", streamingDataId, GetName(), textureMetaData->MipLevelCount, textureMetaData->FirstMipLevel, textureMetaData->Face);
+			continue;
+		}
+
+		const u32 expectedByteCount = PixelUtility::GetMipLevelRangeMemorySize(mProperties.Width, mProperties.Height, mProperties.Depth, textureMetaData->PixelFormat,
+			textureMetaData->FirstMipLevel, textureMetaData->MipLevelCount);
+		if(source.Location.ByteCount != expectedByteCount)
+		{
+			B3D_LOG(Error, LogTexture, "Cannot load streaming data {0} into texture '{1}': it holds {2} bytes instead of {3}.", streamingDataId, GetName(),
+				source.Location.ByteCount, expectedByteCount);
+			continue;
+		}
+
+		validSources.push_back(source);
 	}
 
-	const TShared<MemoryDataStream>& bytes = data.GetData();
-	const u32 expectedByteCount = PixelUtility::GetMipLevelRangeMemorySize(mProperties.Width, mProperties.Height, mProperties.Depth, textureMetaData->PixelFormat,
-		textureMetaData->FirstMipLevel, textureMetaData->MipLevelCount);
-	const size_t byteCount = bytes != nullptr ? bytes->Size() : 0;
-	if(byteCount != expectedByteCount)
+	bool areAllSourcesRead = true;
+	const Vector<TShared<MemoryDataStream>> sourceBytes = StreamingData::TryReadSourceBytes(validSources);
+	for(u32 sourceIndex = 0; sourceIndex < (u32)validSources.size(); ++sourceIndex)
 	{
-		B3D_LOG(Error, LogTexture, "Cannot assign streaming data {0} to texture '{1}': it holds {2} bytes instead of {3}.", data.GetId(), GetName(),
-			byteCount, expectedByteCount);
-		return;
+		const TShared<MemoryDataStream>& bytes = sourceBytes[sourceIndex];
+		if(bytes == nullptr)
+		{
+			areAllSourcesRead = false;
+			continue;
+		}
+
+		const TextureStreamingMetaData& textureMetaData = *validSources[sourceIndex].PackageEntry.MetaData->As<TextureStreamingMetaData>();
+
+		u32 levelOffset = 0;
+		for(u32 mipLevel = textureMetaData.FirstMipLevel; mipLevel < textureMetaData.FirstMipLevel + textureMetaData.MipLevelCount; mipLevel++)
+		{
+			u32 mipWidth, mipHeight, mipDepth;
+			PixelUtility::GetSizeForMipLevel(mProperties.Width, mProperties.Height, mProperties.Depth, mipLevel, mipWidth, mipHeight, mipDepth);
+
+			// Points into the bytes that were read. Its deleter keeps them alive until the render thread has written the level.
+			TShared<PixelData> levelPixels = B3DMakeSharedFromExisting(B3DNew<PixelData>(mipWidth, mipHeight, mipDepth, textureMetaData.PixelFormat),
+				[bytes](PixelData* pixels) { B3DDelete(pixels); });
+			levelPixels->SetExternalBuffer(bytes->Data() + levelOffset);
+			levelOffset += levelPixels->GetSize();
+
+			if(textureMetaData.PixelFormat != mProperties.Format)
+			{
+				const TShared<PixelData> convertedPixels = PixelData::Create(mipWidth, mipHeight, mipDepth, mProperties.Format);
+				PixelUtility::BulkPixelConversion(*levelPixels, *convertedPixels);
+				levelPixels = convertedPixels;
+			}
+
+			WriteData(levelPixels, textureMetaData.Face, mipLevel);
+		}
 	}
 
-	u32 levelOffset = 0;
-	for(u32 mipLevel = textureMetaData->FirstMipLevel; mipLevel < textureMetaData->FirstMipLevel + textureMetaData->MipLevelCount; mipLevel++)
-	{
-		u32 mipWidth, mipHeight, mipDepth;
-		PixelUtility::GetSizeForMipLevel(mProperties.Width, mProperties.Height, mProperties.Depth, mipLevel, mipWidth, mipHeight, mipDepth);
-
-		PixelData streamedPixels(mipWidth, mipHeight, mipDepth, textureMetaData->PixelFormat);
-		streamedPixels.SetExternalBuffer(bytes->Data() + levelOffset);
-		levelOffset += streamedPixels.GetSize();
-
-		// TODO - Copies each level, converting it if the formats differ, because the StreamingData is freed once this returns and the
-		// writes run later, on the render thread. Reading the package's bytes straight into upload staging memory would remove the copy.
-		const TShared<PixelData> levelPixels = PixelData::Create(mipWidth, mipHeight, mipDepth, mProperties.Format);
-		PixelUtility::BulkPixelConversion(streamedPixels, *levelPixels);
-
-		WriteData(levelPixels, textureMetaData->Face, mipLevel);
-	}
+	TAsyncOp<Result> loadOperation;
+	loadOperation.CompleteOperation(areAllSourcesRead ? Result::Success() : Result::Fail("Not all of its pixels could be read."));
+	return loadOperation;
 }
 
 /************************************************************************/

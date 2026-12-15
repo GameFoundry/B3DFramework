@@ -1560,6 +1560,9 @@ ImporterTestSuite::ImporterTestSuite()
 	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataNone)
 	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataObsolete)
 	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataTwoResources)
+	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataLoadOperation)
+	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataLoadDuringSaves)
+	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataReadSourceBytes)
 	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataAddToPackagesRejects)
 	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataPackageEntryList)
 	B3D_ADD_TEST(ImporterTestSuite::TestPackageHasStreamingDataFlag)
@@ -1580,6 +1583,7 @@ ImporterTestSuite::ImporterTestSuite()
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceLoadNoDoubleDeserialization)
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceLoadAllLevels)
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceLoadCircularDependency)
+	B3D_ADD_TEST(ImporterTestSuite::TestResourceLoadProgress)
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceHandleWeakRefAfterStrongUnload)
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceConcurrentDestroyAndLoad)
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceHandleReplaceResource)
@@ -4724,6 +4728,10 @@ void ImporterTestSuite::TestStreamingDataSaveAndLoad()
 		B3D_TEST_ASSERT(partIndices == expectedPartIndices)
 	}
 
+	const TShared<std::atomic<u32>> streamingDataDeserializationCount = B3DMakeShared<std::atomic<u32>>(0);
+	UnitTestStreamingData::sOnDeserialize = [streamingDataDeserializationCount](const UUID&) { streamingDataDeserializationCount->fetch_add(1); };
+	ScopeGuard clearDeserializeHook([]() { UnitTestStreamingData::sOnDeserialize = nullptr; });
+
 	const auto fnTestLoad = [&](const ResourceLoadOptions& loadOptions)
 	{
 		HResource loadedHandle = GetResources().Load(resourcePath, loadOptions);
@@ -4738,6 +4746,9 @@ void ImporterTestSuite::TestStreamingDataSaveAndLoad()
 		if(loadedResource == nullptr)
 			return;
 
+		// Asked once to load all of its StreamingData, and told if a thread waits for it
+		B3D_TEST_ASSERT(loadedResource->LoadStreamingDataCallCount == 1)
+		B3D_TEST_ASSERT(loadedResource->LoadFlags.IsSet(StreamingDataLoadFlag::Blocking) == !loadOptions.AsynchronousLoad)
 		B3D_TEST_ASSERT(loadedResource->AssignedStreamingDataCount == (u32)parts.size())
 		B3D_TEST_ASSERT(loadedResource->Parts.size() == parts.size())
 		for(u32 partIndex = 0; partIndex < (u32)loadedResource->Parts.size() && partIndex < (u32)parts.size(); ++partIndex)
@@ -4748,7 +4759,8 @@ void ImporterTestSuite::TestStreamingDataSaveAndLoad()
 				B3D_TEST_ASSERT(memcmp(loadedPart->Data(), parts[partIndex]->Data(), loadedPart->Size()) == 0)
 		}
 
-		// StreamingData get no handles, and aren't kept loaded
+		// The StreamingData themselves aren't loaded
+		B3D_TEST_ASSERT(streamingDataDeserializationCount->load() == 0)
 		for(const UUID& streamingDataId : streamingDataIds)
 			B3D_TEST_ASSERT(!GetResources().IsLoaded(streamingDataId))
 
@@ -4759,6 +4771,34 @@ void ImporterTestSuite::TestStreamingDataSaveAndLoad()
 	fnTestLoad(ResourceLoadOptions(true));
 	fnTestLoad(ResourceLoadOptions(false));
 	fnTestLoad(ResourceLoadOptions(true, false));
+
+	// A StreamingData loaded by its own ID is a resource like any other, with the same events
+	const UUID streamingDataId = !streamingDataIds.empty() ? streamingDataIds[0] : UUID::kEmpty;
+	std::atomic<u32> loadedEventCount { 0 };
+	std::atomic<u32> destroyedEventCount { 0 };
+	HEvent loadedConnection = GetResources().OnResourceLoaded.Connect([&](const HResource& handle)
+	{
+		if(handle.GetId() == streamingDataId)
+			loadedEventCount++;
+	});
+	HEvent destroyedConnection = GetResources().OnResourceDestroyed.Connect([&](const UUID& id)
+	{
+		if(id == streamingDataId)
+			destroyedEventCount++;
+	});
+	ScopeGuard disconnectEvents([&]()
+	{
+		loadedConnection.Disconnect();
+		destroyedConnection.Disconnect();
+	});
+
+	HResource streamingDataHandle = GetResources().Load(streamingDataId, ResourceLoadOptions(false));
+	B3D_TEST_ASSERT(streamingDataHandle.IsLoaded(false) && loadedEventCount == 1)
+
+	streamingDataHandle = nullptr;
+	ResourceListenerManager::Instance().Update();
+	GetResources().UnloadAllUnused();
+	B3D_TEST_ASSERT(!GetResources().IsLoaded(streamingDataId) && destroyedEventCount == 1)
 }
 
 /**
@@ -4844,7 +4884,7 @@ void ImporterTestSuite::TestStreamingDataWithoutPadding()
 		handle.BlockUntilLoaded();
 
 		const TShared<UnitTestStreamableResource> resource = B3DRTTICast<UnitTestStreamableResource>(handle.GetShared());
-		B3D_TEST_ASSERT(resource != nullptr && resource->AssignedStreamingDataCount == 0)
+		B3D_TEST_ASSERT(resource != nullptr && resource->LoadStreamingDataCallCount == 1 && resource->AssignedStreamingDataCount == 0)
 	}
 
 	// The StreamingData still load, each from its unpadded data block
@@ -5174,7 +5214,7 @@ void ImporterTestSuite::TestStreamingDataNone()
 
 		const HResource loadedHandle = GetResources().Load(resourcePath, ResourceLoadOptions(false));
 		const TShared<UnitTestStreamableResource> loadedResource = loadedHandle != nullptr ? B3DRTTICast<UnitTestStreamableResource>(loadedHandle.GetShared()) : nullptr;
-		B3D_TEST_ASSERT(loadedResource != nullptr && loadedResource->AssignedStreamingDataCount == 0)
+		B3D_TEST_ASSERT(loadedResource != nullptr && loadedResource->LoadStreamingDataCallCount == 1 && loadedResource->AssignedStreamingDataCount == 0)
 	};
 
 	// Saved without its StreamingData, which no warning reports
@@ -5332,6 +5372,393 @@ void ImporterTestSuite::TestStreamingDataTwoResources()
 
 	fnTestLoad("first", firstParts);
 	fnTestLoad("second", secondParts);
+}
+
+void ImporterTestSuite::TestStreamingDataLoadOperation()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-streaming-data-load-operation-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const Path resourcePackagePath = Path::Combine(folder, String("resource") + Package::kPackageExtension);
+	const Path streamingDataPackagePath = Path::Combine(folder, String("streaming-data") + Package::kPackageExtension);
+	const Path dependantPackagePath = Path::Combine(folder, String("dependant") + Package::kPackageExtension);
+	const Path resourcePath(resourcePackagePath.ToString() + "/resource");
+	const Path dependantPath(dependantPackagePath.ToString() + "/dependant");
+
+	UUID resourceId;
+	const auto fnUnload = [&]()
+	{
+		// A thread that finished a load may hold its handles for a moment after the load is reported
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+		while(GetResources().IsLoaded(resourceId) && std::chrono::steady_clock::now() < deadline)
+		{
+			ResourceListenerManager::Instance().Update();
+			GetResources().UnloadAllUnused();
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+
+		B3D_TEST_ASSERT(!GetResources().IsLoaded(resourceId))
+	};
+
+	ScopeGuard cleanup([&]()
+	{
+		UnitTestStreamableResource::sOnLoadStreamingData = nullptr;
+		fnUnload();
+		GetPackageManager().UnloadPackage(dependantPackagePath);
+		GetPackageManager().UnloadPackage(resourcePackagePath);
+		GetPackageManager().UnloadPackage(streamingDataPackagePath);
+	});
+
+	PackageManager& packageManager = GetPackageManager();
+	const TShared<MemoryDataStream> part = CreateStreamingDataTestBytes(300 * 1024, 1);
+	{
+		const HResource resource = UnitTestStreamableResource::Create({ part });
+		resourceId = resource.GetId();
+
+		const TShared<Package> resourcePackage = Package::Create("resource");
+		resourcePackage->AddResource(Path("resource"), resource);
+
+		const TShared<Package> streamingDataPackage = Package::Create("streaming-data");
+		StreamingData::AddToPackages(*resourcePackage, resourceId, resource->AsInterface<IStreamable>()->CreateStreamingData({}), *streamingDataPackage, Path::kBlank);
+
+		B3D_TEST_ASSERT(packageManager.SavePackage(resourcePackage, resourcePackagePath, PackageManagerSavePackageOptions()) != nullptr)
+		B3D_TEST_ASSERT(packageManager.SavePackage(streamingDataPackage, streamingDataPackagePath, PackageManagerSavePackageOptions()) != nullptr)
+
+		const HResource dependant = UnitTestStreamableResource::Create({ CreateStreamingDataTestBytes(8, 1) });
+		B3DRTTICast<UnitTestStreamableResource>(dependant.GetShared())->Dependency = resource;
+		B3D_TEST_ASSERT(GetResources().SaveAsSinglePackage(dependant, folder, "dependant"))
+	}
+
+	fnUnload();
+
+	// While the operation is open, neither the resource nor the one that depends on it is loaded, and both of its packages stay locked
+	{
+		TAsyncOp<Result> heldOperation;
+		SignalEvent loadStarted;
+		UnitTestStreamableResource::sOnLoadStreamingData = [&](const UUID& id)
+		{
+			if(id == resourceId)
+			{
+				loadStarted.Signal();
+				return heldOperation;
+			}
+
+			TAsyncOp<Result> completedOperation;
+			completedOperation.CompleteOperation(Result::Success());
+			return completedOperation;
+		};
+
+		const HResource dependant = GetResources().Load(dependantPath, ResourceLoadOptions(true, true));
+		B3D_TEST_ASSERT(loadStarted.WaitFor(std::chrono::seconds(10)))
+
+		const HResource resource = GetResources().GetOrCreateResourceHandle(resourceId);
+		std::this_thread::sleep_for(std::chrono::milliseconds(50));
+		B3D_TEST_ASSERT(!dependant.IsLoaded(false) && !resource.IsLoaded(false))
+
+		for(const Path& packagePath : { resourcePackagePath, streamingDataPackagePath })
+		{
+			TUnique<PackageWriteLock> writeLock;
+			B3D_TEST_ASSERT(packageManager.AcquireWriteLock(packagePath, AcquirePackageWriteLockOptions(false, false), writeLock) == AcquirePackageLockResult::NotAcquiredReadLockHeld)
+		}
+
+		heldOperation.CompleteOperation(Result::Success());
+		dependant.BlockUntilLoaded(false);
+		UnitTestStreamableResource::sOnLoadStreamingData = nullptr;
+
+		B3D_TEST_ASSERT(dependant.IsLoaded(false) && resource.IsLoaded(false))
+		for(const Path& packagePath : { resourcePackagePath, streamingDataPackagePath })
+		{
+			TUnique<PackageWriteLock> writeLock;
+			B3D_TEST_ASSERT(packageManager.AcquireWriteLock(packagePath, AcquirePackageWriteLockOptions(), writeLock) == AcquirePackageLockResult::Acquired)
+		}
+	}
+
+	fnUnload();
+
+	// Loads the resource, and checks it holds its part
+	const auto fnTestLoad = [&]()
+	{
+		const HResource resource = GetResources().Load(resourcePath, ResourceLoadOptions(false, false));
+		const TShared<UnitTestStreamableResource> loadedResource = resource != nullptr ? B3DRTTICast<UnitTestStreamableResource>(resource.GetShared()) : nullptr;
+		B3D_TEST_ASSERT(loadedResource != nullptr && loadedResource->Parts.size() == 1 && loadedResource->Parts[0] != nullptr)
+		if(loadedResource == nullptr || loadedResource->Parts.size() != 1 || loadedResource->Parts[0] == nullptr)
+			return;
+
+		const TShared<MemoryDataStream>& loadedPart = loadedResource->Parts[0];
+		B3D_TEST_ASSERT(loadedPart->Size() == part->Size() && memcmp(loadedPart->Data(), part->Data(), part->Size()) == 0)
+	};
+
+	// If the operation fails, so does the load, and the handle holds no resource. Loading again works, and the handle gets the resource.
+	{
+		UnitTestStreamableResource::sOnLoadStreamingData = [](const UUID&)
+		{
+			TAsyncOp<Result> failedOperation;
+			failedOperation.CompleteOperation(Result::Fail("Test failure."));
+			return failedOperation;
+		};
+
+		HResource resource;
+		{
+			LoggingScope logScope(*this);
+			logScope.ExpectError("Its bulk data failed to load: Test failure.");
+
+			resource = GetResources().Load(resourcePath, ResourceLoadOptions(false, false));
+		}
+
+		UnitTestStreamableResource::sOnLoadStreamingData = nullptr;
+
+		B3D_TEST_ASSERT(resource != nullptr && !resource.IsLoaded(false))
+		B3D_TEST_ASSERT(!GetResources().IsLoaded(resourceId))
+
+		fnTestLoad();
+		B3D_TEST_ASSERT(resource.IsLoaded(false))
+	}
+
+	fnUnload();
+
+	// So does a load whose StreamingData can't be read, because their file ends too early
+	{
+		const auto fnWriteStreamingDataPackageFile = [&streamingDataPackagePath](const Vector<u8>& bytes, size_t byteCount)
+		{
+			const TShared<DataStream> stream = FileSystem::CreateAndOpenFile(streamingDataPackagePath);
+			stream->Write(bytes.data(), byteCount);
+			stream->Close();
+		};
+
+		const Vector<u8> fileBytes = ReadFileBytes(streamingDataPackagePath);
+		fnWriteStreamingDataPackageFile(fileBytes, fileBytes.size() / 2);
+		{
+			LoggingScope logScope(*this);
+			logScope.ExpectError("Cannot read streaming data");
+			logScope.ExpectError("Its bulk data failed to load");
+
+			const HResource resource = GetResources().Load(resourcePath, ResourceLoadOptions(false, false));
+			B3D_TEST_ASSERT(resource != nullptr && !resource.IsLoaded(false))
+		}
+
+		fnWriteStreamingDataPackageFile(fileBytes, fileBytes.size());
+		fnTestLoad();
+	}
+}
+
+void ImporterTestSuite::TestStreamingDataLoadDuringSaves()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-streaming-data-load-during-saves-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	struct State
+	{
+		UUID ResourceId;
+		Path ResourcePackagePath;
+		Path StreamingDataPackagePath; /**< Same as ResourcePackagePath if one package holds both. */
+		std::atomic<bool> IsSaveFinished { false };
+		std::atomic<u32> FinishedThreadCount { 0 };
+		std::atomic<u32> FailedSaveCount { 0 };
+		std::atomic<u32> LoadCount { 0 };
+		std::atomic<u32> InvalidLoadCount { 0 };
+	};
+
+	// Saves a version of the resource whose parts are all filled with @p value. Returns true if the save succeeded.
+	const auto fnTrySave = [](const State& state, u8 value)
+	{
+		Vector<TShared<MemoryDataStream>> parts;
+		for(u32 byteCount : { 16, 300 * 1024, 5000 })
+		{
+			parts.push_back(B3DMakeShared<MemoryDataStream>(byteCount));
+			memset(parts.back()->Data(), value, byteCount);
+		}
+
+		const TShared<UnitTestStreamableResource> resource = UnitTestStreamableResource::CreateShared(parts);
+		resource->SetId(state.ResourceId);
+
+		const bool isSharedPackage = state.ResourcePackagePath == state.StreamingDataPackagePath;
+		const TShared<Package> resourcePackage = Package::Create("resource");
+		const TShared<Package> streamingDataPackage = isSharedPackage ? resourcePackage : Package::Create("streaming-data");
+		resourcePackage->AddResource(Path("resource"), resource);
+		StreamingData::AddToPackages(*resourcePackage, state.ResourceId, resource->CreateStreamingData(StreamingData::CreatePackageEntryList(state.ResourceId)),
+			*streamingDataPackage, Path("StreamingData"));
+
+		Vector<PackageSaveRequest> requests;
+		requests.push_back(PackageSaveRequest(resourcePackage, state.ResourcePackagePath, PackageManagerSavePackageOptions()));
+		if(!isSharedPackage)
+			requests.push_back(PackageSaveRequest(streamingDataPackage, state.StreamingDataPackagePath, PackageManagerSavePackageOptions()));
+
+		return GetPackageManager().SavePackages(requests).size() == requests.size();
+	};
+
+	// Loads the resource on two threads while a third saves it. Returns false if a thread hung.
+	const auto fnTestLoads = [&](const Path& resourcePackagePath, const Path& streamingDataPackagePath)
+	{
+		const TShared<State> state = B3DMakeShared<State>();
+		state->ResourceId = UUIDGenerator::GenerateRandom();
+		state->ResourcePackagePath = resourcePackagePath;
+		state->StreamingDataPackagePath = streamingDataPackagePath;
+		B3D_TEST_ASSERT(fnTrySave(*state, 0))
+
+		Vector<std::thread> threads;
+		threads.emplace_back([state, fnTrySave]()
+		{
+			for(u32 version = 1; version <= 30; ++version)
+			{
+				if(!fnTrySave(*state, (u8)version))
+					state->FailedSaveCount.fetch_add(1);
+			}
+
+			state->IsSaveFinished.store(true);
+			state->FinishedThreadCount.fetch_add(1);
+		});
+
+		for(bool isAsynchronous : { false, true })
+		{
+			threads.emplace_back([state, isAsynchronous]()
+			{
+				while(!state->IsSaveFinished.load())
+				{
+					// Releasing the last handle unloads the resource, so most iterations load it again
+					const HResource handle = GetResources().Load(state->ResourceId, ResourceLoadOptions(isAsynchronous, false, false));
+					handle.BlockUntilLoaded(false);
+
+					const TShared<UnitTestStreamableResource> resource = handle != nullptr ? B3DRTTICast<UnitTestStreamableResource>(handle.GetShared()) : nullptr;
+					bool isValid = resource != nullptr && resource->Parts.size() == 3 && resource->Parts[0] != nullptr;
+					for(u32 partIndex = 0; isValid && partIndex < 3; ++partIndex)
+					{
+						const TShared<MemoryDataStream>& part = resource->Parts[partIndex];
+						const u8 expectedValue = resource->Parts[0]->Data()[0];
+						isValid = part != nullptr && std::all_of(part->Data(), part->Data() + part->Size(), [expectedValue](u8 value) { return value == expectedValue; });
+					}
+
+					state->LoadCount.fetch_add(1);
+					if(!isValid)
+						state->InvalidLoadCount.fetch_add(1);
+				}
+
+				state->FinishedThreadCount.fetch_add(1);
+			});
+		}
+
+		// ResourceListenerManager holds a handle to each loaded resource until its next update
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+		while(state->FinishedThreadCount.load() != threads.size() && std::chrono::steady_clock::now() < deadline)
+		{
+			ResourceListenerManager::Instance().Update();
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+
+		const bool allFinished = JoinThreadsUnlessHung(threads, state->FinishedThreadCount);
+		B3D_TEST_ASSERT(allFinished)
+		if(!allFinished)
+			return false;
+
+		B3D_TEST_ASSERT(state->FailedSaveCount.load() == 0)
+		B3D_TEST_ASSERT(state->LoadCount.load() > 0 && state->InvalidLoadCount.load() == 0)
+
+		ResourceListenerManager::Instance().Update();
+		GetResources().UnloadAllUnused();
+		GetPackageManager().UnloadPackage(resourcePackagePath);
+		GetPackageManager().UnloadPackage(streamingDataPackagePath);
+		return true;
+	};
+
+	const Path sharedPackagePath = Path::Combine(folder, String("shared") + Package::kPackageExtension);
+	const Path resourcePackagePath = Path::Combine(folder, String("resource") + Package::kPackageExtension);
+	const Path streamingDataPackagePath = Path::Combine(folder, String("streaming-data") + Package::kPackageExtension);
+	if(fnTestLoads(sharedPackagePath, sharedPackagePath))
+		fnTestLoads(resourcePackagePath, streamingDataPackagePath);
+}
+
+void ImporterTestSuite::TestStreamingDataReadSourceBytes()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-streaming-data-read-source-bytes-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const Path firstPath = Path::Combine(folder, Path("first.bin"));
+	const Path secondPath = Path::Combine(folder, Path("second.bin"));
+	const Path missingPath = Path::Combine(folder, Path("missing.bin"));
+
+	// Creates a file whose bytes don't repeat at a fixed distance, so that a read from a wrong offset is noticed. Returns the bytes.
+	const auto fnCreateFile = [](const Path& path, u32 byteCount, u32 seed)
+	{
+		Vector<u8> bytes(byteCount);
+		for(u32 byteIndex = 0; byteIndex < byteCount; ++byteIndex)
+			bytes[byteIndex] = (u8)((byteIndex * 2654435761u + seed) >> 24);
+
+		const TShared<DataStream> stream = FileSystem::CreateAndOpenFile(path);
+		stream->Write(bytes.data(), bytes.size());
+		stream->Close();
+		return bytes;
+	};
+
+	constexpr u32 kFirstByteCount = 2 * 1024 * 1024 + 123;
+	constexpr u32 kSecondByteCount = 5000;
+	const Vector<u8> firstBytes = fnCreateFile(firstPath, kFirstByteCount, 1);
+	const Vector<u8> secondBytes = fnCreateFile(secondPath, kSecondByteCount, 2);
+
+	const auto fnCreateSource = [](const Path& path, u64 offset, u32 byteCount)
+	{
+		return StreamingDataSource(StreamingDataPackageEntry(UUIDGenerator::GenerateRandom(), nullptr, UUID::kEmpty), StreamingDataLocation(path, offset, byteCount));
+	};
+
+	const auto fnCheckBytes = [&](const StreamingDataSource& source, const TShared<MemoryDataStream>& bytes)
+	{
+		const StreamingDataLocation& location = source.Location;
+		const Vector<u8>& fileBytes = location.FilePath == firstPath ? firstBytes : secondBytes;
+		B3D_TEST_ASSERT(bytes != nullptr && bytes->Size() == location.ByteCount)
+		if(bytes != nullptr && bytes->Size() == location.ByteCount && location.ByteCount != 0)
+			B3D_TEST_ASSERT(memcmp(bytes->Data(), fileBytes.data() + location.Offset, location.ByteCount) == 0)
+	};
+
+	// Ranges below and above 256 KiB, from both files in turn, one of them empty, one at an unaligned offset, and one that ends with its file
+	{
+		const Vector<StreamingDataSource> sources =
+		{
+			fnCreateSource(firstPath, 512, 100),
+			fnCreateSource(secondPath, 1024, 2000),
+			fnCreateSource(firstPath, 4096, 300 * 1024),
+			fnCreateSource(secondPath, 0, 0),
+			fnCreateSource(firstPath, 13, 777),
+			fnCreateSource(firstPath, 1024 * 1024, kFirstByteCount - 1024 * 1024)
+		};
+
+		const Vector<TShared<MemoryDataStream>> sourceBytes = StreamingData::TryReadSourceBytes(sources);
+		B3D_TEST_ASSERT(sourceBytes.size() == sources.size())
+		for(u32 sourceIndex = 0; sourceIndex < (u32)sourceBytes.size() && sourceIndex < (u32)sources.size(); ++sourceIndex)
+			fnCheckBytes(sources[sourceIndex], sourceBytes[sourceIndex]);
+
+		B3D_TEST_ASSERT(StreamingData::TryReadSourceBytes({}).empty())
+	}
+
+	// Ranges that can't be read in full don't affect the others
+	{
+		const Vector<StreamingDataSource> sources =
+		{
+			fnCreateSource(firstPath, kFirstByteCount - 10, 20),
+			fnCreateSource(firstPath, 512, 100),
+			fnCreateSource(firstPath, kFirstByteCount + 4096, 16),
+			fnCreateSource(missingPath, 0, 32),
+			fnCreateSource(secondPath, 0, kSecondByteCount)
+		};
+
+		LoggingScope logScope(*this);
+		logScope.ExpectWarning("File doesn't exist");
+		logScope.ExpectError("Read 10 of its 20 bytes");
+		logScope.ExpectError("Read 0 of its 16 bytes");
+		logScope.ExpectError("Read 0 of its 32 bytes");
+
+		const Vector<TShared<MemoryDataStream>> sourceBytes = StreamingData::TryReadSourceBytes(sources);
+		B3D_TEST_ASSERT(sourceBytes.size() == sources.size())
+		if(sourceBytes.size() == sources.size())
+		{
+			B3D_TEST_ASSERT(sourceBytes[0] == nullptr && sourceBytes[2] == nullptr && sourceBytes[3] == nullptr)
+			fnCheckBytes(sources[1], sourceBytes[1]);
+			fnCheckBytes(sources[4], sourceBytes[4]);
+		}
+	}
+
+	// No file stays open
+	B3D_TEST_ASSERT(CanOpenForWriting(firstPath) && CanOpenForWriting(secondPath))
 }
 
 void ImporterTestSuite::TestStreamingDataAddToPackagesRejects()
@@ -5624,18 +6051,31 @@ void ImporterTestSuite::TestTextureStreamingDataCubemapCpuCached()
 	GetResources().UnloadAllUnused();
 
 	// TextureRTTI doesn't serialize the usage, so the loaded texture keeps no CPU copy, but the GPU has every face
-	const HResource loadedHandle = GetResources().Load(resourcePath, ResourceLoadOptions(false));
-	const TShared<Texture> loadedTexture = loadedHandle != nullptr ? B3DRTTICast<Texture>(loadedHandle.GetShared()) : nullptr;
-	B3D_TEST_ASSERT(loadedTexture != nullptr)
-	if(loadedTexture == nullptr)
-		return;
+	for(bool isAsynchronous : { false, true })
+	{
+		HResource loadedHandle = GetResources().Load(resourcePath, ResourceLoadOptions(isAsynchronous));
+		loadedHandle.BlockUntilLoaded();
 
-	B3D_TEST_ASSERT(loadedTexture->GetProperties().GetFaceCount() == 6)
-	CheckTextureHoldsPixels(*this, *loadedTexture, writtenPixels);
+		const TShared<Texture> loadedTexture = loadedHandle != nullptr ? B3DRTTICast<Texture>(loadedHandle.GetShared()) : nullptr;
+		B3D_TEST_ASSERT(loadedTexture != nullptr)
+		if(loadedTexture == nullptr)
+			return;
+
+		B3D_TEST_ASSERT(loadedTexture->GetProperties().GetFaceCount() == 6)
+		CheckTextureHoldsPixels(*this, *loadedTexture, writtenPixels);
+
+		loadedHandle = nullptr;
+		ResourceListenerManager::Instance().Update();
+		GetResources().UnloadAllUnused();
+	}
 }
 
 void ImporterTestSuite::TestTextureStreamingDataConvertsFormat()
 {
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-texture-streaming-data-converts-format-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
 	const HTexture texture = Texture::Create(TextureCreateInformation::Create2D(PF_BGRA8, 4, 4, TextureUsageFlag::Default | TextureUsageFlag::CPUCached));
 
 	// RGBA8 bytes, different for each pixel and spanning the whole byte range
@@ -5654,7 +6094,27 @@ void ImporterTestSuite::TestTextureStreamingDataConvertsFormat()
 	const TShared<TextureStreamingData> streamingData = TextureStreamingData::CreateShared(metaData, bytes);
 	streamingData->SetId(UUIDGenerator::GenerateRandom());
 
-	texture->AssignStreamingData(*streamingData);
+	const TShared<Package> package = Package::Create("texture");
+	package->AddResource(Path("texture"), texture);
+	StreamingData::AddToPackages(*package, texture.GetId(), { streamingData }, *package, Path::kBlank);
+	B3D_TEST_ASSERT(SavePackageToFile(*package, Path::Combine(folder, String("texture") + Package::kPackageExtension), SavePackageOptions()))
+
+	const TOptional<StreamingDataLocation> location = package->TryGetStreamingDataLocation(streamingData->GetId());
+	B3D_TEST_ASSERT(location.has_value())
+	if(!location.has_value())
+		return;
+
+	// Loads the StreamingData into @p destination, from @p sourceLocation. Returns true if that succeeded.
+	const auto fnTryLoad = [&](const HTexture& destination, const StreamingDataLocation& sourceLocation)
+	{
+		const Vector<StreamingDataSource> sources = { StreamingDataSource(StreamingDataPackageEntry(streamingData->GetId(), metaData, UUID::kEmpty), sourceLocation) };
+		const TAsyncOp<Result> loadOperation = destination->LoadStreamingData(sources, StreamingDataLoadFlag::Blocking);
+		loadOperation.BlockUntilComplete(false);
+
+		return loadOperation.GetReturnValue().IsSuccessful();
+	};
+
+	B3D_TEST_ASSERT(fnTryLoad(texture, *location))
 
 	// The CPU copy holds the pixels in BGRA8: blue, green, red and alpha bytes
 	const TShared<PixelData> cachedPixels = texture->GetProperties().AllocBuffer(0, 0);
@@ -5666,13 +6126,30 @@ void ImporterTestSuite::TestTextureStreamingDataConvertsFormat()
 		B3D_TEST_ASSERT(bgraPixel[0] == rgbaPixel[2] && bgraPixel[1] == rgbaPixel[1] && bgraPixel[2] == rgbaPixel[0] && bgraPixel[3] == rgbaPixel[3])
 	}
 
-	// StreamingData of another size than the levels it holds is rejected
-	const TShared<TextureStreamingData> shortStreamingData = TextureStreamingData::CreateShared(metaData, B3DMakeShared<MemoryDataStream>(8));
-	shortStreamingData->SetId(streamingData->GetId());
+	CheckTextureHoldsPixels(*this, *texture, { cachedPixels });
 
-	LoggingScope logScope(*this);
-	logScope.ExpectError("bytes instead of");
-	texture->AssignStreamingData(*shortStreamingData);
+	// A texture in the format of the StreamingData gets the same bytes, in its CPU copy and on the GPU
+	const HTexture sameFormatTexture = Texture::Create(TextureCreateInformation::Create2D(PF_RGBA8, 4, 4, TextureUsageFlag::Default | TextureUsageFlag::CPUCached));
+	B3D_TEST_ASSERT(fnTryLoad(sameFormatTexture, *location))
+
+	const TShared<PixelData> sameFormatPixels = sameFormatTexture->GetProperties().AllocBuffer(0, 0);
+	sameFormatTexture->ReadCachedData(*sameFormatPixels, 0, 0);
+	B3D_TEST_ASSERT(sameFormatPixels->GetSize() == bytes->Size() && memcmp(sameFormatPixels->GetData(), bytes->Data(), bytes->Size()) == 0)
+	CheckTextureHoldsPixels(*this, *sameFormatTexture, { sameFormatPixels });
+
+	// StreamingData of another size than the levels it holds is skipped, which doesn't fail the load
+	{
+		LoggingScope logScope(*this);
+		logScope.ExpectError("bytes instead of");
+		B3D_TEST_ASSERT(fnTryLoad(texture, StreamingDataLocation(location->FilePath, location->Offset, 8)))
+	}
+
+	// One that can't be read fails it
+	{
+		LoggingScope logScope(*this);
+		logScope.ExpectError("Cannot read streaming data");
+		B3D_TEST_ASSERT(!fnTryLoad(texture, StreamingDataLocation(location->FilePath, location->Offset + 1024 * 1024, location->ByteCount)))
+	}
 }
 
 void ImporterTestSuite::TestTextureStreamingDataKeepsIds()
@@ -6622,6 +7099,13 @@ void ImporterTestSuite::TestResourceLoadNoDoubleDeserialization()
 		B3D_TEST_ASSERT(resourceDeserializations[resAId] == 1)
 		B3D_TEST_ASSERT(resourceDeserializations[depId] == 1)
 
+		{
+			const TShared<UnitTestStreamableResource> loadedA = B3DRTTICast<UnitTestStreamableResource>(h4.GetShared());
+			const TShared<UnitTestStreamableResource> loadedDependency = loadedA != nullptr ? B3DRTTICast<UnitTestStreamableResource>(loadedA->Dependency.GetShared()) : nullptr;
+			B3D_TEST_ASSERT(loadedA != nullptr && loadedA->LoadStreamingDataCallCount == 1)
+			B3D_TEST_ASSERT(loadedDependency != nullptr && loadedDependency->LoadStreamingDataCallCount == 1)
+		}
+
 		// The synchronous load returns after both handles are marked loaded, which raises the event once each
 		{
 			Lock lock(eventMutex);
@@ -6631,14 +7115,14 @@ void ImporterTestSuite::TestResourceLoadNoDoubleDeserialization()
 
 		for(const UUID& sdId : resAStreamingIds)
 		{
-			B3D_TEST_ASSERT(streamingDeserializations[sdId] == 1)
+			B3D_TEST_ASSERT(streamingDeserializations[sdId] == 0)
 			B3D_TEST_ASSERT(!GetResources().IsLoaded(sdId))
 			B3D_TEST_ASSERT(loadedEventIds.find(sdId) == loadedEventIds.end())
 			B3D_TEST_ASSERT(destroyedEventIds.find(sdId) == destroyedEventIds.end())
 		}
 		for(const UUID& sdId : depStreamingIds)
 		{
-			B3D_TEST_ASSERT(streamingDeserializations[sdId] == 1)
+			B3D_TEST_ASSERT(streamingDeserializations[sdId] == 0)
 			B3D_TEST_ASSERT(!GetResources().IsLoaded(sdId))
 			B3D_TEST_ASSERT(loadedEventIds.find(sdId) == loadedEventIds.end())
 			B3D_TEST_ASSERT(destroyedEventIds.find(sdId) == destroyedEventIds.end())
@@ -6703,7 +7187,7 @@ void ImporterTestSuite::TestResourceLoadNoDoubleDeserialization()
 		B3D_TEST_ASSERT(resourceDeserializations[resAId] == 1)
 		B3D_TEST_ASSERT(resourceDeserializations[depId] == 1)
 		for(const UUID& sdId : resAStreamingIds)
-			B3D_TEST_ASSERT(streamingDeserializations[sdId] == 1)
+			B3D_TEST_ASSERT(streamingDeserializations[sdId] == 0)
 
 		hNoDeps = nullptr;
 		hWithDeps = nullptr;
@@ -6743,7 +7227,7 @@ void ImporterTestSuite::TestResourceLoadNoDoubleDeserialization()
 		B3D_TEST_ASSERT(resourceDeserializations[resAId] == 1)
 		B3D_TEST_ASSERT(resourceDeserializations[depId] == 1)
 		for(const UUID& sdId : resAStreamingIds)
-			B3D_TEST_ASSERT(streamingDeserializations[sdId] == 1)
+			B3D_TEST_ASSERT(streamingDeserializations[sdId] == 0)
 
 		hNoDeps = nullptr;
 		hWithDeps = nullptr;
@@ -6794,7 +7278,7 @@ void ImporterTestSuite::TestResourceLoadNoDoubleDeserialization()
 		B3D_TEST_ASSERT(resourceDeserializations[resBId] == 1)
 		B3D_TEST_ASSERT(resourceDeserializations[depId] == 1)
 		for(const UUID& sdId : depStreamingIds)
-			B3D_TEST_ASSERT(streamingDeserializations[sdId] == 1)
+			B3D_TEST_ASSERT(streamingDeserializations[sdId] == 0)
 
 		hA = nullptr;
 		hB = nullptr;
@@ -7150,6 +7634,96 @@ void ImporterTestSuite::TestResourceLoadCircularDependency()
 		fnCheckDeserializedOnce();
 		fnUnload(hA, hB);
 	}
+}
+
+void ImporterTestSuite::TestResourceLoadProgress()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-resource-load-progress-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const Path resourcePackagePath = Path::Combine(folder, String("resource") + Package::kPackageExtension);
+	const Path dependencyPackagePath = Path::Combine(folder, String("dependency") + Package::kPackageExtension);
+	ScopeGuard cleanup([&]()
+	{
+		UnitTestStreamableResource::sOnLoadStreamingData = nullptr;
+		ResourceListenerManager::Instance().Update();
+		GetResources().UnloadAllUnused();
+		GetResources().UnloadAllUnused();
+		GetPackageManager().UnloadPackage(resourcePackagePath);
+		GetPackageManager().UnloadPackage(dependencyPackagePath);
+	});
+
+	UUID resourceId;
+	UUID dependencyId;
+	{
+		const HResource dependency = UnitTestStreamableResource::Create({ CreateStreamingDataTestBytes(100 * 1024, 1) });
+		const HResource resource = UnitTestStreamableResource::Create({ CreateStreamingDataTestBytes(200 * 1024, 2), CreateStreamingDataTestBytes(100 * 1024, 3) });
+		B3DRTTICast<UnitTestStreamableResource>(resource.GetShared())->Dependency = dependency;
+		resourceId = resource.GetId();
+		dependencyId = dependency.GetId();
+
+		B3D_TEST_ASSERT(GetResources().SaveAsSinglePackage(dependency, folder, "dependency"))
+		B3D_TEST_ASSERT(GetResources().SaveAsSinglePackage(resource, folder, "resource"))
+	}
+
+	// The resource keeps its dependency loaded
+	GetResources().UnloadAllUnused();
+	GetResources().UnloadAllUnused();
+
+	// Returns the number of bytes a load of the package's resource reads. The package holds that resource and its StreamingData, and nothing else.
+	const auto fnGetLoadByteCount = [this](const Path& packagePath)
+	{
+		u64 byteCount = 0;
+
+		TUnique<PackageReadLock> readLock;
+		B3D_TEST_ASSERT(GetPackageManager().AcquireReadLock(packagePath, AcquirePackageReadLockOptions(), readLock) == AcquirePackageLockResult::Acquired)
+		if(readLock != nullptr)
+		{
+			for(const UUID& id : readLock->GetPackage()->CreateResourceIdList())
+				byteCount += readLock->GetPackage()->GetResourceSizeInDataStream(id);
+		}
+
+		return byteCount;
+	};
+
+	const u64 resourceByteCount = fnGetLoadByteCount(resourcePackagePath);
+	const u64 dependencyByteCount = fnGetLoadByteCount(dependencyPackagePath);
+	B3D_TEST_ASSERT(resourceByteCount > 300 * 1024 && dependencyByteCount > 100 * 1024)
+
+	TAsyncOp<Result> heldOperation;
+	SignalEvent dependencyLoadStarted;
+	UnitTestStreamableResource::sOnLoadStreamingData = [&](const UUID& id)
+	{
+		if(id == dependencyId)
+		{
+			dependencyLoadStarted.Signal();
+			return heldOperation;
+		}
+
+		TAsyncOp<Result> completedOperation;
+		completedOperation.CompleteOperation(Result::Success());
+		return completedOperation;
+	};
+
+	const HResource resource = GetResources().Load(resourceId, ResourceLoadOptions(true, true));
+	const HResource dependency = GetResources().GetOrCreateResourceHandle(dependencyId);
+	B3D_TEST_ASSERT(dependencyLoadStarted.WaitFor(std::chrono::seconds(10)))
+
+	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+	while(!GetResources().IsLoaded(resourceId, false) && std::chrono::steady_clock::now() < deadline)
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+
+	// The resource itself is loaded, but its dependency isn't
+	const float expectedProgress = (float)((double)resourceByteCount / (double)(resourceByteCount + dependencyByteCount));
+	B3D_TEST_ASSERT(GetResources().IsLoaded(resourceId, false) && !resource.IsLoaded(false))
+	B3D_TEST_ASSERT(std::abs(GetResources().GetLoadProgress(resource) - expectedProgress) < 0.0001f)
+	B3D_TEST_ASSERT(GetResources().GetLoadProgress(dependency) == 0.0f)
+
+	heldOperation.CompleteOperation(Result::Success());
+	resource.BlockUntilLoaded(false);
+
+	B3D_TEST_ASSERT(GetResources().GetLoadProgress(resource) == 1.0f && GetResources().GetLoadProgress(dependency) == 1.0f)
 }
 
 void ImporterTestSuite::TestResourceHandleWeakRefAfterStrongUnload()

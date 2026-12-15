@@ -10,6 +10,8 @@
 
 namespace b3d
 {
+	enum class StreamingDataLoadFlag;
+	using StreamingDataLoadFlags = Flags<StreamingDataLoadFlag>;
 	struct PackageReadLock;
 }
 
@@ -82,7 +84,7 @@ namespace b3d
 		/** Kinds of in-progress loads. A resource has at most one of each kind in progress, shared by every Load() that needs it. */
 		enum class InProgressLoadType
 		{
-			Resource, /**< Deserializes the resource and loads its StreamingData. Waits only for the resource loads of its StreamingData. */
+			Resource, /**< Deserializes the resource and loads its bulk data from its StreamingData. Waits for no other load. */
 			Dependencies /**< Waits for the resource loads of the resource and of every resource it depends on, at every level. */
 		};
 
@@ -97,15 +99,14 @@ namespace b3d
 			UUID ResourceId;
 			HResource ResourceHandle;
 
-			TUnique<PackageReadLock> PackageReadLock; /**< Resource loads only. */
-			TShared<Resource> DeserializedResource; /**< Resource loads only. Set once deserialized, until associated with ResourceHandle. */
-			Vector<HResource> StreamingDataResourceHandles; /**< Resource loads only. Released once assigned to the resource. */
+			TUnique<PackageReadLock> PackageReadLock; /**< Resource loads only. Lock on the package that holds the resource. */
+			Vector<SubresourceReadLock> SubresourceReadLocks; /**< Resource loads only. Locks on the packages that hold the resource's StreamingData. */
 			Vector<HResource> DependencyResourceHandles; /**< Dependencies loads only. Each resource it depends on, at any level, added when the walk reaches it. */
 
-			u32 RemainingWaitCount = 0; /**< Resource loads it waits for, plus 1 for its own deserialization or walk. */
+			u32 RemainingWaitCount = 0; /**< Dependencies loads only. Resource loads it waits for, plus 1 for its own walk. */
 			u32 InternalReferenceCount = 0; /**< Internal references to add to the resource when this load finishes. */
 			u8 ReportLoaded : 1; /**< Resource loads only. A Load() without dependencies needs the resource, so this reports it loaded once deserialized. */
-			u8 Finished : 1; /**< Set once TryFinalizeResourceLoad() or TryFinalizeDependenciesLoad() starts finishing this load. */
+			u8 Finished : 1; /**< Dependencies loads only. Set once TryFinalizeDependenciesLoad() starts finishing this load. */
 			SignalEvent LoadingEvent; /**< Signaled once the load is finished. */
 		};
 
@@ -317,14 +318,14 @@ namespace b3d
 				:TotalSize(totalSize), Progress(progress)
 			{ }
 
-			u64 TotalSize; /**< Total size of the resource, in bytes. Excludes dependencies (only self size). */
+			u64 TotalSize; /**< Total size of the resource and its StreamingData, in bytes. Excludes dependencies. */
 			float Progress; /**< Current loading progress, in range [0, 1]. */
 		};
 
 		/**
 		 * Calculates the load progress of the provided resource and appends the progress information to the @p loadProgressMap.
-		 * Then calls this method recursively for any in-progress dependency loads. If the resource is already fully loaded, or
-		 * not being loaded at all the LoadProgress structure will not contain a valid size value.
+		 * Then calls this method recursively for any in-progress dependency loads. The size is 0 if no registered package holds
+		 * the resource.
 		 */
 		void GetLoadProgressRecursive(const HResource& resource, UnorderedMap<UUID, LoadProgress>& loadProgressMap);
 
@@ -338,9 +339,8 @@ namespace b3d
 
 		/**
 		 * Starts the resource load of @p resourceId from the package locked by @p packageReadLock: deserializes the resource and loads its
-		 * StreamingData of its entry's data version (see PackageManager::AcquireSubresourceReadLocks()). If the resource load is in progress,
-		 * joins it instead, and if the resource is loaded, starts nothing. Unlike Load(), never loads the resource's dependencies, and returns
-		 * the resource load to wait for instead of a handle.
+		 * bulk data (see TryLoadStreamingData()). If the resource load is in progress, joins it instead, and if the resource is loaded, starts
+		 * nothing. Unlike Load(), never loads the resource's dependencies, and returns the resource load to wait for instead of a handle.
 		 *
 		 * If @p waitingLoad isn't null and the resource load is in progress, @p waitingLoad waits for it. Returns the resource load, or null
 		 * if the resource is loaded or the package doesn't contain it.
@@ -362,7 +362,7 @@ namespace b3d
 		/**
 		 * Notifies the handle of the loaded resource that its load is complete, unless that was already done, so ResourceHandle::IsLoaded()
 		 * and ResourceHandle::BlockUntilLoaded() see it. Returns the handle for the caller to raise OnResourceLoaded with once it releases
-		 * mLoadedResourceMutex, or null if this call didn't notify it or the resource is StreamingData. Caller must hold mLoadedResourceMutex.
+		 * mLoadedResourceMutex, or null if this call didn't notify it. Caller must hold mLoadedResourceMutex.
 		 */
 		HResource NotifyLoadCompleteAndGetEventHandle(LoadedResourceInformation& loadedResourceInformation);
 
@@ -373,11 +373,27 @@ namespace b3d
 		void WaitForDestroy(Lock& lock, const UUID& resourceId);
 
 		/**
-		 * Finishes @p resourceLoad once it no longer waits for its own deserialization or any StreamingData: gives the resource its
-		 * StreamingData, registers it as loaded, notifies its handle if a Load() without dependencies needs it, tells the loads waiting for
-		 * it, and signals its LoadingEvent.
+		 * Loads the bulk data of @p resource if it implements IStreamable, and blocks until it is loaded (see IStreamable::LoadStreamingData()).
+		 * Finds the StreamingData of its entry's data version in registered packages, and locks those packages for @p resourceLoad.
+		 *
+		 * @param	resourceLoad	Resource load that deserialized the resource, and that holds the lock on its package.
+		 * @param	resource		Deserialized resource.
+		 * @param	metaData		Package entry of the resource.
+		 * @param	flags			Options to pass to the resource.
+		 * @return					False if the resource can't be used because its bulk data failed to load, which is logged. A resource whose
+		 *							StreamingData are missing can be used, and only logs an error.
 		 */
-		void TryFinalizeResourceLoad(const TShared<InProgressLoadInformation>& resourceLoad);
+		bool TryLoadStreamingData(InProgressLoadInformation& resourceLoad, Resource& resource, const PackageResourceMetaData& metaData,
+			StreamingDataLoadFlags flags);
+
+		/**
+		 * Finishes @p resourceLoad: registers the resource as loaded, notifies its handle if a Load() without dependencies needs it, releases
+		 * the package locks, tells the loads waiting for it, and signals its LoadingEvent. Called once for each resource load.
+		 *
+		 * @param	resourceLoad	Resource load to finish.
+		 * @param	resource		Loaded resource, or null if the load failed.
+		 */
+		void FinalizeResourceLoad(const TShared<InProgressLoadInformation>& resourceLoad, TShared<Resource> resource);
 
 		/**
 		 * Finishes @p dependenciesLoad once it has started every resource load and all of them have finished: records that the resource is
@@ -414,7 +430,7 @@ namespace b3d
 		UnorderedMap<UUID, TUnique<LoadedResourceInformation>> mLoadedResourceInformation;
 		UnorderedMap<UUID, TShared<InProgressLoadInformation>> mInProgressResourceLoads; /**< Resource loads, by resource ID. */
 		UnorderedMap<UUID, TShared<InProgressLoadInformation>> mInProgressDependencyLoads; /**< Dependencies loads, by resource ID. */
-		UnorderedMap<UUID, TInlineArray<TShared<InProgressLoadInformation>, 4>> mDependantResourceLoads; /**< Loads waiting for each resource load. */
+		UnorderedMap<UUID, TInlineArray<TShared<InProgressLoadInformation>, 4>> mDependantResourceLoads; /**< Dependencies loads waiting for each resource load. */
 		UnorderedSet<UUID> mInProgressDestroys;
 	};
 

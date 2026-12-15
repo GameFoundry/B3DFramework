@@ -113,7 +113,7 @@ namespace b3d
 	/**
 	 * Linux file stream using pread() for synchronous reads and the shared io_uring for asynchronous reads.
 	 * Either Async or Unbuffered enables the ring. If the ring is unavailable, reads complete synchronously.
-	 * Unbuffered streams use O_DIRECT on both paths.
+	 * Unbuffered streams use O_DIRECT on both paths, unless the file system doesn't support it (see Open()).
 	 *
 	 * The stream itself owns no ring/reaper - those live in the process-shared manager. The stream's per-instance state
 	 * tracks only outstanding-read counting so Close() can drain in-flight reads before the fd is released.
@@ -128,7 +128,10 @@ namespace b3d
 		LinuxFileDataStream(const Path& filePath, FileAccessFlags access = FileAccessFlag::Read);
 		~LinuxFileDataStream() override;
 
-		/** Opens the file stream and (if Async or Unbuffered was requested) checks the shared LinuxFileIOManager is running. */
+		/**
+		 * Opens the file stream and (if Async or Unbuffered was requested) checks the shared LinuxFileIOManager is running. If the file
+		 * doesn't support unbuffered reads, logs a warning and opens the stream as Async instead.
+		 */
 		bool Open() override;
 		size_t Read(void* outData, size_t byteCount) const override;
 		TAsyncOp<TShared<MemoryDataStream>> ReadAsync(u64 offset, size_t byteCount, TOptional<DataRange> userSuppliedMemory = TOptional<DataRange>()) override;
@@ -143,6 +146,14 @@ namespace b3d
 
 	private:
 		bool LockDescriptor(int fileDescriptor) const override;
+
+		/**
+		 * Sets the open descriptor to bypass the OS file cache, and the alignment its reads need from then on. Returns false, and leaves the
+		 * descriptor reading through the cache, if the file or its file system doesn't support that.
+		 *
+		 * @param	blockSize	Block size the file system reports for the file, in bytes.
+		 */
+		bool TryEnableDirectReads(size_t blockSize);
 
 		/** Reads directly from the file at the requested offset without moving the stream cursor. */
 		bool ReadDirect(FileReadRequest& request) const;

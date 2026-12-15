@@ -1,6 +1,8 @@
 //************************************* B3D Framework - Copyright 2026 Marko Pintera *************************************//
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "Resources/B3DStreamingData.h"
+#include "FileSystem/B3DDataStream.h"
+#include "FileSystem/B3DFileSystem.h"
 #include "Resources/B3DPackage.h"
 #include "Resources/B3DPackageManager.h"
 #include "RTTI/B3DStreamingDataRTTI.h"
@@ -9,6 +11,10 @@ using namespace b3d;
 
 StreamingDataPackageEntry::StreamingDataPackageEntry(const UUID& id, TShared<const StreamingMetaData> metaData, const UUID& parentDataVersion)
 	: Id(id), MetaData(std::move(metaData)), ParentDataVersion(parentDataVersion)
+{ }
+
+StreamingDataSource::StreamingDataSource(StreamingDataPackageEntry packageEntry, StreamingDataLocation location)
+	: PackageEntry(std::move(packageEntry)), Location(std::move(location))
 { }
 
 StreamingData::StreamingData()
@@ -86,6 +92,49 @@ Vector<StreamingDataPackageEntry> StreamingData::CreatePackageEntryList(const UU
 		TShared<const StreamingMetaData> streamingMetaData = B3DRTTICast<StreamingMetaData>(subresourceMetaData->ResourceMetaData);
 		if(streamingMetaData != nullptr)
 			output.push_back(StreamingDataPackageEntry(subresourceId, std::move(streamingMetaData), subresourceMetaData->ParentDataVersion));
+	}
+
+	return output;
+}
+
+Vector<TShared<MemoryDataStream>> StreamingData::TryReadSourceBytes(TArrayView<const StreamingDataSource> sources)
+{
+	// Start all reads before waiting for any. Sources in the same file share its stream, and destroying the streams closes the files.
+	UnorderedMap<Path, TShared<DataStream>> streamsByPath;
+	Vector<TAsyncOp<TShared<MemoryDataStream>>> readOperations;
+	for(const StreamingDataSource& source : sources)
+	{
+		const StreamingDataLocation& location = source.Location;
+
+		const auto [found, isFirstInFile] = streamsByPath.try_emplace(location.FilePath);
+		if(isFirstInFile)
+			found->second = FileSystem::OpenFile(location.FilePath, FileAccessFlag::Read | FileAccessFlag::Async | FileAccessFlag::Unbuffered);
+
+		TAsyncOp<TShared<MemoryDataStream>> readOperation;
+		if(const TShared<DataStream>& stream = found->second)
+			readOperation = stream->ReadAsync(location.Offset, location.ByteCount);
+		else
+			readOperation.CompleteOperation(nullptr);
+
+		readOperations.push_back(std::move(readOperation));
+	}
+
+	Vector<TShared<MemoryDataStream>> output;
+	for(u64 sourceIndex = 0; sourceIndex < sources.Size(); ++sourceIndex)
+	{
+		const TAsyncOp<TShared<MemoryDataStream>>& readOperation = readOperations[sourceIndex];
+		readOperation.BlockUntilComplete(false);
+
+		const StreamingDataLocation& location = sources[sourceIndex].Location;
+		TShared<MemoryDataStream> bytes = readOperation.GetReturnValue();
+		if(bytes == nullptr || bytes->Size() != location.ByteCount)
+		{
+			B3D_LOG(Error, LogResources, "Cannot read streaming data {0}. Read {1} of its {2} bytes, at offset {3} of file '{4}'.",
+				sources[sourceIndex].PackageEntry.Id, bytes != nullptr ? bytes->Size() : 0, location.ByteCount, location.Offset, location.FilePath);
+			bytes = nullptr;
+		}
+
+		output.push_back(std::move(bytes));
 	}
 
 	return output;

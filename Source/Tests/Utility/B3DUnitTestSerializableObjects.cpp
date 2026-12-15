@@ -171,29 +171,44 @@ namespace b3d
 		return output;
 	}
 
-	void UnitTestStreamableResource::AssignStreamingData(const StreamingData& data)
+	TAsyncOp<Result> UnitTestStreamableResource::LoadStreamingData(TArrayView<const StreamingDataSource> sources, StreamingDataLoadFlags flags)
 	{
-		const TShared<StreamingMetaData> metaData = data.GetStreamingMetaData();
-		const UnitTestStreamingMetaData* const testMetaData = metaData != nullptr ? metaData->As<UnitTestStreamingMetaData>() : nullptr;
-		if(!B3D_ENSURE(testMetaData != nullptr))
-			return;
+		LoadStreamingDataCallCount++;
+		LoadFlags = flags;
 
-		if(Parts.size() < PartCount)
+		if(!sources.IsEmpty() && Parts.size() < PartCount)
 			Parts.resize(PartCount);
 
-		if(!B3D_ENSURE(testMetaData->PartIndex < (u32)Parts.size()))
-			return;
+		bool areAllSourcesRead = true;
+		const Vector<TShared<MemoryDataStream>> sourceBytes = StreamingData::TryReadSourceBytes(sources);
+		for(u64 sourceIndex = 0; sourceIndex < sources.Size(); ++sourceIndex)
+		{
+			const TShared<const StreamingMetaData>& metaData = sources[sourceIndex].PackageEntry.MetaData;
+			const UnitTestStreamingMetaData* const testMetaData = metaData != nullptr ? metaData->As<UnitTestStreamingMetaData>() : nullptr;
+			if(!B3D_ENSURE(testMetaData != nullptr && testMetaData->PartIndex < (u32)Parts.size()))
+				continue;
 
-		const TShared<MemoryDataStream>& bytes = data.GetData();
-		const TShared<MemoryDataStream> part = B3DMakeShared<MemoryDataStream>(bytes->Size());
-		memcpy(part->Data(), bytes->Data(), bytes->Size());
+			if(sourceBytes[sourceIndex] == nullptr)
+			{
+				areAllSourcesRead = false;
+				continue;
+			}
 
-		Parts[testMetaData->PartIndex] = part;
-		AssignedStreamingDataCount++;
+			Parts[testMetaData->PartIndex] = sourceBytes[sourceIndex];
+			AssignedStreamingDataCount++;
+		}
+
+		if(sOnLoadStreamingData)
+			return sOnLoadStreamingData(GetId());
+
+		TAsyncOp<Result> loadOperation;
+		loadOperation.CompleteOperation(areAllSourcesRead ? Result::Success() : Result::Fail("Not all parts could be read."));
+		return loadOperation;
 	}
 
 	Function<void(const UUID&)> UnitTestStreamingData::sOnDeserialize;
 	Function<void(const UUID&)> UnitTestStreamableResource::sOnDeserialize;
+	Function<TAsyncOp<Result>(const UUID&)> UnitTestStreamableResource::sOnLoadStreamingData;
 
 	RTTIType* UnitTestStreamableResource::GetRttiStatic()
 	{

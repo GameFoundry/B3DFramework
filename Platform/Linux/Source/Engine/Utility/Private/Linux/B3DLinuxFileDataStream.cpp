@@ -380,69 +380,74 @@ bool LinuxFileDataStream::LockDescriptor(int fileDescriptor) const
 
 bool LinuxFileDataStream::Open()
 {
-	const bool unbuffered = mAccess.IsSet(FileAccessFlag::Unbuffered);
-	if(!OpenDescriptor(unbuffered ? O_DIRECT : 0))
+	if(!OpenDescriptor())
 		return false;
 
 	mClosed = false;
 
-	// Query size and both direct I/O alignments together when the kernel supports it.
-	bool haveAlignment = false;
-#if defined(STATX_DIOALIGN)
-	if(unbuffered)
+	struct stat information{};
+	if(::fstat(mFd, &information) != 0)
 	{
-		unsigned int mask = STATX_SIZE | STATX_DIOALIGN;
-#if defined(STATX_DIO_READ_ALIGN)
-		mask |= STATX_DIO_READ_ALIGN;
-#endif
-		struct statx information{};
-		if(::statx(mFd, "", AT_EMPTY_PATH, mask, &information) == 0 && (information.stx_mask & STATX_SIZE) && (information.stx_mask & STATX_DIOALIGN))
-		{
-			// A reported zero means the file doesn't support direct I/O.
-			mSize = (size_t)information.stx_size;
-			mSectorSize = information.stx_dio_offset_align;
-			mBufferAlignment = information.stx_dio_mem_align;
-#if defined(STATX_DIO_READ_ALIGN)
-			if((information.stx_mask & STATX_DIO_READ_ALIGN) && information.stx_dio_read_offset_align != 0)
-				mSectorSize = information.stx_dio_read_offset_align;
-#endif
-			haveAlignment = true;
-		}
-	}
-#endif
-
-	if(!haveAlignment)
-	{
-		struct stat information{};
-		if(::fstat(mFd, &information) != 0)
-		{
-			B3D_LOG(Error, LogFileSystem, "Failed to query file '{0}' (error {1}).", mPath, String(strerror(errno)));
-			Close();
-			return false;
-		}
-
-		mSize = (size_t)information.st_size;
-
-		// Older kernels and some filesystems don't report alignment. Keep O_DIRECT and use a conservative
-		// alignment of at least one filesystem block and at least 4 KiB.
-		if(unbuffered)
-			mSectorSize = mBufferAlignment = std::max<size_t>(4096, information.st_blksize);
-	}
-
-	if(!mSectorSize || !mBufferAlignment || !Bitwise::IsPow2(mSectorSize) || !Bitwise::IsPow2(mBufferAlignment) || mSectorSize > FileReadRequest::kMaxScratchSize || kReadChunkBytes % mBufferAlignment != 0)
-	{
-		B3D_LOG(Error, LogFileSystem, "Unsupported unbuffered read alignment for file '{0}' (sector size {1}, buffer alignment {2}).", mPath, mSectorSize, mBufferAlignment);
+		B3D_LOG(Error, LogFileSystem, "Failed to query file '{0}' (error {1}).", mPath, String(strerror(errno)));
 		Close();
 		return false;
 	}
 
-	if(!unbuffered && !mAccess.IsSet(FileAccessFlag::Async))
+	mSize = (size_t)information.st_size;
+
+	if(mAccess.IsSet(FileAccessFlag::Unbuffered) && !TryEnableDirectReads(information.st_blksize))
+	{
+		B3D_LOG(Warning, LogFileSystem, "File '{0}' doesn't support unbuffered reads. Reading it through the OS file cache instead.", mPath);
+
+		mAccess.Unset(FileAccessFlag::Unbuffered);
+		mAccess.Set(FileAccessFlag::Async);
+	}
+
+	if(!mAccess.IsSetAny(FileAccessFlag::Unbuffered | FileAccessFlag::Async))
 		return true;
 
 	mAsyncReady = Module<LinuxFileIOManager>::IsStarted() && LinuxFileIOManager::Instance().IsRunning();
 	if(!mAsyncReady)
 		B3D_LOG(Warning, LogFileSystem, "Async backend not available for file '{0}'. Falling back to synchronous reads.", mPath);
 
+	return true;
+}
+
+bool LinuxFileDataStream::TryEnableDirectReads(size_t blockSize)
+{
+	// Older kernels and some filesystems don't report alignment. Use a conservative alignment of at least one filesystem block and at
+	// least 4 KiB.
+	size_t sectorSize = std::max<size_t>(4096, blockSize);
+	size_t bufferAlignment = sectorSize;
+
+#if defined(STATX_DIOALIGN)
+	unsigned int mask = STATX_DIOALIGN;
+#if defined(STATX_DIO_READ_ALIGN)
+	mask |= STATX_DIO_READ_ALIGN;
+#endif
+	struct statx information{};
+	if(::statx(mFd, "", AT_EMPTY_PATH, mask, &information) == 0 && (information.stx_mask & STATX_DIOALIGN))
+	{
+		// A reported zero means the file doesn't support direct I/O.
+		sectorSize = information.stx_dio_offset_align;
+		bufferAlignment = information.stx_dio_mem_align;
+#if defined(STATX_DIO_READ_ALIGN)
+		if((information.stx_mask & STATX_DIO_READ_ALIGN) && information.stx_dio_read_offset_align != 0)
+			sectorSize = information.stx_dio_read_offset_align;
+#endif
+	}
+#endif
+
+	if(!sectorSize || !bufferAlignment || !Bitwise::IsPow2(sectorSize) || !Bitwise::IsPow2(bufferAlignment) || sectorSize > FileReadRequest::kMaxScratchSize || kReadChunkBytes % bufferAlignment != 0)
+		return false;
+
+	// Fails on file systems without direct I/O, same as opening the file with O_DIRECT would
+	const int statusFlags = ::fcntl(mFd, F_GETFL);
+	if(statusFlags < 0 || ::fcntl(mFd, F_SETFL, statusFlags | O_DIRECT) != 0)
+		return false;
+
+	mSectorSize = sectorSize;
+	mBufferAlignment = bufferAlignment;
 	return true;
 }
 

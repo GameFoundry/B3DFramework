@@ -223,8 +223,7 @@ TShared<Resources::InProgressLoadInformation> Resources::StartResourceLoad(TUniq
 		return nullptr;
 	}
 
-	// Disable async load if not supported. StreamingData follow the resource, so a resource that loads synchronously completes before
-	// this returns.
+	// Disable async load if not supported
 	bool asyncLoad = flags.IsSet(LoadStartFlag::Asynchronous);
 	RTTIType* const rttiType = IReflectable::GetRTTITypeFromTypeId(metaData->TypeId);
 	if(asyncLoad && rttiType != nullptr)
@@ -277,7 +276,6 @@ TShared<Resources::InProgressLoadInformation> Resources::StartResourceLoad(TUniq
 			resourceLoad->PackageReadLock = std::move(packageReadLock);
 			resourceLoad->ReportLoaded = flags.IsSet(LoadStartFlag::ReportLoaded);
 			resourceLoad->InternalReferenceCount = flags.IsSet(LoadStartFlag::KeepInternalReference) ? 1 : 0;
-			resourceLoad->RemainingWaitCount = 1; // Until deserialized
 
 			mInProgressResourceLoads[resourceId] = resourceLoad;
 
@@ -298,67 +296,24 @@ TShared<Resources::InProgressLoadInformation> Resources::StartResourceLoad(TUniq
 		return nullptr;
 	}
 
-	// Its own count, released once deserialized, keeps this from finishing before every StreamingData resource load is started
-	if(metaData->Flags.IsSet(PackageResourceFlag::HasStreamingData))
+	const StreamingDataLoadFlags streamingDataLoadFlags = asyncLoad ? StreamingDataLoadFlag::None : StreamingDataLoadFlag::Blocking;
+	auto fnLoad = [this, resourceLoad, package, metaData, streamingDataLoadFlags]()
 	{
-		LoadStartFlags streamingDataStartFlags(LoadStartFlag::ReportLoaded);
-		if(asyncLoad)
-			streamingDataStartFlags.Set(LoadStartFlag::Asynchronous);
+		TShared<Resource> resource = package->DeserializeResource(resourceLoad->ResourceId);
+		if(resource != nullptr && !TryLoadStreamingData(*resourceLoad, *resource, *metaData, streamingDataLoadFlags))
+			resource = nullptr;
 
-		Vector<HResource> streamingDataHandles;
-		for(SubresourceReadLock& subresourceReadLock : GetPackageManager().AcquireSubresourceReadLocks(*resourceLoad->PackageReadLock, resourceId, "Load resource"))
-		{
-			if(B3DRTTICast<StreamingMetaData>(subresourceReadLock.MetaData->ResourceMetaData) == nullptr)
-				continue;
-
-			const UUID& streamingDataId = subresourceReadLock.MetaData->Id;
-			B3D_ASSERT(streamingDataId != resourceId);
-
-			// Its load keeps the lock until it is deserialized
-			streamingDataHandles.push_back(GetOrCreateResourceHandle(streamingDataId));
-			StartResourceLoad(std::move(subresourceReadLock.PackageReadLock), streamingDataId, streamingDataStartFlags, resourceLoad);
-		}
-
-		if(streamingDataHandles.empty())
-		{
-			u32 otherDataVersionCount = 0;
-			for(const StreamingDataPackageEntry& entry : StreamingData::CreatePackageEntryList(resourceId))
-			{
-				if(entry.ParentDataVersion != metaData->DataVersion)
-					otherDataVersionCount++;
-			}
-
-			B3D_LOG(Error, LogResources, "Resource '{0}' ({1}) in package '{2}' loads without its bulk data. Registered packages hold none of its streaming "
-				"data of its data version, and {3} of other versions.", metaData->Path, resourceId, package->GetPackageName(), otherDataVersionCount);
-		}
-
-		Lock lock(mLoadedResourceMutex);
-		resourceLoad->StreamingDataResourceHandles = std::move(streamingDataHandles);
-	}
-
-	auto fnDeserialize = [this, resourceLoad, package, resourceId]()
-	{
-		TShared<Resource> deserializedResource = package->DeserializeResource(resourceId);
-
-		{
-			Lock lock(mLoadedResourceMutex);
-			resourceLoad->DeserializedResource = std::move(deserializedResource);
-
-			if(B3D_ENSURE(resourceLoad->RemainingWaitCount > 0))
-				resourceLoad->RemainingWaitCount--;
-		}
-
-		TryFinalizeResourceLoad(resourceLoad);
+		FinalizeResourceLoad(resourceLoad, std::move(resource));
 	};
 
 	if(asyncLoad)
 	{
 		const String resourceFileName = metaData->Path.GetFilename();
-		GetApplication().GetTaskScheduler().Post(SchedulerTask(fnDeserialize, "Load resource", SchedulerTaskFlag::None, resourceFileName));
+		GetApplication().GetTaskScheduler().Post(SchedulerTask(fnLoad, "Load resource", SchedulerTaskFlag::None, resourceFileName));
 	}
 	else
 	{
-		fnDeserialize();
+		fnLoad();
 	}
 
 	return resourceLoad;
@@ -501,11 +456,7 @@ HResource Resources::NotifyLoadCompleteAndGetEventHandle(LoadedResourceInformati
 
 	handle.NotifyLoadComplete();
 
-	// StreamingData raise no events, so ResourceListenerManager doesn't keep handles to them
-	if(!handle.IsLoaded(false) || handle.GetShared()->IsDerivedFrom(StreamingData::GetRttiStatic()))
-		return HResource();
-
-	return handle;
+	return handle.IsLoaded(false) ? handle : HResource();
 }
 
 void Resources::WaitForDestroy(Lock& lock, const UUID& resourceId)
@@ -528,81 +479,86 @@ void Resources::WaitForDestroy(Lock& lock, const UUID& resourceId)
 	});
 }
 
-void Resources::TryFinalizeResourceLoad(const TShared<InProgressLoadInformation>& resourceLoad)
+bool Resources::TryLoadStreamingData(InProgressLoadInformation& resourceLoad, Resource& resource, const PackageResourceMetaData& metaData,
+	StreamingDataLoadFlags flags)
+{
+	IStreamable* const streamable = resource.AsInterface<IStreamable>();
+	if(streamable == nullptr)
+		return true;
+
+	const UUID& resourceId = resourceLoad.ResourceId;
+
+	Vector<StreamingDataSource> sources;
+	if(metaData.Flags.IsSet(PackageResourceFlag::HasStreamingData))
+	{
+		resourceLoad.SubresourceReadLocks = GetPackageManager().AcquireSubresourceReadLocks(*resourceLoad.PackageReadLock, resourceId, "Load resource");
+		for(const SubresourceReadLock& subresourceReadLock : resourceLoad.SubresourceReadLocks)
+		{
+			const PackageResourceMetaData& subresourceMetaData = *subresourceReadLock.MetaData;
+			const TShared<const StreamingMetaData> streamingMetaData = B3DRTTICast<StreamingMetaData>(subresourceMetaData.ResourceMetaData);
+			if(streamingMetaData == nullptr)
+				continue;
+
+			const Package& subresourcePackage = *subresourceReadLock.PackageReadLock->GetPackage();
+			const TOptional<StreamingDataLocation> location = subresourcePackage.TryGetStreamingDataLocation(subresourceMetaData.Id);
+			if(!location.has_value())
+			{
+				B3D_LOG(Error, LogResources, "Resource '{0}' ({1}) is missing part of its data. Package '{2}' doesn't store where the bytes of its streaming data {3} are.",
+					metaData.Path, resourceId, subresourcePackage.GetPackageName(), subresourceMetaData.Id);
+				continue;
+			}
+
+			sources.push_back(StreamingDataSource(StreamingDataPackageEntry(subresourceMetaData.Id, streamingMetaData, subresourceMetaData.ParentDataVersion), *location));
+		}
+
+		if(sources.empty())
+		{
+			u32 otherDataVersionCount = 0;
+			for(const StreamingDataPackageEntry& entry : StreamingData::CreatePackageEntryList(resourceId))
+			{
+				if(entry.ParentDataVersion != metaData.DataVersion)
+					otherDataVersionCount++;
+			}
+
+			B3D_LOG(Error, LogResources, "Resource '{0}' ({1}) in package '{2}' loads without its bulk data. Registered packages hold no streaming data of its "
+				"data version that can be read, and {3} of other versions.", metaData.Path, resourceId, resourceLoad.PackageReadLock->GetPackage()->GetPackageName(), otherDataVersionCount);
+		}
+	}
+
+	const TAsyncOp<Result> loadOperation = streamable->LoadStreamingData(sources, flags);
+	loadOperation.BlockUntilComplete(false);
+
+	const Result loadResult = loadOperation.GetReturnValue();
+	if(!loadResult.IsSuccessful())
+	{
+		B3D_LOG(Error, LogResources, "Cannot load resource '{0}' ({1}). Its bulk data failed to load: {2}", metaData.Path, resourceId, loadResult.GetFullErrorMessage());
+		return false;
+	}
+
+	return true;
+}
+
+void Resources::FinalizeResourceLoad(const TShared<InProgressLoadInformation>& resourceLoad, TShared<Resource> resource)
 {
 	B3D_ASSERT(resourceLoad->Type == InProgressLoadType::Resource);
 	const UUID& resourceId = resourceLoad->ResourceId;
 
-	HResource resourceHandle;
-	TShared<Resource> deserializedResource;
-	Vector<HResource> streamingDataHandles;
-	TUnique<PackageReadLock> packageReadLock;
-	{
-		Lock lock(mLoadedResourceMutex);
-
-		const bool isReadyToFinalizeLoad = resourceLoad->RemainingWaitCount == 0 && !resourceLoad->Finished;
-		if(!isReadyToFinalizeLoad)
-			return;
-
-		// Mark the load as finished so we don't finalize twice
-		resourceLoad->Finished = true;
-
-		resourceHandle = std::move(resourceLoad->ResourceHandle);
-		deserializedResource = std::move(resourceLoad->DeserializedResource);
-		streamingDataHandles = std::move(resourceLoad->StreamingDataResourceHandles);
-		packageReadLock = std::move(resourceLoad->PackageReadLock);
-	}
-
 	const bool isMainThread = GetApplication().GetMainThreadId() == B3D_CURRENT_THREAD_ID;
 
-	// Assign StreamingData outside mLoadedResourceMutex before exposing the resource
-	if(deserializedResource != nullptr && !streamingDataHandles.empty())
-	{
-		IStreamable* const streamable = deserializedResource->AsInterface<IStreamable>();
-		if(streamable == nullptr)
-			B3D_LOG(Error, LogResources, "Cannot give resource '{0}' ({1}) its streaming data. Its package entry says it has some, but it doesn't implement IStreamable.", deserializedResource->GetName(), deserializedResource->GetId());
-		else
-		{
-			for(const HResource& streamingDataHandle : streamingDataHandles)
-			{
-				const UUID& streamingDataId = streamingDataHandle.GetId();
-
-				TShared<StreamingData> streamingData;
-				if(streamingDataHandle.IsLoaded(false))
-				{
-					const TShared<Resource> loadedResource = streamingDataHandle.GetShared();
-					streamingData = B3DRTTICast<StreamingData>(loadedResource);
-					if(loadedResource != nullptr && streamingData == nullptr)
-						B3D_LOG(Warning, LogResources, "Cannot load streaming data {0}. The resource with that ID isn't StreamingData.", streamingDataId);
-				}
-
-				if(streamingData == nullptr)
-				{
-					B3D_LOG(Error, LogResources, "Resource '{0}' ({1}) is missing part of its data. Its streaming data {2} couldn't be loaded.", deserializedResource->GetName(), deserializedResource->GetId(), streamingDataId);
-					continue;
-				}
-
-				streamable->AssignStreamingData(*streamingData);
-			}
-		}
-	}
-
-	// Release StreamingData handles before publishing the parent resource so they are unloaded as soon as loading completes
-	streamingDataHandles.clear();
-
+	HResource resourceHandle = std::move(resourceLoad->ResourceHandle);
 	HResource loadedEventHandle;
 	TInlineArray<TShared<InProgressLoadInformation>, 4> dependantLoads;
 	{
 		Lock lock(mLoadedResourceMutex);
 
-		resourceHandle.AssociateResourceWithHandle(deserializedResource, resourceId);
-		if(deserializedResource != nullptr)
-			deserializedResource->SetHandle(resourceHandle.GetWeak());
+		resourceHandle.AssociateResourceWithHandle(resource, resourceId);
+		if(resource != nullptr)
+			resource->SetHandle(resourceHandle.GetWeak());
 
 		if(const auto found = mInProgressResourceLoads.find(resourceId); B3D_ENSURE(found != mInProgressResourceLoads.end() && found->second == resourceLoad))
 			mInProgressResourceLoads.erase(found);
 
-		if(deserializedResource != nullptr)
+		if(resource != nullptr)
 		{
 			B3D_ENSURE(mLoadedResourceInformation.find(resourceId) == mLoadedResourceInformation.end());
 
@@ -623,7 +579,7 @@ void Resources::TryFinalizeResourceLoad(const TShared<InProgressLoadInformation>
 		}
 		else
 		{
-			// The deserialization failed. Notifying the handle lets BlockUntilLoaded() return, after which IsLoaded() returns false.
+			// The load failed. Notifying the handle lets BlockUntilLoaded() return, after which IsLoaded() returns false.
 			resourceHandle.NotifyLoadComplete();
 		}
 
@@ -641,8 +597,9 @@ void Resources::TryFinalizeResourceLoad(const TShared<InProgressLoadInformation>
 		}
 	}
 
-	// Release the package read lock only after the resource is published in mLoadedResourceInformation so package file change notifications reach it
-	packageReadLock = nullptr;
+	// Release the package read locks only after the resource is published in mLoadedResourceInformation so package file change notifications reach it
+	resourceLoad->SubresourceReadLocks.clear();
+	resourceLoad->PackageReadLock = nullptr;
 
 	if(loadedEventHandle != nullptr)
 	{
@@ -652,21 +609,16 @@ void Resources::TryFinalizeResourceLoad(const TShared<InProgressLoadInformation>
 			ResourceListenerManager::Instance().NotifyListeners(resourceId);
 	}
 
-	// Release our strong handles before notifying dependants so StreamingData handles drop to zero when the parent releases them
+	// Release our references before the threads waiting for the load continue
 	loadedEventHandle = nullptr;
 	resourceHandle = nullptr;
-	deserializedResource = nullptr;
+	resource = nullptr;
 
 	resourceLoad->LoadingEvent.Signal();
 
-	// Finish the loads waiting for this one whose count reached 0: the resource load of the parent of StreamingData, or dependencies loads
+	// Finish the dependencies loads waiting for this one whose count reached 0
 	for(const auto& dependantLoad : dependantLoads)
-	{
-		if(dependantLoad->Type == InProgressLoadType::Dependencies)
-			TryFinalizeDependenciesLoad(dependantLoad);
-		else
-			TryFinalizeResourceLoad(dependantLoad);
-	}
+		TryFinalizeDependenciesLoad(dependantLoad);
 }
 
 void Resources::TryFinalizeDependenciesLoad(const TShared<InProgressLoadInformation>& dependenciesLoad)
@@ -870,11 +822,9 @@ void Resources::Destroy(ResourceHandleData& handleData)
 			entry->LoadingEvent.Wait();
 	}
 
-	// Notify external systems before we actually destroy it (skip StreamingData, which are transient internal subresources)
+	// Notify external systems before we actually destroy it
 	TShared<Resource> resource = handleData.GetResource();
-	const bool isStreamingData = resource != nullptr && resource->IsDerivedFrom(StreamingData::GetRttiStatic());
-	if(!isStreamingData)
-		OnResourceDestroyed(resourceId);
+	OnResourceDestroyed(resourceId);
 
 	// Must be acquired before locking the loaded resources, as a thread holding a write lock on the package might be waiting on them
 	TUnique<PackageReadLock> packageReadLock;
@@ -1073,9 +1023,11 @@ void Resources::GetLoadProgressRecursive(const HResource& resource, UnorderedMap
 
 	auto fnGetLoadProgress = [](const UUID& resourceId) -> LoadProgress
 	{
+		PackageManager& packageManager = GetPackageManager();
+
 		AcquirePackageReadLockOptions readLockOptions(false, true, "GetLoadProgress");
 		TUnique<PackageReadLock> packageReadLock;
-		const AcquirePackageLockResult lockResult = GetPackageManager().AcquireReadLock(resourceId, readLockOptions, packageReadLock);
+		const AcquirePackageLockResult lockResult = packageManager.AcquireReadLock(resourceId, readLockOptions, packageReadLock);
 		if(lockResult != AcquirePackageLockResult::Acquired || packageReadLock == nullptr)
 			return LoadProgress();
 
@@ -1084,7 +1036,13 @@ void Resources::GetLoadProgressRecursive(const HResource& resource, UnorderedMap
 			return LoadProgress();
 
 		const float progress = package->GetResourceLoadProgress(resourceId);
-		const u64 size = package->GetResourceSizeInDataStream(resourceId);
+
+		u64 size = package->GetResourceSizeInDataStream(resourceId);
+		for(const SubresourceReadLock& subresourceReadLock : packageManager.AcquireSubresourceReadLocks(*packageReadLock, resourceId, "GetLoadProgress"))
+		{
+			if(B3DRTTICast<StreamingMetaData>(subresourceReadLock.MetaData->ResourceMetaData) != nullptr)
+				size += subresourceReadLock.PackageReadLock->GetPackage()->GetResourceSizeInDataStream(subresourceReadLock.MetaData->Id);
+		}
 
 		return LoadProgress(size, progress);
 	};
@@ -1096,12 +1054,7 @@ void Resources::GetLoadProgressRecursive(const HResource& resource, UnorderedMap
 	{
 		Lock lock(mLoadedResourceMutex);
 
-		if(const auto found = mInProgressResourceLoads.find(resourceId); found != mInProgressResourceLoads.end())
-		{
-			for(const auto& streamingData : found->second->StreamingDataResourceHandles)
-				uniqueDependencies[streamingData.GetId()] = streamingData;
-		}
-		else
+		if(mInProgressResourceLoads.find(resourceId) == mInProgressResourceLoads.end())
 		{
 			// Either loaded or not being loaded at all
 			if(const auto foundLoaded = mLoadedResourceInformation.find(resourceId); foundLoaded != mLoadedResourceInformation.end())

@@ -237,15 +237,20 @@ namespace b3d
 		static TShared<UnitTestStreamableResource> CreateShared(Vector<TShared<MemoryDataStream>> parts);
 
 		Vector<TShared<StreamingData>> CreateStreamingData(const Vector<StreamingDataPackageEntry>& previousStreamingData) override;
-		void AssignStreamingData(const StreamingData& data) override;
+		TAsyncOp<Result> LoadStreamingData(TArrayView<const StreamingDataSource> sources, StreamingDataLoadFlags flags) override;
 
 		Vector<TShared<MemoryDataStream>> Parts; /**< Not serialized. Null for parts not assigned since deserialization. */
 		u32 PartCount = 0;
-		u32 AssignedStreamingDataCount = 0;
+		u32 AssignedStreamingDataCount = 0; /**< Number of StreamingData whose bytes LoadStreamingData() read. */
+		u32 LoadStreamingDataCallCount = 0;
+		StreamingDataLoadFlags LoadFlags; /**< Flags of the last LoadStreamingData() call. */
 		HResource Dependency; /**< Optional dependency used by loading tests. */
 
 		/** Optional test hook invoked when an instance is deserialized, with its resource ID. */
 		static Function<void(const UUID&)> sOnDeserialize;
+
+		/** Optional test hook invoked by LoadStreamingData() after it read its sources, with the resource ID. Provides the operation it returns. */
+		static Function<TAsyncOp<Result>(const UUID&)> sOnLoadStreamingData;
 
 	private:
 		explicit UnitTestStreamableResource(Vector<TShared<MemoryDataStream>> parts);

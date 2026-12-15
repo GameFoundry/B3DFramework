@@ -15,6 +15,7 @@ namespace b3d
 	 */
 
 	class PackageResourceUserMetaData;
+	struct StreamingDataLocation;
 
 	/** Flags that can be set per-resource package meta-data. */
 	enum class B3D_SCRIPT_EXPORT() PackageResourceFlag
@@ -241,18 +242,6 @@ namespace b3d
 		StreamingDataLocation = 1, /**< Resource headers store where the bytes of StreamingData are. */
 
 		Latest = StreamingDataLocation /**< Version Package::Save() writes. */
-	};
-
-	/** Where the bytes of a StreamingData are stored. See Package::TryGetStreamingDataLocation(). */
-	struct StreamingDataLocation
-	{
-		StreamingDataLocation(Path filePath, u64 offset, u32 byteCount)
-			: FilePath(std::move(filePath)), Offset(offset), ByteCount(byteCount)
-		{ }
-
-		Path FilePath; /**< Package file. */
-		u64 Offset; /**< Offset of the first byte from the start of the file. */
-		u32 ByteCount; /**< Number of bytes. */
 	};
 
 	/**

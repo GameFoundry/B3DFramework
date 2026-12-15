@@ -102,7 +102,10 @@ namespace b3d
 		void TestPackageTrackedRejectsChanges();
 		/** Verifies the package manager refuses to save a package it tracks, and saves a clone of it. */
 		void TestPackageManagerSaveRejectsTrackedPackage();
-		/** Verifies a streamable resource saved with Resources::SaveAsSinglePackage() stores its StreamingData as subresources, and loads get them back without handles. */
+		/**
+		 * Verifies a streamable resource saved with Resources::SaveAsSinglePackage() stores its StreamingData as subresources, that a load gives
+		 * it their bytes in one call without loading them, and that a StreamingData loaded by its own ID raises the same events as other resources.
+		 */
 		void TestStreamingDataSaveAndLoad();
 		/**
 		 * Verifies StreamingData load from a package saved before data blocks were stored with padding, and that its resource, saved before
@@ -126,6 +129,15 @@ namespace b3d
 		void TestStreamingDataObsolete();
 		/** Verifies two streamable resources in one package each get their own StreamingData. */
 		void TestStreamingDataTwoResources();
+		/**
+		 * Verifies a load finishes only once the operation of IStreamable::LoadStreamingData() completes, keeping the packages locked until then,
+		 * and fails if the operation fails or the bytes can't be read. A failed load can be repeated.
+		 */
+		void TestStreamingDataLoadOperation();
+		/** Verifies loads during saves of a resource and its StreamingData, in one package and in two, all finish and get data of one version. */
+		void TestStreamingDataLoadDuringSaves();
+		/** Verifies StreamingData::TryReadSourceBytes() reads ranges of any size from several files, skips those it can't read, and keeps no file open. */
+		void TestStreamingDataReadSourceBytes();
 		/** Verifies StreamingData::AddToPackages() refuses an empty list and a resource without an entry, and skips StreamingData without meta-data. */
 		void TestStreamingDataAddToPackagesRejects();
 		/** Verifies StreamingData::CreatePackageEntryList() returns the StreamingData of a resource, with their meta-data, and no other subresource. */
@@ -136,7 +148,10 @@ namespace b3d
 		void TestTextureStreamingDataSaveAndLoad();
 		/** Verifies a CPU-cached cube map creates StreamingData from its CPU copy, laid out level after level, for every face. */
 		void TestTextureStreamingDataCubemapCpuCached();
-		/** Verifies assigning StreamingData in another format converts the pixels, and that StreamingData of the wrong size is rejected. */
+		/**
+		 * Verifies loading StreamingData into a texture of another format converts the pixels, and into one of the same format keeps them as they
+		 * are. StreamingData of the wrong size is skipped, and one that can't be read fails the load.
+		 */
 		void TestTextureStreamingDataConvertsFormat();
 		/** Verifies re-saving a loaded texture keeps the IDs of its StreamingData. */
 		void TestTextureStreamingDataKeepsIds();
@@ -169,12 +184,14 @@ namespace b3d
 		void TestPixelUtilityMipTail();
 		/** Verifies a load with dependencies completes when a dependency doesn't exist. */
 		void TestResourceLoadMissingDependency();
-		/** Verifies concurrent or overlapping loads do not deserialize a resource, dependency, or streaming data twice, and sync loads wait for in-progress async loads. */
+		/** Verifies concurrent or overlapping loads do not deserialize a resource or dependency twice, or load its streaming data twice, and sync loads wait for in-progress async loads. */
 		void TestResourceLoadNoDoubleDeserialization();
 		/** Verifies a load with dependencies loads every level, marks the resource loaded only once all of them are, and gives the dependencies no internal references. */
 		void TestResourceLoadAllLevels();
 		/** Verifies loads of resources that reference each other complete, each only once the other is loaded, deserializing each once. */
 		void TestResourceLoadCircularDependency();
+		/** Verifies the progress of a load with dependencies is the share of the bytes that are loaded, including those of StreamingData, and reaches one. */
+		void TestResourceLoadProgress();
 		/** Verifies reloading a resource while an expired weak handle still exists does not corrupt handle refcounts or mHandles entries. */
 		void TestResourceHandleWeakRefAfterStrongUnload();
 		/** Verifies concurrent Destroy and Load for the same resource UUID are serialized without races or returning a destroyed object. */

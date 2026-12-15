@@ -48,7 +48,7 @@ namespace b3d
 
 	protected:
 		/** Opens and locks the file before truncating a write-only stream. The platform sets the file size after opening. */
-		bool OpenDescriptor(int additionalFlags = 0);
+		bool OpenDescriptor();
 
 		/** Enforces the stream's sharing mode before truncation. The default takes a whole-file lock. */
 		virtual bool LockDescriptor(int fileDescriptor) const;

@@ -512,11 +512,13 @@ namespace b3d
 		Vector<TShared<StreamingData>> CreateStreamingData(const Vector<StreamingDataPackageEntry>& previousStreamingData) override;
 
 		/**
-		 * @copydoc IStreamable::AssignStreamingData
+		 * @copydoc IStreamable::LoadStreamingData
 		 *
-		 * Converts the pixels to the texture's format if they are in another one, and writes them as WriteData() does.
+		 * Blocks until the bytes of all sources are read. Converts the pixels to the texture's format if they are in another one, and writes
+		 * them as WriteData() does, which the returned operation doesn't wait for. Skips a source whose meta-data or size doesn't fit the
+		 * texture, with an error. The operation fails only if a source couldn't be read.
 		 */
-		void AssignStreamingData(const StreamingData& data) override;
+		TAsyncOp<Result> LoadStreamingData(TArrayView<const StreamingDataSource> sources, StreamingDataLoadFlags flags) override;
 
 		/** @} */
 

@@ -3,14 +3,27 @@
 #pragma once
 
 #include "B3DPrerequisites.h"
+#include "Threading/B3DAsyncOp.h"
+#include "Utility/B3DResult.h"
 
 namespace b3d
 {
 	struct StreamingDataPackageEntry;
+	struct StreamingDataSource;
 
 	/** @addtogroup Resources
 	 *  @{
 	 */
+
+	/** Options of IStreamable::LoadStreamingData(). */
+	enum class StreamingDataLoadFlag
+	{
+		None = 0,
+		Blocking = 1 << 0 /**< A thread waits for the load, so its work goes ahead of the work of other loads. */
+	};
+
+	using StreamingDataLoadFlags = Flags<StreamingDataLoadFlag>;
+	B3D_FLAGS_OPERATORS(StreamingDataLoadFlag);
 
 	/**
 	 * Implemented by resources that store their bulk data in StreamingData subresources. Serialized with
@@ -44,13 +57,16 @@ namespace b3d
 		virtual Vector<TShared<StreamingData>> CreateStreamingData(const Vector<StreamingDataPackageEntry>& previousStreamingData) = 0;
 
 		/**
-		 * Gives the resource the bulk data in @p data. Called by the resource system once the resource is deserialized and before its load
-		 * completes: once for each of its StreamingData that could be loaded, in any order, never concurrently.
+		 * Loads the resource's bulk data from @p sources: every StreamingData of the resource's data version that registered packages hold.
+		 * Called once by a load, after the resource is deserialized. The files of @p sources don't change until the returned operation completes.
 		 *
-		 * @param	data	One of the resource's StreamingData. Its meta-data says which part of the bulk data it holds (see
-		 *					StreamingData::GetStreamingMetaData()).
+		 * @param	sources	Empty if registered packages hold none, or if the resource was saved with its bulk data inside (see
+		 *					PackageResourceFlag::HasStreamingData). Valid only during the call.
+		 * @param	flags	Options that control the load.
+		 * @return			Operation that completes once the resource holds the data and can be used, or with a failure. The load finishes when
+		 *					it completes, and fails if it failed.
 		 */
-		virtual void AssignStreamingData(const StreamingData& data) = 0;
+		virtual TAsyncOp<Result> LoadStreamingData(TArrayView<const StreamingDataSource> sources, StreamingDataLoadFlags flags) = 0;
 	};
 
 	/** @} */

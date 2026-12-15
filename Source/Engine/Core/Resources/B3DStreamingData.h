@@ -41,6 +41,27 @@ namespace b3d
 		UUID ParentDataVersion; /**< PackageResourceMetaData::DataVersion of the parent's entry that the StreamingData belongs to. */
 	};
 
+	/** Where the bytes of a StreamingData are stored. See Package::TryGetStreamingDataLocation(). */
+	struct StreamingDataLocation
+	{
+		StreamingDataLocation(Path filePath, u64 offset, u32 byteCount)
+			: FilePath(std::move(filePath)), Offset(offset), ByteCount(byteCount)
+		{ }
+
+		Path FilePath; /**< Package file. */
+		u64 Offset; /**< Offset of the first byte from the start of the file. */
+		u32 ByteCount; /**< Number of bytes. */
+	};
+
+	/** One StreamingData of a resource, as a load gives it to the resource. See IStreamable::LoadStreamingData(). */
+	struct B3D_EXPORT StreamingDataSource
+	{
+		StreamingDataSource(StreamingDataPackageEntry packageEntry, StreamingDataLocation location);
+
+		StreamingDataPackageEntry PackageEntry; /**< ID, meta-data and parent data version of the StreamingData. */
+		StreamingDataLocation Location; /**< Where its bytes are. Valid until the operation of LoadStreamingData() completes. */
+	};
+
 	/**
 	 * Base class for resources that hold a block of bulk data of another resource (e.g. pixels for a face/mip of a texture). 
 	 * Each parent resource type has its own subclass. See IStreamable.
@@ -79,6 +100,15 @@ namespace b3d
 		 * @param	resourceId	ID of the resource. It doesn't need to be in a registered package itself.
 		 */
 		static Vector<StreamingDataPackageEntry> CreatePackageEntryList(const UUID& resourceId);
+
+		/**
+		 * Reads the bytes of StreamingData from their package files, and blocks until all are read. The caller must keep the packages locked for
+		 * reading meanwhile. No file stays open.
+		 *
+		 * @param	sources	StreamingData to read.
+		 * @return			The bytes of each of @p sources, in the same order. Null for those that couldn't be read in full, which is logged.
+		 */
+		static Vector<TShared<MemoryDataStream>> TryReadSourceBytes(TArrayView<const StreamingDataSource> sources);
 
 	protected:
 		StreamingData();

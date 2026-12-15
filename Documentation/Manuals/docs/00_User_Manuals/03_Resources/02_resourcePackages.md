@@ -332,11 +332,40 @@ StreamingData::AddToPackages(*package, resource.GetId(), streamingData, *package
 
 @b3d::Resources::SaveAsSinglePackage does all of this for you, storing the @b3d::StreamingData in the same package.
 
-When @b3d::Resources loads a resource whose package entry has the flag, it also loads the resource's @b3d::StreamingData of the entry's data version from registered packages, whether or not dependencies are loaded, and gives them to the resource through @b3d::IStreamable::AssignStreamingData before the load completes. They load like any other resource, but nothing keeps their handles once the resource has taken their data, so they are unloaded and their memory freed. They raise no @b3d::Resources::OnResourceLoaded or @b3d::Resources::OnResourceDestroyed events. If registered packages hold none of them, the resource loads without its bulk data, and an error is logged. Otherwise it gets the ones they hold, and a @b3d::StreamingData that can't be loaded is logged.
+When @b3d::Resources loads a resource whose package entry has the flag, it also finds the resource's @b3d::StreamingData of the entry's data version in registered packages, whether or not dependencies are loaded. It doesn't load them as resources. Instead it calls @b3d::IStreamable::LoadStreamingData with a @b3d::StreamingDataSource for each, which holds its meta-data and where its package file stores its bytes, and the resource reads those bytes from the file. The load finishes once the operation that method returns completes, and the packages stay locked for reading until then. If the operation fails, for example because the bytes can't be read, the load fails too, and the resource's handle remains without a resource.
 
-A resource whose entry doesn't have the flag, such as one saved before the flag existed, holds its bulk data itself, and loads without @b3d::StreamingData.
+If registered packages hold no @b3d::StreamingData of the entry's data version, the resource loads without its bulk data, and an error is logged.
 
-A package stores the bytes of each @b3d::StreamingData uncompressed and aligned in its file, as returned by @b3d::StreamingData::GetAlignment. @b3d::Package::TryGetStreamingDataLocation returns the file, offset and size of those bytes, so they can be read without loading the @b3d::StreamingData. The location is valid while you hold a read lock on the package, and there is none for a @b3d::StreamingData changed or added since the package was last saved:
+A resource whose entry doesn't have the flag holds its bulk data itself. @b3d::IStreamable::LoadStreamingData is then called without any sources.
+
+To implement the method in your own resource, read the bytes with @b3d::StreamingData::TryReadSourceBytes, which blocks until all of them are read:
+
+~~~~~~~~~~~~~{.cpp}
+TAsyncOp<Result> MyResource::LoadStreamingData(TArrayView<const StreamingDataSource> sources, StreamingDataLoadFlags flags)
+{
+	bool areAllSourcesRead = true;
+
+	Vector<TShared<MemoryDataStream>> sourceBytes = StreamingData::TryReadSourceBytes(sources);
+	for (u64 sourceIndex = 0; sourceIndex < sources.Size(); ++sourceIndex)
+	{
+		if (sourceBytes[sourceIndex] == nullptr)
+		{
+			areAllSourcesRead = false;
+			continue;
+		}
+
+		// The meta-data describes which part of the resource the bytes are
+		const MyStreamingMetaData* metaData = sources[sourceIndex].PackageEntry.MetaData->As<MyStreamingMetaData>();
+		AssignPart(metaData->PartIndex, sourceBytes[sourceIndex]);
+	}
+
+	TAsyncOp<Result> loadOperation;
+	loadOperation.CompleteOperation(areAllSourcesRead ? Result::Success() : Result::Fail("Not all parts could be read."));
+	return loadOperation;
+}
+~~~~~~~~~~~~~
+
+A package stores the bytes of each @b3d::StreamingData uncompressed and aligned in its file, as returned by @b3d::StreamingData::GetAlignment. @b3d::Package::TryGetStreamingDataLocation returns the file, offset and size of those bytes, which is how loads find them. The location is valid while you hold a read lock on the package, and there is none for a @b3d::StreamingData changed or added since the package was last saved:
 
 ~~~~~~~~~~~~~{.cpp}
 TUnique<PackageReadLock> readLock;
