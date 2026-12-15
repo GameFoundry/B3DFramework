@@ -368,28 +368,12 @@ bool LinuxFileDataStream::LockDescriptor(int fileDescriptor) const
 	if(!UnixFileDataStream::LockDescriptor(fileDescriptor))
 		return false;
 
-	// A reader without Shared must also exclude shared writers. Lock the entire range for these readers
-	// (zero length includes future growth) and a distinct byte per shared writer so writers can coexist.
-	// These advisory locks can extend past EOF without changing the file and last until the descriptor closes.
+	// Linux flock and OFD locks are independent. Ordinary readers and shared writers need a second lock
+	// to exclude each other while still allowing multiple readers or multiple shared writers.
 	const bool writer = IsWriteable();
 	const bool shared = mAccess.IsSet(FileAccessFlag::Shared);
 	if((!writer && !shared) || (writer && shared))
-	{
-		struct flock range{};
-		range.l_whence = SEEK_SET;
-		range.l_type = writer ? F_WRLCK : F_RDLCK;
-		if(writer)
-		{
-			range.l_start = ((off_t)::getpid() << 32) | fileDescriptor;
-			range.l_len = 1;
-		}
-
-		if(::fcntl(fileDescriptor, F_OFD_SETLK, &range) != 0)
-		{
-			B3D_LOG(Error, LogFileSystem, "Failed to acquire file lock for '{0}' (error {1}).", mPath, String(strerror(errno)));
-			return false;
-		}
-	}
+		return LockSharingRange(fileDescriptor);
 
 	return true;
 }
@@ -397,12 +381,6 @@ bool LinuxFileDataStream::LockDescriptor(int fileDescriptor) const
 bool LinuxFileDataStream::Open()
 {
 	const bool unbuffered = mAccess.IsSet(FileAccessFlag::Unbuffered);
-	if(unbuffered && (!IsReadable() || IsWriteable() || mAccess.IsSet(FileAccessFlag::Shared)))
-	{
-		B3D_LOG(Error, LogFileSystem, "Unbuffered file access requires Read without Write or Shared for file '{0}'.", mPath);
-		return false;
-	}
-
 	if(!OpenDescriptor(unbuffered ? O_DIRECT : 0))
 		return false;
 

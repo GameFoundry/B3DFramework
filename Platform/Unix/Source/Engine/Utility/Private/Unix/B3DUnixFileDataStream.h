@@ -15,10 +15,8 @@ namespace b3d
 	 * Data stream backed by native POSIX file APIs (open/pread/pwrite). Used as the synchronous base class for the
 	 * platform-specific Linux and macOS file streams.
 	 *
-	 * The base class does not provide a native asynchronous ReadAsync() override - it inherits the default synchronous
-	 * implementation from DataStream. Derived classes override ReadAsync() to use a native asynchronous path
-	 * (io_uring on Linux, dispatch_io on macOS) when FileAccessFlag::Async is set; if the async backend fails to
-	 * initialize, the stream remains usable and falls back to this base's synchronous implementation.
+	 * The base inherits the synchronous ReadAsync() implementation from DataStream. Linux and macOS override it
+	 * to use io_uring and Grand Central Dispatch respectively when Async or Unbuffered is set.
 	 */
 	class UnixFileDataStream : public DataStream
 	{
@@ -52,8 +50,14 @@ namespace b3d
 		/** Opens and locks the file before truncating a write-only stream. The platform sets the file size after opening. */
 		bool OpenDescriptor(int additionalFlags = 0);
 
-		/** Takes a whole-file lock before truncation. Overrides call the base before acquiring additional locks. */
+		/** Enforces the stream's sharing mode before truncation. The default takes a whole-file lock. */
 		virtual bool LockDescriptor(int fileDescriptor) const;
+
+		/** Takes an open file description lock covering the range reserved by this sharing mode. */
+		bool LockSharingRange(int fileDescriptor) const;
+
+		/** Reads at an explicit offset without changing the cursor or EOF state. A short read at EOF succeeds. */
+		bool ReadAt(u64 offset, void* outData, size_t byteCount, size_t& bytesRead) const;
 
 		Path mPath;
 		FileAccessFlags mAccess; /**< How the file was opened (read/write/async). */

@@ -24,14 +24,11 @@ namespace b3d
 	 */
 
 	/**
-	 * macOS-specific file data stream. Inherits the synchronous POSIX surface from UnixFileDataStream and adds a native
-	 * asynchronous ReadAsync() backed by Grand Central Dispatch's dispatch_io channel when FileAccessFlag::Async is set.
+	 * macOS file stream. Unbuffered streams disable caching with F_NOCACHE and use pread for arbitrary byte ranges.
+	 * ReadAsync queues these reads on a Grand Central Dispatch worker so they can fill caller memory directly.
 	 *
-	 * When opened without Async, no async machinery is initialized and ReadAsync() falls back to the synchronous default
-	 * inherited from DataStream. When opened with Async, Open() creates a DISPATCH_IO_RANDOM channel over the file
-	 * descriptor; completion handlers run on the process-wide QOS_CLASS_UTILITY global concurrent queue (no per-stream
-	 * queue is created). If initialization fails, the stream stays usable and ReadAsync() degrades to the synchronous
-	 * fallback.
+	 * Buffered streams use a DISPATCH_IO_RANDOM channel when Async is requested. Without a channel they inherit
+	 * the default synchronous ReadAsync implementation. Close drains outstanding reads on both paths.
 	 */
 	class MacOSFileDataStream final : public UnixFileDataStream
 	{
@@ -39,25 +36,25 @@ namespace b3d
 		MacOSFileDataStream(const Path& filePath, FileAccessFlags access = FileAccessFlag::Read);
 		~MacOSFileDataStream() override;
 
-		/** Opens the file stream and (if Async was requested) initializes the dispatch_io async backend. */
+		/** Opens the file and configures uncached reads or a buffered dispatch_io channel as requested. */
 		bool Open() override;
 		TAsyncOp<TShared<MemoryDataStream>> ReadAsync(u64 offset, size_t byteCount, TOptional<DataRange> userSuppliedMemory = TOptional<DataRange>()) override;
 		TShared<DataStream> Clone(bool copyData = true) const override;
 		bool Close() override;
 
 	private:
+		bool LockDescriptor(int fileDescriptor) const override;
+
 		/** State for a single in-flight asynchronous read. Lives on the heap from issue through finalization. */
 		struct AsyncReadRequest;
 
 		/** Builds the result, completes the operation, releases the request and decrements the outstanding read count. */
-		void FinalizeAsyncRead(AsyncReadRequest* request, size_t bytesRead, bool succeeded);
+		void FinalizeAsyncRead(AsyncReadRequest* request, bool succeeded);
 
-		// Async backend state - only initialized and used when mAccess includes FileAccessFlag::Async and the backend successfully came up.
-		dispatch_io_t mChannel = nullptr;
+		dispatch_io_t mChannel = nullptr; /**< Used only for buffered asynchronous reads. */
 		Mutex mAsyncMutex;
 		ConditionVariable mAllReadsComplete;
 		u32 mOutstandingReads = 0;
-		bool mAsyncReady = false;
 		bool mClosed = false;
 	};
 

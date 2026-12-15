@@ -55,7 +55,7 @@ Use @b3d::FileSystem::OpenFile to open an already existing file. By default the 
  - **FileAccessFlag::Write** - File can be written to.
  - **FileAccessFlag::Async** - Opens the file for asynchronous reads via @b3d::DataStream::ReadAsync (see below). Intended to be combined with **Read**.
  - **FileAccessFlag::Shared** - Allows deliberate concurrent access by readers and writers. Use it on all participating streams and coordinate their reads and writes yourself.
- - **FileAccessFlag::Unbuffered** - Bypasses the OS file cache. Combine it with **Read** and optionally **Async**. Opening an unbuffered stream with **Write** or **Shared** fails.
+ - **FileAccessFlag::Unbuffered** - Requests uncached reads. Combine it with **Read** and optionally **Async**. Opening an unbuffered stream with **Write** or **Shared** fails.
 
 Without **Shared**, multiple readers may open the same file, but a writer requires exclusive access until its stream is closed. Conflicting opens fail, and so does removing or moving a file while any stream has it open. Sharing enforcement is platform-dependent and may only cover engine streams within the current process; do not rely on it for portable cross-process synchronization.
 
@@ -130,7 +130,6 @@ if (stream)
 
 Both **Read** and **ReadAsync** accept any byte range and destination address. On Windows, a range aligned to logical sectors can be read directly into memory aligned to the physical sector size. On Linux, direct I/O alignment depends on the file and filesystem. The stream handles any padding internally. Only the requested bytes up to the end of the file are returned.
 
-Linux opens the file with **O_DIRECT**. If the filesystem rejects direct I/O, opening the stream fails. When the kernel does not report the required alignment, the stream uses the filesystem block size or 4 KiB, whichever is larger.
 
 # Asynchronous reads
 Open a file with @b3d::FileAccessFlag::Async to read from it asynchronously through @b3d::DataStream::ReadAsync. On platforms that support it this uses a native asynchronous IO path, so the read can overlap with other work; on other platforms it falls back to a synchronous read. Unlike @b3d::DataStream::Read, **ReadAsync** is positioned: it reads starting from an explicit offset and neither uses nor advances the stream's read/write cursor.

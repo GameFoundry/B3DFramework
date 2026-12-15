@@ -43,11 +43,14 @@ bool UnixFileDataStream::Open()
 		return false;
 
 	struct stat st{};
-	if(::fstat(mFd, &st) == 0)
-		mSize = (size_t)st.st_size;
-	else
-		mSize = 0;
+	if(::fstat(mFd, &st) != 0)
+	{
+		B3D_LOG(Error, LogFileSystem, "Failed to query file '{0}' (error {1}).", mPath, String(strerror(errno)));
+		UnixFileDataStream::Close();
+		return false;
+	}
 
+	mSize = (size_t)st.st_size;
 	return true;
 }
 
@@ -63,6 +66,11 @@ bool UnixFileDataStream::OpenDescriptor(int additionalFlags)
 
 	const bool wantRead = mAccess.IsSet(FileAccessFlag::Read);
 	const bool wantWrite = mAccess.IsSet(FileAccessFlag::Write);
+	if(mAccess.IsSet(FileAccessFlag::Unbuffered) && (!wantRead || wantWrite || mAccess.IsSet(FileAccessFlag::Shared)))
+	{
+		B3D_LOG(Error, LogFileSystem, "Unbuffered file access requires Read without Write or Shared for file '{0}'.", mPath);
+		return false;
+	}
 
 	int flags;
 	if(wantRead && wantWrite)
@@ -117,27 +125,61 @@ bool UnixFileDataStream::LockDescriptor(int fileDescriptor) const
 	return true;
 }
 
+bool UnixFileDataStream::LockSharingRange(int fileDescriptor) const
+{
+	// Ordinary readers cover the whole file, including future growth (zero length). Shared readers cover only
+	// byte zero. Each shared writer locks a distinct byte beyond zero so it conflicts only with whole-file locks.
+	// Locking past EOF does not extend the file. The lock is released with the open file description.
+	struct flock range{};
+	range.l_whence = SEEK_SET;
+	range.l_type = IsWriteable() ? F_WRLCK : F_RDLCK;
+	if(mAccess.IsSet(FileAccessFlag::Shared))
+	{
+		range.l_len = 1;
+		if(IsWriteable())
+			range.l_start = ((off_t)::getpid() << 32) | fileDescriptor;
+	}
+
+	if(::fcntl(fileDescriptor, F_OFD_SETLK, &range) != 0)
+	{
+		B3D_LOG(Error, LogFileSystem, "Failed to acquire file lock for '{0}' (error {1}).", mPath, String(strerror(errno)));
+		return false;
+	}
+
+	return true;
+}
+
 size_t UnixFileDataStream::Read(void* outData, size_t byteCount) const
 {
 	if(!B3D_ENSURE(mFd >= 0))
 		return 0;
 
+	size_t totalBytesRead;
+	ReadAt(mCursor, outData, byteCount, totalBytesRead);
+	mCursor += totalBytesRead;
+	if(totalBytesRead < byteCount)
+		mEof = true;
+
+	return totalBytesRead;
+}
+
+bool UnixFileDataStream::ReadAt(u64 offset, void* outData, size_t byteCount, size_t& totalBytesRead) const
+{
 	u8* out = static_cast<u8*>(outData);
-	size_t totalBytesRead = 0;
+	totalBytesRead = 0;
 	while(totalBytesRead < byteCount)
 	{
 		const u64 remaining = byteCount - totalBytesRead;
 		const size_t bytesToRead = remaining > kMaxTransferPerCall ? (size_t)kMaxTransferPerCall : (size_t)remaining;
 
-		const off_t offset = (off_t)(mCursor + totalBytesRead);
-		const ssize_t bytesRead = ::pread(mFd, out + totalBytesRead, bytesToRead, offset);
+		const ssize_t bytesRead = ::pread(mFd, out + totalBytesRead, bytesToRead, (off_t)(offset + totalBytesRead));
 		if(bytesRead < 0)
 		{
 			if(errno == EINTR) // Interrupted by signal before transferring any data; safe to retry.
 				continue;
 
 			B3D_LOG(Error, LogFileSystem, "Error while reading from file '{0}' (error {1}).", mPath, String(strerror(errno)));
-			break;
+			return false;
 		}
 
 		if(bytesRead == 0) // End of file reached.
@@ -146,11 +188,7 @@ size_t UnixFileDataStream::Read(void* outData, size_t byteCount) const
 		totalBytesRead += (size_t)bytesRead;
 	}
 
-	mCursor += totalBytesRead;
-	if(totalBytesRead < byteCount)
-		mEof = true;
-
-	return totalBytesRead;
+	return true;
 }
 
 size_t UnixFileDataStream::Write(const void* data, size_t byteCount)

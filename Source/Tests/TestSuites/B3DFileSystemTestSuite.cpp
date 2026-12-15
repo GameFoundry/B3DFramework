@@ -75,7 +75,7 @@ FileSystemTestSuite::FileSystemTestSuite()
 	B3D_ADD_TEST(FileSystemTestSuite::TestFileSharingUnderHandlePressure);
 	B3D_ADD_TEST(FileSystemTestSuite::TestConcurrentFileSharing);
 	B3D_ADD_TEST(FileSystemTestSuite::TestReadPathsAgree);
-#if B3D_PLATFORM_WIN32 || B3D_PLATFORM_LINUX
+#if B3D_PLATFORM_WIN32 || B3D_PLATFORM_LINUX || B3D_PLATFORM_MACOS
 	B3D_ADD_TEST(FileSystemTestSuite::TestFileSharingModes);
 	B3D_ADD_TEST(FileSystemTestSuite::TestUnbufferedReads);
 	B3D_ADD_TEST(FileSystemTestSuite::TestUnbufferedFileSharing);
@@ -408,7 +408,7 @@ void FileSystemTestSuite::TestReadPathsAgree()
 	}
 }
 
-#if B3D_PLATFORM_WIN32 || B3D_PLATFORM_LINUX
+#if B3D_PLATFORM_WIN32 || B3D_PLATFORM_LINUX || B3D_PLATFORM_MACOS
 void FileSystemTestSuite::TestFileSharingModes()
 {
 	const Path path = mTestDirectory + "file-sharing-modes";
@@ -541,7 +541,7 @@ void FileSystemTestSuite::TestUnbufferedReads()
 		auto tooSmall = stream->ReadAsync(0, 1024, DataRange(allocation, 1023));
 		B3D_TEST_ASSERT(tooSmall.HasCompleted() && !tooSmall.GetReturnValue());
 
-		// The synchronous read uses a separate event and cursor while the positioned read is in flight.
+		// A synchronous read must advance its own cursor independently of the positioned read in flight.
 		stream->Seek(7);
 		auto pending = stream->ReadAsync(0, fileSize, DataRange(allocation + 1, fileSize));
 		u8 sample[9];
@@ -573,6 +573,7 @@ void FileSystemTestSuite::TestUnbufferedFileSharing()
 	logScope.IgnoreError("Unbuffered file access");
 	logScope.IgnoreError("Failed to acquire");
 
+	B3D_TEST_ASSERT(!FileSystem::OpenFile(path, FileAccessFlag::Unbuffered));
 	B3D_TEST_ASSERT(!FileSystem::CreateAndOpenFile(path, FileAccessFlag::Write | FileAccessFlag::Unbuffered));
 	B3D_TEST_ASSERT(!FileSystem::OpenFile(path, read | FileAccessFlag::Write));
 	B3D_TEST_ASSERT(!FileSystem::OpenFile(path, read | FileAccessFlag::Shared));
@@ -592,6 +593,13 @@ void FileSystemTestSuite::TestUnbufferedFileSharing()
 	stream->Close();
 	B3D_TEST_ASSERT(!FileSystem::OpenFile(path, readWrite));
 	B3D_TEST_ASSERT(clone && clone->GetAsString() == content);
+	if(clone)
+	{
+		auto readFromClone = clone->ReadAsync(1, content.size());
+		readFromClone.BlockUntilComplete();
+		const auto data = readFromClone.GetReturnValue();
+		B3D_TEST_ASSERT(data && data->Size() == content.size() - 1 && memcmp(data->Data(), content.data() + 1, data->Size()) == 0);
+	}
 	clone = nullptr;
 	B3D_TEST_ASSERT(FileSystem::OpenFile(path, readWrite) != nullptr);
 
