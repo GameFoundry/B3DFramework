@@ -7,6 +7,7 @@
 #include "FileSystem/B3DFileSystem.h"
 #include "FileSystem/B3DDataStream.h"
 #include "Image/B3DPixelUtility.h"
+#include "GpuBackend/B3DGpuDevice.h"
 #include "GpuBackend/B3DRenderWindow.h"
 #include "Utility/B3DTime.h"
 #include "Utility/B3DCommandLine.h"
@@ -142,15 +143,18 @@ void SnapshotTestRunner::Finalize()
 	// Wait for capture to complete if in progress
 	if(mScreenCaptureOp != nullptr)
 	{
-		// A capture completes when the window next presents. Cancel it if no present was queued after the request, so the wait ends.
 		if(mCaptureWindow != nullptr)
 		{
-			auto fnCancelScreenCapture = [window = std::move(mCaptureWindow)]
+			auto fnFinishScreenCapture = [window = std::move(mCaptureWindow), capture = mScreenCaptureOp]
 			{
+				// Cancel requests that never reached a present. Submitted readbacks may need a final GPU completion
+				// update since there are no more frames to retire them.
 				window->CancelCaptures();
+				if(!capture.HasCompleted())
+					GetApplication().GetPrimaryGpuDevice()->WaitUntilIdle();
 			};
 
-			GetRenderThread().PostCommand(std::move(fnCancelScreenCapture), "SnapshotTestRunner::CancelScreenCapture");
+			GetRenderThread().PostCommand(std::move(fnFinishScreenCapture), "SnapshotTestRunner::FinishScreenCapture");
 		}
 
 		mScreenCaptureOp.BlockUntilComplete();

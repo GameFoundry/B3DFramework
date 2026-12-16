@@ -44,7 +44,7 @@ B3D_LOG(Info, LogGeneric, "Operation took {0} seconds.", secondsElapsed);
 
 > @b3d::Time::kMicrosecToSec is a constant to convert between microseconds and seconds.
 
-You should use **GetRealTimeInSeconds()** for most gameplay purposes, while **GetTimePrecise()** can be used for profiling and similar situations where you need precise measurements.
+Use **GetLastFrameTime()** for motion that should follow the frame clock. Use **GetRealTimeInSeconds()** for wall-clock intervals and **GetTimePrecise()** for profiling.
 
 ## Frame delta time
 
@@ -55,7 +55,11 @@ float elapsedTime = GetTime().GetFrameDelta();
 B3D_LOG(Info, LogGeneric, "Last frame was {0} seconds ago.", elapsedTime);
 ~~~~~~~~~~~~~
 
-> **Note:** This is the real-time frame delta, unaffected by scene time scale. For gameplay that should respect time scaling and pausing, use scene time instead (see below).
+The frame delta is unaffected by scene time scale. For gameplay that should respect time scaling and pausing, use scene time instead (see below).
+
+## Fixed frame duration
+
+Launch with `--fixed-timestep=60` to advance the frame clock at 60 Hz regardless of rendering speed. The first frame starts at zero with a zero delta. Every subsequent frame advances by the same number of whole microseconds. Snapshot tests default to 60 Hz. Pass `--fixed-timestep=0` to use real time.
 
 ## Frame index
 

@@ -334,7 +334,7 @@ void RenderBeast::RenderAll(PerFrameData perFrameData)
 	}
 
 	FrameTimings timings;
-	timings.Time = GetTime().GetRealTimeInSeconds();
+	timings.Time = GetTime().GetLastFrameTime();
 	timings.TimeDelta = GetTime().GetFrameDelta();
 	timings.FrameIndex = GetTime().GetCurrentFrameIndex();
 

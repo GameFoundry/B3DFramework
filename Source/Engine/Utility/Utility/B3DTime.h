@@ -47,11 +47,11 @@ namespace b3d
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(FrameDelta))
 		float GetFrameDelta() const { return mFrameDelta; }
 
-		/** Returns the time (in seconds) the latest frame has started. */
+		/** Returns the start time of the current frame in seconds. With a fixed delta set at startup, the first frame starts at zero. */
 		float GetLastFrameTime() const { return (float)(mLastFrameTime * kMicrosecToSec); }
 
 		/**
-		 * Returns the sequential index of the current frame. First frame is 0.
+		 * Returns the sequential index of the current frame, starting at 1. Returns 0 before the first frame.
 		 *
 		 * @return	The current frame.
 		 *
@@ -120,8 +120,8 @@ namespace b3d
 		String GetAppStartUpDateString(bool isUTC);
 
 		/**
-		 * Sets a fixed delta time for deterministic simulation. When enabled, GetFrameDelta() returns
-		 * this constant value regardless of real-time elapsed.
+		 * Sets the interval between consecutive frame start times. The first frame always has a zero delta.
+		 * Real-time measurements are unaffected.
 		 *
 		 * @param deltaSeconds Fixed time step in seconds (e.g., 0.016666 for 60 FPS). 0 disables.
 		 */
@@ -195,8 +195,8 @@ namespace b3d
 		void SetPaused(bool paused) { mIsTimePaused = paused;}
 
 		/**
-		 * Sets a fixed delta time for deterministic simulation. When enabled, the base frame delta
-		 * uses this constant value before time scale is applied.
+		 * Sets the interval between frames before time scaling. Fixed updates advance according to this interval
+		 * and retain their own step size.
 		 *
 		 * @param delta		Fixed time step in microseconds. 0 disables.
 		 */

@@ -39,6 +39,7 @@ You can control test execution via command-line arguments:
 
 The runner also supports snapshot testing for visual validation:
 
- - `--enable-test-snapshot` - Enable snapshot capture
+ - `--enable-test-snapshot` - Enable snapshot capture with a default fixed frame rate of 60 Hz
+ - `--fixed-timestep=N` - Advance simulation by 1/N seconds per frame after the first frame. Use 0 for real-time updates.
  - `--test-name` - Name of the test to snapshot
- - `--capture-frame` - Frame number to capture
+ - `--capture-frame` - Frame number to capture, starting at 1. The first frame has zero elapsed simulation time.

@@ -286,19 +286,22 @@ void Application::OnStartUp()
 		StopMainLoop();
 	}
 
-	// Parse command-line parameters for fixed timestep and exit after N frames
-	const i32 fixedTimestepFPS = CommandLine::GetParameterValueAsInt("fixed-timestep", 0);
-	if(fixedTimestepFPS > 0)
-		GetTime().SetFixedDeltaTime(1.0f / (float)fixedTimestepFPS);
-
 	mExitAfterNFrames = (u32)CommandLine::GetParameterValueAsInt("exit-after-n-frames", 0);
 
+	i32 defaultFixedTimestep = 0;
 #if B3D_BUILD_TESTS
 	const SnapshotTestConfiguration snapshotTestConfiguration = SnapshotTestConfiguration::ParseFromCommandLine();
 
 	if(snapshotTestConfiguration.Enabled)
+	{
+		defaultFixedTimestep = 60;
 		mSnapshotTestRunner = B3DMakeUnique<SnapshotTestRunner>(snapshotTestConfiguration);
+	}
 #endif
+
+	const i32 fixedTimestepFPS = CommandLine::GetParameterValueAsInt("fixed-timestep", defaultFixedTimestep);
+	if(fixedTimestepFPS > 0)
+		GetTime().SetFixedDeltaTime(1.0f / (float)fixedTimestepFPS);
 
 	DynamicLibraryManager::StartUp();
 	CoreObjectManager::StartUp();
@@ -466,6 +469,16 @@ void Application::RunMainLoopFrame()
 	Platform::Update();
 	DeferredCallManager::Instance().UpdateInternal();
 	GetTime().Update();
+
+#if B3D_BUILD_TESTS
+	// Applications can queue their own window presentation as early as PreUpdate().
+	if(mSnapshotTestRunner != nullptr)
+	{
+		mSnapshotTestRunner->PrepareForScreenCapture();
+		mSnapshotTestRunner->RequestScreenCapture();
+	}
+#endif
+
 	{
 		const UnorderedMap<SceneInstance*, WeakSPtr<SceneInstance>>& allScenes = GetSceneManager().GetAllScenes();
 
@@ -513,11 +526,6 @@ void Application::RunMainLoopFrame()
 
 	PostUpdate();
 
-#if B3D_BUILD_TESTS
-	if(mSnapshotTestRunner != nullptr)
-		mSnapshotTestRunner->PrepareForScreenCapture();
-#endif
-
 	mApplicationCache->Update();
 
 	PerFrameData perFrameData;
@@ -560,11 +568,6 @@ void Application::RunMainLoopFrame()
 	ConfigVariableManager::Instance().ApplyPendingUpdates();
 
 	GetRenderThread().PostCommand([this] { BeginRenderThreadProfiling(); }, "BeginRenderThreadProfiling");
-
-#if B3D_BUILD_TESTS
-	if(mSnapshotTestRunner != nullptr)
-		mSnapshotTestRunner->RequestScreenCapture();
-#endif
 
 	PROFILE_CALL(RendererManager::Instance().GetActive()->RenderAll(perFrameData), "Render");
 

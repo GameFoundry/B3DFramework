@@ -7,6 +7,17 @@
 
 using namespace b3d;
 
+namespace
+{
+	u64 GetFrameTime(u64 realTime, u64 fixedDelta, u64 lastFrameTime, bool firstFrame)
+	{
+		if(fixedDelta == 0)
+			return realTime;
+
+		return firstFrame ? 0 : lastFrameTime + fixedDelta;
+	}
+}
+
 const double Time::kMicrosecToSec = 1.0 / 1000000.0;
 
 Time::Time()
@@ -24,22 +35,12 @@ Time::~Time()
 
 void Time::Update()
 {
-	u64 currentFrameTime = mTimer->GetMicroseconds();
+	const u64 realTime = mTimer->GetMicroseconds();
+	const u64 currentFrameTime = GetFrameTime(realTime, mFixedDeltaTimeMicrosec, mLastFrameTime, mFirstFrame);
+	mFrameDelta = mFirstFrame ? 0.0f : (float)((currentFrameTime - mLastFrameTime) * kMicrosecToSec);
+	mFirstFrame = false;
 
-	if(!mFirstFrame)
-	{
-		if(mFixedDeltaTimeMicrosec > 0)
-			mFrameDelta = (float)(mFixedDeltaTimeMicrosec * kMicrosecToSec);
-		else
-			mFrameDelta = (float)((currentFrameTime - mLastFrameTime) * kMicrosecToSec);
-	}
-	else
-	{
-		mFrameDelta = 0.0f;
-		mFirstFrame = false;
-	}
-
-	mTimeSinceStartMs = (u64)(currentFrameTime / 1000);
+	mTimeSinceStartMs = realTime / 1000;
 	mTimeSinceStart = mTimeSinceStartMs / 1000.0f;
 	mLastFrameTime = currentFrameTime;
 
@@ -48,10 +49,11 @@ void Time::Update()
 
 void Time::SetFixedDeltaTime(float deltaSeconds)
 {
-	if(deltaSeconds > 0.0f)
-		mFixedDeltaTimeMicrosec = (u64)(deltaSeconds / kMicrosecToSec);
-	else
-		mFixedDeltaTimeMicrosec = 0;
+	const u64 fixedDelta = deltaSeconds > 0.0f ? (u64)(deltaSeconds / kMicrosecToSec) : 0;
+	if(mFixedDeltaTimeMicrosec > 0 && fixedDelta == 0)
+		mLastFrameTime = mTimer->GetMicroseconds();
+
+	mFixedDeltaTimeMicrosec = fixedDelta;
 }
 
 u64 Time::GetTimePrecise() const
@@ -89,20 +91,9 @@ SceneTime::~SceneTime()
 
 void SceneTime::Update()
 {
-	u64 currentFrameTime = mTimer->GetMicroseconds();
-
-	if(!mFirstFrame)
-	{
-		if(mFixedDeltaTimeMicrosec > 0)
-			mFrameDelta = (float)(mFixedDeltaTimeMicrosec * Time::kMicrosecToSec);
-		else
-			mFrameDelta = (float)((currentFrameTime - mLastFrameTime) * Time::kMicrosecToSec);
-	}
-	else
-	{
-		mFrameDelta = 0.0f;
-		mFirstFrame = false;
-	}
+	const u64 currentFrameTime = GetFrameTime(mTimer->GetMicroseconds(), mFixedDeltaTimeMicrosec, mLastFrameTime, mFirstFrame);
+	mFrameDelta = mFirstFrame ? 0.0f : (float)((currentFrameTime - mLastFrameTime) * Time::kMicrosecToSec);
+	mFirstFrame = false;
 
 	if(!mIsTimePaused)
 		mTimeInSeconds += mFrameDelta * mTimeScale;
@@ -117,15 +108,24 @@ void SceneTime::SetScale(float scale)
 
 void SceneTime::SetFixedDeltaTimeUs(u64 delta)
 {
-	if(delta > 0)
-		mFixedDeltaTimeMicrosec = delta;
-	else
-		mFixedDeltaTimeMicrosec = 0;
+	if(mFixedDeltaTimeMicrosec > 0 && delta == 0)
+	{
+		mLastFrameTime = mTimer->GetMicroseconds();
+		mFirstFixedFrame = true;
+	}
+	else if(mFixedDeltaTimeMicrosec == 0 && delta > 0)
+	{
+		mLastFixedUpdateTime = mFirstFrame ? 0 : mLastFrameTime;
+		mFirstFixedFrame = false;
+	}
+
+	mFixedDeltaTimeMicrosec = delta;
 }
 
 u32 SceneTime::GetFixedUpdateStep(u64& outStep)
 {
-	const u64 currentTime = GetTime().GetTimePrecise();
+	const bool useFrameTime = mFixedDeltaTimeMicrosec > 0;
+	const u64 currentTime = useFrameTime ? mLastFrameTime : GetTime().GetTimePrecise();
 
 	// Skip fixed update first frame (time delta is zero, and no input received yet)
 	if(mFirstFixedFrame)
@@ -137,8 +137,16 @@ u32 SceneTime::GetFixedUpdateStep(u64& outStep)
 	const u64 nextFrameTime = mLastFixedUpdateTime + mFixedStep;
 	if(nextFrameTime <= currentTime)
 	{
-		const i64 simulationAmount = (i64)std::max(currentTime - mLastFixedUpdateTime, mFixedStep); // At least one step
-		auto iterationCount = (u32)Math::DivideAndRoundUp(simulationAmount, (i64)mFixedStep);
+		const i64 simulationAmount = (i64)(currentTime - mLastFixedUpdateTime);
+
+		// In fixed frame mode carry partial steps forward so simulation never advances past the frame time.
+		auto fnCountSteps = [simulationAmount, useFrameTime](i64 step)
+		{
+			return (u32)(useFrameTime ? simulationAmount / step : Math::DivideAndRoundUp(simulationAmount, step));
+		};
+
+		auto stepMicroseconds = (i64)mFixedStep;
+		u32 iterationCount = fnCountSteps(stepMicroseconds);
 
 		// Prevent physics from completely hogging the CPU. If the framerate is low, the physics will want to run many
 		// iterations per frame, slowing down the game even further. Therefore we limit the number of physics updates
@@ -154,11 +162,10 @@ u32 SceneTime::GetFixedUpdateStep(u64& outStep)
 		// performance is consistently low (not just a spike), then the pool will get exhausted and physics updates
 		// will slow down to free up the CPU (at the cost of stability, but this time we have no other option).
 
-		auto stepMicroseconds = (i64)mFixedStep;
 		if(iterationCount > mRemainingFixedUpdateCount)
 		{
 			stepMicroseconds = Math::DivideAndRoundUp(simulationAmount, (i64)mRemainingFixedUpdateCount);
-			iterationCount = (u32)Math::DivideAndRoundUp(simulationAmount, (i64)stepMicroseconds);
+			iterationCount = fnCountSteps(stepMicroseconds);
 		}
 
 		B3D_ASSERT(iterationCount <= mRemainingFixedUpdateCount);
