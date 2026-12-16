@@ -42,6 +42,12 @@
 #include "Animation/SkinCache/B3DSkinCache.h"
 #include "Threading/B3DAsyncOp.h"
 #include "Utility/B3DConfigVariable.h"
+#include "Utility/B3DScopeGuard.h"
+#include "Utility/B3DUUID.h"
+#include "FileSystem/B3DFileSystem.h"
+#include "Resources/B3DPackage.h"
+#include "Resources/B3DPackageManager.h"
+#include "Resources/B3DResources.h"
 
 using namespace b3d;
 using namespace b3d::render;
@@ -833,34 +839,63 @@ void SkinCacheTestSuite::TestMorphShapeDeltas()
 	if(loadedMesh == nullptr)
 		return;
 
+	// A mesh in a package keeps its deltas in its StreamingData
+	const String packageName = "mesh";
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-morph-shape-deltas-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	const Path packagePath = Path::Combine(folder, packageName + Package::kPackageExtension);
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removePackage([&folder, &packagePath]()
+	{
+		GetResources().UnloadAllUnused();
+		GetPackageManager().UnloadPackage(packagePath);
+		FileSystem::Remove(folder, true);
+	});
+
+	{
+		const HResource savedMesh = GetResources().CreateResourceHandle(fnCreateMesh(MeshFlag::Static));
+		B3D_TEST_ASSERT(GetResources().SaveAsSinglePackage(savedMesh, folder, packageName))
+	}
+
+	GetResources().UnloadAllUnused();
+
+	const HResource packageMeshHandle = GetResources().Load(Path(packagePath.ToString() + "/" + packageName), ResourceLoadOptions(false));
+	const TShared<b3d::Mesh> packageMesh = packageMeshHandle != nullptr ? B3DRTTICast<b3d::Mesh>(packageMeshHandle.GetShared()) : nullptr;
+	B3D_TEST_ASSERT(packageMesh != nullptr)
+	if(packageMesh == nullptr)
+		return;
+
 	const TShared<GpuDevice> device = backend.GetDevice(0);
-	GetRenderThread().PostCommand([this, &device, &meshData, renderMesh = B3DGetRenderProxy(mesh), cachedRenderMesh = B3DGetRenderProxy(cachedMesh),
-		loadedRenderMesh = B3DGetRenderProxy(loadedMesh)]()
+	const Vector<TShared<render::Mesh>> loadedRenderMeshes = { B3DGetRenderProxy(loadedMesh), B3DGetRenderProxy(packageMesh) };
+	GetRenderThread().PostCommand([this, &device, &meshData, &loadedRenderMeshes, renderMesh = B3DGetRenderProxy(mesh), cachedRenderMesh = B3DGetRenderProxy(cachedMesh)]()
 	{
 		B3D_TEST_ASSERT(renderMesh->GetMorphShapeBuffers() != nullptr && cachedRenderMesh->GetMorphShapeBuffers() != nullptr)
-		B3D_TEST_ASSERT(loadedRenderMesh->GetMorphShapeBuffers() != nullptr)
-		if(loadedRenderMesh->GetMorphShapeBuffers() == nullptr)
-			return;
 
 		device->GetTransferQueue().SubmitAllQueuedTransfers();
 		device->WaitUntilIdle();
 
 		const TShared<GpuWorkContext> context = GpuWorkContext::Create(*device);
 		SkinCache cache(*device, "Test skin cache");
-		const TShared<SkinCacheEntry> entry = cache.CreateEntry(SkinCacheEntryCreateInformation(loadedRenderMesh, SkinCacheEntryFlag::None, "Loaded morph"));
-		B3D_TEST_ASSERT(entry != nullptr)
-		if(entry == nullptr)
-			return;
+		for(const TShared<render::Mesh>& loadedRenderMesh : loadedRenderMeshes)
+		{
+			B3D_TEST_ASSERT(loadedRenderMesh->GetMorphShapeBuffers() != nullptr)
+			if(loadedRenderMesh->GetMorphShapeBuffers() == nullptr)
+				return;
 
-		const Vector<float> weights = { 0.6f, -0.4f };
-		entry->SetPose(TArrayView<const Matrix4>(), weights);
-		B3D_TEST_ASSERT(UpdateAndExecute(*this, cache, *context, *device) && entry->GetVertexData() != nullptr)
-		if(entry->GetVertexData() == nullptr)
-			return;
+			const TShared<SkinCacheEntry> entry = cache.CreateEntry(SkinCacheEntryCreateInformation(loadedRenderMesh, SkinCacheEntryFlag::None, "Loaded morph"));
+			B3D_TEST_ASSERT(entry != nullptr)
+			if(entry == nullptr)
+				return;
 
-		const Vector<DeformedVertex> expected = DeformOnCpu(*meshData, TArrayView<const Matrix4>(), CreateTestMorphShapeVertices(), weights);
-		const String mismatch = FindMismatch(expected, ReadDeformedVertices(*entry->GetVertexData()), kPositionTolerance);
-		B3D_TEST_ASSERT_MSG(mismatch.empty(), mismatch)
+			const Vector<float> weights = { 0.6f, -0.4f };
+			entry->SetPose(TArrayView<const Matrix4>(), weights);
+			B3D_TEST_ASSERT(UpdateAndExecute(*this, cache, *context, *device) && entry->GetVertexData() != nullptr)
+			if(entry->GetVertexData() == nullptr)
+				return;
+
+			const Vector<DeformedVertex> expected = DeformOnCpu(*meshData, TArrayView<const Matrix4>(), CreateTestMorphShapeVertices(), weights);
+			const String mismatch = FindMismatch(expected, ReadDeformedVertices(*entry->GetVertexData()), kPositionTolerance);
+			B3D_TEST_ASSERT_MSG(mismatch.empty(), mismatch)
+		}
 	}, "SkinCacheTestSuite::TestMorphShapeDeltas", true);
 }
 

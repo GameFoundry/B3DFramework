@@ -17,6 +17,12 @@ MeshData::MeshData(u32 vertexCount, u32 indexCount, const TShared<VertexDescript
 	AllocateInternalBuffer();
 }
 
+MeshData::MeshData(u32 vertexCount, u32 indexCount, const TShared<VertexDescription>& vertexDescription, IndexType indexType, u8* externalBuffer)
+	: mVertexCount(vertexCount), mIndexCount(indexCount), mIndexType(indexType), mVertexDescription(vertexDescription)
+{
+	SetExternalBuffer(externalBuffer);
+}
+
 MeshData::MeshData()
 	: mVertexCount(0), mIndexCount(0), mIndexType(IT_32BIT)
 {}

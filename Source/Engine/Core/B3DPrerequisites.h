@@ -519,6 +519,9 @@ namespace b3d
 	class StreamingMetaData;
 	class TextureStreamingData;
 	class TextureStreamingMetaData;
+	class MeshStreamingData;
+	class MeshStreamingMetaData;
+	struct MeshLevelOfDetailByteCounts;
 	class VectorPath;
 	// Scene
 	class SceneObject;
@@ -853,6 +856,9 @@ namespace b3d
 		TID_TextureStreamingData = 1312,
 		TID_TextureStreamingMetaData = 1313,
 		//TID_TextureStreamingDataEntry = 1314,
+		TID_MeshStreamingData = 1315,
+		TID_MeshStreamingMetaData = 1316,
+		TID_MeshLevelOfDetailByteCounts = 1317,
 
 		// Moved from Engine layer
 		TID_Camera = 30000,

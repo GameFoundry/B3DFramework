@@ -167,6 +167,24 @@ namespace b3d
 		/** Verifies a texture whose package entry has no PackageResourceFlag::HasStreamingData, saved with its pixels inside, loads with them. */
 		void TestTextureWithPixelsInside();
 		/**
+		 * Verifies meshes saved with Resources::SaveAsSinglePackage() store their bulk data in one StreamingData, described by its meta-data, and
+		 * load with the same data and bounds. Covers both index types, one and several vertex streams, static and dynamic meshes, and one with
+		 * a CPU copy and morph shapes. Saving a loaded mesh again keeps the ID of its StreamingData.
+		 */
+		void TestMeshStreamingDataSaveAndLoad();
+		/**
+		 * Verifies StreamingData that don't match the mesh, or hold a level of detail it doesn't have, are skipped with an error, and that ones
+		 * that can't be read fail the load.
+		 */
+		void TestMeshStreamingDataMismatch();
+		/** Verifies a mesh serialized without SerializationFlag::StreamingData holds its bulk data, and with it, only its bounds. */
+		void TestMeshDataFallback();
+		/**
+		 * Verifies a mesh is saved with the vertices that were last written to it, and their bounds, whether that was on the main or the render
+		 * thread, and before or after a sync of the two. Covers meshes with and without a CPU copy.
+		 */
+		void TestMeshSaveAfterWrite();
+		/**
 		 * Verifies the package saved by Resources::SaveAsSinglePackage() keeps no objects, and that loading the saved resource while it is loaded
 		 * returns the same object.
 		 */

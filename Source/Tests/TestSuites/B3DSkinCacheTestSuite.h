@@ -38,7 +38,8 @@ namespace b3d
 		/**
 		 * Builds morph shape deltas from per-shape vertex lists and compares their vertex ranges and sorted deltas with the CPU reference.
 		 * Creates a mesh with the deltas: it has morph shape buffers once initialized, and keeps no copy of the deltas unless it has
-		 * MeshFlag::KeepCPUCopy. Saves the mesh and loads it again: the loaded mesh's entry deforms like TestMorph() expects.
+		 * MeshFlag::KeepCPUCopy. Saves the mesh and loads it again, by itself and in a package: each loaded mesh's entry deforms like TestMorph()
+		 * expects.
 		 */
 		void TestMorphShapeDeltas();
 

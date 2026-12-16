@@ -19,6 +19,8 @@
 #include "GpuBackend/B3DVertexDescription.h"
 #include "Resources/B3DResources.h"
 #include "Renderer/B3DRenderer.h"
+#include "FileSystem/B3DDataStream.h"
+#include "Utility/B3DUUID.h"
 
 using namespace b3d;
 
@@ -44,15 +46,16 @@ TAsyncOp<void> Mesh::WriteData(const TShared<MeshData>& data, bool discardEntire
 
 	data->LockInternal();
 
-	auto fnWriteMeshData = [&](const TShared<render::Mesh>& mesh, const TShared<MeshData>& meshData, bool shouldDiscardEntireBuffer, TAsyncOp<void>& asyncOp)
+	auto fnWriteMeshData = [&](const TShared<render::Mesh>& mesh, const TShared<MeshData>& meshData, const Bounds& bounds, bool shouldDiscardEntireBuffer, TAsyncOp<void>& asyncOp)
 	{
 		mesh->WriteData(*meshData, shouldDiscardEntireBuffer, false);
+		mesh->mProperties.Bounds = bounds;
 		meshData->UnlockInternal();
 		asyncOp.CompleteOperation();
 	};
 
 	TAsyncOp<void> asyncOp;
-	GetRenderThread().PostCommand([fnWriteMeshData = std::move(fnWriteMeshData), renderProxy = B3DGetRenderProxy(this), data, discardEntireBuffer, asyncOp]() mutable { fnWriteMeshData(renderProxy, data, discardEntireBuffer, asyncOp); }, "Mesh::WriteData", false, GetName());
+	GetRenderThread().PostCommand([fnWriteMeshData = std::move(fnWriteMeshData), renderProxy = B3DGetRenderProxy(this), data, bounds = mProperties.Bounds, discardEntireBuffer, asyncOp]() mutable { fnWriteMeshData(renderProxy, data, bounds, discardEntireBuffer, asyncOp); }, "Mesh::WriteData", false, GetName());
 
 	return asyncOp;
 }
@@ -95,6 +98,7 @@ void Mesh::Initialize()
 void Mesh::UpdateBounds(const MeshData& meshData)
 {
 	mProperties.Bounds = meshData.CalculateBounds();
+
 	MarkRenderProxyDataDirty();
 }
 
@@ -111,7 +115,7 @@ TShared<render::RenderProxy> Mesh::CreateRenderProxy() const
 	meshCreateInformation.MorphShapes = mMorphShapes;
 	meshCreateInformation.MorphShapeDeltas = mMorphShapeDeltas;
 
-	render::Mesh* renderProxy = new(B3DAllocate<render::Mesh>()) render::Mesh(mCPUData, meshCreateInformation);
+	render::Mesh* renderProxy = new(B3DAllocate<render::Mesh>()) render::Mesh(mCPUData, meshCreateInformation, mProperties.Bounds);
 
 	TShared<render::RenderProxy> renderProxyShared = B3DMakeSharedFromExisting<render::Mesh>(renderProxy);
 	renderProxyShared->SetShared(renderProxyShared);
@@ -164,6 +168,168 @@ HMesh Mesh::Dummy()
 	return MeshManager::Instance().GetDummyMesh();
 }
 
+Vector<TShared<StreamingData>> Mesh::CreateStreamingData(const Vector<StreamingDataPackageEntry>& previousStreamingData)
+{
+	const TShared<MeshData> meshData = AllocBuffer();
+	TShared<MorphShapeDeltas> morphShapeDeltas;
+
+	// Read from the GPU even if there is a CPU copy, as that copy doesn't have what was written on the render thread
+	GetRenderThread().PostCommand([renderProxy = B3DGetRenderProxy(this), &meshData, &morphShapeDeltas]
+	{
+		renderProxy->ReadData(*meshData);
+
+		const TShared<render::MorphShapeBuffers>& morphShapeBuffers = renderProxy->GetMorphShapeBuffers();
+		if(morphShapeBuffers != nullptr)
+			morphShapeDeltas = morphShapeBuffers->ReadDeltas();
+	}, "Mesh::CreateStreamingData", true, GetName());
+
+	MeshLevelOfDetailByteCounts byteCounts;
+	byteCounts.IndexByteCount = meshData->GetIndexBufferSize();
+
+	for(u32 streamIndex = 0; streamIndex <= mVertexDescription->GetLargestStreamIndex(); streamIndex++)
+		byteCounts.VertexStreamByteCounts.push_back(meshData->GetStreamSize(streamIndex));
+
+	if(morphShapeDeltas != nullptr)
+	{
+		byteCounts.MorphVertexRangeByteCount = (u32)(morphShapeDeltas->GetVertexRanges().Size() * sizeof(u32));
+		byteCounts.MorphDeltaByteCount = (u32)morphShapeDeltas->GetDeltas().Size();
+	}
+
+	const TShared<MemoryDataStream> bytes = B3DMakeShared<MemoryDataStream>(meshData->GetSize() + byteCounts.MorphVertexRangeByteCount + byteCounts.MorphDeltaByteCount);
+	bytes->Write(meshData->GetData(), meshData->GetSize());
+
+	if(morphShapeDeltas != nullptr)
+	{
+		bytes->Write(morphShapeDeltas->GetVertexRanges().Data(), byteCounts.MorphVertexRangeByteCount);
+		bytes->Write(morphShapeDeltas->GetDeltas().Data(), byteCounts.MorphDeltaByteCount);
+	}
+
+	bytes->Seek(0);
+
+	const TShared<MeshStreamingMetaData> metaData = B3DMakeShared<MeshStreamingMetaData>();
+	metaData->LevelsOfDetail.push_back(std::move(byteCounts));
+
+	UUID id = UUID::kEmpty;
+	for(const StreamingDataPackageEntry& previous : previousStreamingData)
+	{
+		const MeshStreamingMetaData* const previousMetaData = previous.MetaData != nullptr ? previous.MetaData->As<MeshStreamingMetaData>() : nullptr;
+		if(previousMetaData != nullptr && previousMetaData->FirstLevelOfDetail == metaData->FirstLevelOfDetail &&
+			previousMetaData->LevelsOfDetail.size() == metaData->LevelsOfDetail.size())
+		{
+			id = previous.Id;
+		}
+	}
+
+	if(id.Empty())
+		id = UUIDGenerator::GenerateRandom();
+
+	const TShared<MeshStreamingData> streamingData = MeshStreamingData::CreateShared(metaData, bytes);
+	streamingData->SetId(id);
+	streamingData->SetName("LOD0");
+
+	return { streamingData };
+}
+
+TAsyncOp<Result> Mesh::LoadStreamingData(TArrayView<const StreamingDataSource> sources, StreamingDataLoadFlags flags)
+{
+	Vector<StreamingDataSource> validSources;
+	for(const StreamingDataSource& source : sources)
+	{
+		const UUID& streamingDataId = source.PackageEntry.Id;
+		const TShared<const StreamingMetaData>& metaData = source.PackageEntry.MetaData;
+		const MeshStreamingMetaData* const meshMetaData = metaData != nullptr ? metaData->As<MeshStreamingMetaData>() : nullptr;
+		if(meshMetaData == nullptr)
+		{
+			B3D_LOG(Error, LogMesh, "Cannot load streaming data {0} into mesh '{1}': its meta-data isn't mesh streaming meta-data.", streamingDataId, GetName());
+			continue;
+		}
+
+		if(meshMetaData->FirstLevelOfDetail != 0 || meshMetaData->LevelsOfDetail.size() != 1)
+		{
+			B3D_LOG(Error, LogMesh, "Cannot load streaming data {0} into mesh '{1}': it holds {2} levels of detail from level {3}, and the mesh only has level 0.",
+				streamingDataId, GetName(), meshMetaData->LevelsOfDetail.size(), meshMetaData->FirstLevelOfDetail);
+			continue;
+		}
+
+		const MeshLevelOfDetailByteCounts& byteCounts = meshMetaData->LevelsOfDetail[0];
+
+		MeshLevelOfDetailByteCounts expectedByteCounts;
+		expectedByteCounts.IndexByteCount = mProperties.IndexCount * b3d::GpuBuffer::GetIndexSize(mIndexType);
+
+		for(u32 streamIndex = 0; streamIndex <= mVertexDescription->GetLargestStreamIndex(); streamIndex++)
+			expectedByteCounts.VertexStreamByteCounts.push_back(mProperties.VertexCount * mVertexDescription->GetVertexStride(streamIndex));
+
+		// The mesh doesn't know how many deltas it has, or if it has any
+		if(mMorphShapes != nullptr && byteCounts.MorphVertexRangeByteCount > 0)
+		{
+			expectedByteCounts.MorphVertexRangeByteCount = (mProperties.VertexCount + 1) * sizeof(u32);
+			expectedByteCounts.MorphDeltaByteCount = byteCounts.MorphDeltaByteCount / MorphShapeDeltas::kDeltaSize * MorphShapeDeltas::kDeltaSize;
+		}
+
+		u64 expectedByteCount = (u64)expectedByteCounts.IndexByteCount + expectedByteCounts.MorphVertexRangeByteCount + expectedByteCounts.MorphDeltaByteCount;
+		for(const u32 streamByteCount : expectedByteCounts.VertexStreamByteCounts)
+			expectedByteCount += streamByteCount;
+
+		if(byteCounts.IndexByteCount != expectedByteCounts.IndexByteCount || byteCounts.VertexStreamByteCounts != expectedByteCounts.VertexStreamByteCounts ||
+			byteCounts.MorphVertexRangeByteCount != expectedByteCounts.MorphVertexRangeByteCount || byteCounts.MorphDeltaByteCount != expectedByteCounts.MorphDeltaByteCount ||
+			source.Location.ByteCount != expectedByteCount)
+		{
+			B3D_LOG(Error, LogMesh, "Cannot load streaming data {0} into mesh '{1}': its {2} bytes don't match the mesh, which has {3} vertices and {4} indices.",
+				streamingDataId, GetName(), source.Location.ByteCount, mProperties.VertexCount, mProperties.IndexCount);
+			continue;
+		}
+
+		validSources.push_back(source);
+	}
+
+	bool areAllSourcesRead = true;
+	const Vector<TShared<MemoryDataStream>> sourceBytes = StreamingData::TryReadSourceBytes(validSources);
+	for(u32 sourceIndex = 0; sourceIndex < (u32)validSources.size(); ++sourceIndex)
+	{
+		const TShared<MemoryDataStream>& bytes = sourceBytes[sourceIndex];
+		if(bytes == nullptr)
+		{
+			areAllSourcesRead = false;
+			continue;
+		}
+
+		// Points into the bytes that were read. Its deleter keeps them alive until the render thread has written them.
+		const TShared<MeshData> meshData = B3DMakeSharedFromExisting(
+			new(B3DAllocate<MeshData>()) MeshData(mProperties.VertexCount, mProperties.IndexCount, mVertexDescription, mIndexType, bytes->Data()),
+			[bytes](MeshData* data) { B3DDelete(data); });
+
+		const MeshLevelOfDetailByteCounts& byteCounts = validSources[sourceIndex].PackageEntry.MetaData->As<MeshStreamingMetaData>()->LevelsOfDetail[0];
+
+		TShared<MorphShapeDeltas> morphShapeDeltas;
+		if(byteCounts.MorphVertexRangeByteCount > 0)
+		{
+			morphShapeDeltas = MorphShapeDeltas::Create(mProperties.VertexCount, byteCounts.MorphDeltaByteCount / MorphShapeDeltas::kDeltaSize, mMorphShapes->GetShapeCount());
+
+			const u8* const vertexRangeBytes = bytes->Data() + meshData->GetSize();
+			memcpy(morphShapeDeltas->GetVertexRanges().Data(), vertexRangeBytes, byteCounts.MorphVertexRangeByteCount);
+			memcpy(morphShapeDeltas->GetDeltas().Data(), vertexRangeBytes + byteCounts.MorphVertexRangeByteCount, byteCounts.MorphDeltaByteCount);
+		}
+
+		if(mFlags.IsSet(MeshFlag::KeepCPUCopy))
+		{
+			UpdateCpuBuffer(0, *meshData);
+			mMorphShapeDeltas = morphShapeDeltas;
+		}
+
+		GetRenderThread().PostCommand([renderProxy = B3DGetRenderProxy(this), meshData, morphShapeDeltas, isDynamic = mFlags.IsSet(MeshFlag::Dynamic)]
+		{
+			renderProxy->WriteData(*meshData, isDynamic, false);
+
+			if(morphShapeDeltas != nullptr)
+				renderProxy->CreateMorphShapeBuffers(*morphShapeDeltas);
+		}, "Mesh::LoadStreamingData", false, GetName());
+	}
+
+	TAsyncOp<Result> loadOperation;
+	loadOperation.CompleteOperation(areAllSourcesRead ? Result::Success() : Result::Fail("Not all of its vertices and indices could be read."));
+	return loadOperation;
+}
+
 /************************************************************************/
 /* 								SERIALIZATION                      		*/
 /************************************************************************/
@@ -176,6 +342,26 @@ RTTIType* Mesh::GetRttiStatic()
 RTTIType* Mesh::GetRtti() const
 {
 	return Mesh::GetRttiStatic();
+}
+
+RTTIType* MeshStreamingData::GetRttiStatic()
+{
+	return MeshStreamingDataRTTI::Instance();
+}
+
+RTTIType* MeshStreamingData::GetRtti() const
+{
+	return MeshStreamingData::GetRttiStatic();
+}
+
+RTTIType* MeshStreamingMetaData::GetRttiStatic()
+{
+	return MeshStreamingMetaDataRTTI::Instance();
+}
+
+RTTIType* MeshStreamingMetaData::GetRtti() const
+{
+	return MeshStreamingMetaData::GetRttiStatic();
 }
 
 /************************************************************************/
@@ -253,12 +439,27 @@ TShared<Mesh> Mesh::CreateEmptyShared()
 	return mesh;
 }
 
+MeshStreamingData::MeshStreamingData(TShared<MeshStreamingMetaData> metaData, TShared<MemoryDataStream> data)
+	: StreamingData(std::move(metaData), std::move(data))
+{ }
+
+TShared<MeshStreamingData> MeshStreamingData::CreateShared(TShared<MeshStreamingMetaData> metaData, TShared<MemoryDataStream> data)
+{
+	TShared<MeshStreamingData> streamingData = B3DMakeSharedFromExisting<MeshStreamingData>(new(B3DAllocate<MeshStreamingData>())
+		MeshStreamingData(std::move(metaData), std::move(data)));
+	streamingData->SetShared(streamingData);
+	streamingData->Initialize();
+
+	return streamingData;
+}
+
 namespace b3d { namespace render
 {
-Mesh::Mesh(const TShared<MeshData>& initialMeshData, const MeshCreateInformation& meshCreateInformation)
+Mesh::Mesh(const TShared<MeshData>& initialMeshData, const MeshCreateInformation& meshCreateInformation, const Bounds& bounds)
 	: MeshBase(meshCreateInformation.VertexCount, meshCreateInformation.IndexCount, meshCreateInformation.SubMeshes), mVertexData(nullptr), mIndexBuffer(nullptr), mVertexDescription(meshCreateInformation.VertexDescription), mFlags(meshCreateInformation.Flags), mIndexType(meshCreateInformation.IndexType), mTempInitialMeshData(initialMeshData), mTempInitialMorphShapeDeltas(meshCreateInformation.MorphShapeDeltas), mSkeleton(meshCreateInformation.Skeleton), mMorphShapes(meshCreateInformation.MorphShapes)
-
-{}
+{
+	mProperties.Bounds = bounds;
+}
 
 Mesh::~Mesh()
 {
@@ -347,18 +548,10 @@ void Mesh::Initialize()
 		mTempInitialMeshData = nullptr;
 	}
 
-	// Uploaded like the vertex data. Deltas that don't match the mesh would make the deformation shader read out of bounds.
+	// Uploaded like the vertex data
 	if(mMorphShapes != nullptr && mTempInitialMorphShapeDeltas != nullptr)
 	{
-		const MorphShapeDeltas& deltas = *mTempInitialMorphShapeDeltas;
-		if(deltas.GetVertexCount() == mProperties.VertexCount && deltas.GetShapeCount() == mMorphShapes->GetShapeCount())
-			mMorphShapeBuffers = MorphShapeBuffers::Create(*gpuDevice, deltas);
-		else
-		{
-			B3D_LOG(Error, LogMesh, "The morph shape deltas of a mesh with {0} vertices and {1} morph shapes have {2} vertices and {3} shapes. The "
-				"mesh's morph shapes won't animate.", mProperties.VertexCount, mMorphShapes->GetShapeCount(), deltas.GetVertexCount(), deltas.GetShapeCount());
-		}
-
+		CreateMorphShapeBuffers(*mTempInitialMorphShapeDeltas);
 		mTempInitialMorphShapeDeltas = nullptr;
 	}
 
@@ -581,6 +774,18 @@ void Mesh::UpdateBounds(const MeshData& meshData)
 	mProperties.Bounds = meshData.CalculateBounds();
 
 	// TODO - Sync this to main-thread possibly?
+}
+
+void Mesh::CreateMorphShapeBuffers(const MorphShapeDeltas& deltas)
+{
+	// Deltas that don't match the mesh would make the deformation shader read out of bounds
+	if(deltas.GetVertexCount() == mProperties.VertexCount && deltas.GetShapeCount() == mMorphShapes->GetShapeCount())
+		mMorphShapeBuffers = MorphShapeBuffers::Create(*GetApplication().GetPrimaryGpuDevice(), deltas);
+	else
+	{
+		B3D_LOG(Error, LogMesh, "The morph shape deltas of a mesh with {0} vertices and {1} morph shapes have {2} vertices and {3} shapes. The "
+			"mesh's morph shapes won't animate.", mProperties.VertexCount, mMorphShapes->GetShapeCount(), deltas.GetVertexCount(), deltas.GetShapeCount());
+	}
 }
 
 TShared<Mesh> Mesh::Create(u32 vertexCount, u32 indexCount, const TShared<VertexDescription>& vertexDescription, MeshFlags flags, DrawOperationType primitiveType, IndexType indexType)

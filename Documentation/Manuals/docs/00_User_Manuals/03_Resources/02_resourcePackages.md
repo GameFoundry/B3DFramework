@@ -310,7 +310,7 @@ if (parentReadLock != nullptr)
 ~~~~~~~~~~~~~
 
 # Streaming data
-A resource can store its bulk data, such as the pixels of a texture, outside of itself, in @b3d::StreamingData resources. Such a resource implements @b3d::IStreamable. A package marks its entry with @b3d::PackageResourceFlag::HasStreamingData and saves it without its bulk data. Its @b3d::StreamingData are stored as its subresources, in the same package or in others, each belonging to the data version of the resource it was created from. The package entry of each holds its @b3d::StreamingMetaData, which describes the part of the data it holds.
+A resource can store its bulk data, such as the pixels of a texture or the vertices and indices of a mesh, outside of itself, in @b3d::StreamingData resources. Such a resource implements @b3d::IStreamable, as @b3d::Texture and @b3d::Mesh do. A package marks its entry with @b3d::PackageResourceFlag::HasStreamingData and saves it without its bulk data. Its @b3d::StreamingData are stored as its subresources, in the same package or in others, each belonging to the data version of the resource it was created from. The package entry of each holds its @b3d::StreamingMetaData, which describes the part of the data it holds.
 
 @b3d::StreamingData::CreatePackageEntryList returns the package entry of each @b3d::StreamingData of a resource in registered packages, without reading or locking those packages: its ID, its meta-data, and the data version of the resource it belongs to.
 

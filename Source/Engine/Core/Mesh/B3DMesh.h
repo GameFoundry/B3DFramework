@@ -5,6 +5,8 @@
 #include "B3DPrerequisites.h"
 #include "Mesh/B3DMeshBase.h"
 #include "Mesh/B3DMeshData.h"
+#include "Resources/B3DIStreamable.h"
+#include "Resources/B3DStreamingData.h"
 #include "GpuBackend/B3DVertexData.h"
 #include "GpuBackend/B3DSubMesh.h"
 #include "Math/B3DBounds.h"
@@ -67,7 +69,7 @@ namespace b3d
 	 * Primary class for holding geometry. Stores data in the form of vertex buffers and optionally an index buffer, which
 	 * may be bound to the pipeline for drawing. May contain multiple sub-meshes.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) Mesh : public MeshBase
+	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) Mesh : public MeshBase, public IStreamable
 	{
 	public:
 		virtual ~Mesh() = default;
@@ -259,7 +261,59 @@ namespace b3d
 		 */
 		static TShared<Mesh> CreateEmptyShared();
 
+		Vector<TShared<StreamingData>> CreateStreamingData(const Vector<StreamingDataPackageEntry>& previousStreamingData) override;
+		TAsyncOp<Result> LoadStreamingData(TArrayView<const StreamingDataSource> sources, StreamingDataLoadFlags flags) override;
+
 		/** @} */
+	};
+
+	/** StreamingData of a Mesh: the bulk data of one or more of its levels of detail. Its MeshStreamingMetaData describes which, and the layout. */
+	class B3D_EXPORT MeshStreamingData : public StreamingData
+	{
+	public:
+		/** Creates StreamingData that holds @p data, which @p metaData describes. */
+		static TShared<MeshStreamingData> CreateShared(TShared<MeshStreamingMetaData> metaData, TShared<MemoryDataStream> data);
+
+	private:
+		MeshStreamingData(TShared<MeshStreamingMetaData> metaData, TShared<MemoryDataStream> data);
+
+		/************************************************************************/
+		/* 								SERIALIZATION                      		*/
+		/************************************************************************/
+	public:
+		friend class MeshStreamingDataRTTI;
+		static RTTIType* GetRttiStatic();
+		RTTIType* GetRtti() const override;
+	};
+
+	/** Sizes of the buffers of one level of detail of a mesh. See MeshStreamingMetaData. */
+	struct MeshLevelOfDetailByteCounts
+	{
+		u32 IndexByteCount = 0; /**< Size of the indices. */
+		Vector<u32> VertexStreamByteCounts; /**< Size of each vertex stream, by stream index. 0 for a stream the mesh doesn't have. */
+		u32 MorphVertexRangeByteCount = 0; /**< Size of the morph shapes' vertex ranges. 0 if the mesh has no morph shape deltas. */
+		u32 MorphDeltaByteCount = 0; /**< Size of the morph shapes' deltas. */
+	};
+
+	/**
+	 * Describes one MeshStreamingData: the bulk data of consecutive levels of detail of a mesh. Its bytes are those levels in order, most
+	 * detailed first. Each level is the contents of its buffers: indices, each vertex stream in order of its index, and then, if the mesh has
+	 * morph shapes, MorphShapeDeltas::GetVertexRanges() and MorphShapeDeltas::GetDeltas(). There is no padding between buffers or levels.
+	 * Indices refer to the vertices of their own level.
+	 */
+	class B3D_EXPORT MeshStreamingMetaData : public StreamingMetaData
+	{
+	public:
+		u32 FirstLevelOfDetail = 0; /**< Most detailed level held. 0 is the mesh in full detail. */
+		Vector<MeshLevelOfDetailByteCounts> LevelsOfDetail; /**< Sizes of each level held, from FirstLevelOfDetail to less detailed ones. */
+
+		/************************************************************************/
+		/* 								SERIALIZATION                      		*/
+		/************************************************************************/
+	public:
+		friend class MeshStreamingMetaDataRTTI;
+		static RTTIType* GetRttiStatic();
+		RTTIType* GetRtti() const override;
 	};
 
 	/** @} */
@@ -281,7 +335,12 @@ namespace b3d
 		class B3D_EXPORT Mesh : public MeshBase
 		{
 		public:
-			Mesh(const TShared<MeshData>& initialMeshData, const MeshCreateInformation& meshCreateInformation);
+			/**
+			 * @param	initialMeshData			Vertex and index data to initialize the mesh with. Null leaves its buffers uninitialized.
+			 * @param	meshCreateInformation	Descriptor containing the properties of the mesh to create.
+			 * @param	bounds					Bounds of the mesh. Ignored if @p initialMeshData is provided, as they are calculated from it.
+			 */
+			Mesh(const TShared<MeshData>& initialMeshData, const MeshCreateInformation& meshCreateInformation, const Bounds& bounds = Bounds::kEmpty);
 
 			~Mesh();
 
@@ -392,6 +451,9 @@ namespace b3d
 
 			/** Updates bounds by calculating them from the vertices in the provided mesh data object. */
 			void UpdateBounds(const MeshData& meshData);
+
+			/** Creates the morph shape buffers from @p deltas. Logs an error and creates none if @p deltas don't match the mesh. */
+			void CreateMorphShapeBuffers(const MorphShapeDeltas& deltas);
 
 			TShared<VertexData> mVertexData;
 			TShared<GpuBuffer> mIndexBuffer;

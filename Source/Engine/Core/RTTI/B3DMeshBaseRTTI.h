@@ -6,6 +6,7 @@
 #include "Reflection/B3DRTTIType.h"
 #include "Reflection/B3DRTTIPlain.h"
 #include "Mesh/B3DMeshBase.h"
+#include "RTTI/B3DMathRTTI.h"
 #include "RTTI/B3DSubmeshRTTI.h"
 
 namespace b3d
@@ -22,6 +23,7 @@ namespace b3d
 			B3D_RTTI_MEMBER_NAMED(VertexCount, mProperties.VertexCount, 0)
 			B3D_RTTI_MEMBER_NAMED(IndexCount, mProperties.IndexCount, 1)
 			B3D_RTTI_MEMBER_CONTAINER_NAMED(SubMeshes, mProperties.SubMeshes, 2)
+			B3D_RTTI_MEMBER_NAMED(Bounds, mProperties.Bounds, 3)
 		B3D_RTTI_END_MEMBERS
 
 	public:

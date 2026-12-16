@@ -6,6 +6,10 @@
 #include "Importer/B3DTextureImportOptions.h"
 #include "Audio/B3DAudioClipImportOptions.h"
 #include "Image/B3DTexture.h"
+#include "Mesh/B3DMesh.h"
+#include "Mesh/B3DMeshData.h"
+#include "Animation/B3DMorphShapes.h"
+#include "GpuBackend/B3DVertexDescription.h"
 #include "Image/B3DPixelUtility.h"
 #include "Image/B3DTextureCompressor.h"
 #include "Image/B3DGenerateMipmap.h"
@@ -1506,6 +1510,73 @@ namespace
 		const TShared<StreamingMetaData> metaData = streamingData.GetStreamingMetaData();
 		return metaData != nullptr ? metaData->As<T>() : nullptr;
 	}
+
+	/** Creates mesh data with positions in the first of @p streamIndices, and texture coordinates in each of the others. */
+	TShared<MeshData> CreateStreamingTestMeshData(u32 vertexCount, u32 indexCount, IndexType indexType, const Vector<u32>& streamIndices)
+	{
+		TInlineArray<VertexElement, 8> vertexElements;
+		vertexElements.Add(VertexElement(VET_FLOAT3, VES_POSITION, 0, streamIndices[0]));
+		for(u32 entryIndex = 1; entryIndex < (u32)streamIndices.size(); ++entryIndex)
+			vertexElements.Add(VertexElement(VET_FLOAT2, VES_TEXCOORD, (u16)(entryIndex - 1), streamIndices[entryIndex]));
+
+		const TShared<MeshData> meshData = MeshData::Create(vertexCount, indexCount, B3DMakeShared<VertexDescription>(vertexElements), indexType);
+		for(u32 index = 0; index < indexCount; ++index)
+		{
+			if(indexType == IT_16BIT)
+				meshData->GetIndices16()[index] = (u16)(index * 3 % vertexCount);
+			else
+				meshData->GetIndices32()[index] = index * 3 % vertexCount;
+		}
+
+		// All attributes are floats. After an odd number of 16-bit indices they aren't aligned.
+		u8* const vertexBytes = meshData->GetIndexData() + indexCount * meshData->GetIndexElementSize();
+		for(u32 floatIndex = 0; floatIndex < meshData->GetStreamSize() / sizeof(float); ++floatIndex)
+		{
+			const float value = (float)(floatIndex * 7 % 101) - 50.0f;
+			memcpy(vertexBytes + floatIndex * sizeof(float), &value, sizeof(float));
+		}
+
+		return meshData;
+	}
+
+	/** Returns true if both have the same box and sphere. */
+	bool AreBoundsEqual(const Bounds& lhs, const Bounds& rhs)
+	{
+		return lhs.GetBox() == rhs.GetBox() && lhs.GetSphere().Center == rhs.GetSphere().Center && lhs.GetSphere().Radius == rhs.GetSphere().Radius;
+	}
+
+	/** Checks that @p mesh, read back from the GPU, holds @p expectedData, and has @p expectedBounds on the main and on the render thread. */
+	void CheckMeshHoldsData(TestSuite& testSuite, Mesh& mesh, const MeshData& expectedData, const Bounds& expectedBounds)
+	{
+		const TShared<MeshData> meshData = mesh.AllocBuffer();
+		mesh.ReadData(meshData);
+
+		Bounds renderBounds;
+		GetRenderThread().PostCommand([&renderBounds, renderProxy = B3DGetRenderProxy(&mesh)] { renderBounds = renderProxy->GetProperties().Bounds; }, "CheckMeshHoldsData", true);
+
+		B3D_TEST_ASSERT_EXTERNAL(testSuite, AreBoundsEqual(mesh.GetProperties().Bounds, expectedBounds))
+		B3D_TEST_ASSERT_EXTERNAL(testSuite, AreBoundsEqual(renderBounds, expectedBounds))
+		B3D_TEST_ASSERT_EXTERNAL(testSuite, *meshData->GetVertexDescription() == *expectedData.GetVertexDescription() && meshData->GetIndexType() == expectedData.GetIndexType())
+
+		// The Null backend keeps no buffer contents
+		const TShared<GpuDevice> device = GetApplication().GetPrimaryGpuDevice();
+		if(device == nullptr || device->GetCapabilities().BackendName == "Null")
+			return;
+
+		B3D_TEST_ASSERT_EXTERNAL(testSuite, meshData->GetSize() == expectedData.GetSize() && memcmp(meshData->GetData(), expectedData.GetData(), expectedData.GetSize()) == 0)
+	}
+
+	/** Returns true if both hold the same vertex ranges and deltas, of the same number of shapes. */
+	bool AreMorphShapeDeltasEqual(const MorphShapeDeltas& lhs, const MorphShapeDeltas& rhs)
+	{
+		const TArrayView<const u32> lhsRanges = lhs.GetVertexRanges();
+		const TArrayView<const u32> rhsRanges = rhs.GetVertexRanges();
+		const TArrayView<const u8> lhsDeltas = lhs.GetDeltas();
+		const TArrayView<const u8> rhsDeltas = rhs.GetDeltas();
+
+		return lhs.GetShapeCount() == rhs.GetShapeCount() && lhsRanges.Size() == rhsRanges.Size() && lhsDeltas.Size() == rhsDeltas.Size() &&
+			memcmp(lhsRanges.Data(), rhsRanges.Data(), lhsRanges.Size() * sizeof(u32)) == 0 && memcmp(lhsDeltas.Data(), rhsDeltas.Data(), lhsDeltas.Size()) == 0;
+	}
 } // anonymous namespace
 
 ImporterTestSuite::ImporterTestSuite()
@@ -1575,6 +1646,10 @@ ImporterTestSuite::ImporterTestSuite()
 	B3D_ADD_TEST(ImporterTestSuite::TestLoadFromPackageWithStreamingData)
 	B3D_ADD_TEST(ImporterTestSuite::TestTexturePixelFallback)
 	B3D_ADD_TEST(ImporterTestSuite::TestTextureWithPixelsInside)
+	B3D_ADD_TEST(ImporterTestSuite::TestMeshStreamingDataSaveAndLoad)
+	B3D_ADD_TEST(ImporterTestSuite::TestMeshStreamingDataMismatch)
+	B3D_ADD_TEST(ImporterTestSuite::TestMeshDataFallback)
+	B3D_ADD_TEST(ImporterTestSuite::TestMeshSaveAfterWrite)
 	B3D_ADD_TEST(ImporterTestSuite::TestSaveAsSinglePackageKeepsNoObjects)
 	B3D_ADD_TEST(ImporterTestSuite::TestPackageDataVersion)
 	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataAddToOtherPackage)
@@ -6329,6 +6404,351 @@ void ImporterTestSuite::TestTextureStreamingDataKeepsIds()
 	B3D_TEST_ASSERT(reloadedTexture != nullptr)
 	if(reloadedTexture != nullptr)
 		CheckTextureHoldsPixels(*this, *reloadedTexture, writtenPixels);
+}
+
+void ImporterTestSuite::TestMeshStreamingDataSaveAndLoad()
+{
+	struct TestCase
+	{
+		const char* Name;
+		u32 VertexCount;
+		u32 IndexCount;
+		IndexType IndexType;
+		Vector<u32> StreamIndices;
+		MeshFlags Flags;
+		bool HasMorphShapes;
+	};
+
+	const TestCase testCases[] = {
+		{ "sixteen-bit-indices", 8, 9, IT_16BIT, { 0 }, MeshFlag::Static, false },
+		{ "several-streams", 20000, 60000, IT_32BIT, { 0, 1, 3 }, MeshFlag::Static, false },
+		{ "dynamic", 100, 300, IT_32BIT, { 0, 1 }, MeshFlag::Dynamic, false },
+		{ "cpu-copy-morph-shapes", 100, 300, IT_32BIT, { 0, 1 }, MeshFlag::Static | MeshFlag::KeepCPUCopy, true },
+	};
+
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-mesh-streaming-data-save-load-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	for(const TestCase& testCase : testCases)
+	{
+		const String name = testCase.Name;
+		const Path packagePath = Path::Combine(folder, name + Package::kPackageExtension);
+		const Path resourcePath(packagePath.ToString() + "/" + name);
+		ScopeGuard unloadPackage([&packagePath]()
+		{
+			GetResources().UnloadAllUnused();
+			GetPackageManager().UnloadPackage(packagePath);
+		});
+
+		const TShared<MeshData> meshData = CreateStreamingTestMeshData(testCase.VertexCount, testCase.IndexCount, testCase.IndexType, testCase.StreamIndices);
+		const Bounds bounds = meshData->CalculateBounds();
+
+		MeshCreateInformation meshInformation;
+		meshInformation.SubMeshes = { SubMesh(0, testCase.IndexCount, DOT_TRIANGLE_LIST) };
+		meshInformation.Flags = testCase.Flags;
+
+		TShared<MorphShapeDeltas> morphShapeDeltas;
+		if(testCase.HasMorphShapes)
+		{
+			const Vector<Vector<MorphVertex>> shapeVertices = {
+				{ MorphVertex(Vector3(1.0f, 2.0f, 3.0f), Vector3(0.0f, 1.0f, 0.0f), 5), MorphVertex(Vector3(4.0f, 5.0f, 6.0f), Vector3(1.0f, 0.0f, 0.0f), 99) },
+				{ MorphVertex(Vector3(7.0f, 8.0f, 9.0f), Vector3(0.0f, 0.0f, 1.0f), 5) } };
+			morphShapeDeltas = MorphShapeDeltas::Create(testCase.VertexCount, shapeVertices);
+
+			const TShared<MorphChannel> channel = MorphChannel::Create("Channel", { MorphShape::Create("First", 0.5f), MorphShape::Create("Second", 1.0f) });
+			meshInformation.MorphShapes = MorphShapes::Create({ channel }, testCase.VertexCount);
+			meshInformation.MorphShapeDeltas = morphShapeDeltas;
+		}
+
+		UUID meshId;
+		{
+			const HMesh mesh = Mesh::Create(meshData, meshInformation);
+			meshId = mesh.GetId();
+
+			// Uncompressed, so the size of the mesh's own entry shows whether it holds the bulk data
+			B3D_TEST_ASSERT(GetResources().SaveAsSinglePackage(mesh, folder, name, ResourceSaveOptions(true, false)))
+		}
+
+		GetResources().UnloadAllUnused();
+
+		{
+			TUnique<PackageReadLock> packageReadLock;
+			B3D_TEST_ASSERT(GetPackageManager().AcquireReadLock(packagePath, AcquirePackageReadLockOptions(), packageReadLock) == AcquirePackageLockResult::Acquired)
+			if(packageReadLock == nullptr || packageReadLock->GetPackage() == nullptr)
+				return;
+
+			const TShared<Package>& package = packageReadLock->GetPackage();
+			const TShared<const PackageResourceMetaData> meshMetaData = package->GetResourceMetaData(meshId);
+			B3D_TEST_ASSERT(meshMetaData != nullptr && meshMetaData->Flags.IsSet(PackageResourceFlag::HasStreamingData))
+			B3D_TEST_ASSERT(package->GetResourceCount() == 2)
+
+			const u64 meshByteCount = package->GetResourceSizeInDataStream(meshId);
+			B3D_TEST_ASSERT(meshByteCount > 0 && meshByteCount < 2 * 1024)
+
+			const Vector<StreamingDataPackageEntry> streamingDataEntries = StreamingData::CreatePackageEntryList(meshId);
+			B3D_TEST_ASSERT(streamingDataEntries.size() == 1)
+			if(streamingDataEntries.size() != 1)
+				return;
+
+			const TShared<const PackageResourceMetaData> streamingDataMetaData = package->GetResourceMetaData(streamingDataEntries[0].Id);
+			B3D_TEST_ASSERT(streamingDataMetaData != nullptr && streamingDataMetaData->Path.GetFilename() == "LOD0")
+
+			const MeshStreamingMetaData* const metaData = streamingDataEntries[0].MetaData->As<MeshStreamingMetaData>();
+			B3D_TEST_ASSERT(metaData != nullptr && metaData->FirstLevelOfDetail == 0 && metaData->LevelsOfDetail.size() == 1)
+			if(metaData == nullptr || metaData->LevelsOfDetail.size() != 1)
+				return;
+
+			// A stream the mesh doesn't have is listed too, as empty
+			Vector<u32> expectedStreamByteCounts(testCase.StreamIndices.back() + 1, 0);
+			for(u32 entryIndex = 0; entryIndex < (u32)testCase.StreamIndices.size(); ++entryIndex)
+				expectedStreamByteCounts[testCase.StreamIndices[entryIndex]] = testCase.VertexCount * (entryIndex == 0 ? 12 : 8);
+
+			const MeshLevelOfDetailByteCounts& byteCounts = metaData->LevelsOfDetail[0];
+			B3D_TEST_ASSERT(byteCounts.IndexByteCount == testCase.IndexCount * (testCase.IndexType == IT_16BIT ? 2 : 4))
+			B3D_TEST_ASSERT(byteCounts.VertexStreamByteCounts == expectedStreamByteCounts)
+			B3D_TEST_ASSERT(byteCounts.MorphVertexRangeByteCount == (testCase.HasMorphShapes ? (testCase.VertexCount + 1) * 4 : 0))
+			B3D_TEST_ASSERT(byteCounts.MorphDeltaByteCount == (testCase.HasMorphShapes ? 3 * MorphShapeDeltas::kDeltaSize : 0))
+
+			const TOptional<StreamingDataLocation> location = package->TryGetStreamingDataLocation(streamingDataEntries[0].Id);
+			B3D_TEST_ASSERT(location.has_value() && location->ByteCount == meshData->GetSize() + byteCounts.MorphVertexRangeByteCount + byteCounts.MorphDeltaByteCount)
+		}
+
+		const Vector<UUID> savedIds = CreateSortedStreamingDataIdList(meshId);
+
+		// Saves the loaded mesh again after the first load, so the second one loads what was read back from a loaded mesh
+		for(const bool isAsynchronous : { false, true })
+		{
+			HResource loadedHandle = GetResources().Load(resourcePath, ResourceLoadOptions(isAsynchronous));
+			loadedHandle.BlockUntilLoaded();
+
+			const TShared<Mesh> loadedMesh = loadedHandle != nullptr ? B3DRTTICast<Mesh>(loadedHandle.GetShared()) : nullptr;
+			B3D_TEST_ASSERT(loadedMesh != nullptr)
+			if(loadedMesh == nullptr)
+				return;
+
+			CheckMeshHoldsData(*this, *loadedMesh, *meshData, bounds);
+
+			const TShared<MeshData> cachedData = loadedMesh->GetCachedData();
+			const TShared<MorphShapeDeltas> cachedMorphShapeDeltas = loadedMesh->GetCachedMorphShapeDeltas();
+			if(testCase.Flags.IsSet(MeshFlag::KeepCPUCopy))
+			{
+				B3D_TEST_ASSERT(cachedData != nullptr && cachedData->GetSize() == meshData->GetSize() && memcmp(cachedData->GetData(), meshData->GetData(), meshData->GetSize()) == 0)
+				B3D_TEST_ASSERT(cachedMorphShapeDeltas != nullptr && AreMorphShapeDeltasEqual(*cachedMorphShapeDeltas, *morphShapeDeltas))
+			}
+			else
+				B3D_TEST_ASSERT(cachedData == nullptr && cachedMorphShapeDeltas == nullptr)
+
+			if(!isAsynchronous)
+			{
+				B3D_TEST_ASSERT(GetResources().SaveAsSinglePackage(loadedHandle, folder, name))
+				B3D_TEST_ASSERT(CreateSortedStreamingDataIdList(meshId) == savedIds)
+			}
+
+			loadedHandle = nullptr;
+			GetResources().UnloadAllUnused();
+		}
+	}
+}
+
+void ImporterTestSuite::TestMeshStreamingDataMismatch()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-mesh-streaming-data-mismatch-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const TShared<MeshData> meshData = CreateStreamingTestMeshData(8, 12, IT_32BIT, { 0, 1 });
+	const HMesh mesh = Mesh::Create(meshData, MeshFlag::Static);
+
+	const Vector<TShared<StreamingData>> streamingData = mesh->CreateStreamingData({});
+	const MeshStreamingMetaData* const metaData = streamingData.size() == 1 ? GetStreamingMetaData<MeshStreamingMetaData>(*streamingData[0]) : nullptr;
+	B3D_TEST_ASSERT(metaData != nullptr)
+	if(metaData == nullptr)
+		return;
+
+	const TShared<Package> package = Package::Create("mesh");
+	package->AddResource(Path("mesh"), mesh);
+	StreamingData::AddToPackages(*package, mesh.GetId(), streamingData, *package, Path::kBlank);
+	B3D_TEST_ASSERT(SavePackageToFile(*package, Path::Combine(folder, String("mesh") + Package::kPackageExtension), SavePackageOptions()))
+
+	const TOptional<StreamingDataLocation> location = package->TryGetStreamingDataLocation(streamingData[0]->GetId());
+	B3D_TEST_ASSERT(location.has_value())
+	if(!location.has_value())
+		return;
+
+	// Loads the StreamingData into @p destination, with the meta-data and from the location given. Returns true if that succeeded.
+	const auto fnTryLoad = [&](const HMesh& destination, const TShared<const StreamingMetaData>& sourceMetaData, const StreamingDataLocation& sourceLocation)
+	{
+		const Vector<StreamingDataSource> sources = { StreamingDataSource(StreamingDataPackageEntry(streamingData[0]->GetId(), sourceMetaData, UUID::kEmpty), sourceLocation) };
+		const TAsyncOp<Result> loadOperation = destination->LoadStreamingData(sources, StreamingDataLoadFlag::Blocking);
+		loadOperation.BlockUntilComplete(false);
+
+		return loadOperation.GetReturnValue().IsSuccessful();
+	};
+
+	// Creates a mesh whose data is all zeroes, so that fnIsZeroed() shows whether a load changed its CPU copy
+	const auto fnCreateDestination = [](u32 vertexCount, u32 indexCount, const Vector<u32>& streamIndices)
+	{
+		const TShared<MeshData> destinationData = CreateStreamingTestMeshData(vertexCount, indexCount, IT_32BIT, streamIndices);
+		memset(destinationData->GetIndexData(), 0, destinationData->GetSize());
+
+		return Mesh::Create(destinationData, MeshFlag::Static | MeshFlag::KeepCPUCopy);
+	};
+
+	const auto fnIsZeroed = [](const HMesh& destination)
+	{
+		const TShared<MeshData> cachedData = destination->GetCachedData();
+		return std::all_of(cachedData->GetData(), cachedData->GetData() + cachedData->GetSize(), [](u8 value) { return value == 0; });
+	};
+
+	const TShared<const StreamingMetaData> savedMetaData = streamingData[0]->GetStreamingMetaData();
+	const HMesh destination = fnCreateDestination(8, 12, { 0, 1 });
+
+	// Meshes with another vertex count, index count or layout of the same size
+	for(const HMesh& otherMesh : { fnCreateDestination(9, 12, { 0, 1 }), fnCreateDestination(8, 15, { 0, 1 }), fnCreateDestination(8, 12, { 1, 0 }) })
+	{
+		LoggingScope logScope(*this);
+		logScope.ExpectError("don't match the mesh");
+		B3D_TEST_ASSERT(fnTryLoad(otherMesh, savedMetaData, *location) && fnIsZeroed(otherMesh))
+	}
+
+	// Meta-data that doesn't describe all of the bytes
+	{
+		LoggingScope logScope(*this);
+		logScope.ExpectError("don't match the mesh");
+		B3D_TEST_ASSERT(fnTryLoad(destination, savedMetaData, StreamingDataLocation(location->FilePath, location->Offset, location->ByteCount - 4)) && fnIsZeroed(destination))
+	}
+
+	// A level of detail the mesh doesn't have
+	{
+		const TShared<MeshStreamingMetaData> otherLevelMetaData = B3DMakeShared<MeshStreamingMetaData>();
+		otherLevelMetaData->FirstLevelOfDetail = 1;
+		otherLevelMetaData->LevelsOfDetail = metaData->LevelsOfDetail;
+
+		LoggingScope logScope(*this);
+		logScope.ExpectError("only has level 0");
+		B3D_TEST_ASSERT(fnTryLoad(destination, otherLevelMetaData, *location) && fnIsZeroed(destination))
+	}
+
+	// Meta-data of another type of resource
+	{
+		LoggingScope logScope(*this);
+		logScope.ExpectError("isn't mesh streaming meta-data");
+		B3D_TEST_ASSERT(fnTryLoad(destination, B3DMakeShared<TextureStreamingMetaData>(0, 0, 1, PF_RGBA8), *location) && fnIsZeroed(destination))
+	}
+
+	// Bytes that can't be read fail the load
+	{
+		LoggingScope logScope(*this);
+		logScope.ExpectError("Cannot read streaming data");
+		B3D_TEST_ASSERT(!fnTryLoad(destination, savedMetaData, StreamingDataLocation(location->FilePath, location->Offset + 1024 * 1024, location->ByteCount)))
+	}
+
+	// The saved StreamingData loads into a mesh it matches, whose bounds stay the same
+	const Bounds destinationBounds = destination->GetProperties().Bounds;
+	B3D_TEST_ASSERT(fnTryLoad(destination, savedMetaData, *location))
+	CheckMeshHoldsData(*this, *destination, *meshData, destinationBounds);
+}
+
+void ImporterTestSuite::TestMeshDataFallback()
+{
+	const TShared<MeshData> meshData = CreateStreamingTestMeshData(500, 900, IT_32BIT, { 0, 1 });
+	const Bounds bounds = meshData->CalculateBounds();
+	const HMesh mesh = Mesh::Create(meshData, MeshFlag::Static);
+
+	// Serialized without the flag, outside any package, the mesh holds its data, and decoding it writes them
+	BinarySerializer serializer;
+	const TShared<MemoryDataStream> encodedStream = B3DMakeShared<MemoryDataStream>();
+	B3D_TEST_ASSERT(serializer.Encode(mesh.Get(), encodedStream))
+	B3D_TEST_ASSERT(encodedStream->Size() > meshData->GetSize())
+
+	encodedStream->Seek(0);
+	const TShared<Mesh> decodedMesh = B3DRTTICast<Mesh>(serializer.Decode(encodedStream, (u32)encodedStream->Size()));
+	B3D_TEST_ASSERT(decodedMesh != nullptr)
+	if(decodedMesh != nullptr)
+		CheckMeshHoldsData(*this, *decodedMesh, *meshData, bounds);
+
+	// Serialized with the flag, it leaves them out, but keeps its bounds
+	RTTIOperationContext streamingDataContext;
+	streamingDataContext.Flags = SerializationFlag::StreamingData;
+
+	const TShared<MemoryDataStream> encodedWithoutDataStream = B3DMakeShared<MemoryDataStream>();
+	B3D_TEST_ASSERT(serializer.Encode(mesh.Get(), encodedWithoutDataStream, streamingDataContext))
+	B3D_TEST_ASSERT(encodedWithoutDataStream->Size() < 2 * 1024)
+
+	encodedWithoutDataStream->Seek(0);
+	const TShared<Mesh> decodedWithoutData = B3DRTTICast<Mesh>(serializer.Decode(encodedWithoutDataStream, (u32)encodedWithoutDataStream->Size()));
+	B3D_TEST_ASSERT(decodedWithoutData != nullptr && AreBoundsEqual(decodedWithoutData->GetProperties().Bounds, bounds))
+	B3D_TEST_ASSERT(decodedWithoutData != nullptr && decodedWithoutData->GetProperties().VertexCount == 500 && decodedWithoutData->GetProperties().IndexCount == 900)
+}
+
+void ImporterTestSuite::TestMeshSaveAfterWrite()
+{
+	struct TestCase
+	{
+		const char* Name;
+		MeshFlags Flags;
+		bool IsWrittenOnRenderThread;
+		bool IsSyncedAfterWrite;
+	};
+
+	const TestCase testCases[] = {
+		{ "main-thread", MeshFlag::Static, false, false },
+		{ "main-thread-synced", MeshFlag::Static, false, true },
+		{ "main-thread-cpu-copy", MeshFlag::Static | MeshFlag::KeepCPUCopy, false, false },
+		{ "render-thread", MeshFlag::Static, true, false },
+		{ "render-thread-synced", MeshFlag::Static, true, true },
+		{ "render-thread-cpu-copy", MeshFlag::Static | MeshFlag::KeepCPUCopy, true, false },
+	};
+
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-mesh-save-after-write-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const u32 vertexCount = 100;
+	for(const TestCase& testCase : testCases)
+	{
+		const String name = testCase.Name;
+		const Path packagePath = Path::Combine(folder, name + Package::kPackageExtension);
+		ScopeGuard unloadPackage([&packagePath]()
+		{
+			GetResources().UnloadAllUnused();
+			GetPackageManager().UnloadPackage(packagePath);
+		});
+
+		// Twice as large as the mesh is created with
+		const TShared<MeshData> writtenData = CreateStreamingTestMeshData(vertexCount, 300, IT_32BIT, { 0, 1 });
+		float* const positions = (float*)writtenData->GetStreamData(0);
+		for(u32 floatIndex = 0; floatIndex < vertexCount * 3; ++floatIndex)
+			positions[floatIndex] *= 2.0f;
+
+		const Bounds writtenBounds = writtenData->CalculateBounds();
+
+		{
+			const HMesh mesh = Mesh::Create(CreateStreamingTestMeshData(vertexCount, 300, IT_32BIT, { 0, 1 }), testCase.Flags);
+			B3D_TEST_ASSERT(!AreBoundsEqual(mesh->GetProperties().Bounds, writtenBounds))
+
+			if(testCase.IsWrittenOnRenderThread)
+			{
+				GetRenderThread().PostCommand([renderProxy = B3DGetRenderProxy(mesh), writtenData] { renderProxy->WriteData(*writtenData, false); },
+					"TestMeshSaveAfterWrite", true);
+			}
+			else
+				mesh->WriteData(writtenData, false);
+
+			if(testCase.IsSyncedAfterWrite)
+				mesh->SyncToRenderProxy();
+
+			B3D_TEST_ASSERT(GetResources().SaveAsSinglePackage(mesh, folder, name))
+		}
+
+		GetResources().UnloadAllUnused();
+
+		const HMesh loadedMesh = GetResources().Load<Mesh>(Path(packagePath.ToString() + "/" + name), ResourceLoadOptions(false));
+		B3D_TEST_ASSERT_MSG(loadedMesh.IsLoaded(false) && AreBoundsEqual(loadedMesh->GetProperties().Bounds, writtenBounds), name)
+		if(loadedMesh.IsLoaded(false))
+			CheckMeshHoldsData(*this, *loadedMesh, *writtenData, writtenBounds);
+	}
 }
 
 void ImporterTestSuite::TestTexturePixelFallback()

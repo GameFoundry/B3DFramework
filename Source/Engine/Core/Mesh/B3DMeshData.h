@@ -299,6 +299,9 @@ namespace b3d
 		friend class Mesh;
 		friend class render::Mesh;
 
+		/** Same as the public constructor, but uses the memory at @p externalBuffer instead of allocating its own. See SetExternalBuffer(). */
+		MeshData(u32 vertexCount, u32 indexCount, const TShared<VertexDescription>& vertexDescription, IndexType indexType, u8* externalBuffer);
+
 		u32 mDescBuilding;
 
 		u32 mVertexCount;

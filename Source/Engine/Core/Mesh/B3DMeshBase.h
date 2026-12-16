@@ -116,11 +116,6 @@ namespace b3d
 		const MeshProperties& GetProperties() const { return mProperties; }
 
 	protected:
-		friend class render::MeshBase;
-		struct SyncPacket;
-
-		RenderProxySyncPacket* CreateRenderProxySyncPacket(FrameAllocator& allocator, u32 flags) override;
-
 		MeshProperties mProperties;
 
 		/************************************************************************/
@@ -187,10 +182,6 @@ namespace b3d
 			const MeshProperties& GetProperties() const { return mProperties; }
 
 		protected:
-			friend class b3d::MeshBase;
-
-			void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
-
 			MeshProperties mProperties;
 		};
 	} // namespace render
