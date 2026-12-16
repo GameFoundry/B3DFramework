@@ -13,6 +13,7 @@ namespace b3d
 
 	private:
 		void TestAutomaticStackAllocator();
+		void TestFiberFrameAllocator();
 		void TestEnsure();
 		void TestBitfield();
 		void TestOctree();

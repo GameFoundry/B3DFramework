@@ -5,6 +5,7 @@
 
 #include "B3DSingleConsumerQueue.h"
 #include "B3DThreadPool.h"
+#include "Allocators/B3DFrameAllocator.h"
 #include "Debug/B3DDebug.h"
 
 using namespace b3d;
@@ -568,6 +569,7 @@ void SchedulerThread::RunUntilIdle()
 			B3D_ASSERT(fiber->mState == Fiber::State::Queued);
 
 			mCurrentFiber->mState = Fiber::State::Idle;
+			mCurrentFiber->mFrameAllocator.reset();
 #if B3D_BUILD_TYPE_DEVELOPMENT
 			mCurrentFiber->mActiveTaskName = nullptr;
 #endif
@@ -622,6 +624,7 @@ void SchedulerThread::SwitchExecutionToFiber(Fiber* to)
 
 	auto from = mCurrentFiber;
 	mCurrentFiber = to;
+	gFiberFrameAllocator = to == mMainFiber.get() ? nullptr : &to->mFrameAllocator;
 
 	from->SwitchExecutionTo(to);
 }

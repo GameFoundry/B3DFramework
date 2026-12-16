@@ -31,10 +31,9 @@ namespace b3d
 	 * Release builds have zero overhead - allocations are returned directly from the bump pointer.
 	 *
 	 * @par Thread Safety
-	 * This allocator is NOT thread-safe for concurrent access. Each thread must use its own allocator instance.
-	 * The global frame allocator (GetFrameAllocator()) achieves thread safety through thread-local storage,
-	 * ensuring each thread gets its own allocator instance. In debug builds, all methods validate that they're
-	 * called from the allocator's owner thread.
+	 * Use an instance on one thread only. GetFrameAllocator() keeps independent frames for each scheduler fiber,
+	 * so a scope may remain open across a wait. Explicitly supplied allocators must not be shared by fibers with
+	 * overlapping scopes.
 	 *
 	 * @par Performance Characteristics
 	 * - Allocation: O(1) bump pointer (unless new block needed, then O(n) for block search/allocation)
@@ -409,7 +408,8 @@ namespace b3d
 	}
 
 	/**
-	 * Returns a global, application wide FrameAllocator. Each thread gets its own frame allocator.
+	 * Returns the current fiber's frame allocator. The main fiber uses the thread's allocator, including any
+	 * frames opened before binding the scheduler. Worker allocations and allocator references are local to the task.
 	 *
 	 * @note	Thread safe.
 	 */
@@ -431,14 +431,14 @@ namespace b3d
 	/**
 	 * Deallocates memory allocated with the global frame allocator.
 	 *
-	 * @note	Must be called on the same thread the memory was allocated on.
+	 * @note	Free on the allocating thread and fiber, at the original frame depth.
 	 */
 	B3D_EXPORT void B3DFrameFree(void* data);
 
 	/**
 	 * Frees memory previously allocated with B3DFrameAllocateAligned().
 	 *
-	 * @note	Must be called on the same thread the memory was allocated on.
+	 * @note	Free on the allocating thread and fiber, at the original frame depth.
 	 */
 	B3D_EXPORT void B3DFrameFreeAligned(void* data);
 
@@ -494,7 +494,7 @@ namespace b3d
 	/**
 	 * Destructs and deallocates an object allocated with the global frame allocator.
 	 *
-	 * @note	Must be called on the same thread the memory was allocated on.
+	 * @note	Free on the allocating thread and fiber, at the original frame depth.
 	 */
 	template <class T>
 	void B3DFrameDelete(T* data)
@@ -507,7 +507,7 @@ namespace b3d
 	/**
 	 * Destructs and deallocates an array of objects allocated with the global frame allocator.
 	 *
-	 * @note	Must be called on the same thread the memory was allocated on.
+	 * @note	Free on the allocating thread and fiber, at the original frame depth.
 	 */
 	template <class T>
 	void B3DFrameDelete(T* data, u32 elementCount)
@@ -608,7 +608,8 @@ namespace b3d
 	 *  @{
 	 */
 
-	extern B3D_THREADLOCAL FrameAllocator* _GlobalFrameAlloc;
+	/** Allocator slot of the active worker fiber, or null on the thread's original stack. */
+	extern B3D_THREADLOCAL TUnique<FrameAllocator>* gFiberFrameAllocator;
 
 	/**
 	 * Specialized memory allocator implementations that allows use of a global frame allocator in normal

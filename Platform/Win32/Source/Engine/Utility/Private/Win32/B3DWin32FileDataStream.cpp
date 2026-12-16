@@ -96,22 +96,37 @@ bool Win32FileDataStream::Open()
 
 	if(unbuffered)
 	{
+		// Not every file system reports its sector sizes, e.g. that of WSL doesn't
+		bool isAlignmentSupported = false;
 		FILE_STORAGE_INFO storage;
-		if(!GetFileInformationByHandleEx(handle, FileStorageInfo, &storage, sizeof(storage)))
+		if(GetFileInformationByHandleEx(handle, FileStorageInfo, &storage, sizeof(storage)))
 		{
-			B3D_LOG(Error, LogFileSystem, "Failed to query sector sizes for file '{0}' (error {1}).", mPath, (u32)GetLastError());
-			CloseHandle(handle);
-			return false;
+			// Transfer offsets and sizes use logical sectors. The destination may require stricter physical alignment.
+			mSectorSize = storage.LogicalBytesPerSector;
+			mBufferAlignment = std::max<size_t>(mSectorSize, std::max(storage.PhysicalBytesPerSectorForAtomicity, storage.PhysicalBytesPerSectorForPerformance));
+			isAlignmentSupported = mSectorSize > 1 && Bitwise::IsPow2(mSectorSize) && Bitwise::IsPow2(mBufferAlignment) && kMaxTransferPerCall % mBufferAlignment == 0;
 		}
 
-		// Transfer offsets and sizes use logical sectors. The destination may require stricter physical alignment.
-		mSectorSize = storage.LogicalBytesPerSector;
-		mBufferAlignment = std::max<size_t>(mSectorSize, std::max(storage.PhysicalBytesPerSectorForAtomicity, storage.PhysicalBytesPerSectorForPerformance));
-		if(mSectorSize <= 1 || !Bitwise::IsPow2(mSectorSize) || !Bitwise::IsPow2(mBufferAlignment) || kMaxTransferPerCall % mBufferAlignment != 0)
+		if(!isAlignmentSupported)
 		{
-			B3D_LOG(Error, LogFileSystem, "Unsupported unbuffered read alignment for file '{0}' (sector size {1}, buffer alignment {2}).", mPath, mSectorSize, mBufferAlignment);
+			static std::atomic<bool> sHasLoggedBufferedFallback { false };
+			if(!sHasLoggedBufferedFallback.exchange(true))
+				B3D_LOG(Warning, LogFileSystem, "File '{0}' doesn't support unbuffered reads, so it is read through the OS file cache instead. This is only logged for the first such file.", mPath);
+
+			// Opened before the unbuffered handle is closed, so that nobody can open the file for writing in-between
+			const HANDLE bufferedHandle = CreateFileW(widePath.c_str(), access, shareMode, nullptr, disposition, flags & ~FILE_FLAG_NO_BUFFERING, nullptr);
+			if(bufferedHandle == INVALID_HANDLE_VALUE)
+				B3D_LOG(Error, LogFileSystem, "Failed to open file '{0}' for buffered reads (error {1}).", mPath, (u32)GetLastError());
+
 			CloseHandle(handle);
-			return false;
+			if(bufferedHandle == INVALID_HANDLE_VALUE)
+				return false;
+
+			handle = bufferedHandle;
+			mSectorSize = 1;
+			mBufferAlignment = 1;
+			mAccess.Unset(FileAccessFlag::Unbuffered);
+			mAccess.Set(FileAccessFlag::Async);
 		}
 	}
 

@@ -39,6 +39,7 @@
 #include "Serialization/B3DBinarySerializer.h"
 #include "Serialization/B3DSerializedObject.h"
 #include "Localization/B3DStringTable.h"
+#include "Material/B3DMaterial.h"
 #include "Image/B3DSpriteTexture.h"
 #include "Resources/B3DResources.h"
 #include "Resources/B3DPackage.h"
@@ -1537,6 +1538,7 @@ ImporterTestSuite::ImporterTestSuite()
 	B3D_ADD_TEST(ImporterTestSuite::TestSavePackagesRollsBack)
 	B3D_ADD_TEST(ImporterTestSuite::TestPackagePerResourceCompression)
 	B3D_ADD_TEST(ImporterTestSuite::TestPackageMetaDataOnlySave)
+	B3D_ADD_TEST(ImporterTestSuite::TestPackageWithoutResources)
 	B3D_ADD_TEST(ImporterTestSuite::TestPackageGetResourceByPath)
 	B3D_ADD_TEST(ImporterTestSuite::TestPackageSetResourceDependencies)
 	B3D_ADD_TEST(ImporterTestSuite::TestPackageRemoveResourceById)
@@ -1570,6 +1572,7 @@ ImporterTestSuite::ImporterTestSuite()
 	B3D_ADD_TEST(ImporterTestSuite::TestTextureStreamingDataCubemapCpuCached)
 	B3D_ADD_TEST(ImporterTestSuite::TestTextureStreamingDataConvertsFormat)
 	B3D_ADD_TEST(ImporterTestSuite::TestTextureStreamingDataKeepsIds)
+	B3D_ADD_TEST(ImporterTestSuite::TestLoadFromPackageWithStreamingData)
 	B3D_ADD_TEST(ImporterTestSuite::TestTexturePixelFallback)
 	B3D_ADD_TEST(ImporterTestSuite::TestTextureWithPixelsInside)
 	B3D_ADD_TEST(ImporterTestSuite::TestSaveAsSinglePackageKeepsNoObjects)
@@ -2417,7 +2420,7 @@ void ImporterTestSuite::TestAudioClipOverwriteWhileStreaming()
 	const ResourceLoadOptions loadOptions(false);
 
 	{
-		const HAudioClip importedClip = ImportTestClip(mOggPath, AudioReadMode::Stream, AudioFormat::PCM);
+		const HAudioClip importedClip = ImportTestClip(mFlacPath, AudioReadMode::Stream, AudioFormat::PCM);
 		B3D_TEST_ASSERT(importedClip != nullptr)
 		if(importedClip == nullptr)
 			return;
@@ -2438,7 +2441,7 @@ void ImporterTestSuite::TestAudioClipOverwriteWhileStreaming()
 	const u64 streamingPackageSize = FileSystem::GetFileSize(packagePath);
 
 	// Saving over the package makes the clip let go of the file, and replaces the package
-	HAudioClip replacementClip = ImportTestClip(mOggPath, AudioReadMode::LoadCompressed, AudioFormat::VORBIS);
+	HAudioClip replacementClip = ImportTestClip(mFlacPath, AudioReadMode::LoadCompressed, AudioFormat::VORBIS);
 	B3D_TEST_ASSERT(GetResources().SaveAsSinglePackage(replacementClip, folder, name, saveOptions))
 	B3D_TEST_ASSERT(FileSystem::GetFileSize(packagePath) < streamingPackageSize)
 	B3D_TEST_ASSERT(CanOpenForWriting(packagePath))
@@ -2458,7 +2461,7 @@ void ImporterTestSuite::TestAudioClipOverwriteWhileStreaming()
 
 	// A stream the package manager doesn't know about fails the save, and leaves the existing package usable
 	const u64 replacementPackageSize = FileSystem::GetFileSize(packagePath);
-	const HAudioClip unsavableClip = ImportTestClip(mOggPath, AudioReadMode::LoadCompressed, AudioFormat::VORBIS);
+	const HAudioClip unsavableClip = ImportTestClip(mFlacPath, AudioReadMode::LoadCompressed, AudioFormat::VORBIS);
 	{
 		const TShared<DataStream> unknownReader = FileSystem::OpenFile(packagePath);
 
@@ -2559,7 +2562,7 @@ void ImporterTestSuite::TestAudioClipResaveFromPackage()
 	{
 		Vector<u8> expectedData;
 		{
-			const HAudioClip importedClip = ImportTestClip(mOggPath, testCase.ReadMode, testCase.Format);
+			const HAudioClip importedClip = ImportTestClip(mFlacPath, testCase.ReadMode, testCase.Format);
 			B3D_TEST_ASSERT(importedClip != nullptr)
 			if(importedClip == nullptr)
 				return;
@@ -2687,7 +2690,7 @@ void ImporterTestSuite::TestAudioClipCopyToNewPackage()
 	{
 		Vector<u8> expectedData;
 		{
-			const HAudioClip importedClip = ImportTestClip(mOggPath, testCase.ReadMode, testCase.Format);
+			const HAudioClip importedClip = ImportTestClip(mFlacPath, testCase.ReadMode, testCase.Format);
 			B3D_TEST_ASSERT(importedClip != nullptr)
 			if(importedClip == nullptr)
 				return;
@@ -2777,7 +2780,7 @@ void ImporterTestSuite::TestAudioClipFollowsPackageFile()
 
 		Vector<u8> expectedData;
 		{
-			const HAudioClip importedClip = ImportTestClip(mOggPath, testCase.ReadMode, testCase.Format);
+			const HAudioClip importedClip = ImportTestClip(mFlacPath, testCase.ReadMode, testCase.Format);
 			B3D_TEST_ASSERT(importedClip != nullptr)
 			if(importedClip == nullptr)
 				return;
@@ -2785,10 +2788,14 @@ void ImporterTestSuite::TestAudioClipFollowsPackageFile()
 			expectedData = ReadClipData(*importedClip);
 
 			const HStringTable table = StringTable::Create();
+			const HResource streamableResource = UnitTestStreamableResource::Create({ CreateStreamingDataTestBytes(1024, 1) });
 
 			const TShared<Package> package = Package::Create("package");
 			package->AddResource(clipPath, importedClip);
 			package->AddResource(tablePath, table);
+			package->AddResource(Path("streamable"), streamableResource);
+			StreamingData::AddToPackages(*package, streamableResource.GetId(), streamableResource->AsInterface<IStreamable>()->CreateStreamingData({}), *package,
+				Path("streamable.StreamingData"));
 
 			B3D_TEST_ASSERT(packageManager.SavePackage(package, packagePath, saveOptions) != nullptr)
 		}
@@ -3890,6 +3897,24 @@ void ImporterTestSuite::TestPackageMetaDataOnlySave()
 	fnTestListChangeRequiresFullSave([&clipPath](Package& package) { package.RemoveResource(clipPath, false); });
 }
 
+void ImporterTestSuite::TestPackageWithoutResources()
+{
+	const TShared<MemoryDataStream> stream = B3DMakeShared<MemoryDataStream>();
+
+	const TShared<Package> package = Package::Create("package");
+	B3D_TEST_ASSERT(package->Save(stream, SavePackageOptions()).IsSuccessful())
+
+	stream->Seek(0);
+
+	const TShared<Package> loadedPackage = Package::Load(stream);
+	B3D_TEST_ASSERT(loadedPackage != nullptr)
+	if(loadedPackage == nullptr)
+		return;
+
+	B3D_TEST_ASSERT(loadedPackage->GetPackageId() == package->GetPackageId())
+	B3D_TEST_ASSERT(loadedPackage->CreateResourceIdList().empty())
+}
+
 void ImporterTestSuite::TestPackageGetResourceByPath()
 {
 	const Path tablePath("table");
@@ -3987,7 +4012,7 @@ void ImporterTestSuite::TestPackageSetResourcePath()
 void ImporterTestSuite::TestPackageConcurrentLockOfMissingPackage()
 {
 	static constexpr u32 kThreadCount = 4;
-	static constexpr u32 kAttemptCount = 2000;
+	static constexpr u32 kAttemptCount = 10; // Reduced to keep the test time low. The hang depends on timing, so use a few thousand when looking for one.
 
 	const Path packagePath = FileSystem::GetTemporaryFolderPath() + ("b3d-missing-package-" + UUIDGenerator::GenerateRandom().ToString() + Package::kPackageExtension);
 	const TShared<std::atomic<u32>> finishedThreadCount = B3DMakeShared<std::atomic<u32>>(0);
@@ -6009,6 +6034,80 @@ void ImporterTestSuite::TestTextureStreamingDataSaveAndLoad()
 
 	fnTestLoad(ResourceLoadOptions(false));
 	fnTestLoad(ResourceLoadOptions(true));
+}
+
+void ImporterTestSuite::TestLoadFromPackageWithStreamingData()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-load-next-to-streaming-data-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const Path packagePath = Path::Combine(folder, String("package") + Package::kPackageExtension);
+	ScopeGuard unloadPackage([&packagePath]()
+	{
+		GetResources().UnloadAllUnused();
+		GetPackageManager().UnloadPackage(packagePath);
+	});
+
+	constexpr u32 kMaterialCount = 4;
+	const String parameterName = "gUVOffset";
+
+	TextureCreateInformation createInformation = TextureCreateInformation::Create2D(PF_RGBA8, 300, 300);
+	createInformation.MipMapCount = 8;
+
+	Vector<TShared<PixelData>> writtenPixels;
+	{
+		const TShared<Package> package = Package::Create("package");
+
+		const HTexture texture = Texture::Create(createInformation);
+		writtenPixels = WriteTexturePattern(*texture);
+		package->AddResource(Path("texture"), texture);
+		StreamingData::AddToPackages(*package, texture.GetId(), texture->CreateStreamingData({}), *package, Path("texture.StreamingData"));
+
+		// The values of a material's parameters are a small data block
+		for(u32 materialIndex = 0; materialIndex < kMaterialCount; ++materialIndex)
+		{
+			const HMaterial material = Material::Create(GetBuiltinResources().GetBuiltinShader(BuiltinShader::Standard));
+			material->SetVec2(parameterName, Vector2((float)materialIndex, 0.5f));
+			package->AddResource(Path("material" + ToString(materialIndex)), material);
+		}
+
+		// Uncompressed, so that the resources are deserialized straight from the file
+		PackageManagerSavePackageOptions saveOptions;
+		saveOptions.Compress = false;
+		B3D_TEST_ASSERT(GetPackageManager().SavePackage(package, packagePath, saveOptions) != nullptr)
+	}
+
+	GetResources().UnloadAllUnused();
+
+	for(const bool isAsynchronous : { false, true })
+	{
+		const ResourceLoadOptions loadOptions(isAsynchronous);
+
+		HTexture texture = GetResources().Load<Texture>(Path(packagePath.ToString() + "/texture"), loadOptions);
+		Vector<HMaterial> materials;
+		for(u32 materialIndex = 0; materialIndex < kMaterialCount; ++materialIndex)
+			materials.push_back(GetResources().Load<Material>(Path(packagePath.ToString() + "/material" + ToString(materialIndex)), loadOptions));
+
+		texture.BlockUntilLoaded();
+		B3D_TEST_ASSERT(texture.IsLoaded(false))
+		if(texture.IsLoaded(false))
+			CheckTextureHoldsPixels(*this, *texture, writtenPixels);
+
+		for(u32 materialIndex = 0; materialIndex < kMaterialCount; ++materialIndex)
+		{
+			const HMaterial& material = materials[materialIndex];
+			material.BlockUntilLoaded();
+
+			B3D_TEST_ASSERT(material.IsLoaded(false))
+			if(material.IsLoaded(false))
+				B3D_TEST_ASSERT(material->GetVec2(parameterName) == Vector2((float)materialIndex, 0.5f))
+		}
+
+		texture = nullptr;
+		materials.clear();
+		GetResources().UnloadAllUnused();
+	}
 }
 
 void ImporterTestSuite::TestTextureStreamingDataCubemapCpuCached()

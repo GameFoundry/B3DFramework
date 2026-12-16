@@ -368,9 +368,9 @@ namespace b3d
 		Shared = 1 << 3,
 
 		/**
-		 * Bypasses the OS file cache. Use with Read and optionally Async for large, infrequently read
-		 * regions. Cannot be combined with Write or Shared. Reads accept any offset, size and destination, but
-		 * sector-aligned reads into aligned memory avoid a copy on supported platforms.
+		 * Bypasses the OS file cache, if the file system supports it. Use with Read and optionally Async for large,
+		 * infrequently read regions. Cannot be combined with Write or Shared. Reads accept any offset, size and
+		 * destination, but sector-aligned reads into aligned memory avoid a copy on supported platforms.
 		 */
 		Unbuffered = 1 << 4
 	};

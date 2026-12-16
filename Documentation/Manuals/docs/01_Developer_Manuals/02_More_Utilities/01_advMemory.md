@@ -25,7 +25,7 @@ B3DStackFree(buffer);
 # Frame allocator
 Frame allocator segments all allocated memory into *frames*. These frames are stored in a stack-like fashion, and must be deallocated in the opposite order they were allocated, similar to how the stack allocator works. However there are no restrictions on memory deallocation within a single frame, which makes this type of allocator usable in many more situations than the stack allocator. Its downside is that it doesn't deallocate memory until the whole frame is freed - which means it usually uses up more memory than it would otherwise need to.
 
-Use @b3d::B3DMarkAllocatorFrame to start a new frame, and use @b3d::B3DClearAllocatorFrame to free all of the memory in a single frame. The frames have to be released in opposite order they were created. 
+Use @b3d::FrameAllocatorScope to open a frame and close it automatically at the end of the scope. You can also pair @b3d::B3DMarkAllocatorFrame with @b3d::B3DClearAllocatorFrame. Close frames in reverse order they were created in.
 
 Once you have started a frame use @b3d::B3DFrameAllocate / @b3d::B3DFrameFree or @b3d::B3DFrameNew / @b3d::B3DFrameDelete to allocate/free memory using the frame allocator. Calls to **B3DFrameFree()** / **B3DFrameDelete()** are required even through the frame allocator doesn't process individual deallocations, and this is used primarily for debug purposes.
 
@@ -43,7 +43,7 @@ B3DClearAllocatorFrame(); // Frees memory for both buffers
 
 ## Local frame allocators
 
-You can also create your own frame allocators by constructing a @b3d::FrameAllocator object and calling memory management methods on it directly. While the global frame allocator methods are mostly useful for temporary allocations within a single method, creating your own frame allocator allows you to share frame allocated memory between different objects and persist it for a longer period of time.
+You can also create your own frame allocators by constructing a @b3d::FrameAllocator object and calling memory management methods on it directly. This allows you to share frame allocated memory between different objects and persist it for a longer period of time. An explicit allocator has a single frame stack. Avoid sharing it between fibers with overlapping scopes.
 
 For example if you are running some complex algorithm involving multiple classes you might create a frame allocator to be used throughout the algorithm, and then just free all the memory at once when the algorithm finishes.
 

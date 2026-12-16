@@ -964,13 +964,18 @@ TOptional<StreamingDataLocation> Package::TryGetStreamingDataLocation(const UUID
 TShared<Resource> Package::LoadAndDeserializeResource(const UUID& id, u64 offsetInStream, u64 sizeInStream, CompressionType compressionType, std::atomic<float>& outProgress) const
 {
 	Path packagePath;
+	FileAccessFlags fileAccess = FileAccessFlag::Read | FileAccessFlag::Async;
 	{
 		Lock lock(mPathMutex);
 		packagePath = mAssociatedPackageFilePath;
+
+		// Windows suspends BypassIO for a file while anything reads it through the OS cache, so for the StreamingData in it too
+		if(mHoldsStreamingDataBytes)
+			fileAccess |= FileAccessFlag::Unbuffered;
 	}
 
 	// Note: File content must be synchronized at a higher level via package locks, to avoid multiple packages accessing the same file.
-	TShared<DataStream> dataStream = FileSystem::OpenFile(packagePath, FileAccessFlag::Read | FileAccessFlag::Async);
+	TShared<DataStream> dataStream = FileSystem::OpenFile(packagePath, fileAccess);
 
 	if (!dataStream)
 	{
@@ -1100,14 +1105,19 @@ TResult<Vector<PackageResourceChange>> Package::Save(const TShared<DataStream>& 
 	const u32 resourceCount = (u32)mResourceInformationByUUID.size();
 
 	Path existingPackagePath;
+	FileAccessFlags existingFileAccess = FileAccessFlag::Read;
 	{
 		Lock lock(mPathMutex);
 		existingPackagePath = mAssociatedPackageFilePath;
+
+		// StreamingData can be read from the file during the save, see LoadAndDeserializeResource()
+		if(mHoldsStreamingDataBytes)
+			existingFileAccess |= FileAccessFlag::Unbuffered;
 	}
 
 	TShared<DataStream> existingPackageFileStream;
 	if(!existingPackagePath.IsEmpty())
-		existingPackageFileStream = FileSystem::OpenFile(existingPackagePath);
+		existingPackageFileStream = FileSystem::OpenFile(existingPackagePath, existingFileAccess);
 
 	FrameAllocatorScope frameScope;
 	FrameVector<TShared<PackageResourceMetaData>> previousMetaDataPerResource(resourceCount);
@@ -1316,6 +1326,7 @@ TResult<Vector<PackageResourceChange>> Package::Save(const TShared<DataStream>& 
 	stream->Seek(dataBlockOffset);
 	stream->Write(resourceHeaders.data(), resourceHeaders.size() * sizeof(SerializedResourceHeader));
 
+	bool holdsStreamingDataBytes = false;
 	resourceIndex = 0;
 	for (auto& entry : mResourceInformationByUUID)
 	{
@@ -1325,7 +1336,13 @@ TResult<Vector<PackageResourceChange>> Package::Save(const TShared<DataStream>& 
 		entry.second->StreamingDataByteCount = resourceHeaders[resourceIndex].StreamingDataByteCount;
 		entry.second->IsLoadedResourceDirty = false;
 
+		holdsStreamingDataBytes |= entry.second->StreamingDataOffset != 0;
 		resourceIndex++;
+	}
+
+	{
+		Lock lock(mPathMutex);
+		mHoldsStreamingDataBytes = holdsStreamingDataBytes;
 	}
 
 	mSerializedMetaDataEnd = dataBlockOffset;
@@ -1358,6 +1375,7 @@ TShared<Package> Package::Clone() const
 	{
 		Lock pathLock(mPathMutex);
 		output->mAssociatedPackageFilePath = mAssociatedPackageFilePath;
+		output->mHoldsStreamingDataBytes = mHoldsStreamingDataBytes;
 	}
 	output->mPackageMetaData = B3DRTTIClone(mPackageMetaData, false);
 
@@ -1472,6 +1490,8 @@ TShared<Package> Package::Load(const TShared<DataStream>& stream)
 		resourceInformation->SizeInDataStream = entry.SizeInDataStream;
 		resourceInformation->StreamingDataOffset = entry.StreamingDataOffset;
 		resourceInformation->StreamingDataByteCount = entry.StreamingDataByteCount;
+
+		package->mHoldsStreamingDataBytes |= entry.StreamingDataOffset != 0;
 	}
 
 	return package;

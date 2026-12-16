@@ -32,7 +32,11 @@ namespace b3d
 		Win32FileDataStream(const Path& filePath, FileAccessFlags access = FileAccessFlag::Read);
 		~Win32FileDataStream() override;
 
-		/** Opens the file stream. Must be called before any actions on the stream. Returns false if not successful. */
+		/**
+		 * Opens the file stream. Must be called before any actions on the stream. Returns false if not successful.
+		 *
+		 * @note	If the file system doesn't support unbuffered reads, an Unbuffered stream opens as Async instead.
+		 */
 		bool Open();
 		bool IsFile() const override { return true; }
 		bool IsReadable() const override { return mAccess.IsSet(FileAccessFlag::Read); }

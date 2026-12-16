@@ -19,6 +19,7 @@
 #include "Allocators/B3DSegregatedFitAllocator.h"
 #include "Allocators/B3DTlsfAllocator.h"
 #include "Allocators/B3DRangeAllocator.h"
+#include "Allocators/B3DFrameAllocator.h"
 #include "Allocators/B3DStackAllocator.h"
 #include "Utility/B3DSpatialTree.h"
 #include "Utility/B3DBitstream.h"
@@ -250,6 +251,7 @@ UtilityTestSuite::UtilityTestSuite()
 	: TestSuite("UtilityTestSuite")
 {
 	B3D_ADD_TEST(UtilityTestSuite::TestAutomaticStackAllocator);
+	B3D_ADD_TEST(UtilityTestSuite::TestFiberFrameAllocator);
 	B3D_ADD_TEST(UtilityTestSuite::TestEnsure);
 	B3D_ADD_TEST(UtilityTestSuite::TestOctree);
 	B3D_ADD_TEST(UtilityTestSuite::TestBitfield);
@@ -275,6 +277,76 @@ UtilityTestSuite::UtilityTestSuite()
 	B3D_ADD_TEST(UtilityTestSuite::TestTlsfAllocator)
 	B3D_ADD_TEST(UtilityTestSuite::TestRangeAllocator)
 	B3D_ADD_TEST(UtilityTestSuite::TestEvent)
+}
+
+void UtilityTestSuite::TestFiberFrameAllocator()
+{
+	bool success = true;
+	u32 completedTasks = 0;
+	std::thread thread([&success, &completedTasks]()
+	{
+		FrameAllocatorScope threadScope;
+		FrameAllocator& threadAllocator = GetFrameAllocator();
+		SchedulerCreateInformation createInformation;
+		Scheduler scheduler(createInformation);
+		scheduler.BindToCurrentThread();
+
+		Fiber* mainFiber = Fiber::Get();
+		for(u32 iteration = 0; iteration < 3; iteration++)
+		{
+			Fiber* workerFibers[2];
+			FrameAllocator* workerAllocators[2];
+			{
+				FrameAllocatorScope mainScope;
+				FrameVector<u8> mainData(128, 17);
+				for(u32 workerIndex = 0; workerIndex < std::size(workerFibers); workerIndex++)
+				{
+					scheduler.Post(SchedulerTask([mainFiber, workerIndex, &workerFibers, &workerAllocators, &success, &completedTasks]()
+					{
+						workerFibers[workerIndex] = Fiber::Get();
+						workerAllocators[workerIndex] = &GetFrameAllocator();
+						FrameAllocatorScope workerScope;
+						FrameVector<u8> workerData(128, 42);
+						FrameVector<u8> largeData(8192, 67);
+						mainFiber->TryResume();
+						workerFibers[workerIndex]->Wait();
+
+						if(&GetFrameAllocator() != workerAllocators[workerIndex] || workerData.front() != 42 || largeData.back() != 67)
+							success = false;
+
+						completedTasks++;
+						mainFiber->TryResume();
+					}, SchedulerTaskFlag::SameThread));
+
+					mainFiber->Wait();
+					if(&GetFrameAllocator() != &threadAllocator || workerAllocators[workerIndex] == &threadAllocator || mainData.front() != 17)
+						success = false;
+				}
+
+				if(workerAllocators[0] == workerAllocators[1])
+					success = false;
+			}
+
+			// Reuse the main frame while both later frames are still open, then close them in creation order.
+			FrameAllocatorScope replacementScope;
+			FrameVector<u8> replacementData(512, 93);
+			for(Fiber* workerFiber : workerFibers)
+			{
+				workerFiber->TryResume();
+				mainFiber->Wait();
+				if(&GetFrameAllocator() != &threadAllocator || replacementData.back() != 93)
+					success = false;
+			}
+		}
+
+		Scheduler::UnbindFromCurrentThread();
+		if(&GetFrameAllocator() != &threadAllocator)
+			success = false;
+	});
+
+	thread.join();
+	B3D_TEST_ASSERT(success);
+	B3D_TEST_ASSERT(completedTasks == 6);
 }
 
 void UtilityTestSuite::TestAutomaticStackAllocator()

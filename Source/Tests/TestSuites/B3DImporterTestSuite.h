@@ -37,7 +37,10 @@ namespace b3d
 		/** Checks that a clip deserialized from one package can be saved into a new package and leaves the source package file free. */
 		void TestAudioClipCopyToNewPackage();
 
-		/** Checks that a loaded clip stays usable, and keeps track of its data, as its package file gets written to, moved, replaced and removed. */
+		/**
+		 * Checks that a loaded clip stays usable, and keeps track of its data, as its package file gets written to, moved, replaced and removed. The
+		 * package also holds StreamingData.
+		 */
 		void TestAudioClipFollowsPackageFile();
 		/** Verifies a failed package save leaves the package able to read from its existing file. */
 		void TestPackageFailedSaveKeepsState();
@@ -62,6 +65,8 @@ namespace b3d
 		void TestPackagePerResourceCompression();
 		/** Verifies updating only the package meta-data leaves a package that loads, with its resources stored as they were. */
 		void TestPackageMetaDataOnlySave();
+		/** Verifies a package without resources can be saved and loaded. */
+		void TestPackageWithoutResources();
 		/** Verifies a package returns its resources when looked up by path. */
 		void TestPackageGetResourceByPath();
 		/** Verifies changing a resource in a package doesn't repeat its dependencies. */
@@ -155,6 +160,8 @@ namespace b3d
 		void TestTextureStreamingDataConvertsFormat();
 		/** Verifies re-saving a loaded texture keeps the IDs of its StreamingData. */
 		void TestTextureStreamingDataKeepsIds();
+		/** Verifies resources with small data blocks load correctly from a package that also holds StreamingData, next to a texture that uses those. */
+		void TestLoadFromPackageWithStreamingData();
 		/** Verifies a texture serialized other than as a streamable package entry keeps its pixels in itself. */
 		void TestTexturePixelFallback();
 		/** Verifies a texture whose package entry has no PackageResourceFlag::HasStreamingData, saved with its pixels inside, loads with them. */
@@ -219,7 +226,7 @@ namespace b3d
 		bool CanOpenForWriting(const Path& path);
 
 		Path mImagePath;
-		Path mOggPath;
-		Path mFlacPath;
+		Path mOggPath; /**< Two and a half minutes of audio. Slow to use in tests that save or read the clip many times, mFlacPath suits those better. */
+		Path mFlacPath; /**< Less than a second of audio. */
 	};
 } // namespace b3d

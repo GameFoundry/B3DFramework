@@ -588,6 +588,7 @@ namespace b3d
 		UUID mId;
 		PackageVersion mVersion = PackageVersion::Initial; /**< Version of the package's file. Set by Save(). */
 		Path mAssociatedPackageFilePath; /**< Path to the file in which the package data has been saved. Empty if package hasn't been saved yet. */
+		bool mHoldsStreamingDataBytes = false; /**< True if the file holds StreamingData whose bytes are read straight from it. Protected by mPathMutex. */
 		TShared<PackageMetaData> mPackageMetaData;
 		bool mResourceListChanged = false; /**< True if resources were added or removed since the package was last saved or loaded. Only a full save can store such a change. */
 		u64 mSerializedMetaDataEnd = 0; /**< Where the meta-data and its padding end in the package file. 0 if the package has not been saved or loaded yet. */

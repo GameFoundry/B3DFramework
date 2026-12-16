@@ -525,18 +525,27 @@ bool FrameAllocator::CheckMemory() const
 
 namespace b3d
 {
-B3D_THREADLOCAL FrameAllocator* _GlobalFrameAlloc = nullptr;
+B3D_THREADLOCAL TUnique<FrameAllocator>* gFiberFrameAllocator = nullptr;
 
 B3D_EXPORT FrameAllocator& GetFrameAllocator()
 {
-	if(_GlobalFrameAlloc == nullptr)
+	if(gFiberFrameAllocator)
 	{
-		// Note: This will leak memory but since it should exist throughout the entirety
-		// of runtime it should only leak on shutdown when the OS will free it anyway.
-		_GlobalFrameAlloc = new FrameAllocator();
-	}
+		constexpr u32 kFiberBlockSize = 4 * 1024;
+		if(!*gFiberFrameAllocator)
+			*gFiberFrameAllocator = B3DMakeUnique<FrameAllocator>(kFiberBlockSize);
 
-	return *_GlobalFrameAlloc;
+		return **gFiberFrameAllocator;
+	}
+	else
+	{
+		// Keep the thread allocator available through thread-local destruction.
+		static B3D_THREADLOCAL FrameAllocator* threadFrameAllocator = nullptr;
+		if(!threadFrameAllocator)
+			threadFrameAllocator = B3DNew<FrameAllocator>();
+
+		return *threadFrameAllocator;
+	}
 }
 
 B3D_EXPORT u8* B3DFrameAllocate(u32 byteCount)

@@ -113,7 +113,7 @@ Each time you read or write from the stream, the current read/write indices will
 Finally, use @b3d::DataStream::Size to find out the size of a stream in bytes.
 
 # Unbuffered reads
-Use **Unbuffered** for large regions that you expect to read once. Leave buffering enabled for small, frequent reads or files you read repeatedly. On platforms that require sector alignment, even a small read can transfer a whole sector.
+Use **Unbuffered** for large regions that you expect to read once. Leave buffering enabled for small, frequent reads or files you read repeatedly. On platforms that require sector alignment, even a small read can transfer a whole sector. If the file system doesn't support unbuffered reads, the file is read through the OS file cache instead.
 
 **Unbuffered** enables native asynchronous reads even when you omit **Async**.
 

@@ -13,6 +13,7 @@ namespace b3d
 #if B3D_IS_ENGINE
 	constexpr const char* kGameResourcesFolderName = "Resources/";
 	constexpr const char* kGameResourcePackageName = "GameResources";
+	constexpr const char* kGameStreamingDataPackageName = "GameStreamingData";
 	constexpr const char* kGameSettingsName = "GameSettings.asset";
 #endif
 

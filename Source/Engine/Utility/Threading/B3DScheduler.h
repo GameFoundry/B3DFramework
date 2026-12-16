@@ -209,6 +209,7 @@ namespace b3d
 
 		const TShared<marl::OSFiber> mOSFiber;
 		SchedulerThread* const mOwningThread;
+		TUnique<FrameAllocator> mFrameAllocator;
 		State mState = State::Running;
 #if B3D_BUILD_TYPE_DEVELOPMENT
 		const char* mActiveTaskName = nullptr; /**< Name of the task currently being executed by this fiber, for debugging. */
