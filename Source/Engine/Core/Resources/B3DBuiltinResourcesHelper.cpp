@@ -41,11 +41,12 @@ void BuiltinResourcesHelper::ImportAssets(const nlohmann::json& entries, const V
 
 	struct QueuedImportOp
 	{
-		QueuedImportOp(const TAsyncOp<HResource>& op, const Path& outputFolder, const String& outputName, const nlohmann::json& jsonEntry)
-			: Op(op), OutputFolder(outputFolder), OutputName(outputName), JsonEntry(jsonEntry)
+		QueuedImportOp(const TAsyncOp<Vector<SubResourceRaw>>& op, const UUID& resourceId, const Path& outputFolder, const String& outputName, const nlohmann::json& jsonEntry)
+			: Op(op), ResourceId(resourceId), OutputFolder(outputFolder), OutputName(outputName), JsonEntry(jsonEntry)
 		{}
 
-		TAsyncOp<HResource> Op;
+		TAsyncOp<Vector<SubResourceRaw>> Op;
+		UUID ResourceId;
 		Path OutputFolder;
 		String OutputName;
 		const nlohmann::json& JsonEntry;
@@ -81,15 +82,15 @@ void BuiltinResourcesHelper::ImportAssets(const nlohmann::json& entries, const V
 			}
 		}
 
-		TAsyncOp<HResource> op = GetImporter().ImportAsync(filePath, importOptions, UUID);
-		queuedOps.emplace_back(op, outputFolder, fileName, entry);
+		TAsyncOp<Vector<SubResourceRaw>> op = GetImporter().ImportAllAsyncInternal(filePath, importOptions);
+		queuedOps.emplace_back(op, UUID, outputFolder, fileName, entry);
 	};
 
 	auto fnGenerateAndSaveSprite = [&spriteOutputFolder, compress](const HTexture& texture, const String& fileName, const UUID& UUID)
 	{
 		const String spriteName = String("sprite_" + fileName);
 
-		HResource spriteTexture = GetResources().CreateResourceHandle(SpriteTexture::CreateShared(texture), UUID);
+		const HResource spriteTexture = CreateOrReplaceResource(SpriteTexture::CreateShared(texture), UUID);
 		GetResources().SaveAsSinglePackage(spriteTexture, spriteOutputFolder, spriteName, ResourceSaveOptions(true, compress));
 	};
 
@@ -102,7 +103,7 @@ void BuiltinResourcesHelper::ImportAssets(const nlohmann::json& entries, const V
 		spriteTextureShared->SetAnimation(animation);
 		spriteTextureShared->SetAnimationPlayback(playback);
 
-		HResource spriteTexture = GetResources().CreateResourceHandle(spriteTextureShared, UUID);
+		const HResource spriteTexture = CreateOrReplaceResource(spriteTextureShared, UUID);
 		GetResources().SaveAsSinglePackage(spriteTexture, spriteOutputFolder, spriteName, ResourceSaveOptions(true, compress));
 	};
 
@@ -146,9 +147,10 @@ void BuiltinResourcesHelper::ImportAssets(const nlohmann::json& entries, const V
 				continue;
 			}
 
-			HResource outputRes = importOp.Op.GetReturnValue();
-			if(outputRes != nullptr)
+			const Vector<SubResourceRaw> importedResources = importOp.Op.GetReturnValue();
+			if(!importedResources.empty() && importedResources[0].Value != nullptr)
 			{
+				const HResource outputRes = CreateOrReplaceResource(importedResources[0].Value, importOp.ResourceId);
 				GetResources().SaveAsSinglePackage(outputRes, importOp.OutputFolder, importOp.OutputName, ResourceSaveOptions(true, compress));
 
 				const nlohmann::json& entry = importOp.JsonEntry;
@@ -227,7 +229,7 @@ void BuiltinResourcesHelper::ImportAssets(const nlohmann::json& entries, const V
 	auto fnSaveTexture = [compress](const TShared<PixelData>& pixelData, const Path& folder, const String& name, std::string& uuid)
 	{
 		TShared<Texture> texturePtr = Texture::CreateShared(pixelData);
-		HResource texture = GetResources().CreateResourceHandle(texturePtr, UUID(uuid.c_str()));
+		const HResource texture = CreateOrReplaceResource(texturePtr, UUID(uuid.c_str()));
 
 		GetResources().SaveAsSinglePackage(texture, folder, name, ResourceSaveOptions(true, compress));
 		return B3DStaticResourceCast<Texture>(texture);
@@ -275,7 +277,11 @@ void BuiltinResourcesHelper::ImportFont(const Path& inputFile, const String& out
 	else
 		return;
 
-	HFont font = Importer::Instance().Import<Font>(inputFile, fontImportOptions, UUID);
+	const TShared<Resource> importedFont = GetImporter().ImportInternal(inputFile, fontImportOptions);
+	if(importedFont == nullptr)
+		return;
+
+	const HResource font = CreateOrReplaceResource(importedFont, UUID);
 
 	const TShared<Package> package = Package::Create(outputName);
 	package->AddResource(outputName, font);
@@ -289,6 +295,18 @@ void BuiltinResourcesHelper::ImportFont(const Path& inputFile, const String& out
 	savePackageOptions.Compress = false; // Note: Important that fonts are uncompressed, as the data will be read directly from the file when rendering the font glyphs
 
 	packageManager.SavePackage(package, packagePath, savePackageOptions);
+}
+
+HResource BuiltinResourcesHelper::CreateOrReplaceResource(const TShared<Resource>& resource, const UUID& id)
+{
+	if(!GetResources().IsLoaded(id))
+		return GetResources().CreateResourceHandle(resource, id);
+
+	resource->SetId(id);
+
+	const HResource handle = GetResources().GetOrCreateResourceHandle(id);
+	handle.ReplaceResource(resource);
+	return handle;
 }
 
 Vector<bool> BuiltinResourcesHelper::GenerateImportFlags(const nlohmann::json& entries, const Path& inputFolder, time_t lastUpdateTime, bool forceImport, const nlohmann::json* dependencies, const Path& dependencyFolder)

@@ -50,6 +50,12 @@ namespace b3d
 		static void ImportFont(const Path& inputFile, const String& outputName, const Path& outputFolder, bool antialiasing, const UUID& UUID);
 
 		/**
+		 * Returns a handle with the provided ID, which points to @p resource. If a resource with that ID is already loaded, every handle to it
+		 * points to @p resource afterwards. Main thread only.
+		 */
+		static HResource CreateOrReplaceResource(const TShared<Resource>& resource, const UUID& id);
+
+		/**
 		 * Iterates over all the provided entries and generates a list of flags that determine should the asset be imported
 		 * or not. This is done by comparing file modification dates with the last update time and/or checking if any
 		 * dependencies require import.

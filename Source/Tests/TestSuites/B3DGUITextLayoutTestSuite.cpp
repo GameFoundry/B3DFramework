@@ -56,9 +56,13 @@ GUITextLayoutTestSuite::GUITextLayoutTestSuite()
 
 void GUITextLayoutTestSuite::TestPositionsFollowTextOrderAcrossFontPages()
 {
-	const TextSpriteInformation information = CreateInformation(kThreeLineText);
+	TextSpriteInformation information = CreateInformation(kThreeLineText);
+	information.FontSize = 15.0f; // No other test uses this size, so none of its glyphs are rendered yet
 
-	// Spaces are always on the first page, so this makes the text fail if positions are looked up by quad order
+	// Baked glyphs have pages of their own, so every line uses two pages. That makes the test fail if positions are looked up by quad order.
+	u32 bakedCharacterIds[] = { 'a', 'e', 'n' };
+	information.Font->RenderGlyphs(information.FontSize, TArrayView(bakedCharacterIds, 3), true);
+
 	{
 		const U32String utf32Text = UTF8::ToUtF32(information.Text);
 		const TTextGeometry<> textGeometry(utf32Text, information.Font, information.FontSize);

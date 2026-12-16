@@ -149,7 +149,7 @@ void GenerateTextures()
 
 	auto fnSaveTexture = [](const Path& folder, const String& name, const TShared<Texture>& texture, const String& uuid)
 	{
-		HResource textureResource = GetResources().CreateResourceHandle(texture, b3d::UUID(uuid));
+		const HResource textureResource = BuiltinResourcesHelper::CreateOrReplaceResource(texture, b3d::UUID(uuid));
 		GetResources().SaveAsSinglePackage(textureResource, folder, name);
 	};
 
@@ -228,7 +228,7 @@ void GenerateMeshes()
 
 	auto fnSaveMesh = [](const Path& folder, const String& name, const TShared<Mesh>& mesh, const String& uuid)
 	{
-		HResource meshResource = GetResources().CreateResourceHandle(mesh, b3d::UUID(uuid));
+		const HResource meshResource = BuiltinResourcesHelper::CreateOrReplaceResource(mesh, b3d::UUID(uuid));
 		GetResources().SaveAsSinglePackage(meshResource, folder, name);
 	};
 

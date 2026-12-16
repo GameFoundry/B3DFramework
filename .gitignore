@@ -4,6 +4,7 @@
 *.sdf
 *.opensdf
 .vs
+.explainyourself
 bin
 obj
 lib
