@@ -6,6 +6,7 @@
 #include "B3DFileSystemTestSuite.h"
 #include "Utility/B3DBitfield.h"
 #include "Utility/B3DTArray.h"
+#include "Utility/B3DTime.h"
 #include "Math/B3DComplex.h"
 #include "Math/B3DMath.h"
 #include "Reflection/B3DRTTIIterator.h"
@@ -250,6 +251,7 @@ i32 ArrayLifetimeProbe::sInvalidUseCount = 0;
 UtilityTestSuite::UtilityTestSuite()
 	: TestSuite("UtilityTestSuite")
 {
+	B3D_ADD_TEST(UtilityTestSuite::TestFixedFrameTime);
 	B3D_ADD_TEST(UtilityTestSuite::TestAutomaticStackAllocator);
 	B3D_ADD_TEST(UtilityTestSuite::TestFiberFrameAllocator);
 	B3D_ADD_TEST(UtilityTestSuite::TestEnsure);
@@ -347,6 +349,42 @@ void UtilityTestSuite::TestFiberFrameAllocator()
 	thread.join();
 	B3D_TEST_ASSERT(success);
 	B3D_TEST_ASSERT(completedTasks == 6);
+}
+
+void UtilityTestSuite::TestFixedFrameTime()
+{
+	Time time;
+	time.SetFixedDeltaTime(1.0f / 60.0f);
+	const u64 frameDuration = time.GetFixedDeltaTimeUs();
+	B3D_TEST_ASSERT(frameDuration > 0);
+
+	SceneTime sceneTime;
+	sceneTime.SetFixedDeltaTimeUs(frameDuration);
+	for(u64 frameIndex = 0; frameIndex < 50; frameIndex++)
+	{
+		time.Update();
+		sceneTime.Update();
+		B3D_TEST_ASSERT(time.GetLastFrameTime() == (float)(frameIndex * frameDuration * Time::kMicrosecToSec));
+		B3D_TEST_ASSERT(time.GetFrameDelta() == (frameIndex == 0 ? 0.0f : (float)(frameDuration * Time::kMicrosecToSec)));
+
+		u64 step;
+		const u32 stepCount = sceneTime.GetFixedUpdateStep(step);
+		B3D_TEST_ASSERT(stepCount == (frameIndex == 0 ? 0u : 1u));
+		if(stepCount > 0)
+			sceneTime.AdvanceFixedUpdate(step);
+
+		B3D_TEST_ASSERT(sceneTime.GetLastFixedUpdateTime() == time.GetLastFrameTime());
+		B3D_TEST_ASSERT(sceneTime.GetFixedUpdateStep(step) == 0);
+	}
+
+	// A frame spanning one and a half physics steps leaves half a step for the following frame.
+	sceneTime.SetFixedDeltaTimeUs(frameDuration * 3 / 2);
+	sceneTime.Update();
+	u64 step;
+	B3D_TEST_ASSERT(sceneTime.GetFixedUpdateStep(step) == 1);
+	sceneTime.AdvanceFixedUpdate(step);
+	sceneTime.Update();
+	B3D_TEST_ASSERT(sceneTime.GetFixedUpdateStep(step) == 2);
 }
 
 void UtilityTestSuite::TestAutomaticStackAllocator()

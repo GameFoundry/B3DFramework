@@ -12,6 +12,7 @@ namespace b3d
 		UtilityTestSuite();
 
 	private:
+		void TestFixedFrameTime();
 		void TestAutomaticStackAllocator();
 		void TestFiberFrameAllocator();
 		void TestEnsure();
