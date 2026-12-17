@@ -82,17 +82,34 @@ static void LogToIdeConsole(const String& message, LogVerbosity verbosity)
 	}
 }
 
-void Debug::Log(const String& message, LogVerbosity verbosity, const String& categoryName)
+Debug::Debug()
 {
-	if(mCustomLogCallback)
+	mLog.OnEntryCollected.Connect([](const LogEntry& entry) { LogToIdeConsole(entry.Message, entry.Verbosity); });
+}
+
+Debug::~Debug()
+{
+	mLog.Flush();
+}
+
+void Debug::Log(String message, LogVerbosity verbosity, String categoryName)
+{
+	if(mHasCallback.load(std::memory_order_acquire))
 	{
+		RecursiveLock lock(mCallbackMutex);
 		// Run the custom callback and if it returns true skip the default action
-		if(mCustomLogCallback(message, verbosity, categoryName.c_str()))
+		if(mCustomLogCallback && mCustomLogCallback(message, verbosity, categoryName.c_str()))
 			return;
 	}
 
-	mLog.LogMessage(message, verbosity, categoryName);
-	LogToIdeConsole(message, verbosity);
+	mLog.LogMessage(std::move(message), verbosity, std::move(categoryName));
+	if(verbosity == LogVerbosity::Fatal)
+	{
+		mLog.Flush();
+#if B3D_PROFILING_ENABLED
+		OnFatalLog();
+#endif
+	}
 }
 
 void Debug::WriteAsBmp(u8* rawPixels, u32 bytesPerPixel, u32 width, u32 height, const Path& filePath, bool overwrite) const
@@ -125,9 +142,7 @@ void Debug::TriggerCallbacksInternal()
 {
 	LogEntry entry;
 	while(mLog.GetUnreadEntry(entry))
-	{
 		OnLogEntryAdded(entry);
-	}
 
 	u64 hash = mLog.GetHash();
 	if(mLogHash != hash)

@@ -1468,6 +1468,11 @@ void GpuBackendTestSuite::TestMemoryCapabilities()
 	const GpuDeviceCapabilities& capabilities = backend.GetDevice(0)->GetCapabilities();
 	const bool hasResizableBar = capabilities.HasCapability(RSC_RESIZABLE_BAR);
 
+	const GpuMemoryManager& memoryManager = backend.GetDevice(0)->GetMemoryManager();
+	const TOptional<u64> capacity = memoryManager.GetDeviceMemoryCapacity();
+	if(memoryManager.GetDeviceMemoryUsage().has_value())
+		B3D_TEST_ASSERT(capacity.value_or(0) > 0)
+
 	// Resizable BAR is a feature of discrete GPUs, which the config variable turns off
 	B3D_TEST_ASSERT(!hasResizableBar || !capabilities.HasCapability(RSC_UNIFIED_MEMORY))
 	B3D_TEST_ASSERT(!hasResizableBar || gGpuResizableBar.Get())

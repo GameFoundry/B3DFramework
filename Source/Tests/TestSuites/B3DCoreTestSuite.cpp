@@ -1,6 +1,11 @@
 //************************************* B3D Framework - Copyright 2026 Marko Pintera *************************************//
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "B3DCoreTestSuite.h"
+#include "Platform/B3DPlatform.h"
+#include "Debug/B3DDebug.h"
+#include "Debug/B3DTrace.h"
+#include "Profiling/B3DProfilerCPU.h"
+#include "Debug/B3DTraceWriter.h"
 
 #include <algorithm>
 
@@ -39,6 +44,12 @@ static float EvaluateVelocity(float acceleration, float time)
 CoreTestSuite::CoreTestSuite()
 	: TestSuite("CoreTestSuite")
 {
+#if B3D_PROFILING_ENABLED
+	B3D_ADD_TEST(CoreTestSuite::TestTraceConsumers)
+#endif
+	B3D_ADD_TEST(CoreTestSuite::TestLogQueueIsolation)
+	B3D_ADD_TEST(CoreTestSuite::TestLogProducers)
+	B3D_ADD_TEST(CoreTestSuite::TestMemorySampling)
 	B3D_ADD_TEST(CoreTestSuite::TestAnimCurveIntegration)
 	B3D_ADD_TEST(CoreTestSuite::TestLookupTable)
 	B3D_ADD_TEST(CoreTestSuite::TestBinarySerialization)
@@ -762,4 +773,153 @@ void CoreTestSuite::TestBinaryDelta()
 	deltaHandler.ApplyDelta(objectA, delta, applyDeltaRTTIOperationContext);
 
 	UnitTestSerializationHelpers::TestAssertObjectsMatch(*this, objectA, objectB, true);
+}
+
+#if B3D_PROFILING_ENABLED
+void CoreTestSuite::TestTraceConsumers()
+{
+	const auto firstStream = B3DMakeShared<MemoryDataStream>();
+	const auto secondStream = B3DMakeShared<MemoryDataStream>();
+	const auto first = B3DMakeShared<TraceWriter>(firstStream, 0);
+	const auto second = B3DMakeShared<TraceWriter>(secondStream, 0);
+
+	GetDebug().GetLog().Flush();
+	Trace trace;
+	trace.AddConsumer(first);
+	trace.AddConsumer(first);
+	trace.AddConsumer(second);
+	{
+		Thread producer([&trace]()
+		{
+			for(u32 index = 0; index < 513; index++)
+			{
+				LogEntry entry("quote\"line\n\\end", LogVerbosity::Warning, "Category");
+				trace.Record(TraceEvent(entry.Timestamp, entry.ThreadId, index, std::move(entry)));
+			}
+		});
+		producer.WaitUntilComplete();
+	}
+
+	trace.Flush();
+	trace.RemoveConsumer(first);
+	trace.RemoveConsumer(second);
+
+	B3D_TEST_ASSERT(!trace.IsRecording())
+	B3D_TEST_ASSERT(firstStream->Tell() == secondStream->Tell())
+	const StringView firstText((const char*)firstStream->Data(), firstStream->Tell());
+	const StringView secondText((const char*)secondStream->Data(), secondStream->Tell());
+	B3D_TEST_ASSERT(firstText == secondText)
+	B3D_TEST_ASSERT(std::count(firstText.begin(), firstText.end(), '\n') == 513)
+	B3D_TEST_ASSERT(firstText.find("quote\\\"line\\u000a\\\\end") != StringView::npos)
+	B3D_TEST_ASSERT(firstText.find("\"frame\":512,") != StringView::npos)
+
+	// A dispatched interval keeps its frame and owns the names even after the recording thread exits.
+	const auto cpuStream = B3DMakeShared<MemoryDataStream>();
+	const auto cpuWriter = B3DMakeShared<TraceWriter>(cpuStream, 0);
+	GetTrace().AddConsumer(cpuWriter);
+	Thread worker([]()
+	{
+		ProfilerCPU& cpuProfiler = GetProfilerCPU();
+		cpuProfiler.BeginThread("TraceWorker", 42);
+		String name = "Dynamically named scope";
+		cpuProfiler.BeginSample(name.c_str());
+		cpuProfiler.BeginSamplePrecise("Inner");
+		cpuProfiler.EndSamplePrecise("Inner");
+		cpuProfiler.EndSample(name.c_str());
+		cpuProfiler.EndThread();
+	});
+	worker.WaitUntilComplete();
+
+	GetTrace().Flush();
+	GetTrace().RemoveConsumer(cpuWriter);
+	const StringView cpuText((const char*)cpuStream->Data(), cpuStream->Tell());
+	B3D_TEST_ASSERT(cpuText.find("\"frame\":42,\"type\":\"cpu\",\"name\":\"TraceWorker\",\"depth\":0") != StringView::npos)
+	B3D_TEST_ASSERT(cpuText.find("\"name\":\"Dynamically named scope\",\"depth\":1") != StringView::npos)
+	B3D_TEST_ASSERT(cpuText.find("\"name\":\"Inner\",\"depth\":2") != StringView::npos)
+}
+#endif
+
+void CoreTestSuite::TestLogQueueIsolation()
+{
+	// Debug constructs its log inside the engine. Alternate with a log constructed here on the same producer thread.
+	Debug debug;
+	Log& engineLog = debug.GetLog();
+	Log localLog;
+	engineLog.LogMessage("First", LogVerbosity::Log, "Queue");
+	localLog.LogMessage("Local", LogVerbosity::Log, "Queue");
+	engineLog.LogMessage("Last", LogVerbosity::Log, "Queue");
+
+	LogEntry entry;
+	B3D_TEST_ASSERT(localLog.GetUnreadEntry(entry) && entry.Message == "Local")
+	B3D_TEST_ASSERT(!localLog.GetUnreadEntry(entry))
+	B3D_TEST_ASSERT(engineLog.GetUnreadEntry(entry) && entry.Message == "First")
+	B3D_TEST_ASSERT(engineLog.GetUnreadEntry(entry) && entry.Message == "Last")
+	B3D_TEST_ASSERT(!engineLog.GetUnreadEntry(entry))
+}
+
+void CoreTestSuite::TestLogProducers()
+{
+	Log log;
+	const auto fnProduce = [&log]()
+	{
+		for(u32 index = 0; index < 512; index++)
+			log.LogMessage(ToString(index), LogVerbosity::Info, "Worker");
+	};
+
+	Thread first(fnProduce);
+	Thread second(fnProduce);
+	first.WaitUntilComplete();
+	second.WaitUntilComplete();
+
+	log.LogMessage("Remove", LogVerbosity::Warning, "Ignore");
+	log.Clear("Ignore");
+
+	LogEntry entry;
+	u64 lastTimestamp = 0;
+	u64 firstThread = 0;
+	u32 firstIndex = 0;
+	u32 secondIndex = 0;
+	while(log.GetUnreadEntry(entry))
+	{
+		if(!firstThread)
+			firstThread = entry.ThreadId;
+
+		B3D_TEST_ASSERT(entry.Timestamp >= lastTimestamp)
+		B3D_TEST_ASSERT(entry.Message == ToString(entry.ThreadId == firstThread ? firstIndex++ : secondIndex++))
+		lastTimestamp = entry.Timestamp;
+	}
+
+	B3D_TEST_ASSERT(firstIndex == 512 && secondIndex == 512)
+	B3D_TEST_ASSERT(log.GetEntries().size() == 1024)
+	log.Clear();
+	B3D_TEST_ASSERT(!log.GetLastEntry(entry))
+}
+
+void CoreTestSuite::TestMemorySampling()
+{
+	B3D_TEST_ASSERT(Platform::GetProcessMemoryUsage().value_or(0) > 0)
+
+#if B3D_PROFILING_ENABLED
+	constexpr size_t kBytes = 4 * 1024 * 1024;
+	const u64 before = MemoryCounter::GetAllocatedBytes();
+	void* aligned = B3DAllocateAligned(kBytes, 256);
+	void* normal = B3DAllocate(kBytes);
+	void* aligned16 = B3DAllocateAligned16(kBytes);
+
+	const MemoryTraceSample sample = MemoryTraceSample::Capture();
+	B3D_TEST_ASSERT((uintptr_t)aligned % 256 == 0)
+	B3D_TEST_ASSERT(sample.AllocatorBytes >= before + 2 * kBytes)
+	B3D_TEST_ASSERT(sample.ResidentBytes.value_or(0) > 0)
+	B3D_TEST_ASSERT(!sample.GpuMemoryBytes.has_value())
+
+	Thread worker([aligned, normal, aligned16]()
+	{
+		B3DFreeAligned(aligned);
+		B3DFree(normal);
+		B3DFreeAligned16(aligned16);
+	});
+	worker.WaitUntilComplete();
+
+	B3D_TEST_ASSERT(MemoryCounter::GetAllocatedBytes() + 2 * kBytes < sample.AllocatorBytes)
+#endif
 }

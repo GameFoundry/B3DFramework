@@ -40,6 +40,15 @@ namespace b3d
 	public:
 		virtual ~GpuMemoryManager();
 
+		/** Returns current device memory usage in bytes, or no value if unavailable. On unified devices it may overlap process memory. */
+		virtual TOptional<u64> GetDeviceMemoryUsage() const { return std::nullopt; }
+
+		/**
+		 * Returns total device memory capacity in bytes, or no value if unavailable. The backing memory can be shared
+		 * with the CPU or other processes. The driver's current allocation budget can be smaller than this capacity.
+		 */
+		TOptional<u64> GetDeviceMemoryCapacity() const { return mDeviceMemoryCapacity; }
+
 		/** @name Memory types
 		 *  @{
 		 */
@@ -121,6 +130,9 @@ namespace b3d
 		 * heap backends the pools create heaps with. Every resource placed in the pools must be destroyed by then.
 		 */
 		void DestroyPools();
+
+		/** Set by the backend during construction if it can determine the size of the device memory pool. */
+		TOptional<u64> mDeviceMemoryCapacity;
 
 	private:
 		TArray<IGpuTransientHeapPool*> mTransientHeapPools; /**< Owned. */

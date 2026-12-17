@@ -129,5 +129,18 @@ void VulkanHeapBackend::DestroyHeap(IGpuHeap* handle)
 	mHeapPool.Release(heap);
 }
 
+u64 VulkanHeapBackend::GetDeviceMemoryUsage() const
+{
+	Lock lock(mHeapPoolMutex);
+	u64 total = 0;
+	for(u32 heapIndex = 0; heapIndex < mMemoryProperties.memoryHeapCount; heapIndex++)
+	{
+		if(mMemoryProperties.memoryHeaps[heapIndex].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT)
+			total += mMemoryHeapUsage[heapIndex];
+	}
+
+	return total;
+}
+
 // Conformance check
 B3D_STATIC_ASSERT_HEAP_BACKEND_IS_VALID(VulkanHeapBackend);

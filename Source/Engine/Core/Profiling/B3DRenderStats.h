@@ -11,6 +11,7 @@ namespace b3d
 	 *  @{
 	 */
 
+#if B3D_PROFILING_ENABLED
 	/**	Common object types to track resource statistics for. */
 	enum RenderStatResourceType
 	{
@@ -152,7 +153,6 @@ namespace b3d
 		std::array<std::atomic<u64>, (u32)RenderStatistic::Count> mCounters {};
 	};
 
-#if B3D_PROFILING_ENABLED
 #	define B3D_INCREMENT_RENDER_STATISTIC_CATEGORY(Stat, Category) RenderStats::Instance().Inc##Stat((u32)Category)
 #	define B3D_INCREMENT_RENDER_STATISTIC(Stat) RenderStats::Instance().Inc##Stat()
 #	define B3D_ADD_RENDER_STATISTIC(Stat, Count) RenderStats::Instance().Add##Stat(Count)

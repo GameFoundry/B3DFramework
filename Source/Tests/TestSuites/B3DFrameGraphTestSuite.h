@@ -70,6 +70,7 @@ namespace b3d
 		 */
 		void TestParameterHandles();
 
+#if B3D_PROFILING_ENABLED
 		/**
 		 * The graph's GPU sample holds a sample for each surviving pass, named after the pass and in execution order, and a sample a pass
 		 * records through its context's profiler nests in the pass's sample. A graph that uses the async compute queue records one sample
@@ -77,6 +78,7 @@ namespace b3d
 		 * the command buffer in it.
 		 */
 		void TestProfiling();
+#endif
 
 		/**
 		 * A raster pass draws with a renderer material through a parameter set it declares, and through a set the graph does not

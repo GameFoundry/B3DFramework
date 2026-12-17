@@ -389,7 +389,6 @@ namespace b3d
 	class GpuResourceData;
 	struct RenderOperation;
 	class RenderQueue;
-	struct ProfilerReport;
 	class VertexDescription;
 	class FrameAllocator;
 	class FolderMonitor;
@@ -483,8 +482,6 @@ namespace b3d
 	class GUIStyleSheet;
 
 	class RenderableHandler;
-	class CProfilerOverlay;
-	class ProfilerOverlay;
 	class DrawHelper;
 	class PlainText;
 	class ScriptCode;
@@ -981,7 +978,6 @@ namespace b3d
 	typedef TGameObjectHandle<ParticleSystem> HParticleSystem;
 	typedef TGameObjectHandle<Decal> HDecal;
 	typedef TGameObjectHandle<GUIWidget> HGUIWidget;
-	typedef TGameObjectHandle<CProfilerOverlay> HProfilerOverlay;
 
 	/** @} */
 } // namespace b3d
@@ -1004,15 +1000,6 @@ namespace b3d
 	 * @param[in]	callback	The callback.
 	 */
 	void B3D_EXPORT DeferredCall(std::function<void()> callback);
-
-	// Special types for use by profilers
-	typedef std::basic_string<char, std::char_traits<char>, StdAlloc<char, ProfilerAllocatorTag>> ProfilerString;
-
-	template <typename T, typename A = StdAlloc<T, ProfilerAllocatorTag>>
-	using ProfilerVector = std::vector<T, A>;
-
-	template <typename T, typename A = StdAlloc<T, ProfilerAllocatorTag>>
-	using ProfilerStack = std::stack<T, std::deque<T, A>>;
 
 #define BS_ALL_LAYERS 0xFFFFFFFFFFFFFFFF
 
@@ -1098,7 +1085,9 @@ namespace b3d
 	B3D_EXPORT B3D_LOG_CATEGORY_EXTERN(LogTexture, Log)
 	B3D_EXPORT B3D_LOG_CATEGORY_EXTERN(LogMesh, Log)
 	B3D_EXPORT B3D_LOG_CATEGORY_EXTERN(LogGUI, Log)
-	B3D_EXPORT B3D_LOG_CATEGORY_EXTERN(LogProfiler, Log)
+#if B3D_PROFILING_ENABLED
+	B3D_EXPORT B3D_LOG_CATEGORY_EXTERN(LogTrace, Log)
+#endif
 	B3D_EXPORT B3D_LOG_CATEGORY_EXTERN(LogMaterial, Log)
 	B3D_EXPORT B3D_LOG_CATEGORY_EXTERN(LogFreeImageImporter, Log)
 	B3D_EXPORT B3D_LOG_CATEGORY_EXTERN(LogScript, Log)

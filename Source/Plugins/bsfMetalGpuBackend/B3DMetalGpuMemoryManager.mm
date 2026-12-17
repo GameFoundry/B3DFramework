@@ -8,6 +8,7 @@
 #include "GpuBackend/Allocators/B3DGpuPagePool.h"
 #include "GpuBackend/Allocators/B3DGpuTransientHeapPool.h"
 #include "Debug/B3DLog.h"
+#import <Foundation/NSProcessInfo.h>
 
 namespace b3d
 {
@@ -39,6 +40,9 @@ namespace b3d
 		MetalGpuMemoryManager::MetalGpuMemoryManager(MetalGpuDevice& device, IGpuCompletionTracker& frameCompletionTracker)
 			: mDevice(device), mResidencySet(device.GetMetalDevice()), mHeapBackend(device, mResidencySet)
 		{
+			// This backend requires Apple Silicon, where GPU and CPU share physical memory.
+			mDeviceMemoryCapacity = [[NSProcessInfo processInfo] physicalMemory];
+
 			for (u32 memoryTypeIndex = 0; memoryTypeIndex < (u32)MetalMemoryType::Count; memoryTypeIndex++)
 			{
 				const MetalMemoryType memoryType = (MetalMemoryType)memoryTypeIndex;
@@ -170,6 +174,11 @@ namespace b3d
 			output.Alignment = sizeAndAlign.align;
 
 			return output;
+		}
+
+		TOptional<u64> MetalGpuMemoryManager::GetDeviceMemoryUsage() const
+		{
+			return [mDevice.GetMetalDevice() currentAllocatedSize];
 		}
 
 		IGpuAllocator& MetalGpuMemoryManager::GetPersistentAllocator(GpuMemoryType memoryType)

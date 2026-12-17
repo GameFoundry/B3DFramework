@@ -2,7 +2,10 @@
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "Profiling/B3DProfilerGPU.h"
 
+#if B3D_PROFILING_ENABLED
 #include "B3DApplication.h"
+#include "Debug/B3DTrace.h"
+#include "Profiling/B3DProfilerCPU.h"
 #include "Profiling/B3DRenderStats.h"
 #include "GpuBackend/B3DGpuCommandBuffer.h"
 #include "GpuBackend/B3DGpuDevice.h"
@@ -27,7 +30,7 @@ GpuCommandBufferProfiler::~GpuCommandBufferProfiler()
 		Clear();
 }
 
-void GpuCommandBufferProfiler::BeginSample(render::GpuCommandBuffer& commandBuffer, ProfilerString name)
+void GpuCommandBufferProfiler::BeginSample(render::GpuCommandBuffer& commandBuffer, StringView name)
 {
 	if(!B3D_ENSURE(mCommandBufferId == (u64)&commandBuffer))
 		return;
@@ -49,7 +52,7 @@ void GpuCommandBufferProfiler::BeginSample(render::GpuCommandBuffer& commandBuff
 	}
 
 	auto sample = mSamplePool.Construct<Sample>();
-	sample->Name = std::move(name);
+	sample->Name = name;
 	sample->BeginRenderStatistics = beginRenderStatistics;
 	sample->BeginTimestamp = beginTimestamp;
 
@@ -132,6 +135,13 @@ bool GpuCommandBufferProfiler::TryResolve()
 			return false;
 	}
 
+	if(mRecordingTime && GetTrace().IsRecording())
+	{
+		auto results = B3DMakeShared<GpuProfilerResults, ProfilerAllocatorTag>(GetResults());
+		GetTrace().Record(TraceEvent(mRecordingTime, mRecordingThread, mRecordingFrame, GpuTraceSample(mScopeName, std::move(results))));
+		mRecordingTime = 0;
+	}
+
 	return true;
 }
 
@@ -152,6 +162,8 @@ void GpuCommandBufferProfiler::Clear()
 	mRootSamples.Clear();
 	mSkippedSampleDepth = 0;
 	mCommandBufferId = 0;
+	mRecordingTime = 0;
+	mScopeName.clear();
 
 	for(const TShared<render::GpuQueryPool>& queryPool : mTimestampQueryPools)
 		GetGpuProfiler().ReleaseQueryPool(queryPool);
@@ -179,6 +191,8 @@ void GpuCommandBufferProfiler::ConvertToResultSample(const Sample& sample, GpuPr
 	const u64 beginTimestamp = mTimestampQueryPools[sample.BeginTimestamp.PoolIndex]->GetQueryResult(sample.BeginTimestamp.QueryId);
 	const u64 endTimestamp = mTimestampQueryPools[sample.EndTimestamp.PoolIndex]->GetQueryResult(sample.EndTimestamp.QueryId);
 
+	reportSample.BeginTicks = beginTimestamp;
+	reportSample.EndTicks = endTimestamp;
 	reportSample.Name.assign(sample.Name.data(), sample.Name.size());
 	reportSample.TimeMs = endTimestamp >= beginTimestamp
 		? device->ConvertTimestampToMilliseconds(endTimestamp - beginTimestamp)
@@ -191,6 +205,7 @@ void GpuCommandBufferProfiler::ConvertToResultSample(const Sample& sample, GpuPr
 		return (u32)(sample.EndRenderStatistics.Values[statisticIndex] - sample.BeginRenderStatistics.Values[statisticIndex]);
 	};
 
+	reportSample.ComputeCallCount = fnGetDelta(RenderStatistic::ComputeCallCount);
 	reportSample.DrawCallCount = fnGetDelta(RenderStatistic::DrawCallCount);
 	reportSample.RenderTargetChangesCount = fnGetDelta(RenderStatistic::RenderTargetChangeCount);
 	reportSample.PresentCount = fnGetDelta(RenderStatistic::PresentCount);
@@ -300,7 +315,14 @@ void GpuProfiler::ResolveQueuedProfilers(const ProfilerString& name, UnresolvedC
 
 		if(unresolvedCommandBufferProfiler->TryResolve())
 		{
-			mResolvedProfilerData[name].LastResolved = unresolvedCommandBufferProfiler;
+			TShared<GpuCommandBufferProfiler>& latest = mResolvedProfilerData[name].LastResolved;
+			if(latest)
+			{
+				latest->Clear();
+				mFreeCommandBufferProfilers.Add(std::move(latest));
+			}
+
+			latest = unresolvedCommandBufferProfiler;
 			profilerData.Queued.Erase(profilerData.Queued.Begin() + index);
 
 			previousEntryWasResolved = true;
@@ -355,6 +377,14 @@ void GpuProfiler::ResolveProfileWhenReady(const ProfilerString& name, const TSha
 		mFreeCommandBufferProfilers.Add(profiler);
 
 		return;
+	}
+
+	if(GetTrace().IsRecording())
+	{
+		profiler->mRecordingTime = GetTraceTimestamp();
+		profiler->mRecordingThread = GetTraceThreadId();
+		profiler->mRecordingFrame = GetProfilerCPU().GetFrame();
+		profiler->mScopeName = name;
 	}
 
 	UnresolvedCommandBufferProfilerData& profilerData = mUnresolvedProfilerData[name];
@@ -432,3 +462,4 @@ GpuProfiler& GetGpuProfiler()
 	return GpuProfiler::Instance();
 }
 } // namespace b3d
+#endif // B3D_PROFILING_ENABLED

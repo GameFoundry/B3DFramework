@@ -354,39 +354,39 @@ void RenderBeast::RenderAllOnRenderThread(FrameTimings timings, PerFrameData per
 {
 	ASSERT_IF_NOT_RENDER_THREAD
 
-	GetProfilerCPU().BeginSample("Render");
-
-	// Make sure any renderer tasks finish first, as rendering might depend on them
-	ProcessTasks(false, timings.FrameIndex);
-
-	for(auto& entry : mScenes)
 	{
-		RendererScene* const rendererScene = entry;
+		const CpuProfilingScope renderSample("Render");
 
-		if(auto foundSceneData = perFrameData.PerSceneData.find(rendererScene); foundSceneData != perFrameData.PerSceneData.end())
+		// Make sure any renderer tasks finish first, as rendering might depend on them
+		ProcessTasks(false, timings.FrameIndex);
+
+		for(auto& entry : mScenes)
 		{
-			const bool asynchronousAnimationEvaluation = foundSceneData->second.Animation != nullptr ? foundSceneData->second.Animation->AsynchronousEvaluation : false;
+			RendererScene* const rendererScene = entry;
 
-			FrameInfo frameInfo(timings, asynchronousAnimationEvaluation, foundSceneData->second);
-			RenderScene(*entry, frameInfo);
-		}
-		else
-		{
-			FrameInfo frameInfo(timings, false, PerSceneFrameData());
-			RenderScene(*entry, frameInfo);
+			if(auto foundSceneData = perFrameData.PerSceneData.find(rendererScene); foundSceneData != perFrameData.PerSceneData.end())
+			{
+				const bool asynchronousAnimationEvaluation = foundSceneData->second.Animation != nullptr ? foundSceneData->second.Animation->AsynchronousEvaluation : false;
+
+				FrameInfo frameInfo(timings, asynchronousAnimationEvaluation, foundSceneData->second);
+				RenderScene(*entry, frameInfo);
+			}
+			else
+			{
+				FrameInfo frameInfo(timings, false, PerSceneFrameData());
+				RenderScene(*entry, frameInfo);
+			}
+
+			entry->GetUniformBufferPools().AdvanceFrame();
 		}
 
-		entry->GetUniformBufferPools().AdvanceFrame();
+		for(const TShared<RenderWindow>& window : mWindowsToPresent)
+			mDevice->PresentRenderWindow(window);
+
+		mWindowsToPresent.clear();
+
+		EndFrame();
 	}
-
-	for(const TShared<RenderWindow>& window : mWindowsToPresent)
-		mDevice->PresentRenderWindow(window);
-
-	mWindowsToPresent.clear();
-
-	EndFrame();
-
-	GetProfilerCPU().EndSample("Render");
 
 	if(mIsGPUCommandCaptureRequested)
 	{
@@ -605,7 +605,7 @@ bool RenderBeast::BuildViewGroup(FrameGraph& graph, RenderBeastScene& scene, Ren
 
 void RenderBeast::RenderView(FrameGraph& graph, RenderBeastScene& scene, RendererViewGroup& viewGroup, RendererView& view, const FrameInfo& frameInfo)
 {
-	GetProfilerCPU().BeginSample("Render view");
+	const CpuProfilingScope viewSample("Render view");
 
 	auto& viewProps = view.GetProperties();
 
@@ -652,13 +652,11 @@ void RenderBeast::RenderView(FrameGraph& graph, RenderBeastScene& scene, Rendere
 
 	const RenderCompositor& compositor = view.GetCompositor();
 	PROFILE_CALL(compositor.Execute(inputs), "Compositor")
-
-	GetProfilerCPU().EndSample("Render view");
 }
 
 bool RenderBeast::RenderOverlay(FrameGraph& graph, RenderBeastScene& scene, RendererView& view, const FrameInfo& frameInfo, bool forceRendering)
 {
-	GetProfilerCPU().BeginSample("Render overlay");
+	const CpuProfilingScope overlaySample("Render overlay");
 
 	view.BeginFrame(frameInfo);
 
@@ -735,8 +733,6 @@ bool RenderBeast::RenderOverlay(FrameGraph& graph, RenderBeastScene& scene, Rend
 	}
 
 	view.ResolveCaptures(graph, target);
-
-	GetProfilerCPU().EndSample("Render overlay");
 	return needsRedraw;
 }
 

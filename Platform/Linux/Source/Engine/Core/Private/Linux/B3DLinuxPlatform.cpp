@@ -14,6 +14,7 @@
 #include <X11/Xlib.h>
 #include <X11/XKBlib.h>
 #include <X11/extensions/XInput2.h>
+#include <cstdio>
 #include <cstring>
 #include <pwd.h>
 #include <sys/inotify.h>
@@ -462,6 +463,23 @@ void Platform::ResetNonClientAreas(const RenderWindow& window)
 
 	LinuxWindow* linuxWindow = iterFind->second;
 	linuxWindow->SetDragZonesInternal({});
+}
+
+TOptional<u64> Platform::GetProcessMemoryUsage()
+{
+	FILE* statistics = std::fopen("/proc/self/statm", "r");
+	if(!statistics)
+		return std::nullopt;
+
+	unsigned long long residentPages;
+	const bool hasResidentPages = std::fscanf(statistics, "%*s %llu", &residentPages) == 1;
+	std::fclose(statistics);
+
+	const long pageSize = sysconf(_SC_PAGESIZE);
+	if(!hasResidentPages || pageSize <= 0)
+		return std::nullopt;
+
+	return residentPages * pageSize;
 }
 
 void Platform::Sleep(u32 duration)

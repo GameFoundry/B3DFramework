@@ -396,6 +396,16 @@ namespace b3d
 	template <typename K, typename V, typename H = HashType<K>, typename C = std::equal_to<K>, typename A = StdAlloc<std::pair<const K, V>>>
 	using UnorderedMultimap = std::unordered_multimap<K, V, H, C, A>;
 
+	// Profiling containers exclude their own storage from allocation statistics.
+	class ProfilerAllocatorTag;
+	typedef std::basic_string<char, std::char_traits<char>, StdAlloc<char, ProfilerAllocatorTag>> ProfilerString;
+
+	template <typename T, typename A = StdAlloc<T, ProfilerAllocatorTag>>
+	using ProfilerVector = std::vector<T, A>;
+
+	template <typename T, typename A = StdAlloc<T, ProfilerAllocatorTag>>
+	using ProfilerStack = std::stack<T, std::deque<T, A>>;
+
 	/** @addtogroup Containers-Internal
 	 *  @{
 	 */

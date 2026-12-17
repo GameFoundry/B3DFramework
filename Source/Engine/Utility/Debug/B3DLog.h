@@ -3,6 +3,7 @@
 #pragma once
 
 #include "B3DUtilityPrerequisites.h"
+#include "Threading/B3DThreadEventQueue.h"
 
 namespace b3d
 {
@@ -41,14 +42,17 @@ namespace b3d
 		LogEntry() = default;
 
 		B3D_SCRIPT_EXPORT(Exclude(true))
-		LogEntry(String message, LogVerbosity verbosity, String categoryName)
-			: Message(std::move(message)), Verbosity(verbosity), CategoryName(std::move(categoryName)), LocalTime(std::time(nullptr))
-		{}
+		LogEntry(String message, LogVerbosity verbosity, String categoryName);
 
 		String Message;
 		LogVerbosity Verbosity = LogVerbosity::Info;
 		String CategoryName;
 		u64 LocalTime = 0; /**< Local time of message */
+
+		B3D_SCRIPT_EXPORT(Exclude(true))
+		u64 Timestamp = 0; /**< Monotonic time of the message, in nanoseconds. */
+		B3D_SCRIPT_EXPORT(Exclude(true))
+		u64 ThreadId = 0; /**< Identifies the thread that logged the message. */
 	};
 
 	/** Base class for all log categories. */
@@ -67,7 +71,7 @@ namespace b3d
 		/** Returns true is the provided verbosity suppressed for this category. */
 		bool IsVerbositySupressed(LogVerbosity verbosity)
 		{
-			return (u32)verbosity > (u32)mMaximumVerbosity;
+			return (u32)verbosity > (u32)mMaximumVerbosity.load(std::memory_order_relaxed);
 		}
 
 	private:
@@ -77,7 +81,7 @@ namespace b3d
 		void SetMaximumVerbosity(LogVerbosity maximumVerbosity) { mMaximumVerbosity = maximumVerbosity; }
 
 		const char* mName;
-		LogVerbosity mMaximumVerbosity;
+		std::atomic<LogVerbosity> mMaximumVerbosity;
 	};
 
 	/** Templated base class for a category with some particular default verbosity. */
@@ -110,7 +114,10 @@ namespace b3d
 		 * @param	verbosity		Verbosity of the message, determining its importance.
 		 * @param	categoryName	Category of the message, determining which system is it relevant to.
 		 */
-		void LogMessage(const String& message, LogVerbosity verbosity, const String& categoryName);
+		void LogMessage(String message, LogVerbosity verbosity, String categoryName);
+
+		/** Publishes queued entries to output destinations. Main-thread callbacks remain deferred until the next frame. */
+		void Flush();
 
 		/** Removes all log entries. */
 		void Clear();
@@ -156,6 +163,9 @@ namespace b3d
 		 * @{
 		 */
 
+		/** Called on the collecting thread before an entry becomes readable. Do not call back into this log. */
+		mutable Event<void(const LogEntry&)> OnEntryCollected;
+
 		/** Registers the new category object. */
 		static void RegisterCategory(LogCategoryBase& category);
 
@@ -173,9 +183,14 @@ namespace b3d
 		/** Returns all log entries, including those marked as unread. */
 		Vector<LogEntry> GetAllEntries() const;
 
+		/** Merges published entries into the unread list. Requires mMutex. */
+		void Collect() const;
+
 		Vector<LogEntry> mEntries;
-		Queue<LogEntry> mUnreadEntries;
-		u64 mHash = 0;
+		mutable TThreadEventQueue<LogEntry> mPending;
+		mutable Vector<LogEntry> mCollected;
+		mutable Queue<LogEntry> mUnreadEntries;
+		std::atomic<u64> mHash{0};
 
 		mutable RecursiveMutex mMutex;
 	};

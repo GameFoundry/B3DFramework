@@ -217,6 +217,9 @@ namespace b3d
 		 */
 		static void Sleep(u32 duration);
 
+		/** Returns physical memory used by this process in bytes, or no value if the platform cannot report it. Thread safe. */
+		static TOptional<u64> GetProcessMemoryUsage();
+
 		/**
 		 * Opens the provided folder using the default application, as specified by the operating system.
 		 *

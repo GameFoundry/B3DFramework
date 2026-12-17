@@ -137,6 +137,7 @@ namespace b3d
 #endif
 		};
 
+#if B3D_PROFILING_ENABLED
 		/** Measures a GPU profiler sample named after a renderer material. See GpuProfilingScope. */
 		struct RendererMaterialProfilingScope : GpuProfilingScope
 		{
@@ -145,7 +146,10 @@ namespace b3d
 			{}
 		};
 
-#define B3D_PROFILE_RENDERER_MATERIAL RendererMaterialProfilingScope __sampleBlock(commandBuffer, GetMetaData());
+#	define B3D_PROFILE_RENDERER_MATERIAL RendererMaterialProfilingScope __sampleBlock(commandBuffer, GetMetaData());
+#else
+#	define B3D_PROFILE_RENDERER_MATERIAL
+#endif
 
 		/**	Base class for all RendererMaterial instances, containing common data and methods. */
 		class B3D_EXPORT RendererMaterialBase

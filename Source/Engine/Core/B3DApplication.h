@@ -139,17 +139,6 @@ namespace b3d
 		Scheduler& GetMainThreadScheduler() { return mMainThreadScheduler; }
 
 		/**
-		 * Shows the profiler overlay.
-		 *
-		 * @param[in]	type	Type of information to display on the overlay.
-		 * @param[in]	camera	Camera to show the overlay on. If none the overlay will be shown on the main camera.
-		 */
-		void ShowProfilerOverlay(ProfilerOverlayType type, const HCamera& camera = nullptr);
-
-		/** Hides the profiler overlay. */
-		void HideProfilerOverlay();
-
-		/**
 		 * Loads a plugin.
 		 *
 		 * @param[in]	pluginName	Name of the plugin to load, without extension.
@@ -195,11 +184,12 @@ namespace b3d
 		/**	Called when the frame finishes rendering. */
 		void FrameRenderingFinishedCallback();
 
-		/**	Called by the render thread to begin profiling. */
-		void BeginRenderThreadProfiling();
-
+#if B3D_PROFILING_ENABLED
 		/**	Called by the render thread to end profiling. */
 		void EndRenderThreadProfiling();
+
+		u64 mNextMemorySample = 0; /**< Next process and GPU memory sample, in monotonic nanoseconds. */
+#endif
 
 		TShared<RenderWindow> mPrimaryWindow;
 		TShared<GpuDevice> mPrimaryGpu;
@@ -214,7 +204,6 @@ namespace b3d
 		u32 mExitAfterNFrames = 0; /**< 0 = unlimited. */
 
 		TShared<PersistentCache> mApplicationCache;
-		TShared<ProfilerOverlay> mProfilerOverlay;
 		UnorderedMap<String, LoadedPlugin> mLoadedPlugins;
 
 		SignalEvent mFrameRenderingFinishedSignal;

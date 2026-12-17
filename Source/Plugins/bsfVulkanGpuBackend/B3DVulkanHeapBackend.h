@@ -94,6 +94,9 @@ namespace b3d
 
 		/** @} */
 
+		/** Returns bytes reserved by engine heaps in device-local memory types. */
+		u64 GetDeviceMemoryUsage() const;
+
 	private:
 		render::VulkanGpuDevice* mDevice = nullptr;
 		const VkPhysicalDeviceMemoryProperties& mMemoryProperties;
@@ -101,7 +104,7 @@ namespace b3d
 
 		/** Pool of heap objects with stable addresses. Guarded by mHeapPoolMutex — CreateHeap/DestroyHeap are called concurrently from per-memory-type allocators. */
 		TPool<VulkanGpuHeap> mHeapPool;
-		Mutex mHeapPoolMutex;
+		mutable Mutex mHeapPoolMutex;
 
 		/** Bytes of each Vulkan memory heap the backend's heaps use. Guarded by mHeapPoolMutex. */
 		VkDeviceSize mMemoryHeapUsage[VK_MAX_MEMORY_HEAPS]{};

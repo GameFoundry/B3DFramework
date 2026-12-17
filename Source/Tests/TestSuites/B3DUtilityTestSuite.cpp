@@ -27,6 +27,7 @@
 #include "Utility/B3DBufferedBitstream.h"
 #include "Utility/B3DQueue.h"
 #include "Threading/B3DThread.h"
+#include "Threading/B3DThreadEventQueue.h"
 #include "Threading/B3DSingleConsumerQueue.h"
 #include "Threading/B3DScheduler.h"
 
@@ -269,6 +270,7 @@ UtilityTestSuite::UtilityTestSuite()
 	B3D_ADD_TEST(UtilityTestSuite::TestNormalizedIntegerConversion)
 	B3D_ADD_TEST(UtilityTestSuite::TestRTTIIterator)
 	B3D_ADD_TEST(UtilityTestSuite::TestRTTIInterfaces)
+	B3D_ADD_TEST(UtilityTestSuite::TestThreadEventQueue)
 	B3D_ADD_TEST(UtilityTestSuite::TestMPSCQueue)
 	B3D_ADD_TEST(UtilityTestSuite::TestSPSCQueue)
 	B3D_ADD_TEST(UtilityTestSuite::TestSingleConsumerQueueShutdown)
@@ -1643,6 +1645,73 @@ void UtilityTestSuite::TestRTTIInterfaces()
 		const TShared<IReflectable> reflectableA = B3DMakeShared<UnitTestInterfaceObjectA>();
 		B3D_TEST_ASSERT(B3DRTTIInterfaceCast<IUnitTestInterfaceB>(reflectableA) == nullptr);
 	}
+}
+
+namespace b3d
+{
+	struct EventQueueTestAllocatorTag
+	{
+		EventQueueTestAllocatorTag() = default;
+	};
+
+	template<>
+	class MemoryAllocator<EventQueueTestAllocatorTag>
+	{
+	public:
+		static void* Allocate(size_t bytes)
+		{
+			LiveAllocations++;
+			return B3DAllocate(bytes);
+		}
+
+		static void Free(void* pointer)
+		{
+			if(pointer)
+				LiveAllocations--;
+
+			B3DFree(pointer);
+		}
+
+		inline static std::atomic<u32> LiveAllocations{0};
+	};
+}
+
+void UtilityTestSuite::TestThreadEventQueue()
+{
+	struct Item
+	{
+		explicit Item(u32 value) : Value(value) { }
+		Item(Item&&) = default;
+
+		u32 Value;
+	};
+
+	using TestAllocator = MemoryAllocator<EventQueueTestAllocatorTag>;
+	static constexpr u32 kItemCount = 513;
+	{
+		TThreadEventQueue<Item, EventQueueTestAllocatorTag> queue;
+		Thread producer([&queue]()
+		{
+			for(u32 itemIndex = 0; itemIndex < kItemCount; itemIndex++)
+				queue.Push(Item(itemIndex));
+		});
+		producer.WaitUntilComplete();
+
+		// The producer has exited, but the queue owns its published blocks until the consumer drains them.
+		B3D_TEST_ASSERT(TestAllocator::LiveAllocations > 1)
+		FrameAllocatorScope frameScope;
+		FrameVector<Item> items;
+		queue.Drain(items);
+		queue.Drain(items);
+		B3D_TEST_ASSERT(items.size() == kItemCount)
+		for(u32 itemIndex = 0; itemIndex < items.size(); itemIndex++)
+			B3D_TEST_ASSERT(items[itemIndex].Value == itemIndex)
+
+		// The producer registry retains capacity until the queue itself is destroyed.
+		B3D_TEST_ASSERT(TestAllocator::LiveAllocations > 0)
+	}
+
+	B3D_TEST_ASSERT(TestAllocator::LiveAllocations == 0)
 }
 
 void UtilityTestSuite::TestMPSCQueue()

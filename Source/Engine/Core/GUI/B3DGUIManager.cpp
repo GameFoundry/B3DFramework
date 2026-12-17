@@ -193,12 +193,11 @@ void GUIManager::Update()
 	}
 
 	// Update layouts
-	GetProfilerCPU().BeginSample("UpdateLayout");
-	for(auto& widgetInfo : mWidgets)
 	{
-		widgetInfo.Widget->UpdateLayout();
+		const CpuProfilingScope layoutSample("UpdateLayout");
+		for(auto& widgetInfo : mWidgets)
+			widgetInfo.Widget->UpdateLayout();
 	}
-	GetProfilerCPU().EndSample("UpdateLayout");
 
 	// Destroy all queued elements (and loop in case any new ones get queued during destruction)
 	do

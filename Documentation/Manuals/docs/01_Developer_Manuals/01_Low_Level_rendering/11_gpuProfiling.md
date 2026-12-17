@@ -6,61 +6,45 @@ GPU operations cannot be profiled using the CPU profiler as they are executed as
 
 Therefore GPU profiling is instead handled by @b3d::GpuProfiler, globally accessible from @b3d::GetGpuProfiler. It allows you to track execution times of GPU operations, as well as other helpful information.
 
-# Setting up profiling
-
-GPU profiling is done on a per-command-buffer basis. Before you can record samples, you need to enable profiling on a @b3d::render::GpuCommandBuffer by calling @b3d::render::GpuCommandBuffer::BeginProfiling. This returns a @b3d::GpuCommandBufferProfiler that you can use to record samples. When you're done recording commands, call @b3d::render::GpuCommandBuffer::EndProfiling.
-
-~~~~~~~~~~~~~{.cpp}
-TShared<GpuCommandBuffer> commandBuffer = commandBufferPool->FindOrCreate(GpuCommandBufferCreateInformation::Create("MyCommandBuffer"));
-
-// Enable profiling on the command buffer
-TShared<GpuCommandBufferProfiler> commandBufferProfiler = commandBuffer->BeginProfiling("MyProfilingScope");
-
-// ... record commands and samples ...
-
-// Finish profiling
-commandBuffer->EndProfiling();
-~~~~~~~~~~~~~
-
 # Sampling
 
-Once profiling is enabled, you issue sampling calls using @b3d::GpuCommandBufferProfiler::BeginSample and @b3d::GpuCommandBufferProfiler::EndSample. Any GPU commands executed between these two calls will be measured.
+Call @b3d::render::GpuCommandBuffer::BeginProfiling once before recording samples on a command buffer. Pair it with @b3d::render::GpuCommandBuffer::EndProfiling after the last sample ends. The frame graph already does this for each submission.
+
+Use @b3d::GpuProfilingScope around the commands you want to measure. The scope ends at the closing brace, including on early return. If the sample starts inside a render pass, end it inside the same pass. If it starts outside a pass, end it outside a pass.
 
 ~~~~~~~~~~~~~{.cpp}
 TShared<GpuCommandBuffer> commandBuffer = commandBufferPool->FindOrCreate(GpuCommandBufferCreateInformation::Create("MyCommandBuffer"));
 
-// Enable profiling
-TShared<GpuCommandBufferProfiler> commandBufferProfiler = commandBuffer->BeginProfiling("MyProfilingScope");
-
-// ... bind pipeline states, buffers, etc.
-
-// Measure how long it takes the GPU to draw something
-commandBufferProfiler->BeginSample(*commandBuffer, "DrawSample");
-commandBuffer->DrawIndexed(0, indexCount, 0, vertexCount);
-commandBufferProfiler->EndSample(*commandBuffer);
-
-// Finish profiling
+commandBuffer->BeginProfiling("MyProfilingScope");
+{
+	const GpuProfilingScope sample(*commandBuffer, "DrawSample");
+	commandBuffer->DrawIndexed(0, indexCount, 0, vertexCount);
+}
 commandBuffer->EndProfiling();
 ~~~~~~~~~~~~~
 
-Each GPU sample will measure the time it took to execute the command on the GPU, but will also measure various resource usage stats. For example it will measure number of draw calls, number of vertices/primitives drawn, render state switches, and similar.
+For explicit boundaries, use @b3d::GpuCommandBufferProfiler::BeginSample and @b3d::GpuCommandBufferProfiler::EndSample on the profiler returned by BeginProfiling. Guard direct profiler access and result queries with `B3D_PROFILING_ENABLED` and check for a null profiler before using it.
 
-All **GpuCommandBufferProfiler::BeginSample()** and **GpuCommandBufferProfiler::EndSample()** calls must be placed in-between the **GpuCommandBuffer::BeginProfiling()** and **GpuCommandBuffer::EndProfiling()** calls. If a command buffer is currently within a render pass, **EndSample()** must also be issued within a render pass. If a command buffer is currently outside of a render pass, **EndSample()** must be issued outside of a render pass.
+Each sample includes elapsed GPU time and counters such as draw calls, vertices and primitives.
 
 # Reporting
 
 After you call **GpuCommandBuffer::EndProfiling()**, the profiler automatically submits the results for resolution. The profiling results will be generated once the command buffer has finished executing on the GPU. Since GPU execution is asynchronous, the results might not be available immediately. You can retrieve the results by calling @b3d::GpuProfiler::GetResults with the profiling scope name you provided to **BeginProfiling()**. If results are available, this method returns a @b3d::GpuProfilerResults structure. If no results are available yet, it returns an empty optional.
 
 ~~~~~~~~~~~~~{.cpp}
+#if B3D_PROFILING_ENABLED
 TOptional<GpuProfilerResults> results = GetGpuProfiler().GetResults("MyProfilingScope");
 
-if(results.HasValue())
+if(results.has_value())
 {
-	for(const GpuProfilerSample& sample : results.Value().Samples)
+	for(const GpuProfilerSample& sample : results->Samples)
 	{
 		B3D_LOG(Verbose, LogUncategorized, "Sample {0} took {1}ms to execute {2} draw calls.", sample.Name, sample.TimeMs, sample.DrawCallCount);
 	}
 }
+#endif
 ~~~~~~~~~~~~~
 
 Retrieving the results removes them from the profiler. Each **GetResults()** call returns the latest available results for the specified profiling scope. If you don't retrieve results for multiple frames, the system will start discarding the oldest results.
+
+The [profiling stream](../../User_Manuals/Utilities/profiling) independently receives each resolved command buffer during capture, including older submissions with the same scope name. Calling **GetResults()** leaves trace delivery intact. Use the raw device ticks to order samples on the same device clock and **TimeMs** for elapsed time. The trace's CPU timestamp marks when recording finished, so it cannot locate the start of execution on a calibrated GPU timeline.

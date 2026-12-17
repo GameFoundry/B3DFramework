@@ -14,6 +14,7 @@
 #include <shellapi.h>
 #include <WinUser.h>
 #include <Dbt.h>
+#include <psapi.h>
 
 #include "Utility/B3DCommandLine.h"
 
@@ -339,6 +340,15 @@ void Platform::ResetNonClientAreas(const RenderWindow& window)
 
 	if(iterFind != end(mData->NonClientAreas))
 		mData->NonClientAreas.erase(iterFind);
+}
+
+TOptional<u64> Platform::GetProcessMemoryUsage()
+{
+	PROCESS_MEMORY_COUNTERS counters;
+	if(!GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters)))
+		return std::nullopt;
+
+	return counters.WorkingSetSize;
 }
 
 void Platform::Sleep(u32 duration)

@@ -11,6 +11,7 @@
 #include "String/B3DUnicode.h"
 #include "B3DApplication.h"
 #import <Cocoa/Cocoa.h>
+#include <mach/mach.h>
 #import <Carbon/Carbon.h>
 #import <IOKit/hidsystem/IOLLEvent.h>
 
@@ -972,6 +973,16 @@ namespace b3d
 			performSelectorOnMainThread:@selector(resetNonClientAreas:)
 			withObject:windowIdValue
 			waitUntilDone:NO];
+	}
+
+	TOptional<u64> Platform::GetProcessMemoryUsage()
+	{
+		mach_task_basic_info_data_t information;
+		mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
+		if(task_info(mach_task_self(), MACH_TASK_BASIC_INFO, (task_info_t)&information, &count) != KERN_SUCCESS)
+			return std::nullopt;
+
+		return information.resident_size;
 	}
 
 	void Platform::Sleep(u32 duration)

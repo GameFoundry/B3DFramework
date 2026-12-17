@@ -12,6 +12,12 @@ namespace b3d
 		CoreTestSuite();
 
 	private:
+#if B3D_PROFILING_ENABLED
+		void TestTraceConsumers();
+#endif
+		void TestLogQueueIsolation();
+		void TestLogProducers();
+		void TestMemorySampling();
 		void TestAnimCurveIntegration();
 		void TestLookupTable();
 		void TestBinarySerialization();

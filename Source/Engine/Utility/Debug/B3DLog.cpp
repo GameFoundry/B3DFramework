@@ -3,8 +3,13 @@
 #include "Debug/B3DLog.h"
 
 #include "B3DDebug.h"
+#include "Debug/B3DTraceUtility.h"
 
 using namespace b3d;
+
+LogEntry::LogEntry(String message, LogVerbosity verbosity, String categoryName)
+	: Message(std::move(message)), Verbosity(verbosity), CategoryName(std::move(categoryName)), LocalTime(std::time(nullptr)), Timestamp(GetTraceTimestamp()), ThreadId(GetTraceThreadId())
+{ }
 
 LogCategoryBase::LogCategoryBase(const char* name, LogVerbosity defaultMaximumVerbosity)
 : mName(name), mMaximumVerbosity(defaultMaximumVerbosity)
@@ -22,16 +27,34 @@ Log::~Log()
 	Clear();
 }
 
-void Log::LogMessage(const String& message, LogVerbosity verbosity, const String& category)
+void Log::LogMessage(String message, LogVerbosity verbosity, String category)
+{
+	mPending.Push(LogEntry(std::move(message), verbosity, std::move(category)));
+}
+
+void Log::Collect() const
+{
+	mPending.Drain(mCollected);
+	std::stable_sort(mCollected.begin(), mCollected.end(), [](const LogEntry& left, const LogEntry& right) { return left.Timestamp < right.Timestamp; });
+	for(LogEntry& entry : mCollected)
+	{
+		OnEntryCollected(entry);
+		mUnreadEntries.push(std::move(entry));
+	}
+
+	mCollected.clear();
+}
+
+void Log::Flush()
 {
 	RecursiveLock lock(mMutex);
-
-	mUnreadEntries.push(LogEntry(message, verbosity, category));
+	Collect();
 }
 
 void Log::Clear()
 {
 	RecursiveLock lock(mMutex);
+	Collect();
 
 	mEntries.clear();
 
@@ -44,6 +67,7 @@ void Log::Clear()
 void Log::Clear(const String& categoryName, LogVerbosity verbosity)
 {
 	RecursiveLock lock(mMutex);
+	Collect();
 
 	Vector<LogEntry> newEntries;
 	for(auto& entry : mEntries)
@@ -77,9 +101,12 @@ bool Log::GetUnreadEntry(LogEntry& outEntry)
 	RecursiveLock lock(mMutex);
 
 	if(mUnreadEntries.empty())
+		Collect();
+
+	if(mUnreadEntries.empty())
 		return false;
 
-	outEntry = mUnreadEntries.front();
+	outEntry = std::move(mUnreadEntries.front());
 	mUnreadEntries.pop();
 	mEntries.push_back(outEntry);
 	mHash++;
@@ -89,7 +116,8 @@ bool Log::GetUnreadEntry(LogEntry& outEntry)
 
 bool Log::GetLastEntry(LogEntry& outEntry)
 {
-	if(mEntries.size() == 0)
+	RecursiveLock lock(mMutex);
+	if(mEntries.empty())
 		return false;
 
 	outEntry = mEntries.back();
@@ -144,10 +172,10 @@ void Log::UnregisterCategory(LogCategoryBase& category)
 
 void Log::SetCategoryMaximumVerbosity(const char* name, LogVerbosity maximumVerbosity)
 {
-	auto foundRange = GetCategoriesMap().equal_range(name);
-	for(auto it = foundRange.first; it != foundRange.second;)
+	for(const auto& entry : GetCategoriesMap())
 	{
-		it->second->SetMaximumVerbosity(maximumVerbosity);
+		if(std::strcmp(entry.first, name) == 0)
+			entry.second->SetMaximumVerbosity(maximumVerbosity);
 	}
 }
 
@@ -156,6 +184,7 @@ Vector<LogEntry> Log::GetAllEntries() const
 	Vector<LogEntry> entries;
 	{
 		RecursiveLock lock(mMutex);
+		Collect();
 
 		for(auto& entry : mEntries)
 			entries.push_back(entry);

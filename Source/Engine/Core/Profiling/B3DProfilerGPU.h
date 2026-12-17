@@ -15,12 +15,18 @@ namespace b3d
 	 *  @{
 	 */
 
+#if B3D_PROFILING_ENABLED
 	/** Contains various profiler statistics about a single GPU profiling sample. */
-	struct GpuProfilerSample // TODO - Rename
+	struct GpuProfilerSample
 	{
+		GpuProfilerSample() = default;
+
+		u64 BeginTicks = 0; /**< Raw device clock at the beginning of the sample. */
+		u64 EndTicks = 0; /**< Raw device clock at the end of the sample. */
 		String Name; /**< Name of the sample for easier identification. */
 		float TimeMs; /**< Time in milliseconds it took to execute the sampled block. */
 
+		u32 ComputeCallCount = 0; /**< Number of compute dispatches. */
 		u32 DrawCallCount; /**< Number of draw calls that happened. */
 		u32 RenderTargetChangesCount; /**< How many times was render target changed. */
 		u32 PresentCount; /**< How many times did a buffer swap happen on a double buffered render target. */
@@ -96,7 +102,7 @@ namespace b3d
 		 * @param	commandBuffer	Command buffer to record the sample on, must be the same as the profiler was created for.
 		 * @param	name			Unique name for the sample you can later use to find the sampling data.
 		 */
-		void BeginSample(render::GpuCommandBuffer& commandBuffer, ProfilerString name);
+		void BeginSample(render::GpuCommandBuffer& commandBuffer, StringView name);
 
 		/**
 		 * Ends sample measurement that started in BeginSample().
@@ -143,6 +149,10 @@ namespace b3d
 		PoolAlloc<sizeof(Sample), 256> mSamplePool;
 		u32 mSkippedSampleDepth = 0;
 		u64 mCommandBufferId = 0;
+		u64 mRecordingTime = 0;
+		u64 mRecordingThread = 0;
+		u64 mRecordingFrame = 0;
+		ProfilerString mScopeName;
 	};
 
 	/**
@@ -249,15 +259,16 @@ namespace b3d
 
 	/** Provides global access to ProfilerGPU instance. */
 	B3D_EXPORT GpuProfiler& GetGpuProfiler();
+#endif
 
 	/**
 	 * Measures a GPU profiler sample on a command buffer from its construction to its destruction, if the command buffer is being
-	 * profiled (see GpuCommandBuffer::BeginProfiling()).
+	 * profiled (see GpuCommandBuffer::BeginProfiling()). In Shipping builds the scope does nothing.
 	 */
 	struct GpuProfilingScope
 	{
 #if B3D_PROFILING_ENABLED
-		GpuProfilingScope(render::GpuCommandBuffer& commandBuffer, ProfilerString name)
+		GpuProfilingScope(render::GpuCommandBuffer& commandBuffer, StringView name)
 			: mCommandBuffer(commandBuffer)
 		{
 			const TShared<GpuCommandBufferProfiler>& commandBufferProfiler = commandBuffer.GetProfiler();
@@ -265,12 +276,7 @@ namespace b3d
 			if(commandBufferProfiler != nullptr)
 				commandBufferProfiler->BeginSample(commandBuffer, name);
 		}
-#else
-		GpuProfilingScope(render::GpuCommandBuffer& commandBuffer, ProfilerString name)
-		{}
-#endif
 
-#if B3D_PROFILING_ENABLED
 		~GpuProfilingScope()
 		{
 			const TShared<GpuCommandBufferProfiler>& commandBufferProfiler = mCommandBuffer.GetProfiler();
@@ -278,7 +284,13 @@ namespace b3d
 			if(commandBufferProfiler != nullptr)
 				commandBufferProfiler->EndSample(mCommandBuffer);
 		}
+#else
+		GpuProfilingScope(render::GpuCommandBuffer&, StringView)
+		{}
 #endif
+
+		GpuProfilingScope(const GpuProfilingScope&) = delete;
+		GpuProfilingScope& operator=(const GpuProfilingScope&) = delete;
 
 	private:
 #if B3D_PROFILING_ENABLED

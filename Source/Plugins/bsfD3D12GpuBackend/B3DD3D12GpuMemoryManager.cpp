@@ -74,9 +74,21 @@ D3D12GpuMemoryManager::D3D12GpuMemoryManager(D3D12GpuDevice& device, IGpuComplet
 	mUploadHeapMemory = fnGetHeapMemory(D3D12_HEAP_TYPE_UPLOAD);
 	mReadbackHeapMemory = fnGetHeapMemory(D3D12_HEAP_TYPE_READBACK);
 
+	const GpuDeviceCapabilities& capabilities = device.GetCapabilities();
+	DXGI_ADAPTER_DESC3 adapterDescription;
+	if(SUCCEEDED(device.GetDXGIAdapter()->GetDesc3(&adapterDescription)))
+	{
+		// Shared system memory belongs to the local segment on unified adapters only.
+		u64 capacity = adapterDescription.DedicatedVideoMemory + adapterDescription.DedicatedSystemMemory;
+		if(capabilities.HasCapability(RSC_UNIFIED_MEMORY))
+			capacity += adapterDescription.SharedSystemMemory;
+
+		if(capacity > 0)
+			mDeviceMemoryCapacity = capacity;
+	}
+
 	// GPU memory of a discrete GPU is mappable at full speed through GPU upload heaps, which need Resizable BAR. With unified memory it
 	// depends on cache coherence.
-	const GpuDeviceCapabilities& capabilities = device.GetCapabilities();
 	if(capabilities.HasCapability(RSC_UNIFIED_MEMORY))
 	{
 		// The device reports unified memory only if the query succeeds
@@ -206,6 +218,15 @@ GpuMemoryRequirements D3D12GpuMemoryManager::GetMemoryRequirements(const GpuBuff
 	output.Size = allocationInfo.SizeInBytes;
 	output.Alignment = std::max(allocationInfo.Alignment, viewAlignment);
 	return output;
+}
+
+TOptional<u64> D3D12GpuMemoryManager::GetDeviceMemoryUsage() const
+{
+	DXGI_QUERY_VIDEO_MEMORY_INFO information;
+	if(FAILED(mDevice.GetDXGIAdapter()->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &information)))
+		return std::nullopt;
+
+	return information.CurrentUsage;
 }
 
 IGpuAllocator& D3D12GpuMemoryManager::GetPersistentAllocator(GpuMemoryType memoryType)

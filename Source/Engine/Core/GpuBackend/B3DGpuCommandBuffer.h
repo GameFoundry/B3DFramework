@@ -1067,20 +1067,21 @@ namespace b3d
 			/** Returns a mask containing all the queues the command buffer needs to wait on before executing. See AddQueueSync. */
 			GpuQueueMask GetQueueSyncMask() const { return mQueueSyncMask; }
 
-#if B3D_PROFILING_ENABLED
 			/**
-			 * Returns a profiler that can be used for profiling calls on this command buffer.
-			 *
-			 * @name	profilingScopeName		Name of the profiling scope that you may use to identify it when retrieving
-			 *									results from GpuProfiler.
+			 * Begins profiling commands under @p profilingScopeName. Returns null when profiling is disabled or the device
+			 * lacks timestamp queries. Pair with EndProfiling() even if no profiler is returned.
 			 */
-			TShared<GpuCommandBufferProfiler> BeginProfiling(const ProfilerString& profilingScopeName);
+#if B3D_PROFILING_ENABLED
+			TShared<GpuCommandBufferProfiler> BeginProfiling(StringView profilingScopeName);
 
 			/** Finishes profiling the command buffer. Requested samples will be sent for resolve to GpuProfiler. */
-			void EndProfiling();	
+			void EndProfiling();
 
 			/** Returns the currently active GPU profiler. Only valid in-between Begin/EndProfiling calls. */
 			const TShared<GpuCommandBufferProfiler>& GetProfiler() { return mProfiler; }
+#else
+			TShared<GpuCommandBufferProfiler> BeginProfiling(StringView) { return nullptr; }
+			void EndProfiling() {}
 #endif
 
 #if B3D_BUILD_TYPE_DEVELOPMENT

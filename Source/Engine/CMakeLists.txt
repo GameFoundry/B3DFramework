@@ -93,6 +93,9 @@ B3DSetDefaultLinkAndCompileFlags(bsf)
 
 # Inherit public include dirs and compile flags from the bsfHeaders interface.
 target_link_libraries(bsf PUBLIC bsfHeaders)
+if(WIN32)
+	target_link_libraries(bsf PRIVATE ws2_32 psapi)
+endif()
 
 # Defines
 target_compile_definitions(bsf PRIVATE

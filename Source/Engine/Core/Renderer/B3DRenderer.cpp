@@ -94,7 +94,6 @@ void Renderer::ActivateOnRenderThread()
 void Renderer::DestroyOnRenderThread()
 {
 	GpuUniformBufferManager::ShutDown();
-	GpuProfiler::Instance().Clear();
 
 	// All GPU work this context drove must have drained before the context (and the scratch memory
 	// and parameter sets it owns) is torn down. WaitAndReclaim also ensures the completion callbacks of
@@ -104,6 +103,11 @@ void Renderer::DestroyOnRenderThread()
 		mGpuContext->WaitAndReclaim();
 		mGpuContext = nullptr;
 	}
+
+#if B3D_PROFILING_ENABLED
+	GpuProfiler::Instance().Update();
+	GpuProfiler::Instance().Clear();
+#endif
 }
 
 TShared<RendererMeshData> Renderer::CreateMeshDataInternal(u32 numVertices, u32 numIndices, VertexLayout layout, IndexType indexType)
@@ -231,7 +235,14 @@ void Renderer::ProcessTask(RendererTask& task, bool forceAll)
 	{
 		task.mState.store(1);
 
-		GetProfilerCPU().BeginThread("RenderTask");
+#if B3D_PROFILING_ENABLED
+		const bool hasRoot = GetProfilerCPU().IsThreadSampled();
+		if(hasRoot)
+			GetProfilerCPU().BeginSample("RenderTask");
+		else
+			GetProfilerCPU().BeginThread("RenderTask");
+#endif
+
 		{
 			FrameAllocatorScope frameScope;
 			FrameGraph graph(*mGpuContext, "RendererTasks");
@@ -240,7 +251,13 @@ void Renderer::ProcessTask(RendererTask& task, bool forceAll)
 			graph.Compile();
 			graph.Execute();
 		}
-		GetProfilerCPU().EndThread();
+
+#if B3D_PROFILING_ENABLED
+		if(hasRoot)
+			GetProfilerCPU().EndSample("RenderTask");
+		else
+			GetProfilerCPU().EndThread();
+#endif
 
 		if(complete)
 		{

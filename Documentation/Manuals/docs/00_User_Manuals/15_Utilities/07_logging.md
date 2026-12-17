@@ -16,7 +16,9 @@ if(variableX != 5)
 	B3D_LOG(Error, LogGeneric, "X must equal 5!");
 ~~~~~~~~~~~~~
 
-All logged messages will be output to the standard console output, as well as the attached debugger output (if any).
+Messages are queued per thread with their timestamp, category and severity. Collection sends them to the console and the debugger (if attached). **LogVerbosity::Log** skips those two destinations. **Debug::OnLogEntryAdded** and **Debug::OnLogModified** still run on the main thread. A synchronous **Debug::SetLogCallback** filter can suppress a message before it enters any queue.
+
+Use **Log::Flush** to publish pending output between frames. **Debug::SaveLog** includes pending entries. Fatal messages request a flush before termination. In builds with profiling enabled, the [trace stream](./profiling) also carries logs to a file or a TCP receiver, preserving the original thread and timestamp.
 
 ## Recoverable checks
 

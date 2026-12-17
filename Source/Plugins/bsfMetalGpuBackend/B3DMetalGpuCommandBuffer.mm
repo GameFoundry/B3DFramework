@@ -1,6 +1,7 @@
 //************************************* B3D Framework - Copyright 2026 Marko Pintera *************************************//
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "B3DMetalGpuCommandBuffer.h"
+#include "Profiling/B3DRenderStats.h"
 #include "GpuBackend/B3DGpuBackendUtility.h"
 #include "B3DMetalGpuDevice.h"
 #include "B3DMetalBindlessHeaps.h"
@@ -998,13 +999,14 @@ namespace b3d
 				baseInstance:firstInstance];
 
 			NotifyDrawEncoded();
+			B3D_INCREMENT_RENDER_STATISTIC(NumDrawCalls);
+			B3D_ADD_RENDER_STATISTIC(NumVertices, vertexCount);
 		}
 
 		void MetalGpuCommandBuffer::DrawIndexed(u32 startIndex, u32 indexCount, u32 vertexOffset, u32 vertexCount, u32 instanceCount, u32 firstInstance)
 		{
 			GpuCommandBuffer::DrawIndexed(startIndex, indexCount, vertexOffset, vertexCount, instanceCount, firstInstance);
 			EnsureValidThread();
-			(void)vertexCount;
 
 			if (mRenderEncoder == nil || !mBoundIndexBuffer || indexCount == 0)
 				return;
@@ -1034,6 +1036,8 @@ namespace b3d
 				baseInstance:firstInstance];
 
 			NotifyDrawEncoded();
+			B3D_INCREMENT_RENDER_STATISTIC(NumDrawCalls);
+			B3D_ADD_RENDER_STATISTIC(NumVertices, vertexCount);
 		}
 
 		void MetalGpuCommandBuffer::DispatchCompute(u32 groupCountX, u32 groupCountY, u32 groupCountZ)
@@ -1086,6 +1090,7 @@ namespace b3d
 			MTLSize threadsPerGroup = MTLSizeMake(workgroupSize[0], workgroupSize[1], workgroupSize[2]);
 			MTLSize groups = MTLSizeMake(groupCountX, groupCountY, groupCountZ);
 			[mComputeEncoder dispatchThreadgroups:groups threadsPerThreadgroup:threadsPerGroup];
+			B3D_INCREMENT_RENDER_STATISTIC(NumComputeCalls);
 			mEncoderHasWork = true;
 		}
 

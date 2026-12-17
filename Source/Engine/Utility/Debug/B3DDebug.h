@@ -28,7 +28,8 @@ namespace b3d
 	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Debug), Singleton(GetDebug)) Debug
 	{
 	public:
-		Debug() = default;
+		Debug();
+		~Debug();
 
 		/**
 		 * Logs a new message.
@@ -38,7 +39,7 @@ namespace b3d
 		 * @param	categoryName	Category of the message, determining which system is it relevant to.
 		 */
 		B3D_SCRIPT_EXPORT()
-		void Log(const String& message, LogVerbosity verbosity, const String& categoryName);
+		void Log(String message, LogVerbosity verbosity, String categoryName);
 
 		/**
 		 * Removes all log entries for a specific category and/or verbosity level.
@@ -97,11 +98,13 @@ namespace b3d
 		B3D_SCRIPT_EXPORT()
 		Event<void()> OnLogModified;
 
-		/** This allows setting a log callback that can override the default action in log */
+		/** Synchronous filter on the logging thread. Return true to suppress all output, including history and tracing. */
 		void SetLogCallback(
 			std::function<bool(const String& message, LogVerbosity verbosity, const char* categoryName)> callback)
 		{
-			mCustomLogCallback = callback;
+			RecursiveLock lock(mCallbackMutex);
+			mCustomLogCallback = std::move(callback);
+			mHasCallback.store((bool)mCustomLogCallback, std::memory_order_release);
 		}
 
 	public: // ***** INTERNAL ******
@@ -116,10 +119,17 @@ namespace b3d
 		 */
 		void TriggerCallbacksInternal();
 
+#if B3D_PROFILING_ENABLED
+		/** Signals that fatal output must be flushed before termination. Runs on the reporting thread. */
+		Event<void()> OnFatalLog;
+#endif
+
 		/** @} */
 	private:
 		u64 mLogHash = 0;
 		class Log mLog;
+		std::atomic<bool> mHasCallback{false};
+		RecursiveMutex mCallbackMutex;
 		std::function<bool(const String& message, LogVerbosity verbosity, const char* categoryName)> mCustomLogCallback;
 	};
 
@@ -153,13 +163,16 @@ namespace b3d
 			: LogCategory(#Name) {}																			\
 	} LogCategory##Name##Instance;
 
+#define B3D_LOG_STRINGIFY_INTERNAL(value) #value
+#define B3D_LOG_STRINGIFY(value) B3D_LOG_STRINGIFY_INTERNAL(value)
+
 #define B3D_LOG(Verbosity, Category, Message, ...)                                                                                                                                                                           \
 	do                                                                                                                                                                                                                       \
 	{                                                                                                                                                                                                                        \
 		using namespace ::b3d;                                                                                                                                                                                                \
 		if((i32)LogVerbosity::Verbosity <= (i32)LogCategory##Category::kCompileTimeVerbosity && !LogCategory##Category##Instance.IsVerbositySupressed(LogVerbosity::Verbosity))                                              \
 		{                                                                                                                                                                                                                    \
-			GetDebug().Log(StringUtility::Format(Message "\n\t\t in ", ##__VA_ARGS__) + __PRETTY_FUNCTION__ + " [" + __FILE__ + ":" + ::b3d::ToString(__LINE__) + "]\n", LogVerbosity::Verbosity, LogCategory##Category##Instance.GetName());	 \
+			GetDebug().Log(StringUtility::Format(Message "\n\t\t in ", ##__VA_ARGS__) + __PRETTY_FUNCTION__ + " [" __FILE__ ":" B3D_LOG_STRINGIFY(__LINE__) "]\n", LogVerbosity::Verbosity, LogCategory##Category##Instance.GetName());	 \
 		}                                                                                                                                                                                                                    \
 		if constexpr ((i32)LogVerbosity::Verbosity == (i32)LogVerbosity::Fatal)                                                                                                                                              \
 		{                                                                                                                                                                                                                    \
@@ -176,7 +189,7 @@ namespace b3d
 		using namespace ::b3d;                                                                                                                                                                                                \
 		if((i32)LogVerbosity::Verbosity <= (i32)LogCategory##Category::kCompileTimeVerbosity && !LogCategory##Category##Instance.IsVerbositySupressed(LogVerbosity::Verbosity))                                              \
 		{                                                                                                                                                                                                                    \
-			GetDebug().Log(StringUtility::Format(Message + "\n\t\t in ", ##__VA_ARGS__) + __PRETTY_FUNCTION__ + " [" + __FILE__ + ":" + ::b3d::ToString(__LINE__) + "]\n", LogVerbosity::Verbosity, LogCategory##Category##Instance.GetName());	 \
+			GetDebug().Log(StringUtility::Format(Message + "\n\t\t in ", ##__VA_ARGS__) + __PRETTY_FUNCTION__ + " [" __FILE__ ":" B3D_LOG_STRINGIFY(__LINE__) "]\n", LogVerbosity::Verbosity, LogCategory##Category##Instance.GetName());	 \
 		}                                                                                                                                                                                                                    \
 		if constexpr ((i32)LogVerbosity::Verbosity == (i32)LogVerbosity::Fatal)                                                                                                                                              \
 		{                                                                                                                                                                                                                    \

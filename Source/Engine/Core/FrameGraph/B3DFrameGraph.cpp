@@ -2400,7 +2400,11 @@ namespace b3d::render
 
 				GpuCommandBufferPool& pool = fnGetPool(submission.QueueType, queuePositions[submissionIndex]);
 				waitGroup.Increment();
-				GetApplication().GetTaskScheduler().Post(SchedulerTask([this, &pool, &submission, &commandBuffers, &names, &waitGroup, submissionIndex]()
+				GetApplication().GetTaskScheduler().Post(SchedulerTask([this, &pool, &submission, &commandBuffers, &names, &waitGroup, submissionIndex
+#if B3D_PROFILING_ENABLED
+					, frame = GetProfilerCPU().GetFrame()
+#endif
+				]()
 				{
 					pool.SetThisAsOwnerThread();
 
@@ -2410,17 +2414,21 @@ namespace b3d::render
 					gIsRecordingSubmission = true;
 #endif
 
+#if B3D_PROFILING_ENABLED
 					// The thread may not be sampled, as it runs tasks of any kind
 					ProfilerCPU& profiler = GetProfilerCPU();
 					const bool isThreadSampled = profiler.IsThreadSampled();
 					if(!isThreadSampled)
-						profiler.BeginThread("FrameGraphRecording");
+						profiler.BeginThread("FrameGraphRecording", frame);
+#endif
 
 					commandBuffers[submissionIndex] = pool.FindOrCreate(GpuCommandBufferCreateInformation::Create(names[submissionIndex]));
 					RecordSubmission(submission, *commandBuffers[submissionIndex], names[submissionIndex]);
 
+#if B3D_PROFILING_ENABLED
 					if(!isThreadSampled)
 						profiler.EndThread();
+#endif
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
 					gIsRecordingSubmission = false;
@@ -2476,12 +2484,10 @@ namespace b3d::render
 
 	void FrameGraph::RecordSubmission(const Submission& submission, GpuCommandBuffer& commandBuffer, const String& name)
 	{
-#if B3D_PROFILING_ENABLED
-		commandBuffer.BeginProfiling(ProfilerString(name.data(), name.size()));
-#endif
+		commandBuffer.BeginProfiling(name);
 
 		{
-			const GpuProfilingScope commandBufferGpuSample(commandBuffer, ProfilerString(name.data(), name.size()));
+			const GpuProfilingScope commandBufferGpuSample(commandBuffer, name);
 
 			for(u32 batchIndex : submission.StartBarrierBatchIndices)
 				RecordBarriers(commandBuffer, mBarrierBatches[batchIndex].Barriers, GpuBarrierPhase::Release, mBarrierBatches[batchIndex].SplitBarrier);
@@ -2492,7 +2498,7 @@ namespace b3d::render
 				commandBuffer.BeginLabel(pass.Name);
 
 				const CpuProfilingScope passCpuSample(pass.Name.c_str());
-				const GpuProfilingScope passGpuSample(commandBuffer, ProfilerString(pass.Name.data(), pass.Name.size()));
+				const GpuProfilingScope passGpuSample(commandBuffer, pass.Name);
 
 				RecordBarriers(commandBuffer, pass.AliasAcquireBarriers, GpuBarrierPhase::Full);
 				for(u32 batchIndex : pass.AcquiredBarrierBatchIndices)
@@ -2531,9 +2537,7 @@ namespace b3d::render
 			RecordBarriers(commandBuffer, submission.EndBarriers, GpuBarrierPhase::Full);
 		}
 
-#if B3D_PROFILING_ENABLED
 		commandBuffer.EndProfiling();
-#endif
 	}
 
 	void FrameGraph::AddExecuteCallback(Function<void()> callback)

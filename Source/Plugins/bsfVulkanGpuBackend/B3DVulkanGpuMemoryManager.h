@@ -101,6 +101,7 @@ namespace b3d
 
 			GpuMemoryRequirements GetMemoryRequirements(const TextureCreateInformation& createInformation) const override;
 			GpuMemoryRequirements GetMemoryRequirements(const GpuBufferCreateInformation& createInformation) const override;
+			TOptional<u64> GetDeviceMemoryUsage() const override;
 			IGpuAllocator& GetPersistentAllocator(GpuMemoryType memoryType) override;
 			void GetPersistentAllocators(TArray<IGpuAllocator*>& outAllocators) override;
 			TUnique<IGpuAllocator> CreateScratchAllocator(GpuMemoryType memoryType, IGpuCompletionTracker& completionTracker, GpuScratchAllocatorFlags flags) override;

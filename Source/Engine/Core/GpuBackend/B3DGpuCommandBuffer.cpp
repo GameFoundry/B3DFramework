@@ -626,7 +626,7 @@ void GpuCommandBuffer::PublishImageLayouts()
 }
 
 #if B3D_PROFILING_ENABLED
-TShared<GpuCommandBufferProfiler> GpuCommandBuffer::BeginProfiling(const ProfilerString& profilingScopeName)
+TShared<GpuCommandBufferProfiler> GpuCommandBuffer::BeginProfiling(StringView profilingScopeName)
 {
 	if(!B3D_ENSURE(mProfiler == nullptr))
 		return nullptr;

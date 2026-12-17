@@ -5,7 +5,10 @@
 #include "2D/B3DSpriteManager.h"
 #include "Resources/B3DBuiltinResources.h"
 #include "Script/B3DScriptManager.h"
-#include "Profiling/B3DProfilingManager.h"
+#include "Debug/B3DTrace.h"
+#include "Debug/B3DTraceWriter.h"
+#include "GpuBackend/B3DGpuDevice.h"
+#include <chrono>
 #include "Input/B3DVirtualInput.h"
 #include "Scene/B3DSceneManager.h"
 #include "Scene/B3DSceneObject.h"
@@ -25,7 +28,6 @@
 #include "Resources/B3DResources.h"
 #include "B3DEngineConfig.h"
 #include "Audio/B3DAudio.h"
-#include "GUI/B3DProfilerOverlay.h"
 #include "Components/B3DCamera.h"
 #include "Scene/B3DSceneInstance.h"
 #include "Text/B3DStockIcons.h"
@@ -91,7 +93,7 @@ namespace b3d
 	B3D_LOG_CATEGORY(LogTexture)
 	B3D_LOG_CATEGORY(LogMesh)
 	B3D_LOG_CATEGORY(LogGUI)
-	B3D_LOG_CATEGORY(LogProfiler)
+	B3D_LOG_CATEGORY(LogTrace)
 	B3D_LOG_CATEGORY(LogMaterial)
 	B3D_LOG_CATEGORY(LogFreeImageImporter)
 	B3D_LOG_CATEGORY(LogScript)
@@ -196,8 +198,10 @@ Application::~Application()
 
 	GetRenderThread().PostCommand([] {}, "SyncToRenderThread before shutdown", true);
 
-	// Destroy profiler after render thread is shut down, because we rely on it to clear the profiler resources
+#if B3D_PROFILING_ENABLED
+	// The render thread has finished releasing profiler resources.
 	GpuProfiler::ShutDown();
+#endif
 
 	mPrimaryGpu = nullptr;
 	GpuBackendManager::ShutDown();
@@ -210,9 +214,11 @@ Application::~Application()
 	Time::ShutDown();
 	DeferredCallManager::ShutDown();
 	RenderThread::ShutDown();
+#if B3D_PROFILING_ENABLED
 	RenderStats::ShutDown();
-	ProfilingManager::ShutDown();
+	Trace::ShutDown();
 	ProfilerCPU::ShutDown();
+#endif
 	MessageHandler::ShutDown();
 	ShaderManager::ShutDown();
 	ShaderRegistry::ShutDown();
@@ -271,9 +277,29 @@ void Application::OnStartUp()
 	ShaderRegistry::StartUp();
 	ShaderManager::StartUp(GetShaderIncludeHandler());
 	MessageHandler::StartUp();
+#if B3D_PROFILING_ENABLED
 	ProfilerCPU::StartUp();
-	ProfilingManager::StartUp();
+	Trace::StartUp();
+
+	const String tracePath = CommandLine::GetParameterValue("trace-file");
+	const i32 tracePort = CommandLine::GetParameterValueAsInt("trace-port", 0);
+	const bool validPort = tracePort > 0 && tracePort <= 65535;
+	if(CommandLine::HasParameter("trace-port") && !validPort)
+		B3D_LOG(Error, LogTrace, "Expected --trace-port to be between 1 and 65535.");
+
+	TShared<DataStream> traceStream;
+	if(!tracePath.empty())
+	{
+		traceStream = FileSystem::CreateAndOpenFile(Path(tracePath), FileAccessFlag::Write | FileAccessFlag::Shared);
+		if(!traceStream)
+			B3D_LOG(Error, LogTrace, "Cannot open trace file {0}.", tracePath);
+	}
+
+	if(traceStream || validPort)
+		GetTrace().AddConsumer(B3DMakeShared<TraceWriter>(std::move(traceStream), validPort ? (u16)tracePort : 0, CommandLine::GetParameterValue("trace-host", "127.0.0.1")));
+
 	RenderStats::StartUp();
+#endif
 	RenderThread::StartUp();
 	StringTableManager::StartUp();
 	DeferredCallManager::StartUp();
@@ -328,7 +354,9 @@ void Application::OnStartUp()
 	RendererManager::Instance().SetActive(mInformation.Renderer, GetPrimaryGpuDevice());
 	StartUpRenderer();
 
+#if B3D_PROFILING_ENABLED
 	GpuProfiler::StartUp();
+#endif
 	MeshManager::StartUp();
 	render::RayTracingManager::StartUp();
 	Importer::StartUp();
@@ -464,7 +492,31 @@ void Application::EndMainLoop()
 
 void Application::RunMainLoopFrame()
 {
-	GetProfilerCPU().BeginThread("Main");
+#if B3D_PROFILING_ENABLED
+	const u64 frame = GetTime().GetCurrentFrameIndex() + 1;
+	Trace& trace = GetTrace();
+	trace.BeginFrame(frame);
+	if(trace.IsRecording())
+	{
+		const u64 timestamp = GetTraceTimestamp();
+		if(timestamp >= mNextMemorySample)
+		{
+			constexpr u64 kMemorySampleIntervalNs = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::seconds(1)).count();
+			mNextMemorySample = timestamp + kMemorySampleIntervalNs;
+
+			MemoryTraceSample sample = MemoryTraceSample::Capture();
+			if(mPrimaryGpu)
+				sample.GpuMemoryBytes = mPrimaryGpu->GetMemoryManager().GetDeviceMemoryUsage();
+
+			trace.Record(TraceEvent(timestamp, GetTraceThreadId(), frame, std::move(sample)));
+		}
+	}
+
+	GetProfilerCPU().BeginThread("Main", frame);
+
+	// PreUpdate may already submit commands, and the main thread can begin the next frame before they run.
+	GetRenderThread().PostCommand([frame] { GetProfilerCPU().BeginThread("Core", frame); }, "BeginRenderThreadProfiling");
+#endif
 
 	Platform::Update();
 	DeferredCallManager::Instance().UpdateInternal();
@@ -567,15 +619,14 @@ void Application::RunMainLoopFrame()
 	// Apply deferred config variable updates at frame boundary (render thread is idle)
 	ConfigVariableManager::Instance().ApplyPendingUpdates();
 
-	GetRenderThread().PostCommand([this] { BeginRenderThreadProfiling(); }, "BeginRenderThreadProfiling");
-
 	PROFILE_CALL(RendererManager::Instance().GetActive()->RenderAll(perFrameData), "Render");
 
 	GetRenderThread().PostCommand([this] { FrameRenderingFinishedCallback(); }, "FrameRenderingFinishedCallback");
+#if B3D_PROFILING_ENABLED
 	GetRenderThread().PostCommand([this] { EndRenderThreadProfiling(); }, "EndRenderThreadProfiling");
 
 	GetProfilerCPU().EndThread();
-	GetProfiler().Update();
+#endif
 
 	// Check if we should exit after N frames
 	if(mExitAfterNFrames > 0 && GetTime().GetCurrentFrameIndex() >= mExitAfterNFrames)
@@ -598,9 +649,6 @@ void Application::SetFpsLimit(u32 limit)
 void Application::PreUpdate()
 {
 	VirtualInput::Instance().Update();
-
-	if(mProfilerOverlay)
-		mProfilerOverlay->Update();
 }
 
 void Application::PostUpdate()
@@ -609,29 +657,6 @@ void Application::PostUpdate()
 
 	PROFILE_CALL(GUIManager::Instance().Update(), "GUI");
 	DebugDraw::Instance().Update();
-}
-
-void Application::ShowProfilerOverlay(ProfilerOverlayType type, const HCamera& camera)
-{
-	const TShared<SceneInstance>& scene = camera ? camera->SceneObject()->GetScene() : GetSceneManager().GetMainScene();
-	const HCamera& overlayCamera = camera ? camera : scene->GetMainCamera();
-	if(!overlayCamera.IsValid())
-		return;
-
-	if(!mProfilerOverlay)
-		mProfilerOverlay = B3DMakeShared<ProfilerOverlay>(overlayCamera);
-	else
-		mProfilerOverlay->SetTarget(overlayCamera);
-
-	mProfilerOverlay->Show(type);
-}
-
-void Application::HideProfilerOverlay()
-{
-	if(mProfilerOverlay)
-		mProfilerOverlay->Hide();
-
-	mProfilerOverlay = nullptr;
 }
 
 void Application::StartUpRenderer()
@@ -659,18 +684,14 @@ void Application::FrameRenderingFinishedCallback()
 	mFrameRenderingFinishedSignal.Signal();
 }
 
-void Application::BeginRenderThreadProfiling()
-{
-	GetProfilerCPU().BeginThread("Core");
-}
-
+#if B3D_PROFILING_ENABLED
 void Application::EndRenderThreadProfiling()
 {
 	GpuProfiler::Instance().Update();
 
 	GetProfilerCPU().EndThread();
-	GetProfiler().UpdateRenderThread();
 }
+#endif
 
 void* Application::LoadPlugin(const String& pluginName, void* passThrough)
 {

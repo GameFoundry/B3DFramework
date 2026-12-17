@@ -9,8 +9,10 @@
 #include <cstdint>
 #include <utility>
 
-#if B3D_PLATFORM_LINUX
+#if B3D_PLATFORM_LINUX || B3D_PLATFORM_ANDROID || B3D_PLATFORM_WIN32
 #	include <malloc.h>
+#elif B3D_PLATFORM_MACOS || B3D_PLATFORM_IOS
+#	include <malloc/malloc.h>
 #endif
 
 namespace b3d
@@ -32,15 +34,6 @@ namespace b3d
 		_aligned_free(ptr);
 	}
 
-	inline void* PlatformAlignedAlloc(size_t size, size_t alignment)
-	{
-		return _aligned_malloc(size, alignment);
-	}
-
-	inline void PlatformAlignedFree(void* ptr)
-	{
-		_aligned_free(ptr);
-	}
 #elif B3D_PLATFORM_LINUX || B3D_PLATFORM_ANDROID
 	inline void* PlatformAlignedAlloc16(size_t size)
 	{
@@ -72,8 +65,15 @@ namespace b3d
 		::free(ptr);
 	}
 
+#endif
+
+#if !B3D_PLATFORM_LINUX && !B3D_PLATFORM_ANDROID
+	// Keep the base pointer so the allocation size is available at free time without knowing the alignment.
 	inline void* PlatformAlignedAlloc(size_t size, size_t alignment)
 	{
+		if(!alignment || size > std::numeric_limits<size_t>::max() - (alignment - 1) - sizeof(void*))
+			return nullptr;
+
 		void* data = ::malloc(size + (alignment - 1) + sizeof(void*));
 		if(data == nullptr)
 			return nullptr;
@@ -87,11 +87,12 @@ namespace b3d
 
 	inline void PlatformAlignedFree(void* ptr)
 	{
-		// TODO: Document how this works.
-		::free(((void**)ptr)[-1]);
+		if(ptr)
+			::free(((void**)ptr)[-1]);
 	}
 #endif
 
+#if B3D_PROFILING_ENABLED
 	/**
 	 * Thread safe class used for storing total number of memory allocations and deallocations, primarily for statistic
 	 * purposes.
@@ -99,6 +100,9 @@ namespace b3d
 	class MemoryCounter
 	{
 	public:
+		/** Returns live heap bytes across all threads, including allocator padding and backing blocks of pools and arenas. */
+		static B3D_EXPORT uint64_t GetAllocatedBytes();
+
 		static B3D_EXPORT uint64_t GetAllocationCount()
 		{
 			return Allocs;
@@ -112,6 +116,9 @@ namespace b3d
 	private:
 		friend class MemoryAllocatorBase;
 
+		static B3D_EXPORT void IncrementAllocatedByteCount(size_t byteCount);
+		static B3D_EXPORT void DecrementAllocatedByteCount(size_t byteCount);
+
 		// Threadlocal data can't be exported, so some magic to make it accessible from MemoryAllocator
 		static B3D_EXPORT void IncrementAllocationCount() { ++Allocs; }
 
@@ -120,6 +127,7 @@ namespace b3d
 		static B3D_THREADLOCAL uint64_t Allocs;
 		static B3D_THREADLOCAL uint64_t Frees;
 	};
+#endif
 
 	/** @} */
 
@@ -144,8 +152,33 @@ namespace b3d
 	class MemoryAllocatorBase
 	{
 	protected:
+#if B3D_PROFILING_ENABLED
 		static void IncrementAllocationCount() { MemoryCounter::IncrementAllocationCount(); }
 		static void IncrementFreeCount() { MemoryCounter::IncrementFreeCount(); }
+		static void IncrementAllocatedByteCount(size_t byteCount) { MemoryCounter::IncrementAllocatedByteCount(byteCount); }
+		static void DecrementAllocatedByteCount(size_t byteCount) { MemoryCounter::DecrementAllocatedByteCount(byteCount); }
+
+		enum class AllocationType { Normal, Aligned, Aligned16 };
+
+		static size_t GetAllocationSize(void* pointer, AllocationType type)
+		{
+			if(!pointer)
+				return 0;
+
+#if !B3D_PLATFORM_LINUX && !B3D_PLATFORM_ANDROID
+			if(type == AllocationType::Aligned)
+				pointer = ((void**)pointer)[-1];
+#endif
+
+#if B3D_PLATFORM_WIN32
+			return type == AllocationType::Aligned16 ? _aligned_msize(pointer, 16, 0) : _msize(pointer);
+#elif B3D_PLATFORM_MACOS || B3D_PLATFORM_IOS
+			return malloc_size(pointer);
+#else
+			return malloc_usable_size(pointer);
+#endif
+		}
+#endif
 	};
 
 	template <class T>
@@ -165,11 +198,12 @@ namespace b3d
 		/** Allocates @p bytes bytes. */
 		static void* Allocate(size_t bytes)
 		{
+			void* pointer = malloc(bytes);
 #if B3D_PROFILING_ENABLED
 			IncrementAllocationCount();
+			IncrementAllocatedByteCount(GetAllocationSize(pointer, AllocationType::Normal));
 #endif
-
-			return malloc(bytes);
+			return pointer;
 		}
 
 		/**
@@ -178,21 +212,23 @@ namespace b3d
 		 */
 		static void* AllocateAligned(size_t bytes, size_t alignment)
 		{
+			void* pointer = PlatformAlignedAlloc(bytes, alignment);
 #if B3D_PROFILING_ENABLED
 			IncrementAllocationCount();
+			IncrementAllocatedByteCount(GetAllocationSize(pointer, AllocationType::Aligned));
 #endif
-
-			return PlatformAlignedAlloc(bytes, alignment);
+			return pointer;
 		}
 
 		/** Allocates @p bytes and aligns them to a 16 byte boundary. */
 		static void* AllocateAligned16(size_t bytes)
 		{
+			void* pointer = PlatformAlignedAlloc16(bytes);
 #if B3D_PROFILING_ENABLED
 			IncrementAllocationCount();
+			IncrementAllocatedByteCount(GetAllocationSize(pointer, AllocationType::Aligned16));
 #endif
-
-			return PlatformAlignedAlloc16(bytes);
+			return pointer;
 		}
 
 		/** Frees the memory at the specified location. */
@@ -200,6 +236,7 @@ namespace b3d
 		{
 #if B3D_PROFILING_ENABLED
 			IncrementFreeCount();
+			DecrementAllocatedByteCount(GetAllocationSize(ptr, AllocationType::Normal));
 #endif
 
 			::free(ptr);
@@ -210,6 +247,7 @@ namespace b3d
 		{
 #if B3D_PROFILING_ENABLED
 			IncrementFreeCount();
+			DecrementAllocatedByteCount(GetAllocationSize(ptr, AllocationType::Aligned));
 #endif
 
 			PlatformAlignedFree(ptr);
@@ -220,6 +258,7 @@ namespace b3d
 		{
 #if B3D_PROFILING_ENABLED
 			IncrementFreeCount();
+			DecrementAllocatedByteCount(GetAllocationSize(ptr, AllocationType::Aligned16));
 #endif
 
 			PlatformAlignedFree16(ptr);

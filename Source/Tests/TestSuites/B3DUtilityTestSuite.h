@@ -32,6 +32,7 @@ namespace b3d
 		void TestNormalizedIntegerConversion();
 		void TestRTTIIterator();
 		void TestRTTIInterfaces();
+		void TestThreadEventQueue();
 		void TestMPSCQueue();
 		void TestSPSCQueue();
 		void TestSingleConsumerQueueShutdown();

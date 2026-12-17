@@ -59,19 +59,27 @@ VulkanGpuMemoryManager::VulkanGpuMemoryManager(VulkanGpuDevice& device, IGpuComp
 {
 	vkGetPhysicalDeviceMemoryProperties(device.GetPhysical(), &mMemoryProperties);
 
+	// Several memory types can refer to the same heap. Count each device-local heap once.
+	u64 localHeapCapacity = 0;
+	u64 largestLocalHeapSize = 0;
+	for(u32 heapIndex = 0; heapIndex < mMemoryProperties.memoryHeapCount; heapIndex++)
+	{
+		const VkMemoryHeap& heap = mMemoryProperties.memoryHeaps[heapIndex];
+		if((heap.flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) == 0)
+			continue;
+
+		localHeapCapacity += heap.size;
+		largestLocalHeapSize = std::max(heap.size, largestLocalHeapSize);
+	}
+
+	if(localHeapCapacity > 0)
+		mDeviceMemoryCapacity = localHeapCapacity;
+
 	// GPU memory of a discrete GPU is mappable at full speed with Resizable BAR. With unified memory it depends on the memory type mapped GPU
 	// memory is in.
 	const GpuDeviceCapabilities& capabilities = device.GetCapabilities();
 	if(capabilities.HasCapability(RSC_UNIFIED_MEMORY))
 	{
-		u64 largestLocalHeapSize = 0;
-		for(u32 heapIndex = 0; heapIndex < mMemoryProperties.memoryHeapCount; heapIndex++)
-		{
-			const VkMemoryHeap& heap = mMemoryProperties.memoryHeaps[heapIndex];
-			if((heap.flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) != 0)
-				largestLocalHeapSize = std::max(heap.size, largestLocalHeapSize);
-		}
-
 		// GPU memory is mappable when the type VulkanGpuBuffer::GetMemoryFlags() picks for mapped GPU memory is the GPU's main
 		// memory, not a small window of it (AMD, whose other CPU-visible memory the GPU reads more slowly), and isn't cached by the CPU (the
 		// GPU may have to check the CPU's caches when reading it).
@@ -375,6 +383,11 @@ GpuMemoryRequirements VulkanGpuMemoryManager::GetMemoryRequirements(const GpuBuf
 	output.Size = requirements.memoryRequirements.size;
 	output.Alignment = std::max<VkDeviceSize>(requirements.memoryRequirements.alignment, VulkanGpuBuffer::GetMinimumAlignment(mDevice, createInformation.Type, createInformation.Memory, createInformation.Flags));
 	return output;
+}
+
+TOptional<u64> VulkanGpuMemoryManager::GetDeviceMemoryUsage() const
+{
+	return mHeapBackend->GetDeviceMemoryUsage();
 }
 
 IGpuAllocator& VulkanGpuMemoryManager::GetPersistentAllocator(GpuMemoryType encodedMemoryType)

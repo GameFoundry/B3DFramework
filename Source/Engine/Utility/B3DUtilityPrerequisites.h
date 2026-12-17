@@ -150,12 +150,13 @@
  *	Very specialized base classes, templates and helper code used for construction of more concrete types.
  */
 
-#define B3D_PROFILING_ENABLED 1
 #define B3D_CONCAT_(a, b) a##b
 #define B3D_CONCAT(a, b) B3D_CONCAT_(a, b)
 
 // Config from the build system
 #include "B3DFrameworkConfig.h"
+
+#define B3D_PROFILING_ENABLED (!B3D_BUILD_TYPE_SHIPPING)
 
 // Platform-specific stuff
 #include "Prerequisites/B3DPlatformDefines.h"

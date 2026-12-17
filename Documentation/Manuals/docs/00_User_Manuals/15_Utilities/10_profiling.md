@@ -2,68 +2,133 @@
 title: Profiling
 ---
 
-Code profiling is an important process to determine performance bottlenecks. Profiling measures code execution times and memory allocations. Framework provides a built-in profiler through the @b3d::ProfilerCPU module. This module can be globally accessed through @b3d::GetProfilerCPU().
+The framework lets you measure how long your code takes to run on the CPU and GPU and how much memory your application uses. Each named measurement of an operation is called a **sample**. You can record these samples together with memory usage and log messages in a **trace**, either on the machine running the application or on a separate host.
 
-The profiler allows you to profile blocks of code and output information about how long the block took to execute, as well as information about number and amount of memory allocations.
+# CPU scopes
 
-The profiler supports two separate measuring modes, the normal mode measures time in milliseconds, while the precise mode measures time in CPU cycles. The precise mode does have drawbacks as it is inacurrate for longer code as it will not account for OS context switches and similar. Usually you will be using the normal measuring mode, and reserve the precise mode when you need to know exactly how many cycles some relatively small operation takes.
-
-# Recording
-To start profiling a block call surround it with either:
- - @b3d::ProfilerCPU::BeginSample / @b3d::ProfilerCPU::EndSample - Records timing information (in milliseconds) about the code in-between, as well as memory allocation information
- - @b3d::ProfilerCPU::BeginSamplePrecise / @b3d::ProfilerCPU::EndSamplePrecise - Records timing information (in CPU cyles) about the code in-between, as well as memory allocation information
-
-All of the methods above expect a name as a parameter, which is arbitrary and it is used so you can later identify the profiling information.
+Suppose you want to measure how much time you spend updating particles each frame. Include `Profiling/B3DProfilerCPU.h` and create a @b3d::CpuProfilingScope at the start of your update function.
 
 ~~~~~~~~~~~~~{.cpp}
-void DoSomethingIntensive()
+void UpdateParticles()
 {
-	// ...
-}
+	const CpuProfilingScope sample("Update particles");
 
-GetProfilerCPU().BeginSample("myProfilingBlock");
-DoSomethingIntensive();
-GetProfilerCPU().EndSample("myProfilingBlock");
+	SimulateParticles();
+	SortParticles();
+}
 ~~~~~~~~~~~~~
 
-Each sample needs to have a *Begin()* and an *End()* pair. Samples can be nested between other samples.
+The sample starts when you construct the scope and ends when the object is destroyed, including on an early return. To measure only part of a function, enclose the scope and the code you want to measure in braces. The name must remain valid until the sample ends.
 
-# Reporting
-Once you have placed sample points around your code, you can retrieve the profiling report by calling @b3d::ProfilerCPU::GenerateReport(). This will return a @b3d::CPUProfilerReport object, which contains a list of normal and precise samples.
+While tracing, each call to **UpdateParticles()** produces a CPU sample named **Update particles**. It records the elapsed time on the calling thread, including any time spent waiting, and the number of allocations and frees on that thread.
 
-Each sampling entry is represented either by @b3d::CPUProfilerBasicSamplingEntry or @b3d::CPUProfilerPreciseSamplingEntry. Sampling entries contain information about the time it took to execute the code in the sampled block of code, as well as number of memory allocations & deallocations, and total number of allocated and deallocated bytes. Each sample also contains a list of child samples (if any).
+The framework automatically profiles the main and render threads each frame under the names **Main** and **Core**. A CPU scope only records a sample on a thread being profiled.
+
+On a worker thread of your own, call `GetProfilerCPU().BeginThread("Particle job")` before creating any scopes and `GetProfilerCPU().EndThread()` after they have all ended. To associate a job with the frame that queued it, call `GetProfilerCPU().GetFrame()` on the submitting thread and pass that value to the worker as the second argument to @b3d::ProfilerCPU::BeginThread.
+
+# GPU scopes
+
+When you issue a draw call, the CPU records commands that the GPU executes asynchronously. A CPU scope around the draw call measures the time spent recording it. To measure how long the GPU takes to draw the particles, use @b3d::GpuProfilingScope from `Profiling/B3DProfilerGPU.h`.
+
+The frame graph automatically profiles each pass. To measure an individual draw, create a scope using the command buffer from your raster pass callback. The following example assumes you have already bound the pipeline and buffers.
 
 ~~~~~~~~~~~~~{.cpp}
-CPUProfilerReport report = GetProfilerCPU().GenerateReport();
-const CPUProfilerBasicSamplingEntry& basicEntry = report.GetBasicSamplingData();
-B3D_LOG(Info, LogGeneric, "Basic sampling - Calls: {0}, Avg time: {1}ms",
-	basicEntry.Data.NumCalls, basicEntry.Data.AvgTimeMs);
-
-// Process child entries
-for(const CPUProfilerBasicSamplingEntry& childEntry : basicEntry.ChildEntries)
 {
-	B3D_LOG(Info, LogGeneric, "{0} took {1}ms", childEntry.Data.Name, childEntry.Data.TotalTimeMs);
+	auto& commandBuffer = passContext.GetCommandBuffer();
+	const GpuProfilingScope sample(commandBuffer, "Draw particles");
+	commandBuffer.DrawIndexed(0, indexCount, 0, vertexCount, 1, 0);
 }
-
-const CPUProfilerPreciseSamplingEntry& preciseEntry = report.GetPreciseSamplingData();
-B3D_LOG(Info, LogGeneric, "Precise sampling - Calls: {0}, Avg cycles: {1}",
-	preciseEntry.Data.NumCalls, preciseEntry.Data.AvgCycles);
 ~~~~~~~~~~~~~
 
-After retrieving the data, you can log it, display it on screen, or similar.
+If you record a command buffer yourself, call @b3d::render::GpuCommandBuffer::BeginProfiling once before the first scope and @b3d::render::GpuCommandBuffer::EndProfiling after the last scope ends. The name you pass to **BeginProfiling()** identifies the group of samples in the trace. Keep both ends of a scope inside the same render pass or both outside a pass.
 
-## Profiler overlay
-You can easily display the profiler reports on screen by calling @b3d::Application::ShowProfilerOverlay with a camera to display the overlay on. If no camera is provided the system will use the main camera in the scene (if any). The method expects a parameter of type @b3d::ProfilerOverlayType which controls whether to display CPU or GPU profiling data.
+The results become available once the GPU has executed the commands. Devices without timestamp query support omit GPU samples. See [GPU profiling](../../Developer_Manuals/Low_Level_rendering/gpuProfiling) for details on retrieving results directly from the framework.
+
+# Tracing to a file
+
+Run a development build of your application with `--trace-file` followed by the path to the output file. For example, run the following command from the **LowLevelRendering** example's executable directory.
+
+~~~text
+.\LowLevelRendering.exe --trace-file=run.jsonl --exit-after-n-frames=100 --headless --unattended
+~~~
+
+This records 100 frames without opening a window. For an interactive capture, pass just `--trace-file=run.jsonl` and close the application normally when you are finished. The application replaces any existing file at that path.
+
+## File structure
+
+The trace uses JSON Lines. Each line is a separate UTF-8 JSON object describing one event. Open `run.jsonl` and search for `"name":"Box"` to find the samples for the pass that draws the box. Here is a CPU sample from one run.
+
+~~~json
+{"version":1,"timestampNs":765471014175400,"thread":3,"frame":1,"type":"cpu","name":"Box","depth":2,"durationNs":548700,"allocations":27,"frees":5,"counterTicks":0}
+~~~
+
+In frame 1 the **Box** pass took 548,700 nanoseconds, or 0.5487 ms, to record on thread 3. In your own application, search for the names you supplied to the scopes, such as **Update particles** or **Draw particles**.
+
+Every event has a format `version` (currently 1), a `type`, a process-local timestamp in nanoseconds (`timestampNs`), a `thread` identifier and a `frame` number. Frame zero indicates startup or an event without an associated frame. The remaining fields depend on the event type.
+
+| Type | Contents |
+| --- | --- |
+| `cpu` | The sample's `name`, `depth`, elapsed time in `durationNs`, `allocations`, `frees` and `counterTicks`. The timestamp marks the start of the sample. |
+| `gpu` | The command buffer profiling name and a `samples` array. Each sample contains a name, `durationNs`, device timestamps (`beginTicks` and `endTicks`), render counters such as `draws` and `vertices`, and a `children` array. |
+| `memory` | A snapshot of memory usage in bytes, described below. |
+| `log` | The log `message`, `category`, numeric `verbosity` and wall clock time in `unixSeconds`. |
+
+GPU results can appear several frames later in the file. Use `frame` to match them to the work that produced them. For GPU events, `timestampNs` marks when the CPU finished recording the commands. The GPU's own timestamps use a separate clock.
+
+# Tracing to a host
+
+When running on a remote machine or a console, you can send the trace over TCP to your development PC. Start the supplied receiver on the PC first. From the engine root, run the following command, replacing `192.168.1.20` with the PC's IPv4 address.
+
+~~~text
+python Framework/Scripts/B3DReceiveTrace.py --bind 192.168.1.20 --port 19800 --output live.jsonl
+~~~
+
+Launch your application on the target with the same address and port.
+
+~~~text
+--trace-host=192.168.1.20 --trace-port=19800
+~~~
+
+The receiver accepts one connection and writes the same JSON Lines format to `live.jsonl`. Choose a new file name for each run, as the receiver refuses to overwrite an existing file. If both programs run on the same machine, omit `--bind` and `--trace-host` to use `127.0.0.1`.
+
+You can also specify `--trace-file` to keep a local copy. If the network connection fails, local recording continues. Use a trusted development network. The connection is unencrypted and unauthenticated, and the trace can contain application data.
+
+# Profiling memory usage
+
+Use a CPU sample's `allocations` and `frees` to find code that frequently allocates temporary storage. For example, if **Update particles** allocates and frees an array every frame, try reusing the array and compare the counts and elapsed time.
+
+To see how many bytes the application holds, look for `memory` events. The framework records one at the start of the first frame while tracing and roughly once a second thereafter. You can also query these values directly in your application.
+
+| Field | What it measures | Framework query |
+| --- | --- | --- |
+| `allocatorBytes` | Live engine heap storage across all threads, including alignment overhead and blocks held by pools and frame allocators. | `MemoryCounter::GetAllocatedBytes()` |
+| `residentBytes` | Physical memory used by the process, as reported by the platform. | @b3d::Platform::GetProcessMemoryUsage |
+| `gpuMemoryBytes` | Memory usage reported by the primary GPU's backend. | @b3d::GpuMemoryManager::GetDeviceMemoryUsage |
+
+The platform and GPU queries return an empty optional when a measurement is unavailable. The corresponding field is then absent from the trace. Compare each value separately over time. The same allocation can contribute to several values, particularly on platforms where the CPU and GPU share memory.
+
+# Explicit and precise CPU samples
+
+If a measurement needs to start and end at points that don't correspond to a C++ scope, use @b3d::GetProfilerCPU() to control the boundaries explicitly. @b3d::ProfilerCPU::BeginSample and @b3d::ProfilerCPU::EndSample record the same measurements as **CpuProfilingScope**.
 
 ~~~~~~~~~~~~~{.cpp}
-// Display CPU sample overlay on the main camera
-GetApplication().ShowProfilerOverlay(ProfilerOverlayType::CPUSamples);
+#if B3D_PROFILING_ENABLED
+GetProfilerCPU().BeginSample("Sort particles");
+#endif
+
+SortParticles();
+
+#if B3D_PROFILING_ENABLED
+GetProfilerCPU().EndSample("Sort particles");
+#endif
 ~~~~~~~~~~~~~
 
-To hide the overlay call @b3d::Application::HideProfilerOverlay.
+Use the same name on both calls and make sure every execution path ends the sample on the thread that started it.
 
-## Threads
-The profiler is thread-safe, but if you are profiling code on threads not managed by the engine, you must manually call @b3d::ProfilerCPU::BeginThread before any sample calls, and @b3d::ProfilerCPU::EndThread after all sample calls.
+For a **precise sample**, replace both calls with @b3d::ProfilerCPU::BeginSamplePrecise and @b3d::ProfilerCPU::EndSamplePrecise. In addition to elapsed time and allocation counts, the profiler records the difference between two hardware timer readings in `counterTicks`. Ordinary samples leave this field at zero. The counter frequency is platform dependent and the counter can advance while the thread is descheduled.
 
-## Overhead
-Profiler code itself will introduce a certain amount of overhead which will slightly skew profiling results. The profiler attempts to estimate this error, which is reported in the returned reports. You can choose to take this into consideration if you need really precise results.
+# Profiling overhead
+
+Each CPU sample takes time to read the timers and record the result. Precise samples require additional hardware counter reads, and GPU samples require timestamp queries. When profiling a loop that updates thousands of particles, start with a single scope around the loop. Measuring each iteration separately can significantly increase the time spent in the loop and the size of the trace.
+
+Without a trace destination or an in-process consumer, the framework skips CPU timing and periodic memory snapshots. Shipping builds compile out CPU and GPU profiling, trace recording and the trace command-line options. You can leave both scope types in your code. Guard direct calls to **GetProfilerCPU()** and **MemoryCounter** with `#if B3D_PROFILING_ENABLED`.

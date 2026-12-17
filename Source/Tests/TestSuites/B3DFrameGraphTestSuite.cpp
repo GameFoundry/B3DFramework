@@ -39,7 +39,9 @@ FrameGraphTestSuite::FrameGraphTestSuite()
 	B3D_ADD_TEST(FrameGraphTestSuite::TestLateMemory)
 	B3D_ADD_TEST(FrameGraphTestSuite::TestReadback)
 	B3D_ADD_TEST(FrameGraphTestSuite::TestParameterHandles)
+#if B3D_PROFILING_ENABLED
 	B3D_ADD_TEST(FrameGraphTestSuite::TestProfiling)
+#endif
 	B3D_ADD_TEST(FrameGraphTestSuite::TestRasterPass)
 	B3D_ADD_TEST(FrameGraphTestSuite::TestDepthReadOnly)
 	B3D_ADD_TEST(FrameGraphTestSuite::TestStoreInference)
@@ -903,6 +905,7 @@ void FrameGraphTestSuite::TestReadback()
 	});
 }
 
+#if B3D_PROFILING_ENABLED
 void FrameGraphTestSuite::TestProfiling()
 {
 	const TShared<GpuDevice> device = GetTestDevice();
@@ -1032,6 +1035,7 @@ void FrameGraphTestSuite::TestProfiling()
 		device->EndFrame();
 	});
 }
+#endif
 
 void FrameGraphTestSuite::TestRasterPass()
 {
@@ -2571,7 +2575,9 @@ void FrameGraphTestSuite::TestParallelRecording()
 {
 	gTestGraphFlags = FrameGraphFlag::RecordInParallel;
 
+#if B3D_PROFILING_ENABLED
 	TestProfiling();
+#endif
 	TestAsyncComputeProducer();
 	TestAsyncComputeConsumer();
 	TestSplitAcrossSubmissions();
