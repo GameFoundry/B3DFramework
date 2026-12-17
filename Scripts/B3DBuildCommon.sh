@@ -73,6 +73,20 @@ fi
 # before running a script, e.g. `B3D_CMAKE_GENERATOR="Ninja" ./B3DBuildSnappy.sh`.
 CMakeGenerator="${B3D_CMAKE_GENERATOR:-$DefaultCMakeGenerator}"
 
+# Clone a pinned release once. Refuse a different revision instead of resetting an existing checkout.
+B3DCheckoutDependency() {
+	local source="$1" repository="$2" tag="$3" revision="$4"
+
+	if [ ! -d "$source/.git" ]; then
+		git clone --depth 1 --branch "$tag" "$repository" "$source" || return 1
+	fi
+
+	if [ "$(git -C "$source" rev-parse HEAD)" != "$revision" ]; then
+		echo "[Error] Expected $tag ($revision) in $source."
+		return 1
+	fi
+}
+
 # Wipes a dependency output folder while preserving .reqversion
 B3DCleanDependencyFolder() {
 	FolderToClean="$1"

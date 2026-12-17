@@ -197,15 +197,15 @@ B3D_CMAKE_GENERATOR="Ninja" ./B3DBuildSnappy.sh
 **protobuf**
 - Protocol Buffers v21.12
 - https://github.com/protocolbuffers/protobuf
-- Required by bsfCore (BansheeForge integration)
+- Required by GameNetworkingSockets to generate C++ code from protocol definitions and to serialize network messages.
 - Compile as a static library
 - Build script: `B3DBuildProtobuf.sh`
 
 **GameNetworkingSockets**
-- GameNetworkingSockets v1.4.1
+- GameNetworkingSockets v1.6.1
 - https://github.com/ValveSoftware/GameNetworkingSockets
 - Required by bsfCore (networking)
-- Compile as a static library
+- Link the shared library on desktop.
 - Build script: `B3DBuildGameNetworkingSockets.sh`
 
 **LLVM**

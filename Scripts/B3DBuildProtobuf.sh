@@ -11,34 +11,45 @@ if ! command -v cmake &> /dev/null; then
     exit 1
 fi
 
-# Create intermediate folders
-cd ..
-
-mkdir -p Intermediate
-cd Intermediate
-
-mkdir -p DependencySources
-cd DependencySources
-
 PROTOBUF_VERSION="v21.12"
+PROTOBUF_REVISION="f0dc78d7e6e331b8c6bb2d5283e06aa26883ca7c"
+ProtobufSource="$CurrentDirectory/../Intermediate/DependencySources/protobuf-$PROTOBUF_VERSION"
+ProtobufOutputFolder="$PlatformDependencyFolder/Protobuf"
 
-if [ -d "protobuf/.git" ]; then
-    echo "Protobuf repository exists, selecting pinned revision..."
-    cd protobuf
-    git fetch --tags
-    git reset --hard
-    git checkout --detach "$PROTOBUF_VERSION" || exit 1
-    git submodule update --init --recursive
-else
-    echo "Cloning Protobuf repository..."
-    git clone https://github.com/protocolbuffers/protobuf.git --recursive protobuf
-    cd protobuf
-    git checkout --detach "$PROTOBUF_VERSION" || exit 1
+B3DCheckoutDependency "$ProtobufSource" "${B3D_PROTOBUF_SOURCE:-https://github.com/protocolbuffers/protobuf.git}" \
+	"$PROTOBUF_VERSION" "$PROTOBUF_REVISION" || exit 1
+
+cd "$ProtobufSource" || exit 1
+
+# Cross builds need a target runtime and a matching protoc that runs on the build machine.
+if [ -n "$ProtobufPlatformSource" ]; then
+	HostProtoc="$CurrentDirectory/../Dependencies/Protobuf/bin/Release/protoc.exe"
+
+	if [ ! -x "$HostProtoc" ] || [ "$("$HostProtoc" --version | tr -d '\r')" != "libprotoc 3.21.12" ]; then
+		cmake -S . -B build-host -G "Visual Studio 18 2026" -A x64 \
+			-Dprotobuf_BUILD_TESTS=OFF -Dprotobuf_WITH_ZLIB=OFF || exit 1
+
+		cmake --build build-host --config Release --target protoc || exit 1
+		HostProtoc="$ProtobufSource/build-host/Release/protoc.exe"
+	fi
+
+	cmake -S "$ProtobufPlatformSource" -B "$DependencyBuildFolder" -G "$CMakeGenerator" \
+		-DPROTOBUF_SOURCE="$ProtobufSource" -DCMAKE_INSTALL_PREFIX="$ProtobufOutputFolder" \
+		-Dprotobuf_BUILD_TESTS=OFF -Dprotobuf_BUILD_SHARED_LIBS=OFF $B3D_EXTRA_CMAKE_ARGS || exit 1
+
+	cmake --build "$DependencyBuildFolder" --config Release --target libprotobuf-lite || exit 1
+
+	B3DCleanDependencyFolder "$ProtobufOutputFolder" || exit 1
+	cmake --install "$DependencyBuildFolder" --config Release || exit 1
+
+	mkdir -p "$ProtobufOutputFolder/bin/Release" || exit 1
+	cp -p "$HostProtoc" "$ProtobufOutputFolder/bin/Release/protoc.exe" || exit 1
+
+	B3DStampDependencyBuild "$ProtobufOutputFolder"
+	exit $?
 fi
 
 # Setup Protobuf output folders
-ProtobufOutputFolder="$PlatformDependencyFolder/Protobuf"
-
 echo "Output folder: $ProtobufOutputFolder"
 
 B3DCleanDependencyFolder "$ProtobufOutputFolder"
@@ -64,7 +75,7 @@ cd cmake_build
 # - protobuf_MSVC_STATIC_RUNTIME=OFF: Use dynamic MSVC runtime (default)
 echo "Configuring CMake..."
 
-cmake ../cmake -G "$CMakeGenerator" \
+cmake .. -G "$CMakeGenerator" \
     -DCMAKE_INSTALL_PREFIX="install" \
     -Dprotobuf_BUILD_TESTS=OFF \
     -Dprotobuf_BUILD_SHARED_LIBS=OFF \
