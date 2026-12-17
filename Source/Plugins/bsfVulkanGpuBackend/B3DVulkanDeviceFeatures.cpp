@@ -57,6 +57,14 @@ VulkanDeviceFeatures::VulkanDeviceFeatures(VkPhysicalDevice physicalDevice)
 					supportsRayTracingPipelineExtension = true;
 				else if(strcmp(entry.extensionName, VK_EXT_IMAGE_VIEW_MIN_LOD_EXTENSION_NAME) == 0)
 					supportsImageViewMinLodExtension = true;
+#if B3D_PROFILING_ENABLED
+				else if(strcmp(entry.extensionName, VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME) == 0)
+					mSupportsCalibratedTimestampsEXT = true;
+#ifdef VK_KHR_calibrated_timestamps
+				else if(strcmp(entry.extensionName, VK_KHR_CALIBRATED_TIMESTAMPS_EXTENSION_NAME) == 0)
+					mUseCalibratedTimestampsKHR = true;
+#endif
+#endif
 #if B3D_BUILD_TYPE_DEVELOPMENT
 				else if(strcmp(entry.extensionName, VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME) == 0)
 				{
@@ -67,6 +75,13 @@ VulkanDeviceFeatures::VulkanDeviceFeatures(VkPhysicalDevice physicalDevice)
 			}
 		}
 	}
+
+#if B3D_PROFILING_ENABLED
+	if(mUseCalibratedTimestampsKHR)
+		mExtensions[mExtensionCount++] = "VK_KHR_calibrated_timestamps";
+	else if(mSupportsCalibratedTimestampsEXT)
+		mExtensions[mExtensionCount++] = VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME;
+#endif
 
 	VkPhysicalDeviceTimelineSemaphoreFeatures timelineFeatureProbe = {};
 	timelineFeatureProbe.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES;

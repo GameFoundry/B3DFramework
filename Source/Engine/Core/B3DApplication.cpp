@@ -476,11 +476,13 @@ void Application::StopMainLoop()
 
 void Application::BeginMainLoop()
 {
+	GetDebug().SetLogRequiresExplicitFlush(true);
 	mRunMainLoop = true;
 }
 
 void Application::EndMainLoop()
 {
+	GetDebug().SetLogRequiresExplicitFlush(false);
 #if B3D_BUILD_TESTS
 	// Finalize test runner before waiting for frame completion
 	if(mSnapshotTestRunner != nullptr)
@@ -495,7 +497,7 @@ void Application::RunMainLoopFrame()
 #if B3D_PROFILING_ENABLED
 	const u64 frame = GetTime().GetCurrentFrameIndex() + 1;
 	Trace& trace = GetTrace();
-	trace.BeginFrame(frame);
+	trace.SetFrame(frame);
 	if(trace.IsRecording())
 	{
 		const u64 timestamp = GetTraceTimestamp();
@@ -515,7 +517,7 @@ void Application::RunMainLoopFrame()
 	GetProfilerCPU().BeginThread("Main", frame);
 
 	// PreUpdate may already submit commands, and the main thread can begin the next frame before they run.
-	GetRenderThread().PostCommand([frame] { GetProfilerCPU().BeginThread("Core", frame); }, "BeginRenderThreadProfiling");
+	GetRenderThread().PostCommand([frame] { GetProfilerCPU().BeginThread("Render", frame); }, "BeginRenderThreadProfiling");
 #endif
 
 	Platform::Update();

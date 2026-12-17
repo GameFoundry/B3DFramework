@@ -14,7 +14,9 @@ namespace b3d
 	private:
 #if B3D_PROFILING_ENABLED
 		void TestTraceConsumers();
+		void TestGpuClockCalibration();
 #endif
+		void TestLogFlushPolicy();
 		void TestLogQueueIsolation();
 		void TestLogProducers();
 		void TestMemorySampling();

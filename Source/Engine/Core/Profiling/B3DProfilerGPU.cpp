@@ -14,14 +14,8 @@
 using namespace b3d;
 
 GpuCommandBufferProfiler::GpuCommandBufferProfiler(render::GpuCommandBuffer& commandBuffer)
-	: mCommandBufferId((u64)&commandBuffer)
 {
-	TShared<render::GpuQueryPool> queryPool = GetGpuProfiler().FindOrCreateQueryPool();
-	if(queryPool != nullptr)
-	{
-		commandBuffer.ResetQueries(queryPool);
-		mTimestampQueryPools.Add(std::move(queryPool));
-	}
+	Reset(commandBuffer);
 }
 
 GpuCommandBufferProfiler::~GpuCommandBufferProfiler()
@@ -98,12 +92,7 @@ bool GpuCommandBufferProfiler::WriteTimestamp(render::GpuCommandBuffer& commandB
 	const u32 freeQueryCount = mTimestampQueryPools.Back()->GetPoolSize() - mAllocatedQueryCount;
 	if(freeQueryCount < kRenderPassQueryCount && !commandBuffer.IsInRenderPass())
 	{
-		TShared<render::GpuQueryPool> queryPool;
-		{
-			GpuProfiler& gpuProfiler = GetGpuProfiler();
-			Lock lock(gpuProfiler.mMutex);
-			queryPool = gpuProfiler.FindOrCreateQueryPool();
-		}
+		TShared<render::GpuQueryPool> queryPool = GetGpuProfiler().FindOrCreateQueryPool();
 
 		// Without a new pool, the remaining queries of the current one are still used
 		if(queryPool != nullptr)
@@ -127,6 +116,17 @@ bool GpuCommandBufferProfiler::WriteTimestamp(render::GpuCommandBuffer& commandB
 	return true;
 }
 
+void GpuCommandBufferProfiler::CaptureTraceContext(const ProfilerString& name)
+{
+	if(!GetTrace().IsRecording())
+		return;
+
+	mRecordingTime = GetTraceTimestamp();
+	mRecordingThread = GetTraceThreadId();
+	mRecordingFrame = GetProfilerCPU().GetFrame();
+	mScopeName = name;
+}
+
 bool GpuCommandBufferProfiler::TryResolve()
 {
 	for(const TShared<render::GpuQueryPool>& queryPool : mTimestampQueryPools)
@@ -137,6 +137,15 @@ bool GpuCommandBufferProfiler::TryResolve()
 
 	if(mRecordingTime && GetTrace().IsRecording())
 	{
+		mCalibration = GetGpuProfiler().GetClockCalibration(mQueueType);
+		if(mCalibration && mCalibration->ValidBits < 64)
+		{
+			// A stalled queue may take longer than half a counter period to resolve. Its wrap count is ambiguous.
+			const double period = (double)(1ull << mCalibration->ValidBits) * mCalibration->NanosecondsPerTick;
+			if((double)(GetTraceTimestamp() - mRecordingTime) >= period * 0.5)
+				mCalibration.reset();
+		}
+
 		auto results = B3DMakeShared<GpuProfilerResults, ProfilerAllocatorTag>(GetResults());
 		GetTrace().Record(TraceEvent(mRecordingTime, mRecordingThread, mRecordingFrame, GpuTraceSample(mScopeName, std::move(results))));
 		mRecordingTime = 0;
@@ -162,7 +171,10 @@ void GpuCommandBufferProfiler::Clear()
 	mRootSamples.Clear();
 	mSkippedSampleDepth = 0;
 	mCommandBufferId = 0;
+	mCalibration.reset();
 	mRecordingTime = 0;
+	mRecordingThread = 0;
+	mRecordingFrame = 0;
 	mScopeName.clear();
 
 	for(const TShared<render::GpuQueryPool>& queryPool : mTimestampQueryPools)
@@ -175,9 +187,10 @@ void GpuCommandBufferProfiler::Clear()
 void GpuCommandBufferProfiler::Reset(render::GpuCommandBuffer& commandBuffer)
 {
 	mCommandBufferId = (u64)&commandBuffer;
+	mQueueType = commandBuffer.GetQueueType();
 	mSkippedSampleDepth = 0;
 
-	TShared<render::GpuQueryPool> queryPool = GetGpuProfiler().FindOrCreateQueryPool();
+	TShared<render::GpuQueryPool> queryPool = GetGpuProfiler().FindOrCreateQueryPoolLocked();
 	if(queryPool != nullptr)
 	{
 		commandBuffer.ResetQueries(queryPool);
@@ -193,10 +206,21 @@ void GpuCommandBufferProfiler::ConvertToResultSample(const Sample& sample, GpuPr
 
 	reportSample.BeginTicks = beginTimestamp;
 	reportSample.EndTicks = endTimestamp;
+	if(mCalibration)
+	{
+		const auto begin = mCalibration->ToCpuTime(beginTimestamp);
+		const auto end = mCalibration->ToCpuTime(endTimestamp);
+		if(begin && end && *end >= *begin)
+		{
+			reportSample.BeginNs = begin;
+			reportSample.EndNs = end;
+		}
+	}
 	reportSample.Name.assign(sample.Name.data(), sample.Name.size());
-	reportSample.TimeMs = endTimestamp >= beginTimestamp
-		? device->ConvertTimestampToMilliseconds(endTimestamp - beginTimestamp)
-		: 0.0f;
+	if(reportSample.BeginNs)
+		reportSample.TimeMs = (float)((double)(*reportSample.EndNs - *reportSample.BeginNs) / 1000000.0);
+	else
+		reportSample.TimeMs = endTimestamp >= beginTimestamp ? device->ConvertTimestampToMilliseconds(endTimestamp - beginTimestamp) : 0.0f;
 	reportSample.SamplesDrawn = 0;
 
 	const auto fnGetDelta = [&sample](RenderStatistic statistic)
@@ -263,6 +287,9 @@ void GpuProfiler::Clear()
 {
 	Lock lock(mMutex);
 
+	for(QueueClock& clock : mQueueClocks)
+		clock = QueueClock();
+
 	// Clear command buffer profilers first (they will release their query pools)
 	for(auto& entry : mUnresolvedProfilerData)
 	{
@@ -305,7 +332,7 @@ void GpuProfiler::ResolveQueuedProfilers(const ProfilerString& name, UnresolvedC
 	{
 		const u32 index = (u32)profilerData.Queued.Size() - 1 - reverseIndex;
 		TShared<GpuCommandBufferProfiler>& unresolvedCommandBufferProfiler = profilerData.Queued[index];
-		if(unresolvedCommandBufferProfiler->mTimestampQueryPools.Empty() || previousEntryWasResolved)
+		if(previousEntryWasResolved)
 		{
 			mDiscardedProfilers.Add(unresolvedCommandBufferProfiler);
 			profilerData.Queued.Erase(profilerData.Queued.Begin() + index);
@@ -379,13 +406,7 @@ void GpuProfiler::ResolveProfileWhenReady(const ProfilerString& name, const TSha
 		return;
 	}
 
-	if(GetTrace().IsRecording())
-	{
-		profiler->mRecordingTime = GetTraceTimestamp();
-		profiler->mRecordingThread = GetTraceThreadId();
-		profiler->mRecordingFrame = GetProfilerCPU().GetFrame();
-		profiler->mScopeName = name;
-	}
+	profiler->CaptureTraceContext(name);
 
 	UnresolvedCommandBufferProfilerData& profilerData = mUnresolvedProfilerData[name];
 
@@ -422,7 +443,52 @@ TOptional<GpuProfilerResults> GpuProfiler::GetResults(const ProfilerString& name
 	return std::nullopt;
 }
 
+TOptional<GpuClockCalibration> GpuProfiler::GetClockCalibration(GpuQueueType queueType)
+{
+	QueueClock& clock = mQueueClocks[queueType];
+	if(clock.Calibration && clock.Calibration->IsFixed)
+		return clock.Calibration;
+
+	const u64 now = GetTraceTimestamp();
+	if(now >= clock.NextRefreshNs)
+	{
+		u64 intervalNs = GpuClockCalibration::kMinRateSampleIntervalNs;
+		auto reading = GetApplication().GetPrimaryGpuDevice()->GetClockCalibration(queueType);
+		if(reading && clock.Calibration)
+		{
+			if(reading->CpuTimeNs == clock.Calibration->CpuTimeNs)
+				reading = clock.Calibration;
+			else if(reading->UpdateRate(*clock.Calibration))
+			{
+				// Double the interval gradually. Extrapolating the first short measurement over a full second
+				// would amplify even a few microseconds of driver timing noise.
+				const u64 baselineNs = reading->CpuTimeNs - clock.Calibration->CpuTimeNs;
+				intervalNs = std::min(baselineNs * 2, GpuClockCalibration::kMaxRefreshIntervalNs);
+			}
+		}
+
+		clock.Calibration = reading;
+		if(clock.Calibration && clock.Calibration->ValidBits < 64)
+		{
+			// Leave room for one missed refresh before the half-period limit makes the wrap count ambiguous.
+			constexpr double kMaxRefreshFractionOfWrapPeriod = 0.25;
+			const double periodNs = (double)(1ull << clock.Calibration->ValidBits) * clock.Calibration->NanosecondsPerTick;
+			intervalNs = (u64)std::min((double)intervalNs, periodNs * kMaxRefreshFractionOfWrapPeriod);
+		}
+
+		clock.NextRefreshNs = now + intervalNs;
+	}
+
+	return clock.Calibration;
+}
+
 TShared<render::GpuQueryPool> GpuProfiler::FindOrCreateQueryPool()
+{
+	Lock lock(mMutex);
+	return FindOrCreateQueryPoolLocked();
+}
+
+TShared<render::GpuQueryPool> GpuProfiler::FindOrCreateQueryPoolLocked()
 {
 	// Note: mMutex must be locked here
 	const TShared<GpuDevice>& gpuDevice = GetApplication().GetPrimaryGpuDevice();

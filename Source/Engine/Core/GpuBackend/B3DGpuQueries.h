@@ -3,9 +3,37 @@
 #pragma once
 
 #include "B3DPrerequisites.h"
+#include <chrono>
 
 namespace b3d
 {
+#if B3D_PROFILING_ENABLED
+	/** A simultaneous reading of a GPU timestamp counter and the CPU trace clock. */
+	struct B3D_EXPORT GpuClockCalibration
+	{
+		/** Take the second reading as soon as the baseline is long enough to limit sampling noise. */
+		static constexpr u64 kMinRateSampleIntervalNs = std::chrono::nanoseconds(std::chrono::milliseconds(10)).count();
+
+		/** Limit driver calls to once a second in steady state while tracking changes in the relative clock rate. */
+		static constexpr u64 kMaxRefreshIntervalNs = std::chrono::nanoseconds(std::chrono::seconds(1)).count();
+
+		GpuClockCalibration(u64 gpuTicks, u64 cpuTimeNs, double nanosecondsPerTick, u32 validBits = 64)
+			: GpuTicks(gpuTicks), CpuTimeNs(cpuTimeNs), NanosecondsPerTick(nanosecondsPerTick), ValidBits(validBits) { }
+
+		/** Maps a query within half a counter period of the reading to the time domain of GetTraceTimestamp(). */
+		TOptional<u64> ToCpuTime(u64 ticks) const;
+
+		/** Returns true if the two readings provided a usable rate and replaced the nominal tick period. */
+		bool UpdateRate(const GpuClockCalibration& previous);
+
+		u64 GpuTicks;
+		u64 CpuTimeNs;
+		double NanosecondsPerTick;
+		u32 ValidBits;
+		bool IsFixed = false; /**< The two clocks have a fixed ratio and the calibration remains valid for the device lifetime. */
+	};
+#endif
+
 	namespace render
 	{
 		/** @addtogroup GpuBackend

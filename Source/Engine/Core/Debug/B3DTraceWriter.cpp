@@ -56,9 +56,17 @@ namespace
 			first = false;
 			outBuffer += "{\"name\":";
 			AppendString(outBuffer, sample.Name);
+			if(sample.BeginNs && sample.EndNs)
+			{
+				AppendNumber(outBuffer, ",\"beginNs\":", *sample.BeginNs);
+				AppendNumber(outBuffer, ",\"endNs\":", *sample.EndNs);
+				AppendNumber(outBuffer, ",\"durationNs\":", *sample.EndNs - *sample.BeginNs);
+			}
+			else
+				AppendNumber(outBuffer, ",\"durationNs\":", (u64)(sample.TimeMs * 1000000.0 + 0.5));
+
 			AppendNumber(outBuffer, ",\"beginTicks\":", sample.BeginTicks);
 			AppendNumber(outBuffer, ",\"endTicks\":", sample.EndTicks);
-			AppendNumber(outBuffer, ",\"durationNs\":", (u64)(sample.TimeMs * 1000000.0 + 0.5));
 			AppendNumber(outBuffer, ",\"draws\":", sample.DrawCallCount);
 			AppendNumber(outBuffer, ",\"dispatches\":", sample.ComputeCallCount);
 			AppendNumber(outBuffer, ",\"vertices\":", sample.VerticesDrawn);

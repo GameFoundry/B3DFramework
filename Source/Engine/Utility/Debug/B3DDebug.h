@@ -119,6 +119,9 @@ namespace b3d
 		 */
 		void TriggerCallbacksInternal();
 
+		/** When enabled, non-fatal entries wait for an explicit Log::Flush() call. Disabling it flushes pending entries. */
+		void SetLogRequiresExplicitFlush(bool requiresExplicitFlush);
+
 #if B3D_PROFILING_ENABLED
 		/** Signals that fatal output must be flushed before termination. Runs on the reporting thread. */
 		Event<void()> OnFatalLog;
@@ -128,6 +131,7 @@ namespace b3d
 	private:
 		u64 mLogHash = 0;
 		class Log mLog;
+		std::atomic<bool> mLogRequiresExplicitFlush{false};
 		std::atomic<bool> mHasCallback{false};
 		RecursiveMutex mCallbackMutex;
 		std::function<bool(const String& message, LogVerbosity verbosity, const char* categoryName)> mCustomLogCallback;
@@ -228,7 +232,13 @@ namespace b3d
 				B3D_EXPAND_VA(B3D_LOG(Error, LogUncategorized, __VA_ARGS__)); \
 				return true; \
 			} \
-			return false; }) && ([]() { if (::b3d::PlatformUtility::IsDebuggerAttached() && !::b3d::PlatformUtility::AreEnsureBreaksDisabled()) B3D_BREAK(); }(), false)))
+			return false; }) && ([]() { \
+				if (::b3d::PlatformUtility::IsDebuggerAttached() && !::b3d::PlatformUtility::AreEnsureBreaksDisabled()) \
+				{ \
+					::b3d::GetDebug().GetLog().Flush(); \
+					B3D_BREAK(); \
+				} \
+			}(), false)))
 
 	#define B3D_ENSURE(InExpression) B3D_ENSURE_IMPLEMENTATION(, true, InExpression,"")
 	#define B3D_ENSURE_LOG(InExpression, InFormat, ...) B3D_ENSURE_IMPLEMENTATION(&, true, InExpression, InFormat, ##__VA_ARGS__)

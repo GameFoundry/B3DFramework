@@ -103,13 +103,20 @@ void Debug::Log(String message, LogVerbosity verbosity, String categoryName)
 	}
 
 	mLog.LogMessage(std::move(message), verbosity, std::move(categoryName));
-	if(verbosity == LogVerbosity::Fatal)
-	{
+	if(verbosity == LogVerbosity::Fatal || !mLogRequiresExplicitFlush.load(std::memory_order_acquire))
 		mLog.Flush();
+
 #if B3D_PROFILING_ENABLED
+	if(verbosity == LogVerbosity::Fatal)
 		OnFatalLog();
 #endif
-	}
+}
+
+void Debug::SetLogRequiresExplicitFlush(bool requiresExplicitFlush)
+{
+	mLogRequiresExplicitFlush.store(requiresExplicitFlush, std::memory_order_release);
+	if(!requiresExplicitFlush)
+		mLog.Flush();
 }
 
 void Debug::WriteAsBmp(u8* rawPixels, u32 bytesPerPixel, u32 width, u32 height, const Path& filePath, bool overwrite) const

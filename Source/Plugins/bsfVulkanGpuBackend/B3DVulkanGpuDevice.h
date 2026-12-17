@@ -79,6 +79,9 @@ namespace b3d
 			void ConvertProjectionMatrix(const Matrix4& input, Matrix4& output) override;
 			GpuUniformBufferInformation GenerateUniformBufferInformation(const String& name, TArray<GpuUniformBufferMemberInformation>& inOutUniforms) override;
 			float ConvertTimestampToMilliseconds(u64 timestamp) override;
+#if B3D_PROFILING_ENABLED
+			TOptional<GpuClockCalibration> GetClockCalibration(GpuQueueType queueType) const override;
+#endif
 
 			/** @} */
 
@@ -161,6 +164,11 @@ namespace b3d
 			/** Initializes the capabilities of the device. */
 			void InitializeCapabilities();
 
+#if B3D_PROFILING_ENABLED
+			/** Loads the calibrated timestamp functions and selects the device and host time domains. */
+			void InitializeClockCalibration();
+#endif
+
 			/** Marks the device as a primary device. */
 			void SetIsPrimary() { mIsPrimary = true; }
 
@@ -168,6 +176,11 @@ namespace b3d
 			VulkanDeviceFeatures mFeatures;
 			VkDevice mLogicalDevice = nullptr;
 			bool mIsPrimary = false;
+
+#if B3D_PROFILING_ENABLED
+			PFN_vkGetCalibratedTimestampsEXT mGetCalibratedTimestamps = nullptr;
+			VkCalibratedTimestampInfoEXT mCalibrationRequests[2] = {};
+#endif
 
 			VulkanDescriptorManager* mDescriptorManager;
 			VulkanResourceManager* mResourceManager;
@@ -180,6 +193,7 @@ namespace b3d
 			struct QueueInfo
 			{
 				u32 FamilyIndex = ~0u;
+				u32 TimestampValidBits = 0;
 				Vector<TShared<VulkanGpuQueue>> Queues;
 			};
 

@@ -1,6 +1,10 @@
 //************************************* B3D Framework - Copyright 2026 Marko Pintera *************************************//
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "B3DMetalGpuDevice.h"
+#include "Debug/B3DTraceUtility.h"
+#if B3D_PROFILING_ENABLED
+#	include <mach/mach_time.h>
+#endif
 #include "B3DMetalBindlessHeaps.h"
 #include "B3DMetalGpuQueue.h"
 #include "B3DMetalGpuCommandBuffer.h"
@@ -719,6 +723,27 @@ namespace b3d
 
 			return bufferInformation;
 		}
+
+#if B3D_PROFILING_ENABLED
+		TOptional<GpuClockCalibration> MetalGpuDevice::GetClockCalibration(GpuQueueType queueType) const
+		{
+			mach_timebase_info_data_t timebase;
+			if (!mTimestampFrequency || mach_timebase_info(&timebase) != KERN_SUCCESS || !timebase.denom)
+				return std::nullopt;
+
+			MTLTimestamp cpuTicks, gpuTicks;
+			[mMetalDevice sampleTimestamps:&cpuTicks gpuTimestamp:&gpuTicks];
+			const u64 before = GetTraceTimestamp();
+			const u64 hostTicks = mach_absolute_time();
+			const u64 after = GetTraceTimestamp();
+			if (hostTicks < cpuTicks)
+				return std::nullopt;
+
+			const u64 elapsed = (hostTicks - cpuTicks) * timebase.numer / timebase.denom;
+			const u64 cpuNs = before + (after - before) / 2 - elapsed;
+			return GpuClockCalibration(gpuTicks, cpuNs, 1e9 / (double)mTimestampFrequency);
+		}
+#endif
 
 		float MetalGpuDevice::ConvertTimestampToMilliseconds(u64 timestamp)
 		{

@@ -64,6 +64,13 @@ namespace b3d
 			/** Returns true if VK_KHR_pipeline_executable_properties is enabled, for the gpu.DumpPipelineStats occupancy dump. */
 			bool SupportsPipelineExecutableProperties() const { return mSupportsPipelineExecutableProperties; }
 #endif
+#if B3D_PROFILING_ENABLED
+			/** Returns true if either calibrated timestamp extension is enabled. */
+			bool SupportsCalibratedTimestamps() const { return mUseCalibratedTimestampsKHR || mSupportsCalibratedTimestampsEXT; }
+
+			/** Returns whether the KHR entry points were enabled in preference to EXT. */
+			bool UsesCalibratedTimestampsKHR() const { return mUseCalibratedTimestampsKHR; }
+#endif
 
 		private:
 			VkPhysicalDeviceProperties mProperties;
@@ -76,6 +83,10 @@ namespace b3d
 			bool mSupportsRayQuery = false;
 			bool mSupportsRayTracingPipeline = false;
 			bool mSupportsImageViewMinLod = false;
+#if B3D_PROFILING_ENABLED
+			bool mUseCalibratedTimestampsKHR = false;
+			bool mSupportsCalibratedTimestampsEXT = false;
+#endif
 #if B3D_BUILD_TYPE_DEVELOPMENT
 			bool mSupportsPipelineExecutableProperties = false;
 #endif

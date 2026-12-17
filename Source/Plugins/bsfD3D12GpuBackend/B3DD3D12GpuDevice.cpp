@@ -1,6 +1,7 @@
 //************************************* B3D Framework - Copyright 2026 Marko Pintera *************************************//
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "B3DD3D12GpuDevice.h"
+#include "Debug/B3DTraceUtility.h"
 #include "B3DD3D12BindlessHeaps.h"
 #include "B3DD3D12VertexInput.h"
 #include "B3DD3D12GpuQueue.h"
@@ -34,6 +35,7 @@
 #include "GpuBackend/B3DGpuVirtualMemory.h"
 
 #if B3D_PLATFORM_WIN32
+#	include <windows.h>
 #	include "Private/Win32/B3DWin32VideoModeInfo.h"
 #else
 	static_assert(false, "DirectX 12 is only supported on Windows.");
@@ -850,6 +852,39 @@ GpuUniformBufferInformation D3D12GpuDevice::GenerateUniformBufferInformation(con
 
 	return uniformBufferInformation;
 }
+
+#if B3D_PROFILING_ENABLED
+namespace
+{
+	u64 GetTraceTimeFromPerformanceCounter(u64 counter)
+	{
+		// Use a nearby reading because the performance counter and the trace clock can have different origins.
+		LARGE_INTEGER frequency;
+		LARGE_INTEGER current;
+		QueryPerformanceFrequency(&frequency);
+		const u64 before = GetTraceTimestamp();
+		QueryPerformanceCounter(&current);
+		const u64 after = GetTraceTimestamp();
+		const i64 delta = (i64)counter - current.QuadPart;
+		return before + (after - before) / 2 + (i64)((double)delta * 1e9 / (double)frequency.QuadPart);
+	}
+}
+
+TOptional<GpuClockCalibration> D3D12GpuDevice::GetClockCalibration(GpuQueueType queueType) const
+{
+	// D3D12 creates one native queue per supported type.
+	const Vector<TShared<D3D12GpuQueue>>& queues = mQueueInfos[queueType].Queues;
+	if(queues.empty())
+		return std::nullopt;
+
+	ID3D12CommandQueue* queue = queues[0]->GetD3D12Handle();
+	u64 frequency, gpuTicks, cpuTicks;
+	if(FAILED(queue->GetTimestampFrequency(&frequency)) || !frequency || FAILED(queue->GetClockCalibration(&gpuTicks, &cpuTicks)))
+		return std::nullopt;
+
+	return GpuClockCalibration(gpuTicks, GetTraceTimeFromPerformanceCounter(cpuTicks), 1e9 / (double)frequency);
+}
+#endif
 
 float D3D12GpuDevice::ConvertTimestampToMilliseconds(u64 timestamp)
 {

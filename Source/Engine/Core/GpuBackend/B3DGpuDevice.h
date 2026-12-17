@@ -455,6 +455,11 @@ namespace b3d
 		 */
 		virtual float ConvertTimestampToMilliseconds(u64 timestamp) = 0;
 
+#if B3D_PROFILING_ENABLED
+		/** Returns a clock reading for timestamps from the given queue type, or no value if calibration is unavailable. */
+		virtual TOptional<GpuClockCalibration> GetClockCalibration(GpuQueueType queueType) const { return std::nullopt; }
+#endif
+
 		/**
 		 * Explicit deleter for objects that derive from RenderProxy. By default render proxy objects provide a custom deleter that
 		 * ensure they always get deleted on the render thread. But this behaviour is not always wanted (i.e. if creating a GPU object

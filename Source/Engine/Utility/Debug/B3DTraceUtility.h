@@ -3,14 +3,22 @@
 #pragma once
 
 #include "B3DUtilityPrerequisites.h"
-#include <chrono>
+#if B3D_PLATFORM_PS5
+#	include B3D_PLATFORM_HEADER(Debug, B3DPlatformTrace.h)
+#else
+#	include <chrono>
+#endif
 
 namespace b3d
 {
 	/** Monotonic time in nanoseconds. Only differences within one process are meaningful. */
 	inline u64 GetTraceTimestamp()
 	{
+#if B3D_PLATFORM_PS5
+		return GetPS5TraceTimestamp();
+#else
 		return (u64)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+#endif
 	}
 
 	/** Stable identifier within a process, including for threads created outside the engine. */

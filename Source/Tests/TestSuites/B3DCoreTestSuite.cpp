@@ -5,9 +5,12 @@
 #include "Debug/B3DDebug.h"
 #include "Debug/B3DTrace.h"
 #include "Profiling/B3DProfilerCPU.h"
+#include "Profiling/B3DProfilerGPU.h"
 #include "Debug/B3DTraceWriter.h"
+#include "GpuBackend/B3DGpuQueries.h"
 
 #include <algorithm>
+#include <limits>
 
 #include "Animation/B3DAnimationCurve.h"
 #include "Particles/B3DParticleDistribution.h"
@@ -46,7 +49,9 @@ CoreTestSuite::CoreTestSuite()
 {
 #if B3D_PROFILING_ENABLED
 	B3D_ADD_TEST(CoreTestSuite::TestTraceConsumers)
+	B3D_ADD_TEST(CoreTestSuite::TestGpuClockCalibration)
 #endif
+	B3D_ADD_TEST(CoreTestSuite::TestLogFlushPolicy)
 	B3D_ADD_TEST(CoreTestSuite::TestLogQueueIsolation)
 	B3D_ADD_TEST(CoreTestSuite::TestLogProducers)
 	B3D_ADD_TEST(CoreTestSuite::TestMemorySampling)
@@ -785,6 +790,8 @@ void CoreTestSuite::TestTraceConsumers()
 
 	GetDebug().GetLog().Flush();
 	Trace trace;
+	trace.SetFrame(42);
+	B3D_TEST_ASSERT(trace.GetFrame() == 42)
 	trace.AddConsumer(first);
 	trace.AddConsumer(first);
 	trace.AddConsumer(second);
@@ -837,7 +844,88 @@ void CoreTestSuite::TestTraceConsumers()
 	B3D_TEST_ASSERT(cpuText.find("\"name\":\"Dynamically named scope\",\"depth\":1") != StringView::npos)
 	B3D_TEST_ASSERT(cpuText.find("\"name\":\"Inner\",\"depth\":2") != StringView::npos)
 }
+
+void CoreTestSuite::TestGpuClockCalibration()
+{
+	const u64 anchor = (1ull << 58) + 1;
+	const GpuClockCalibration clock(anchor, 1000000, 2.5);
+	B3D_TEST_ASSERT(clock.ToCpuTime(anchor) == 1000000ull)
+	B3D_TEST_ASSERT(clock.ToCpuTime(anchor - 4) == 999990ull)
+	B3D_TEST_ASSERT(clock.ToCpuTime(anchor + 4) == 1000010ull)
+	B3D_TEST_ASSERT(!clock.ToCpuTime(anchor - 500000))
+
+	const GpuClockCalibration shortCounter(3, 1000, 10.0, 32);
+	B3D_TEST_ASSERT(shortCounter.ToCpuTime(0xFFFFFFFEu) == 950ull)
+	B3D_TEST_ASSERT(shortCounter.ToCpuTime(0x100000004ull) == 1010ull)
+	B3D_TEST_ASSERT(!shortCounter.ToCpuTime(0x80000003u))
+	B3D_TEST_ASSERT(!GpuClockCalibration(0, 0, 0.0).ToCpuTime(1))
+
+	// Fit a 0.25% clock difference across a counter wrap. A discontinuity must leave the nominal rate intact.
+	const GpuClockCalibration previous(0xFFF00000, 1000000000, 10.0, 32);
+	GpuClockCalibration next(2000000 - 0x100000, 1020050000, 10.0, 32);
+	B3D_TEST_ASSERT(next.UpdateRate(previous))
+	B3D_TEST_ASSERT(next.ToCpuTime(previous.GpuTicks) == previous.CpuTimeNs)
+	GpuClockCalibration reset(next.GpuTicks, 1040000000, 10.0, 32);
+	B3D_TEST_ASSERT(!reset.UpdateRate(previous))
+	B3D_TEST_ASSERT(reset.NanosecondsPerTick == 10.0)
+	GpuClockCalibration early(previous.GpuTicks + 1, previous.CpuTimeNs + 10, 10.0, 32);
+	B3D_TEST_ASSERT(!early.UpdateRate(previous))
+
+	GpuClockCalibration invalid(next.GpuTicks, next.CpuTimeNs, std::numeric_limits<double>::quiet_NaN(), 32);
+	B3D_TEST_ASSERT(!invalid.UpdateRate(previous))
+	B3D_TEST_ASSERT(!invalid.ToCpuTime(previous.GpuTicks))
+
+	const auto results = B3DMakeShared<GpuProfilerResults>();
+	results->Samples.Add(GpuProfilerSample());
+	GpuProfilerSample& sample = results->Samples.Back();
+	sample.Name = "Draw";
+	sample.BeginTicks = anchor - 4;
+	sample.EndTicks = anchor + 4;
+	sample.TimeMs = 0.25f;
+
+	// Without calibration the recording timestamp must never be used as the GPU start time.
+	const TraceEvent event(900000, 1, 1, GpuTraceSample("Commands", results));
+	const auto stream = B3DMakeShared<MemoryDataStream>();
+	TraceWriter writer(stream, 0);
+	writer.Consume(TArrayView<const TraceEvent>(&event, 1));
+	const StringView uncalibrated((const char*)stream->Data(), stream->Tell());
+	B3D_TEST_ASSERT(uncalibrated.find("\"durationNs\":250000,") != StringView::npos)
+	B3D_TEST_ASSERT(uncalibrated.find("\"beginNs\"") == StringView::npos)
+	B3D_TEST_ASSERT(uncalibrated.find("\"endNs\"") == StringView::npos)
+
+	sample.BeginNs = clock.ToCpuTime(sample.BeginTicks);
+	sample.EndNs = clock.ToCpuTime(sample.EndTicks);
+	writer.Consume(TArrayView<const TraceEvent>(&event, 1));
+	const StringView calibrated((const char*)stream->Data(), stream->Tell());
+	B3D_TEST_ASSERT(calibrated.find("\"beginNs\":999990,\"endNs\":1000010,\"durationNs\":20,") != StringView::npos)
+}
 #endif
+
+void CoreTestSuite::TestLogFlushPolicy()
+{
+	Debug debug;
+	Vector<String> messages;
+	HEvent connection = debug.GetLog().OnEntryCollected.Connect([&messages](const LogEntry& entry)
+	{
+		messages.push_back(entry.Message);
+	});
+
+	debug.Log("Startup", LogVerbosity::Log, "Test");
+	B3D_TEST_ASSERT(messages.size() == 1 && messages[0] == "Startup")
+
+	debug.SetLogRequiresExplicitFlush(true);
+	debug.Log("Frame", LogVerbosity::Log, "Test");
+	B3D_TEST_ASSERT(messages.size() == 1)
+	debug.TriggerCallbacksInternal();
+	B3D_TEST_ASSERT(messages.size() == 2 && messages[1] == "Frame")
+
+	debug.Log("Last frame", LogVerbosity::Log, "Test");
+	debug.SetLogRequiresExplicitFlush(false);
+	B3D_TEST_ASSERT(messages.size() == 3 && messages[2] == "Last frame")
+	debug.Log("Shutdown", LogVerbosity::Log, "Test");
+	B3D_TEST_ASSERT(messages.size() == 4 && messages[3] == "Shutdown")
+	connection.Disconnect();
+}
 
 void CoreTestSuite::TestLogQueueIsolation()
 {

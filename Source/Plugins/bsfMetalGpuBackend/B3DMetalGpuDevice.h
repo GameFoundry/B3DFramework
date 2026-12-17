@@ -157,6 +157,9 @@ namespace b3d
 			void ConvertProjectionMatrix(const Matrix4& input, Matrix4& output) override;
 			GpuUniformBufferInformation GenerateUniformBufferInformation(const String& name, TArray<GpuUniformBufferMemberInformation>& inOutUniforms) override;
 			float ConvertTimestampToMilliseconds(u64 timestamp) override;
+#if B3D_PROFILING_ENABLED
+			TOptional<GpuClockCalibration> GetClockCalibration(GpuQueueType queueType) const override;
+#endif
 
 			/** @} */
 

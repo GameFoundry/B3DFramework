@@ -1,11 +1,13 @@
 //************************************* B3D Framework - Copyright 2026 Marko Pintera *************************************//
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "B3DVulkanGpuDevice.h"
+#include "Debug/B3DTraceUtility.h"
 #include "B3DVulkanBindlessHeaps.h"
 #include "B3DVulkanDescriptorLayout.h"
 #include "B3DVulkanVertexInput.h"
 
 #include <algorithm>
+#include <time.h>
 #include "B3DVulkanGpuQueue.h"
 #include "B3DVulkanGpuCommandBuffer.h"
 #include "B3DVulkanGpuTimelineFence.h"
@@ -19,6 +21,7 @@
 #include "GpuBackend/B3DGpuPushConstants.h"
 
 #if B3D_PLATFORM_WIN32
+#	include <windows.h>
 #	include "Private/Win32/B3DWin32VideoModeInfo.h"
 #elif B3D_PLATFORM_LINUX
 #	include "Private/Linux/B3DLinuxVideoModeInfo.h"
@@ -78,6 +81,7 @@ VulkanGpuDevice::VulkanGpuDevice(VkPhysicalDevice device)
 		createInfo.pQueuePriorities = defaultQueuePriorities;
 
 		mQueueInfos[type].FamilyIndex = familyIdx;
+		mQueueInfos[type].TimestampValidBits = queueFamilyProperties[familyIdx].timestampValidBits;
 		mQueueInfos[type].Queues.resize(createInfo.queueCount, nullptr);
 
 		// Queue types never share a family (see fnFindQueueWithMinimalMatchingSubset)
@@ -230,6 +234,11 @@ VulkanGpuDevice::VulkanGpuDevice(VkPhysicalDevice device)
 
 	GET_DEVICE_PROC_ADDR(mLogicalDevice, CmdSetEvent2)
 	GET_DEVICE_PROC_ADDR(mLogicalDevice, CmdWaitEvents2)
+
+#if B3D_PROFILING_ENABLED
+	if(mFeatures.SupportsCalibratedTimestamps())
+		InitializeClockCalibration();
+#endif
 
 	if(mFeatures.SupportsAccelerationStructures())
 	{
@@ -873,6 +882,103 @@ GpuUniformBufferInformation VulkanGpuDevice::GenerateUniformBufferInformation(co
 
 	return uniformBufferInformation;
 }
+
+#if B3D_PROFILING_ENABLED
+#if B3D_PLATFORM_WIN32
+namespace
+{
+	u64 GetTraceTimeFromPerformanceCounter(u64 counter)
+	{
+		// Use a nearby reading because the performance counter and the trace clock can have different origins.
+		LARGE_INTEGER frequency;
+		LARGE_INTEGER current;
+		QueryPerformanceFrequency(&frequency);
+		const u64 before = GetTraceTimestamp();
+		QueryPerformanceCounter(&current);
+		const u64 after = GetTraceTimestamp();
+		const i64 delta = (i64)counter - current.QuadPart;
+		return before + (after - before) / 2 + (i64)((double)delta * 1e9 / (double)frequency.QuadPart);
+	}
+}
+#endif
+
+void VulkanGpuDevice::InitializeClockCalibration()
+{
+	// KHR promoted the EXT functions without changing their signatures or enum values.
+	const bool useKHR = mFeatures.UsesCalibratedTimestampsKHR();
+	const auto fnGetTimestamps = reinterpret_cast<PFN_vkGetCalibratedTimestampsEXT>(vkGetDeviceProcAddr(mLogicalDevice, useKHR ? "vkGetCalibratedTimestampsKHR" : "vkGetCalibratedTimestampsEXT"));
+	const auto fnGetDomains = reinterpret_cast<PFN_vkGetPhysicalDeviceCalibrateableTimeDomainsEXT>(vkGetInstanceProcAddr(GetVulkanGpuBackend().GetVkInstance(), useKHR ? "vkGetPhysicalDeviceCalibrateableTimeDomainsKHR" : "vkGetPhysicalDeviceCalibrateableTimeDomainsEXT"));
+	if(!fnGetTimestamps || !fnGetDomains)
+		return;
+
+	u32 count = 0;
+	if(fnGetDomains(mPhysicalDevice, &count, nullptr) != VK_SUCCESS || !count)
+		return;
+
+	Vector<VkTimeDomainEXT> domains(count);
+	if(fnGetDomains(mPhysicalDevice, &count, domains.data()) != VK_SUCCESS)
+		return;
+
+	domains.resize(count);
+	const auto fnSupportsDomain = [&domains](VkTimeDomainEXT domain)
+	{
+		return std::find(domains.begin(), domains.end(), domain) != domains.end();
+	};
+
+#if B3D_PLATFORM_WIN32
+	const VkTimeDomainEXT hostDomain = VK_TIME_DOMAIN_QUERY_PERFORMANCE_COUNTER_EXT;
+#else
+	// MoltenVK exposes CLOCK_MONOTONIC_RAW.
+	const VkTimeDomainEXT hostDomain = fnSupportsDomain(VK_TIME_DOMAIN_CLOCK_MONOTONIC_EXT) ? VK_TIME_DOMAIN_CLOCK_MONOTONIC_EXT : VK_TIME_DOMAIN_CLOCK_MONOTONIC_RAW_EXT;
+#endif
+	if(!fnSupportsDomain(VK_TIME_DOMAIN_DEVICE_EXT) || !fnSupportsDomain(hostDomain))
+		return;
+
+	mCalibrationRequests[0] = { VK_STRUCTURE_TYPE_CALIBRATED_TIMESTAMP_INFO_EXT, nullptr, VK_TIME_DOMAIN_DEVICE_EXT };
+	mCalibrationRequests[1] = { VK_STRUCTURE_TYPE_CALIBRATED_TIMESTAMP_INFO_EXT, nullptr, hostDomain };
+	mGetCalibratedTimestamps = fnGetTimestamps;
+}
+
+TOptional<GpuClockCalibration> VulkanGpuDevice::GetClockCalibration(GpuQueueType queueType) const
+{
+	const u32 validBits = mQueueInfos[queueType].TimestampValidBits;
+	if(!validBits || !mGetCalibratedTimestamps)
+		return std::nullopt;
+
+	// A preempted driver call can give a very loose bound. Keep the tightest pair.
+	constexpr u32 kCalibrationAttempts = 3;
+	u64 bestDeviation = ~0ull;
+	u64 gpuTicks = 0, cpuTicks = 0;
+	for(u32 attempt = 0; attempt < kCalibrationAttempts; attempt++)
+	{
+		u64 readings[2], deviation;
+		if(mGetCalibratedTimestamps(mLogicalDevice, 2, mCalibrationRequests, readings, &deviation) == VK_SUCCESS && deviation < bestDeviation)
+		{
+			bestDeviation = deviation;
+			gpuTicks = readings[0];
+			cpuTicks = readings[1];
+		}
+	}
+
+	if(bestDeviation == ~0ull)
+		return std::nullopt;
+
+#if B3D_PLATFORM_WIN32
+	const u64 cpuNs = GetTraceTimeFromPerformanceCounter(cpuTicks);
+#else
+	const clockid_t clock = mCalibrationRequests[1].timeDomain == VK_TIME_DOMAIN_CLOCK_MONOTONIC_EXT ? CLOCK_MONOTONIC : CLOCK_MONOTONIC_RAW;
+	timespec hostTime;
+	const u64 before = GetTraceTimestamp();
+	if(clock_gettime(clock, &hostTime) != 0)
+		return std::nullopt;
+
+	const u64 after = GetTraceTimestamp();
+	const u64 hostNs = (u64)hostTime.tv_sec * 1000000000ull + hostTime.tv_nsec;
+	const u64 cpuNs = before + (after - before) / 2 - (hostNs - cpuTicks);
+#endif
+	return GpuClockCalibration(gpuTicks, cpuNs, mFeatures.GetPhysicalDeviceProperties().limits.timestampPeriod, validBits);
+}
+#endif
 
 float VulkanGpuDevice::ConvertTimestampToMilliseconds(u64 timestamp)
 {

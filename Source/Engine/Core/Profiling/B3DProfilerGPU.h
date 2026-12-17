@@ -23,6 +23,8 @@ namespace b3d
 
 		u64 BeginTicks = 0; /**< Raw device clock at the beginning of the sample. */
 		u64 EndTicks = 0; /**< Raw device clock at the end of the sample. */
+		TOptional<u64> BeginNs; /**< GPU execution start on the CPU trace clock, when calibrated. */
+		TOptional<u64> EndNs; /**< GPU execution end on the CPU trace clock, when calibrated. */
 		String Name; /**< Name of the sample for easier identification. */
 		float TimeMs; /**< Time in milliseconds it took to execute the sampled block. */
 
@@ -116,6 +118,9 @@ namespace b3d
 	private:
 		friend class GpuProfiler;
 
+		/** Captures the originating thread, frame and timestamp before GPU results become available. */
+		void CaptureTraceContext(const ProfilerString& name);
+
 		/** Clears all the internal data. */
 		void Clear();
 
@@ -149,6 +154,8 @@ namespace b3d
 		PoolAlloc<sizeof(Sample), 256> mSamplePool;
 		u32 mSkippedSampleDepth = 0;
 		u64 mCommandBufferId = 0;
+		GpuQueueType mQueueType = GQT_GRAPHICS;
+		TOptional<GpuClockCalibration> mCalibration;
 		u64 mRecordingTime = 0;
 		u64 mRecordingThread = 0;
 		u64 mRecordingFrame = 0;
@@ -210,11 +217,14 @@ namespace b3d
 	private:
 		friend class GpuCommandBufferProfiler;
 
-		/**
-		 * Attempts to find an existing free pool, recycling discarded profilers if there is none, or creates a new one if a free one
-		 * cannot be found. mMutex must be locked.
-		 */
+		/** Returns one calibration for all timestamps in a resolved command buffer. Requires mMutex. */
+		TOptional<GpuClockCalibration> GetClockCalibration(GpuQueueType queueType);
+
+		/** Locks mMutex and calls FindOrCreateQueryPoolLocked() to reuse or create a timestamp query pool. */
 		TShared<render::GpuQueryPool> FindOrCreateQueryPool();
+
+		/** Same as FindOrCreateQueryPool(), except the caller must already hold mMutex. */
+		TShared<render::GpuQueryPool> FindOrCreateQueryPoolLocked();
 
 		/** Notifies the system that the query pool is no longer used and can be re-used. */
 		void ReleaseQueryPool(const TShared<render::GpuQueryPool>& queryPool);
@@ -227,6 +237,12 @@ namespace b3d
 
 		/** Number of queries in each query pool. A command buffer profiler continues in another pool once its current one runs out. */
 		static constexpr u32 kQueryPoolSize = 128;
+
+		struct QueueClock
+		{
+			TOptional<GpuClockCalibration> Calibration;
+			u64 NextRefreshNs = 0;
+		};
 
 		/** Information about all unresolved command buffer profilers with the same identifier. */
 		struct ResolvedCommandBufferProfilerData
@@ -246,6 +262,7 @@ namespace b3d
 		 */
 		void ResolveQueuedProfilers(const ProfilerString& name, UnresolvedCommandBufferProfilerData& profilerData);
 
+		QueueClock mQueueClocks[GQT_COUNT];
 		UnorderedMap<ProfilerString, UnresolvedCommandBufferProfilerData> mUnresolvedProfilerData;
 		UnorderedMap<ProfilerString, ResolvedCommandBufferProfilerData> mResolvedProfilerData;
 

@@ -18,7 +18,9 @@ if(variableX != 5)
 
 Messages are queued per thread with their timestamp, category and severity. Collection sends them to the console and the debugger (if attached). **LogVerbosity::Log** skips those two destinations. **Debug::OnLogEntryAdded** and **Debug::OnLogModified** still run on the main thread. A synchronous **Debug::SetLogCallback** filter can suppress a message before it enters any queue.
 
-Use **Log::Flush** to publish pending output between frames. **Debug::SaveLog** includes pending entries. Fatal messages request a flush before termination. In builds with profiling enabled, the [trace stream](./profiling) also carries logs to a file or a TCP receiver, preserving the original thread and timestamp.
+Before and after the main loop, including in command-line tools that never enter it, **Debug::Log** flushes each message immediately. During the main loop the framework collects queued messages each frame. Call **Log::Flush** to publish pending output between frames. Fatal messages and failed ensures that break into the debugger flush first.
+
+Use **Debug::SaveLog** to write the log to a file, including pending entries. Console and debugger output work without tracing. When you [record a trace](./profiling), the trace also includes log messages with their original thread and timestamp.
 
 ## Recoverable checks
 

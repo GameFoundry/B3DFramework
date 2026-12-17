@@ -108,7 +108,7 @@ namespace b3d
 		void Record(TraceEvent event);
 
 		/** Sets the frame used by producers that start work on the application thread. */
-		void BeginFrame(u64 frame) { mFrame.store(frame, std::memory_order_relaxed); }
+		void SetFrame(u64 frame) { mFrame.store(frame, std::memory_order_relaxed); }
 
 		/** Returns the most recently started application frame. */
 		u64 GetFrame() const { return mFrame.load(std::memory_order_relaxed); }

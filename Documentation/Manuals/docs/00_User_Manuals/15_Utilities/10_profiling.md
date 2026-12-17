@@ -22,7 +22,7 @@ The sample starts when you construct the scope and ends when the object is destr
 
 While tracing, each call to **UpdateParticles()** produces a CPU sample named **Update particles**. It records the elapsed time on the calling thread, including any time spent waiting, and the number of allocations and frees on that thread.
 
-The framework automatically profiles the main and render threads each frame under the names **Main** and **Core**. A CPU scope only records a sample on a thread being profiled.
+The framework automatically profiles the main and render threads each frame under the names **Main** and **Render**. A CPU scope only records a sample on a thread being profiled.
 
 On a worker thread of your own, call `GetProfilerCPU().BeginThread("Particle job")` before creating any scopes and `GetProfilerCPU().EndThread()` after they have all ended. To associate a job with the frame that queued it, call `GetProfilerCPU().GetFrame()` on the submitting thread and pass that value to the worker as the second argument to @b3d::ProfilerCPU::BeginThread.
 
@@ -59,21 +59,32 @@ This records 100 frames without opening a window. For an interactive capture, pa
 The trace uses JSON Lines. Each line is a separate UTF-8 JSON object describing one event. Open `run.jsonl` and search for `"name":"Box"` to find the samples for the pass that draws the box. Here is a CPU sample from one run.
 
 ~~~json
-{"version":1,"timestampNs":765471014175400,"thread":3,"frame":1,"type":"cpu","name":"Box","depth":2,"durationNs":548700,"allocations":27,"frees":5,"counterTicks":0}
+{"version":1,"timestampNs":822618328669100,"thread":3,"frame":1,"type":"cpu","name":"Box","depth":2,"durationNs":430300,"allocations":27,"frees":5,"counterTicks":0}
 ~~~
 
-In frame 1 the **Box** pass took 548,700 nanoseconds, or 0.5487 ms, to record on thread 3. In your own application, search for the names you supplied to the scopes, such as **Update particles** or **Draw particles**.
+In frame 1 the **Box** pass took 430,300 nanoseconds, or 0.4303 ms, to record on thread 3. In your own application, search for the names you supplied to the scopes, such as **Update particles** or **Draw particles**.
 
 Every event has a format `version` (currently 1), a `type`, a process-local timestamp in nanoseconds (`timestampNs`), a `thread` identifier and a `frame` number. Frame zero indicates startup or an event without an associated frame. The remaining fields depend on the event type.
 
 | Type | Contents |
 | --- | --- |
 | `cpu` | The sample's `name`, `depth`, elapsed time in `durationNs`, `allocations`, `frees` and `counterTicks`. The timestamp marks the start of the sample. |
-| `gpu` | The command buffer profiling name and a `samples` array. Each sample contains a name, `durationNs`, device timestamps (`beginTicks` and `endTicks`), render counters such as `draws` and `vertices`, and a `children` array. |
+| `gpu` | The command buffer profiling name and a `samples` array. Each sample contains a name, `durationNs`, device timestamps (`beginTicks` and `endTicks`), calibrated times when available (`beginNs` and `endNs`), render counters such as `draws` and `vertices`, and a `children` array. |
 | `memory` | A snapshot of memory usage in bytes, described below. |
 | `log` | The log `message`, `category`, numeric `verbosity` and wall clock time in `unixSeconds`. |
 
-GPU results can appear several frames later in the file. Use `frame` to match them to the work that produced them. For GPU events, `timestampNs` marks when the CPU finished recording the commands. The GPU's own timestamps use a separate clock.
+## Showing CPU and GPU work on a timeline
+
+The framework pairs CPU and GPU clock readings so it can express GPU execution times in the same nanoseconds as the CPU trace. On platforms where the clocks can drift apart, it refreshes this calibration periodically. To display both tracks, choose one time origin for the entire capture and subtract it from each of the following times. Keep the timestamps as 64-bit integers until after subtraction to avoid losing precision.
+
+| Track | Start | End |
+| --- | --- | --- |
+| CPU | `timestampNs` | `timestampNs + durationNs` |
+| GPU | `beginNs` | `endNs` |
+
+Use the times on each GPU sample, including entries in `children`. The outer GPU event's `timestampNs` marks when the CPU finished recording the command buffer. The GPU may execute it later, and results can arrive several frames out of order.
+
+The calibrated times are estimates. Their accuracy depends on how closely the device can sample the two clocks. When calibration is unavailable, the framework omits `beginNs` and `endNs`. You can still display the duration, but the raw device ticks alone cannot position the sample on the CPU timeline.
 
 # Tracing to a host
 
@@ -129,6 +140,8 @@ For a **precise sample**, replace both calls with @b3d::ProfilerCPU::BeginSample
 
 # Profiling overhead
 
-Each CPU sample takes time to read the timers and record the result. Precise samples require additional hardware counter reads, and GPU samples require timestamp queries. When profiling a loop that updates thousands of particles, start with a single scope around the loop. Measuring each iteration separately can significantly increase the time spent in the loop and the size of the trace.
+Each CPU sample takes time to read the timers and record the result. Precise samples require additional hardware counter reads. When profiling a loop that updates thousands of particles, start with a single scope around the loop. Measuring each iteration separately can significantly increase the time spent in the loop and the size of the trace.
+
+Each GPU scope writes two timestamps. To record when earlier commands finish, the GPU may have to wait for work that would normally overlap. Start with one scope around an entire pass. If you need more detail, add scopes inside that pass and compare the total pass time before and after the change. A large increase can mean the measurements themselves are slowing the pass down.
 
 Without a trace destination or an in-process consumer, the framework skips CPU timing and periodic memory snapshots. Shipping builds compile out CPU and GPU profiling, trace recording and the trace command-line options. You can leave both scope types in your code. Guard direct calls to **GetProfilerCPU()** and **MemoryCounter** with `#if B3D_PROFILING_ENABLED`.
