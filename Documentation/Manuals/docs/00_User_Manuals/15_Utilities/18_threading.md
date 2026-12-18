@@ -394,23 +394,40 @@ commandQueue.CancelAll();
 
 # Thread pool
 
-Instead of creating threads directly, you can use the @b3d::ThreadPool module for running threads. It maintains a pool of idle threads and reuses them, avoiding the cost of thread creation and destruction.
+@b3d::ThreadPool manages a set of reusable worker threads. It assigns each job to an idle worker and creates a new worker only when none is available.
+
+To submit a job, pass its name and a function to @b3d::ThreadPool::Run.
 
 ~~~~~~~~~~~~~{.cpp}
-void WorkerFunction()
+const Path sourcePath("D:/MyGame/Settings.json");
+const Path backupPath("D:/MyGame/Settings.backup.json");
+
+const auto fnBackup = [sourcePath, backupPath]
 {
-	// This runs on a pooled thread
-	B3D_LOG(Info, LogGeneric, "Pooled thread executing");
-}
+	if(!FileSystem::Copy(sourcePath, backupPath))
+		B3D_LOG(Warning, LogGeneric, "Could not back up settings");
+};
 
-// Get the thread pool instance
-ThreadPool& threadPool = ThreadPool::Instance();
-
-// Run work on a pooled thread
-threadPool.Run("MyThread", &WorkerFunction);
+const PooledThread backup = ThreadPool::Instance().Run("Back up settings", fnBackup);
 ~~~~~~~~~~~~~
 
-When a thread completes, it returns to the pool in an idle state and can be reused for future work.
+The returned @b3d::PooledThread handle identifies a single job. Once the backup finishes, `backup.IsComplete()` stays `true` even when the worker takes another job.
+
+Copies of the handle track the same job and remain valid after the pool shuts down. Discarding the handle leaves the job running.
+
+## Waiting for a job
+
+Use @b3d::PooledThread::BlockUntilComplete only from code running on its own OS thread. Calling it from a fiber blocks the entire scheduler worker.
+
+~~~~~~~~~~~~~{.cpp}
+backup.BlockUntilComplete();
+~~~~~~~~~~~~~
+
+From a scheduler task, replace the `Run` and `BlockUntilComplete` calls with @b3d::RunBlockingCallAsYieldable. It runs the job on the pool and lets the calling fiber yield until the job finishes.
+
+~~~~~~~~~~~~~{.cpp}
+RunBlockingCallAsYieldable(fnBackup);
+~~~~~~~~~~~~~
 
 # Low-level threads
 

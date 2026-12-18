@@ -94,7 +94,7 @@ namespace b3d
 		static Mutex sAppStartedMutex;
 		static Signal sAppStartedCondition;
 #else
-		TShared<PooledThread> mRenderThread;
+		PooledThread mRenderThread;
 #endif
 
 		SingleConsumerQueue mCommandQueue;

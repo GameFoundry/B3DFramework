@@ -18,95 +18,8 @@
 
 using namespace b3d;
 
-/** The thread pool will check for unused threads every UNUSED_CHECK_PERIOD getThread() calls*/
-static constexpr int kUnusedCheckPeriod = 32;
-
-PooledThread::PooledThread(const String& name)
-	:mName(name)
-{
-}
-
-void PooledThread::Initialize()
-{
-	mThread = B3DNew<Thread>([this]() { Run(); });
-
-	Lock lock(mMutex);
-
-	while(!mIsThreadStarted)
-		mThreadStartedSignal.wait(lock);
-}
-
-void PooledThread::Start(std::function<void()> workerMethod)
-{
-	{
-		Lock lock(mMutex);
-
-		mWorkerMethod = workerMethod;
-		mIsThreadIdle = false;
-		mIdleTime = std::time(nullptr);
-		mIsThreadReady = true;
-	}
-
-	mThreadReadySignal.notify_one();
-}
-
-void PooledThread::Run()
-{
-	OnThreadStarted(mName);
-
-	{
-		Lock lock(mMutex);
-		mIsThreadStarted = true;
-	}
-
-	mThreadStartedSignal.notify_one();
-
-	while(true)
-	{
-		std::function<void()> worker = nullptr;
-
-		{
-			{
-				Lock lock(mMutex);
-
-				while(!mIsThreadReady)
-					mThreadReadySignal.wait(lock);
-
-				worker = mWorkerMethod;
-			}
-
-			if(worker == nullptr)
-			{
-				OnThreadEnded(mName);
-				return;
-			}
-		}
-
-		{
-			AutoreleasePoolScope autoreleasePool;
-
 #if B3D_PLATFORM_WIN32
-			RunFunctionHelper(worker);
-#else
-			worker();
-#endif
-		}
-
-		{
-			Lock lock(mMutex);
-
-			mIsThreadIdle = true;
-			mIdleTime = std::time(nullptr);
-			mIsThreadReady = false;
-			mWorkerMethod = nullptr; // Make sure to clear as it could have bound shared pointers and similar
-
-			mWorkerFinishedSignal.notify_one();
-		}
-	}
-}
-
-#if B3D_PLATFORM_WIN32
-void PooledThread::RunFunctionHelper(const std::function<void()>& function) const
+static void RunWorkerMethod(const std::function<void()>& function)
 {
 	__try
 	{
@@ -119,168 +32,201 @@ void PooledThread::RunFunctionHelper(const std::function<void()>& function) cons
 }
 #endif
 
-void PooledThread::Destroy()
+// Handles keep the completion counter alive independently of the OS thread.
+struct PooledThread::State
 {
-	BlockUntilComplete();
+	Mutex JobMutex;
+	ConditionVariable Finished;
+	u64 CompletedJobId = 0;
+};
 
+bool PooledThread::IsComplete() const
+{
+	if(!mState)
+		return true;
+
+	Lock lock(mState->JobMutex);
+	return mState->CompletedJobId >= mJobId;
+}
+
+void PooledThread::BlockUntilComplete() const
+{
+	if(!mState)
+		return;
+
+	Lock lock(mState->JobMutex);
+
+	while(mState->CompletedJobId < mJobId)
+		mState->Finished.wait(lock);
+}
+
+/** Executes one job at a time. A stop request also drains a job that has been assigned but has yet to start. */
+struct ThreadPool::Worker
+{
+	Worker(const String& name, ThreadCallback onThreadStarted, ThreadCallback onThreadEnded)
+		: Completion(B3DMakeShared<PooledThread::State>())
 	{
-		Lock lock(mMutex);
-		mWorkerMethod = nullptr;
-		mIsThreadReady = true;
+		WorkerThread = Thread([this, name, onThreadStarted, onThreadEnded]
+		{
+			onThreadStarted(name);
+
+			while(true)
+			{
+				{
+					std::function<void()> fnWork;
+					{
+						Lock lock(Completion->JobMutex);
+
+						while(!Stopping && AssignedJobId == Completion->CompletedJobId)
+							Ready.wait(lock);
+
+						// If above loop exited due to a stop request, exit, unless there's a new job assigned, in which case finish it
+						if(AssignedJobId == Completion->CompletedJobId)
+							break;
+
+						fnWork = std::move(Work);
+					}
+
+					AutoreleasePoolScope autoreleasePool;
+#if B3D_PLATFORM_WIN32
+					RunWorkerMethod(fnWork);
+#else
+					fnWork();
+#endif
+				}
+
+				// Release the callable and its captures before publishing completion to every waiter.
+				Lock lock(Completion->JobMutex);
+
+				IdleSince = std::time(nullptr);
+				Completion->CompletedJobId = AssignedJobId;
+				Completion->Finished.notify_all();
+			}
+
+			onThreadEnded(Name);
+		});
 	}
 
-	mThreadReadySignal.notify_one();
-	mThread->WaitUntilComplete();
-	B3DDelete(mThread);
-}
+	~Worker()
+	{
+		{
+			Lock lock(Completion->JobMutex);
+			Stopping = true;
+		}
 
-void PooledThread::BlockUntilComplete()
-{
-	Lock lock(mMutex);
+		Ready.notify_one();
+		WorkerThread.WaitUntilComplete();
+	}
 
-	while(!mIsThreadIdle)
-		mWorkerFinishedSignal.wait(lock);
-}
+	/** The pool lock prevents another caller from assigning work between the idle check and dispatch. */
+	bool IsIdle() const
+	{
+		Lock lock(Completion->JobMutex);
+		return AssignedJobId == Completion->CompletedJobId;
+	}
 
-bool PooledThread::IsIdle()
-{
-	Lock lock(mMutex);
+	TShared<PooledThread::State> Completion;
+	ConditionVariable Ready;
+	u64 AssignedJobId = 0;
+	bool Stopping = false;
+	time_t IdleSince = 0;
+	String Name;
+	std::function<void()> Work;
+	Thread WorkerThread;
+};
 
-	return mIsThreadIdle;
-}
-
-time_t PooledThread::IdleTime()
-{
-	Lock lock(mMutex);
-
-	return (time(nullptr) - mIdleTime);
-}
-
-void PooledThread::SetName(const String& name)
-{
-	mName = name;
-}
-
-ThreadPool::ThreadPool(u32 threadCapacity, u32 idleTimeout)
-	: mDefaultCapacity(threadCapacity), mIdleTimeout(idleTimeout)
-{
-}
+ThreadPool::ThreadPool(u32 threadCapacity, u32 idleTimeout, ThreadCallback onThreadStarted, ThreadCallback onThreadEnded)
+	: mDefaultCapacity(threadCapacity), mIdleTimeout(idleTimeout), mOnThreadStarted(onThreadStarted), mOnThreadEnded(onThreadEnded)
+{ }
 
 ThreadPool::~ThreadPool()
 {
 	StopAll();
 }
 
-TShared<PooledThread> ThreadPool::Run(const String& name, std::function<void()> workerMethod)
+PooledThread ThreadPool::Run(const String& name, std::function<void()> workerMethod)
 {
-	TShared<PooledThread> thread = GetThread(name);
-	thread->Start(workerMethod);
+	B3D_ASSERT(workerMethod);
 
-	return thread;
+	constexpr u32 kCleanupInterval = 32;
+	Lock lock(mMutex);
+
+	if(++mJobsSinceCleanup == kCleanupInterval)
+	{
+		lock.unlock();
+		ClearUnused();
+		lock.lock();
+	}
+
+	const auto iterWorker = std::find_if(mWorkers.begin(), mWorkers.end(), [](const TUnique<Worker>& worker) { return worker->IsIdle(); });
+	Worker& worker = iterWorker != mWorkers.end() ? **iterWorker : *mWorkers.emplace_back(B3DMakeUnique<Worker>(name, mOnThreadStarted, mOnThreadEnded));
+
+	{
+		Lock jobLock(worker.Completion->JobMutex);
+
+		worker.Name = name;
+		worker.Work = std::move(workerMethod);
+		++worker.AssignedJobId;
+	}
+
+	worker.Ready.notify_one();
+
+	return PooledThread(worker.Completion, worker.AssignedJobId);
 }
 
 void ThreadPool::StopAll()
 {
-	Lock lock(mMutex);
-	for(auto& thread : mThreads)
+	Vector<TUnique<Worker>> workers;
+	while(true)
 	{
-		thread->BlockUntilComplete();
-	}
+		{
+			Lock lock(mMutex);
+			if(mWorkers.empty())
+				return;
 
-	mThreads.clear();
+			workers.swap(mWorkers);
+		}
+
+		// Join outside the lock. A running job can call Run(), so check for new workers after each join pass.
+		workers.clear();
+	}
 }
 
 void ThreadPool::ClearUnused()
 {
+	TInlineArray<TUnique<Worker>, 4> retired;
 	Lock lock(mMutex);
-	mAge = 0;
+	mJobsSinceCleanup = 0;
 
-	if(mThreads.size() <= mDefaultCapacity)
+	if(mWorkers.size() <= mDefaultCapacity)
 		return;
 
-	TInlineArray<TShared<PooledThread>, 4> idleThreads;
-	TInlineArray<TShared<PooledThread>, 4> expiredThreads;
-	TInlineArray<TShared<PooledThread>, 4> activeThreads;
+	u32 idleCount = 0;
+	const time_t now = std::time(nullptr);
 
-	idleThreads.reserve(mThreads.size());
-	expiredThreads.reserve(mThreads.size());
-	activeThreads.reserve(mThreads.size());
-
-	for(auto& thread : mThreads)
+	for(TUnique<Worker>& worker : mWorkers)
 	{
-		if(thread->IsIdle())
-		{
-			if(thread->IdleTime() >= mIdleTimeout)
-				expiredThreads.Add(thread);
+		Lock jobLock(worker->Completion->JobMutex);
+		if(worker->AssignedJobId != worker->Completion->CompletedJobId)
+			continue;
 
-			idleThreads.Add(thread);
-		}
+		if(idleCount < mDefaultCapacity && now - worker->IdleSince < mIdleTimeout)
+			++idleCount;
 		else
-			activeThreads.Add(thread);
+			retired.Add(std::move(worker));
 	}
 
-	u32 limit = std::min((u32)idleThreads.size(), mDefaultCapacity);
-
-	u32 threadIndex = 0;
-	mThreads.clear();
-
-	for(auto& thread : idleThreads)
-	{
-		if(threadIndex < limit)
-		{
-			mThreads.push_back(thread);
-			threadIndex++;
-		}
-	}
-
-	mThreads.insert(mThreads.end(), activeThreads.begin(), activeThreads.end());
+	mWorkers.erase(std::remove(mWorkers.begin(), mWorkers.end(), nullptr), mWorkers.end());
 }
 
-TShared<PooledThread> ThreadPool::GetThread(const String& name)
+u32 ThreadPool::GetActiveCount() const
 {
-	u32 age = 0;
-	{
-		Lock lock(mMutex);
-		age = ++mAge;
-	}
-
-	if(age == kUnusedCheckPeriod)
-		ClearUnused();
-
 	Lock lock(mMutex);
-
-	for(auto& thread : mThreads)
-	{
-		if(thread->IsIdle())
-		{
-			thread->SetName(name);
-			return thread;
-		}
-	}
-
-	TShared<PooledThread> newThread = CreateThread(name);
-	mThreads.push_back(newThread);
-
-	return newThread;
+	return (u32)std::count_if(mWorkers.begin(), mWorkers.end(), [](const TUnique<Worker>& worker) { return !worker->IsIdle(); });
 }
 
-u32 ThreadPool::GetNumActive() const
-{
-	u32 activeCount = 0;
-
-	Lock lock(mMutex);
-	for(auto& thread : mThreads)
-	{
-		if(!thread->IsIdle())
-			activeCount++;
-	}
-
-	return activeCount;
-}
-
-u32 ThreadPool::GetNumAllocated() const
+u32 ThreadPool::GetAllocatedCount() const
 {
 	Lock lock(mMutex);
-
-	return (u32)mThreads.size();
+	return (u32)mWorkers.size();
 }

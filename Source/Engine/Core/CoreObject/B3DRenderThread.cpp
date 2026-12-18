@@ -59,6 +59,10 @@ void RenderThread::OnStartUp()
 RenderThread::~RenderThread()
 {
 	mCommandQueue.PostRequestShutdownCommand(true);
+
+#if !B3D_SWAP_RENDER_AND_MAIN_THREAD
+	mRenderThread.BlockUntilComplete();
+#endif
 }
 
 #if B3D_SWAP_RENDER_AND_MAIN_THREAD
