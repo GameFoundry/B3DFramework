@@ -7,6 +7,14 @@
 
 namespace b3d::render
 {
+	/** Fixed image properties that affect native layout selection. */
+	struct D3D12TextureLayoutOptions
+	{
+		bool IsSampleableOnly = false; /**< Shader reads and copies can share the COMMON layout. */
+		bool AllowConcurrentQueueReads = false; /**< Shader reads may overlap on graphics and compute queues. */
+		bool IsPresentable = false; /**< Swap-chain images can remain in COMMON for copies. */
+	};
+
 	/** Exact enhanced-barrier layouts committed for the planes of one texture subresource. */
 	class D3D12TextureLayout
 	{

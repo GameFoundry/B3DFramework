@@ -52,7 +52,7 @@ namespace b3d
 		} // namespace
 
 		D3D12Image::D3D12Image(D3D12ResourceManager* owner, const D3D12ImageCreateInformation& createInformation, const GpuVirtualTextureLayout* virtualLayout)
-			: TD3D12Resource<IGpuImageResource>(owner, createInformation.Name, createInformation.FaceCount, createInformation.MipLevelCount, createInformation.Aspect), mResource(createInformation.Resource), mAllocation(createInformation.Allocation), mViewFormat(createInformation.ViewFormat), mAllowConcurrentQueueReads(createInformation.AllowConcurrentQueueReads), mIsPresentable(createInformation.IsPresentable)
+			: TD3D12Resource<IGpuImageResource>(owner, createInformation.Name, createInformation.FaceCount, createInformation.MipLevelCount, createInformation.Aspect), mResource(createInformation.Resource), mAllocation(createInformation.Allocation), mViewFormat(createInformation.ViewFormat), mLayoutOptions(createInformation.LayoutOptions)
 		{
 			if(virtualLayout != nullptr)
 				SetVirtualLayout(*virtualLayout);
@@ -74,12 +74,9 @@ namespace b3d
 
 		D3D12TextureLayout D3D12Image::GetTextureLayout(GpuImageLayout layout, GpuQueueType queueType, GpuQueueMask queues) const
 		{
-			D3D12TextureLayoutOptions options;
-			options.AllowConcurrentQueueReads = mAllowConcurrentQueueReads;
-			options.IsAccessedOnSeveralQueueTypes = !(queues & ~GpuQueueMask(GpuQueueId(queueType, 0))).IsEmpty();
-			options.IsPresentable = mIsPresentable;
+			const bool isAccessedOnSeveralQueueTypes = !(queues & ~GpuQueueMask(GpuQueueId(queueType, 0))).IsEmpty();
 
-			return D3D12BarrierUtility::TranslateTextureLayout(layout, queueType, options);
+			return D3D12BarrierUtility::TranslateTextureLayout(layout, queueType, mLayoutOptions, isAccessedOnSeveralQueueTypes);
 		}
 
 		D3D12Texture::D3D12Texture(const TextureCreateInformation& createInformation, GpuDevice& device, const GpuAllocation& allocation, GpuObjectCreateFlags flags)
@@ -229,24 +226,18 @@ namespace b3d
 				optimizedClearValue = &clearValue;
 			}
 
-			const bool allowConcurrentQueueReads = GpuBackendUtility::IsConcurrentlyReadable(properties.Usage);
+			D3D12TextureLayoutOptions layoutOptions;
+			layoutOptions.IsSampleableOnly = GpuBackendUtility::IsSampleableOnly(properties.Usage);
+			layoutOptions.AllowConcurrentQueueReads = GpuBackendUtility::IsConcurrentlyReadable(properties.Usage);
 
-			D3D12TextureLayout initialLayout = D3D12TextureLayout::Undefined();
-			// A texture that starts at rest is created in its resting layout, so it needs no transition. Textures that are not shared between
-			// queues rest on the graphics queue. Placed render and depth-stencil targets must have their compression metadata initialized
-			// first, which a transition from the undefined layout does, so the submit thread brings those to rest instead.
+			// Sample-only textures rest in COMMON, so the copy queue can write them immediately. Placed render and depth-stencil
+			// targets need a transition from the undefined layout to initialize their compression metadata.
 			const bool startsAtRest = StartsAtRest();
 			const bool isTarget = properties.Usage.IsSetAny(TextureUsageFlag::RenderTarget | TextureUsageFlag::DepthStencil);
 
-			if(mAsyncInitialUpload)
-				initialLayout = D3D12TextureLayout::Common();
-			else if(startsAtRest && !isTarget)
-			{
-				D3D12TextureLayoutOptions layoutOptions;
-				layoutOptions.AllowConcurrentQueueReads = allowConcurrentQueueReads;
-
+			D3D12TextureLayout initialLayout = D3D12TextureLayout::Undefined();
+			if(startsAtRest && !isTarget)
 				initialLayout = D3D12BarrierUtility::TranslateTextureLayout(GpuImageLayout::ShaderReadOnly, GQT_GRAPHICS, layoutOptions);
-			}
 
 			// A virtual texture is a reserved resource, whose tiles get memory through the page table
 			const bool isVirtual = properties.Usage.IsSet(TextureUsageFlag::Virtual);
@@ -303,12 +294,11 @@ namespace b3d
 			imageCreateInformation.FaceCount = faceCount;
 			imageCreateInformation.MipLevelCount = properties.MipMapCount + 1;
 			imageCreateInformation.Aspect = aspect;
-			imageCreateInformation.AllowConcurrentQueueReads = allowConcurrentQueueReads;
+			imageCreateInformation.LayoutOptions = layoutOptions;
 			imageCreateInformation.Name = properties.Name;
 
 			mImage = device.GetResourceManager().Create<D3D12Image>(imageCreateInformation, isVirtual ? &pageLayout : nullptr);
 			SetCurrentAllocation(allocation);
-
 
 			if(startsAtRest && isTarget)
 				mImage->RequestRestingTransition(GpuImageLayout::ShaderReadOnly);

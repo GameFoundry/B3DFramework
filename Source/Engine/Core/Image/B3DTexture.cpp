@@ -881,7 +881,10 @@ void Texture::SetCurrentAllocation(const GpuAllocation& allocation)
 
 bool Texture::StartsAtRest() const
 {
-	return !mAsyncInitialUpload && !mIsAliased && mFrameGraphResourceIndex == ~0u;
+	if(mAsyncInitialUpload && GetDevice().GetCapabilities().RequiresTransitionAfterUpload)
+		return false;
+
+	return !mIsAliased && mFrameGraphResourceIndex == ~0u;
 }
 
 void Texture::CompleteInitialUpload()

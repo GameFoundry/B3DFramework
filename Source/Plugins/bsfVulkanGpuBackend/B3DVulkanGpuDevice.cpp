@@ -1123,7 +1123,7 @@ void VulkanGpuDevice::InitializeCapabilities()
 	};
 
 	mCapabilities.BackendName = "Vulkan";
-	mCapabilities.RequiresImageLayoutTransitions = true;
+	mCapabilities.RequiresTransitionAfterUpload = true;
 
 	if(deviceFeatures.textureCompressionBC)
 		mCapabilities.SetCapability(RSC_TEXTURE_COMPRESSION_BC);

@@ -910,7 +910,6 @@ void D3D12GpuDevice::InitializeCapabilities()
 
 	mCapabilities.DeviceName = deviceName;
 	mCapabilities.BackendName = "DirectX12";
-	mCapabilities.RequiresImageLayoutTransitions = true;
 
 	mCapabilities.VertexBufferCount = D3D12_IA_VERTEX_INPUT_RESOURCE_SLOT_COUNT;
 	mCapabilities.RenderTargetCount = D3D12_SIMULTANEOUS_RENDER_TARGET_COUNT;

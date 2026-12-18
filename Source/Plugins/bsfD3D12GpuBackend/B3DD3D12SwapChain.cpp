@@ -145,7 +145,7 @@ void D3D12SwapChain::Initialize()
 		imageCreateInformation.FaceCount = 1;
 		imageCreateInformation.MipLevelCount = 1;
 		imageCreateInformation.Aspect = GpuTextureAspectFlag::Color;
-		imageCreateInformation.IsPresentable = true;
+		imageCreateInformation.LayoutOptions.IsPresentable = true;
 		imageCreateInformation.Name = name;
 
 		mBackBufferImages[backBufferIndex] = mDevice.GetResourceManager().Create<D3D12Image>(imageCreateInformation);

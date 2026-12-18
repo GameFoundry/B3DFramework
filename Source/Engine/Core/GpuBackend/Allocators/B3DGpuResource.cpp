@@ -282,6 +282,7 @@ namespace b3d
 				return;
 			}
 
+			// TODO When streaming textures, track a single native layout for a contiguous range of resident mips that share it.
 			// Copy the full-range layout into every subresource, and switch to per-subresource layouts
 			const u32 fullRangeNativeLayout = GetFullRangeSubresource()->NativeLayout;
 			const u32 subresourceCount = GetSubresourceCount();

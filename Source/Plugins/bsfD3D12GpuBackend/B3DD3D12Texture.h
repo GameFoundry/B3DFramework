@@ -26,8 +26,7 @@ namespace b3d
 			u32 FaceCount = 1; /**< Number of array slices (or cube faces) in the image. */
 			u32 MipLevelCount = 1; /**< Number of mip levels in the image. */
 			GpuTextureAspectFlags Aspect = GpuTextureAspectFlag::Color; /**< Which aspects (color/depth/stencil) the image format contains. */
-			bool AllowConcurrentQueueReads = false; /**< Whether shader reads may overlap on multiple GPU queues. */
-			bool IsPresentable = false; /**< Whether the image is a swap-chain buffer that must remain compatible with presentation. */
+			D3D12TextureLayoutOptions LayoutOptions; /**< Layout constraints shared by all subresources of the image. */
 			String Name; /**< Optional debug name. */
 		};
 
@@ -49,11 +48,8 @@ namespace b3d
 			/** Returns the default typed format used by native views. */
 			DXGI_FORMAT GetViewFormat() const { return mViewFormat; }
 
-			/** Returns whether shader reads may overlap on multiple GPU queues. */
-			bool AllowsConcurrentQueueReads() const { return mAllowConcurrentQueueReads; }
-
-			/** Returns whether this image is owned by a presentation swap chain. */
-			bool IsPresentable() const { return mIsPresentable; }
+			/** Returns the layout constraints shared by all subresources of the image. */
+			const D3D12TextureLayoutOptions& GetLayoutOptions() const { return mLayoutOptions; }
 
 			/**
 			 * Returns the native layout for @p layout on queues of @p queueType, including resource-specific presentation constraints.
@@ -68,8 +64,7 @@ namespace b3d
 			ComPtr<ID3D12Resource> mResource;
 			GpuAllocation mAllocation;
 			DXGI_FORMAT mViewFormat = DXGI_FORMAT_UNKNOWN;
-			bool mAllowConcurrentQueueReads = false;
-			bool mIsPresentable = false;
+			D3D12TextureLayoutOptions mLayoutOptions;
 		};
 
 		/** DirectX 12 implementation of a texture. */

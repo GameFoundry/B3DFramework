@@ -306,8 +306,8 @@ namespace b3d
 		/** Maximum number of slots in the bindless sampler heap. Zero when bindless resources are unsupported. */
 		u32 MaximumBindlessSamplerCount = 0;
 
-		/** True if images copied on a transfer queue need an explicit transition before sampling. */
-		bool RequiresImageLayoutTransitions = false;
+		/** True if sample-only textures need a layout transition between an upload and shader reads. */
+		bool RequiresTransitionAfterUpload = false;
 
 		/** Optimal alignment for offsets used in buffers for copy source or destination operations, when copying from a buffer to another buffer. */
 		u32 OptimalBufferToBufferCopyOffsetAlignment = 16;

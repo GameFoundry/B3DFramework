@@ -604,15 +604,15 @@ D3D12BarrierScope D3D12BarrierUtility::GetTextureLayoutScope(GpuImageLayout layo
 	return GetTextureScope(stages, access, layout, aspects);
 }
 
-D3D12TextureLayout D3D12BarrierUtility::TranslateTextureLayout(GpuImageLayout layout, GpuQueueType queueType, const D3D12TextureLayoutOptions& options)
+D3D12TextureLayout D3D12BarrierUtility::TranslateTextureLayout(GpuImageLayout layout, GpuQueueType queueType, const D3D12TextureLayoutOptions& options, bool isAccessedOnSeveralQueueTypes)
 {
 	// Layouts several queue types access are the ones every queue type can use
-	const auto fnGetQueueLayout = [queueType, &options](D3D12_BARRIER_LAYOUT directLayout, D3D12_BARRIER_LAYOUT computeLayout, D3D12_BARRIER_LAYOUT commonLayout)
+	const auto fnGetQueueLayout = [queueType, isAccessedOnSeveralQueueTypes](D3D12_BARRIER_LAYOUT directLayout, D3D12_BARRIER_LAYOUT computeLayout, D3D12_BARRIER_LAYOUT commonLayout)
 	{
-		return options.IsAccessedOnSeveralQueueTypes ? commonLayout : GetQueueSpecificLayout(queueType, directLayout, computeLayout, commonLayout);
+		return isAccessedOnSeveralQueueTypes ? commonLayout : GetQueueSpecificLayout(queueType, directLayout, computeLayout, commonLayout);
 	};
 
-	const bool isReadOnSeveralQueueTypes = options.AllowConcurrentQueueReads || options.IsAccessedOnSeveralQueueTypes;
+	const bool isReadOnSeveralQueueTypes = options.AllowConcurrentQueueReads || isAccessedOnSeveralQueueTypes;
 
 	switch(layout)
 	{
@@ -638,6 +638,9 @@ D3D12TextureLayout D3D12BarrierUtility::TranslateTextureLayout(GpuImageLayout la
 	case GpuImageLayout::DepthAttachmentStencilReadOnly:
 		return D3D12TextureLayout(D3D12_BARRIER_LAYOUT_DEPTH_STENCIL_WRITE, D3D12_BARRIER_LAYOUT_DIRECT_QUEUE_GENERIC_READ);
 	case GpuImageLayout::ShaderReadOnly:
+		if(options.IsSampleableOnly)
+			return D3D12TextureLayout::Common();
+
 		if(isReadOnSeveralQueueTypes)
 			return D3D12TextureLayout(D3D12_BARRIER_LAYOUT_SHADER_RESOURCE);
 
@@ -646,7 +649,7 @@ D3D12TextureLayout D3D12BarrierUtility::TranslateTextureLayout(GpuImageLayout la
 			D3D12_BARRIER_LAYOUT_COMPUTE_QUEUE_SHADER_RESOURCE,
 			D3D12_BARRIER_LAYOUT_SHADER_RESOURCE));
 	case GpuImageLayout::TransferSource:
-		if(options.IsPresentable || queueType == GQT_TRANSFER)
+		if(options.IsSampleableOnly || options.IsPresentable || queueType == GQT_TRANSFER)
 			return D3D12TextureLayout::Common();
 
 		return D3D12TextureLayout(fnGetQueueLayout(
@@ -654,7 +657,7 @@ D3D12TextureLayout D3D12BarrierUtility::TranslateTextureLayout(GpuImageLayout la
 			D3D12_BARRIER_LAYOUT_COMPUTE_QUEUE_COPY_SOURCE,
 			D3D12_BARRIER_LAYOUT_COPY_SOURCE));
 	case GpuImageLayout::TransferDestination:
-		if(options.IsPresentable || queueType == GQT_TRANSFER)
+		if(options.IsSampleableOnly || options.IsPresentable || queueType == GQT_TRANSFER)
 			return D3D12TextureLayout::Common();
 
 		return D3D12TextureLayout(fnGetQueueLayout(

@@ -928,8 +928,8 @@ namespace b3d
 			 * request a resting transition of every image they create for the texture (see IGpuImageResource::RequestRestingTransition()),
 			 * unless its native layout is already the resting one. Images on memory other resources share get their state from whoever
 			 * places them, and images created while the texture is a frame graph resource (see SetFrameGraphResourceIndex()) from the
-			 * graph's first barrier of it, so they never start at rest. Images awaiting an initial upload reach their resting state when the 
-			 * upload batch completes.
+			 * graph's first barrier of it, so they never start at rest. An initial upload defers the resting transition only if copies and
+			 * shader reads require different native layouts.
 			 */
 			bool StartsAtRest() const;
 

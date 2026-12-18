@@ -55,7 +55,7 @@ struct GpuAsyncUploader::State
 	};
 
 	State(GpuDevice& device, TUnique<IGpuLoader> loader)
-		: Device(device), Loader(std::move(loader)), TransitionFence(device.GetCapabilities().RequiresImageLayoutTransitions ? device.CreateTimelineFence() : nullptr)
+		: Device(device), Loader(std::move(loader)), TransitionFence(device.GetCapabilities().RequiresTransitionAfterUpload ? device.CreateTimelineFence() : nullptr)
 	{
 		if(render::GpuSubmitThread::IsEnabled())
 			Worker.ScheduleRunUntilShutdown(GetApplication().GetTaskScheduler(), false);

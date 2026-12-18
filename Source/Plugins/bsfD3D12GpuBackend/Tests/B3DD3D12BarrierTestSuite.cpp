@@ -688,18 +688,33 @@ void D3D12BarrierTestSuite::TestQueueSharing()
 
 		// Shared textures use queue-independent layouts, not simultaneous access
 		B3D_TEST_ASSERT((image->GetD3D12Resource()->GetDesc().Flags & D3D12_RESOURCE_FLAG_ALLOW_SIMULTANEOUS_ACCESS) == 0)
-		B3D_TEST_ASSERT(image->AllowsConcurrentQueueReads() == textureCase.IsShared)
-		if(!textureCase.IsShared)
-			continue;
-
-		D3D12TextureLayoutOptions options;
-		options.AllowConcurrentQueueReads = image->AllowsConcurrentQueueReads();
-		options.IsPresentable = image->IsPresentable();
+		const D3D12TextureLayoutOptions& options = image->GetLayoutOptions();
+		B3D_TEST_ASSERT(options.AllowConcurrentQueueReads == textureCase.IsShared)
 
 		const D3D12TextureLayout graphicsRead = D3D12BarrierUtility::TranslateTextureLayout(GpuImageLayout::ShaderReadOnly, GQT_GRAPHICS, options);
 		const D3D12TextureLayout computeRead = D3D12BarrierUtility::TranslateTextureLayout(GpuImageLayout::ShaderReadOnly, GQT_COMPUTE, options);
-		B3D_TEST_ASSERT(graphicsRead.GetLayout(colorAspect) == D3D12_BARRIER_LAYOUT_SHADER_RESOURCE)
-		B3D_TEST_ASSERT(computeRead.GetLayout(colorAspect) == D3D12_BARRIER_LAYOUT_SHADER_RESOURCE)
+
+		if(textureCase.Usage == TextureUsageFlag::StoreOnGPU)
+		{
+			B3D_TEST_ASSERT(graphicsRead == D3D12TextureLayout::Common())
+			B3D_TEST_ASSERT(computeRead == graphicsRead)
+
+			for(GpuQueueType queueType : { GQT_GRAPHICS, GQT_COMPUTE, GQT_TRANSFER })
+			{
+				B3D_TEST_ASSERT(D3D12BarrierUtility::TranslateTextureLayout(GpuImageLayout::TransferSource, queueType, options) == graphicsRead)
+				B3D_TEST_ASSERT(D3D12BarrierUtility::TranslateTextureLayout(GpuImageLayout::TransferDestination, queueType, options) == graphicsRead)
+			}
+		}
+		else if(textureCase.IsShared)
+		{
+			B3D_TEST_ASSERT(graphicsRead.GetLayout(colorAspect) == D3D12_BARRIER_LAYOUT_SHADER_RESOURCE)
+			B3D_TEST_ASSERT(computeRead == graphicsRead)
+		}
+		else
+		{
+			B3D_TEST_ASSERT(graphicsRead.GetLayout(colorAspect) == D3D12_BARRIER_LAYOUT_DIRECT_QUEUE_SHADER_RESOURCE)
+			B3D_TEST_ASSERT(computeRead.GetLayout(colorAspect) == D3D12_BARRIER_LAYOUT_COMPUTE_QUEUE_SHADER_RESOURCE)
+		}
 	}
 }
 
