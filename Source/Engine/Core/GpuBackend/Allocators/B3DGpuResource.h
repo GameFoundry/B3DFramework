@@ -82,6 +82,37 @@ namespace b3d
 		uintptr_t mValue = 0;
 	};
 
+	/**
+	 * Keeps a buffer or texture alive at its current allocation. Obtain one with render::GpuBuffer::LockRelocation() or
+	 * render::Texture::LockRelocation() before retaining a native handle or mapped address. The resource can move again
+	 * once the last lock is released. Access to the contents still requires the usual CPU and GPU synchronization.
+	 *
+	 * A lock may be acquired, moved and released on any thread. Callers must still synchronize their use of the resource.
+	 */
+	class B3D_EXPORT GpuRelocationLock
+	{
+	public:
+		GpuRelocationLock() = default;
+		GpuRelocationLock(GpuRelocationLock&& other) noexcept;
+		GpuRelocationLock& operator=(GpuRelocationLock&& other) noexcept;
+		~GpuRelocationLock();
+
+		GpuRelocationLock(const GpuRelocationLock&) = delete;
+		GpuRelocationLock& operator=(const GpuRelocationLock&) = delete;
+
+		/** Releases this lock. Does nothing if it is empty. */
+		void Release();
+
+	private:
+		friend class render::GpuBuffer;
+		friend class render::Texture;
+
+		GpuRelocationLock(GpuDevice& device, TShared<render::RenderProxy> owner, std::atomic<u32>& lockCount);
+
+		TShared<render::RenderProxy> mOwner; /**< Keeps the buffer or texture alive until the lock is released. */
+		std::atomic<u32>* mLockCount = nullptr; /**< Relocation lock count in mOwner. */
+	};
+
 	/** Limits of the moves one GpuMemoryDefragmenter pass plans. */
 	struct GpuDefragmentationBudget
 	{

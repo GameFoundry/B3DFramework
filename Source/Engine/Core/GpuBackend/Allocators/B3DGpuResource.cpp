@@ -1,12 +1,55 @@
 //************************************* B3D Framework - Copyright 2026 Marko Pintera *************************************//
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "GpuBackend/Allocators/B3DGpuResource.h"
+#include "CoreObject/B3DRenderThread.h"
 #include "GpuBackend/B3DGpuResourceManager.h"
+#include "GpuBackend/B3DGpuTransferQueue.h"
 #include "GpuBackend/B3DGpuBackendUtility.h"
 #include "GpuBackend/B3DGpuVirtualMemory.h"
 
 namespace b3d
 {
+	GpuRelocationLock::GpuRelocationLock(GpuDevice& device, TShared<render::RenderProxy> owner, std::atomic<u32>& lockCount)
+		: mOwner(std::move(owner)), mLockCount(&lockCount)
+	{
+		B3D_ASSERT(mOwner != nullptr);
+
+		Lock lock = device.AcquireRelocationMutex();
+		++lockCount;
+	}
+
+	GpuRelocationLock::GpuRelocationLock(GpuRelocationLock&& other) noexcept
+		: mOwner(std::move(other.mOwner)), mLockCount(std::exchange(other.mLockCount, nullptr))
+	{ }
+
+	GpuRelocationLock& GpuRelocationLock::operator=(GpuRelocationLock&& other) noexcept
+	{
+		if(this != &other)
+		{
+			Release();
+
+			mOwner = std::move(other.mOwner);
+			mLockCount = std::exchange(other.mLockCount, nullptr);
+		}
+
+		return *this;
+	}
+
+	GpuRelocationLock::~GpuRelocationLock()
+	{
+		Release();
+	}
+
+	void GpuRelocationLock::Release()
+	{
+		if(mLockCount)
+		{
+			--(*mLockCount);
+			mLockCount = nullptr;
+			mOwner = nullptr;
+		}
+	}
+
 	IGpuResource::IGpuResource(GpuResourceManager* owner, const StringView& name)
 		: mOwner(owner)
 	{

@@ -46,6 +46,8 @@
 #include "String/B3DStringFormat.h"
 #include "Utility/B3DResult.h"
 
+#include <thread>
+
 using namespace b3d;
 using namespace b3d::render;
 
@@ -115,6 +117,7 @@ GpuBackendTestSuite::GpuBackendTestSuite()
 	B3D_ADD_TEST(GpuBackendTestSuite::TestCpuWrittenBufferReadback)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestBufferMemory)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestCpuWrittenBufferRelocation)
+	B3D_ADD_TEST(GpuBackendTestSuite::TestRelocationLocks)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestResourceChangeStamps)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestTransferQueue)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestAsyncUploads)
@@ -1809,6 +1812,75 @@ void GpuBackendTestSuite::TestCpuWrittenBufferRelocation()
 			device->WaitUntilIdle();
 		}
 	}, "GpuBackendTestSuite::TestCpuWrittenBufferRelocation", true);
+
+void GpuBackendTestSuite::TestRelocationLocks()
+{
+	GpuBackend& backend = GpuBackend::Instance();
+	if(backend.GetDeviceCount() == 0)
+		return;
+
+	const TShared<GpuDevice> device = backend.GetDevice(0);
+	GetRenderThread().PostCommand([this, &device]
+	{
+		// Prepare both ends of a move, as the defragmenter does before queuing it.
+		GpuMemoryManager& memoryManager = device->GetMemoryManager();
+		const GpuBufferCreateInformation information = GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), 16, GpuBufferFlag::None);
+		const GpuMemoryRequirements requirements = memoryManager.GetMemoryRequirements(information);
+		IGpuAllocator& allocator = memoryManager.GetPersistentAllocator(requirements.MemoryType);
+
+		GpuAllocation allocation;
+		B3D_TEST_ASSERT(allocator.TryAllocate(requirements.Size, (u32)requirements.Alignment, allocation))
+		if(!allocation.IsOwned())
+			return;
+
+		const TShared<render::GpuBuffer> source = device->CreateGpuBuffer(information);
+		const TShared<render::GpuBuffer> target = device->CreateGpuBuffer(information, allocation);
+		B3D_TEST_ASSERT(source != nullptr && target != nullptr)
+		if(!source || !target)
+			return;
+
+		const IGpuResource* const original = source->GetGpuResource();
+		const IGpuResource* const destination = target->GetGpuResource();
+		GpuTransferQueue& queue = device->GetTransferQueue();
+
+		// A lock acquired off the render thread after planning must cancel the move.
+		GpuRelocationLock sourceLock;
+		std::thread lockWorker([&] { sourceLock = source->LockRelocation(); });
+		lockWorker.join();
+
+		B3D_TEST_ASSERT(!queue.TryQueueRelocation(source, target))
+		B3D_TEST_ASSERT(source->GetGpuResource() == original && target->GetGpuResource() == destination)
+		sourceLock.Release();
+
+		// A locked target must also leave the source available for a later move.
+		GpuRelocationLock targetLock = target->LockRelocation();
+		B3D_TEST_ASSERT(!queue.TryQueueRelocation(source, target))
+		B3D_TEST_ASSERT(source->GetGpuResource() == original && target->GetGpuResource() == destination)
+		targetLock.Release();
+
+		// Race a lock against the actual exchange. Whichever wins, the handle must stay stable until release.
+		const IGpuResource* observed = nullptr;
+		std::thread worker([&]
+		{
+			sourceLock = source->LockRelocation();
+			observed = source->GetGpuResource();
+		});
+
+		const bool moved = queue.TryQueueRelocation(source, target);
+		worker.join();
+
+		B3D_TEST_ASSERT(observed == (moved ? destination : original))
+		B3D_TEST_ASSERT(source->GetGpuResource() == observed)
+		sourceLock.Release();
+
+		if(!moved)
+			B3D_TEST_ASSERT(queue.TryQueueRelocation(source, target))
+
+		B3D_TEST_ASSERT(source->GetGpuResource() == destination && target->GetGpuResource() == original)
+
+		queue.SubmitAllQueuedTransfers();
+		device->WaitUntilIdle();
+	}, "GpuBackendTestSuite::TestRelocationLocks", true);
 }
 
 void GpuBackendTestSuite::TestResourceChangeStamps()
@@ -1823,7 +1895,7 @@ void GpuBackendTestSuite::TestResourceChangeStamps()
 		GpuTransferQueue& transferQueue = device->GetTransferQueue();
 
 		// Parameter sets find out through the change stamp that a buffer or texture has a new native resource
-		const TShared<render::GpuBuffer> buffer = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), 16, GpuBufferFlag::None));
+		TShared<render::GpuBuffer> buffer = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), 16, GpuBufferFlag::None));
 		B3D_TEST_ASSERT(buffer != nullptr)
 		if(buffer != nullptr)
 		{
@@ -1831,8 +1903,34 @@ void GpuBackendTestSuite::TestResourceChangeStamps()
 			B3D_TEST_ASSERT(changeStamp != 0 && changeStamp != kGpuChangeStampUnresolved)
 			B3D_TEST_ASSERT(buffer->GetChangeStamp() == changeStamp)
 
+			{
+				GpuRelocationLock first = buffer->LockRelocation();
+				GpuRelocationLock second = buffer->LockRelocation();
+				B3D_TEST_ASSERT(buffer->IsRelocationLocked())
+				B3D_TEST_ASSERT(!transferQueue.TryRecreateNativeResource(*buffer))
+
+				first = std::move(second);
+				second.Release();
+				B3D_TEST_ASSERT(buffer->IsRelocationLocked())
+				B3D_TEST_ASSERT(!transferQueue.TryRecreateNativeResource(*buffer))
+				B3D_TEST_ASSERT(buffer->GetChangeStamp() == changeStamp)
+			}
+
+			B3D_TEST_ASSERT(!buffer->IsRelocationLocked())
 			B3D_TEST_ASSERT(transferQueue.TryRecreateNativeResource(*buffer))
 			B3D_TEST_ASSERT(buffer->GetChangeStamp() != changeStamp)
+
+			// A lock can outlive the caller's last reference to the buffer.
+			const std::weak_ptr<render::GpuBuffer> owner = buffer;
+			GpuRelocationLock relocationLock = buffer->LockRelocation();
+			buffer = nullptr;
+
+			GpuRelocationLock movedLock(std::move(relocationLock));
+			relocationLock.Release();
+			B3D_TEST_ASSERT(!owner.expired())
+
+			movedLock.Release();
+			B3D_TEST_ASSERT(owner.expired())
 		}
 
 		TextureCreateInformation textureInformation;
@@ -1850,6 +1948,11 @@ void GpuBackendTestSuite::TestResourceChangeStamps()
 			B3D_TEST_ASSERT(changeStamp != 0 && changeStamp != kGpuChangeStampUnresolved)
 			B3D_TEST_ASSERT(texture->GetChangeStamp() == changeStamp)
 
+			GpuRelocationLock relocationLock = texture->LockRelocation();
+			B3D_TEST_ASSERT(!transferQueue.TryRecreateNativeResource(*texture))
+			B3D_TEST_ASSERT(texture->GetChangeStamp() == changeStamp)
+
+			relocationLock.Release();
 			B3D_TEST_ASSERT(transferQueue.TryRecreateNativeResource(*texture))
 			B3D_TEST_ASSERT(texture->GetChangeStamp() != changeStamp)
 		}
@@ -2366,6 +2469,9 @@ void GpuBackendTestSuite::TestAsyncUploads()
 			ASSERT_IF_NOT_RENDER_THREAD;
 
 			B3D_TEST_ASSERT(result.IsSuccessful())
+			B3D_TEST_ASSERT(!buffer->IsRelocationLocked())
+			B3D_TEST_ASSERT(!staged->IsRelocationLocked())
+			B3D_TEST_ASSERT(!texture->IsRelocationLocked())
 			B3D_TEST_ASSERT(!buffer->GetGpuResource()->HasPendingInitialUpload())
 			B3D_TEST_ASSERT(!staged->GetGpuResource()->HasPendingInitialUpload())
 			B3D_TEST_ASSERT(!bindless || staged->GetBindlessIndex() != kGpuBindlessInvalidIndex)
@@ -2374,6 +2480,10 @@ void GpuBackendTestSuite::TestAsyncUploads()
 
 			completed = true;
 		});
+
+		B3D_TEST_ASSERT(buffer->IsRelocationLocked())
+		B3D_TEST_ASSERT(staged->IsRelocationLocked())
+		B3D_TEST_ASSERT(texture->IsRelocationLocked())
 
 		bool duplicateRejected = false;
 		GpuAsyncUploadBatch duplicate;
@@ -2403,6 +2513,8 @@ void GpuBackendTestSuite::TestAsyncUploads()
 		B3D_TEST_ASSERT(completed && duplicateRejected && shortReadRejected && pastEndRejected)
 		B3D_TEST_ASSERT(overlapRejected && discarded.expired())
 		B3D_TEST_ASSERT(!compressed || compressionRejected)
+		B3D_TEST_ASSERT(!failed->IsRelocationLocked())
+		B3D_TEST_ASSERT(!pastEnd->IsRelocationLocked())
 		B3D_TEST_ASSERT(failed->GetGpuResource()->HasPendingInitialUpload())
 		B3D_TEST_ASSERT(!texture->GetGpuResource()->HasQueuedTransfers())
 

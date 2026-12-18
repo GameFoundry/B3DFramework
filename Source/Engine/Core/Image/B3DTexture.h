@@ -678,19 +678,6 @@ namespace b3d
 			 */
 			virtual void Invalidate(u32 mipLevel, u32 arrayLayer) {}
 
-			/** Recreates the underlying texture. Note this will clear all currently written data. Old texture will be released once its done being used. */
-			virtual void RecreateInternalTexture() = 0;
-
-			/** Exchanges the native texture, and all state derived from it, with @p other, a texture of the same description. See Relocate(). */
-			virtual void SwapInternalTexture(Texture& other) = 0;
-
-			/**
-			 * Sets the allocation the native texture lives in. Backends call it after creating a native texture, before destroying the previous
-			 * one. If the texture can move (see HasFixedLocation()) and the allocator supports defragmentation, registers the texture as the
-			 * allocation's owner, see GpuMemoryDefragmenter.
-			 */
-			void SetCurrentAllocation(const GpuAllocation& allocation);
-
 			/** Returns a pointer to persistently mapped memory, or nullptr if not mappable. */
 			void* GetMappedMemory() const { return mMappedMemory; }
 
@@ -743,6 +730,12 @@ namespace b3d
 			 */
 			bool HasFixedLocation() const { return !mRequestedAllocation.IsPending(); }
 
+			/** Prevents relocation and native resource replacement while the returned lock is held. See GpuRelocationLock. */
+			[[nodiscard]] GpuRelocationLock LockRelocation() { return GpuRelocationLock(GetDevice(), GetShared(), mRelocationLockCount); }
+
+			/** Returns true while at least one relocation lock is held. */
+			bool IsRelocationLocked() const { return mRelocationLockCount.load() != 0; }
+
 			/**
 			 * Returns the index of a view of the whole texture in the bindless resource heap, or kGpuBindlessInvalidIndex if the texture
 			 * wasn't created with TextureUsageFlag::Bindless or isn't initialized. The index is valid until the texture is destroyed.
@@ -765,21 +758,13 @@ namespace b3d
 			/**
 			 * Moves the texture to @p allocation. An initialized texture recreates its native resource there and loses its contents, and
 			 * views of the old native resource are no longer valid. The old native resource is released once the GPU finishes using it.
-			 * An uninitialized texture is created there once initialized.
+			 * An uninitialized texture is created there once initialized. The texture must have no relocation locks.
 			 *
 			 * @param	allocation	Memory to create the native resource at. Rules match GpuDevice::CreateTexture(const TextureCreateInformation&,
 			 *						const GpuAllocation&, GpuObjectCreateFlags), except that the memory requirements are not checked.
 			 * @param	flags		GpuObjectCreateFlag::Aliased if the memory is shared with other resources over time. Other flags are ignored.
 			 */
 			void SetAllocation(const GpuAllocation& allocation, GpuObjectCreateFlags flags);
-
-			/**
-			 * Moves the texture to the memory of @p target, an initialized texture of the same description created at a fixed allocation,
-			 * holding a copy of this texture's contents. Exchanges the native textures, so @p target holds the old one, moves the allocation
-			 * ownership, and points the bindless slots at the new native texture. Commands recorded earlier keep using the native texture
-			 * they recorded. See GpuMemoryDefragmenter.
-			 */
-			void Relocate(Texture& target);
 
 			/**
 			 * Returns a number that changes whenever native descriptors created from the texture go out of date: its native resource is
@@ -859,6 +844,19 @@ namespace b3d
 		protected:
 			friend class b3d::GpuTransferQueue;
 			friend class GpuCommandBuffer;
+
+			/** Recreates the underlying texture. Note this will clear all currently written data. Old texture will be released once its done being used. */
+			virtual void RecreateInternalTexture() = 0;
+
+			/** Exchanges the native texture, and all state derived from it, with @p other, a texture of the same description. See Relocate(). */
+			virtual void SwapInternalTexture(Texture& other) = 0;
+
+			/**
+			 * Sets the allocation the native texture lives in. Backends call it after creating a native texture, before destroying the previous
+			 * one. If the texture can move (see HasFixedLocation()) and the allocator supports defragmentation, registers the texture as the
+			 * allocation's owner, see GpuMemoryDefragmenter.
+			 */
+			void SetCurrentAllocation(const GpuAllocation& allocation);
 
 			/**
 			 * Changes the change stamp (see GetChangeStamp()) and updates the bindless slots, after the native descriptors created from the
@@ -946,11 +944,21 @@ namespace b3d
 		private:
 			friend class b3d::GpuAsyncUploader;
 
+			/**
+			 * Moves the texture to the memory of @p target, an initialized texture of the same description created at a fixed allocation,
+			 * holding a copy of this texture's contents. Exchanges the native textures, so @p target holds the old one, moves the allocation
+			 * ownership, and points the bindless slots at the new native texture. Commands recorded earlier keep using the native texture
+			 * they recorded. See GpuMemoryDefragmenter.
+			 */
+			void Relocate(Texture& target);
+
 			/** Publishes the resource for binding once the GPU has finished the entire batch. */
 			void CompleteInitialUpload();
 
 			/** Assigns the requested slots when the resource first becomes usable. */
 			void RegisterBindlessSlots();
+
+			std::atomic<u32> mRelocationLockCount{0};
 		};
 
 		/** Flags controlling texture write behavior. */

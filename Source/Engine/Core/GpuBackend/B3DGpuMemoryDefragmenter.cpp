@@ -34,7 +34,7 @@ namespace
 			const TextureProperties& properties = texture->GetProperties();
 			const TextureUsageFlags excludedUsage = TextureUsageFlag::StoreOnCPUWithGPUAccess | TextureUsageFlag::RenderTarget | TextureUsageFlag::DepthStencil;
 
-			return texture->IsInitialized() && !texture->HasFixedLocation() && texture->GetFrameGraphResourceIndex() == ~0u &&
+			return texture->IsInitialized() && !texture->HasFixedLocation() && !texture->IsRelocationLocked() && texture->GetFrameGraphResourceIndex() == ~0u &&
 				!properties.Usage.IsSetAny(excludedUsage) && properties.SampleCount <= 1 && texture->GetGpuResource() != nullptr && !texture->GetGpuResource()->HasPendingInitialUpload();
 		}
 
@@ -45,7 +45,7 @@ namespace
 		const GpuBufferInformation& information = buffer->GetInformation();
 		const bool isStaging = information.Type == GpuBufferType::StagingRead || information.Type == GpuBufferType::StagingWrite;
 
-		return buffer->IsInitialized() && !buffer->HasFixedLocation() && buffer->GetFrameGraphResourceIndex() == ~0u &&
+		return buffer->IsInitialized() && !buffer->HasFixedLocation() && !buffer->IsRelocationLocked() && buffer->GetFrameGraphResourceIndex() == ~0u &&
 			information.Memory == GpuBufferMemory::Device && !isStaging && buffer->GetGpuResource() != nullptr && !buffer->GetGpuResource()->HasPendingInitialUpload();
 	}
 
@@ -167,10 +167,13 @@ void GpuMemoryDefragmenter::Run()
 	GpuTransferQueue& transferQueue = mDevice.GetTransferQueue();
 	for(const Relocation& relocation : relocations)
 	{
-		if(relocation.SourceTexture != nullptr)
-			transferQueue.QueueRelocation(relocation.SourceTexture, relocation.TargetTexture);
-		else
-			transferQueue.QueueRelocation(relocation.SourceBuffer, relocation.TargetBuffer);
+		const bool moved = relocation.SourceTexture != nullptr
+			? transferQueue.TryQueueRelocation(relocation.SourceTexture, relocation.TargetTexture)
+			: transferQueue.TryQueueRelocation(relocation.SourceBuffer, relocation.TargetBuffer);
+
+		// If a lock prevented the move, the unused target still owns the destination allocation.
+		if(!moved)
+			continue;
 
 		mStatistics.LastPassMoveCount++;
 		mStatistics.LastPassMovedByteCount += relocation.Size;

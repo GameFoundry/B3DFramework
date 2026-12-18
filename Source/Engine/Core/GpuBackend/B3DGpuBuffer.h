@@ -771,6 +771,12 @@ namespace b3d::render
 		 */
 		bool HasFixedLocation() const { return !mRequestedAllocation.IsPending(); }
 
+		/** Prevents relocation and native resource replacement while the returned lock is held. See GpuRelocationLock. */
+		[[nodiscard]] GpuRelocationLock LockRelocation() { return GpuRelocationLock(GetDevice(), GetShared(), mRelocationLockCount); }
+
+		/** Returns true while at least one relocation lock is held. */
+		bool IsRelocationLocked() const { return mRelocationLockCount.load() != 0; }
+
 		/**
 		 * Returns the index of the buffer's default view in the bindless resource heap, or kGpuBindlessInvalidIndex if the buffer wasn't
 		 * created with GpuBufferFlag::Bindless or isn't initialized. Structured buffers are viewed as structured, simple storage buffers
@@ -799,21 +805,13 @@ namespace b3d::render
 		/**
 		 * Moves the buffer to @p allocation. An initialized buffer recreates its native resource there and loses its contents, and
 		 * views of the old native resource are no longer valid. The old native resource is released once the GPU finishes using it.
-		 * An uninitialized buffer is created there once initialized.
+		 * An uninitialized buffer is created there once initialized. The buffer must have no relocation locks.
 		 *
 		 * @param	allocation	Memory to create the native resource at. Rules match GpuDevice::CreateGpuBuffer(const GpuBufferCreateInformation&,
 		 *						const GpuAllocation&, GpuObjectCreateFlags), except that the memory requirements are not checked.
 		 * @param	flags		GpuObjectCreateFlag::Aliased if the memory is shared with other resources over time. Other flags are ignored.
 		 */
 		void SetAllocation(const GpuAllocation& allocation, GpuObjectCreateFlags flags);
-
-		/**
-		 * Moves the buffer to the memory of @p target, an initialized buffer of the same description created at a fixed allocation, holding
-		 * a copy of this buffer's contents. Exchanges the native buffers, so @p target holds the old one, moves the allocation ownership,
-		 * and points the bindless slots at the new native buffer. Commands recorded earlier keep using the native buffer they recorded. See
-		 * GpuMemoryDefragmenter.
-		 */
-		void Relocate(GpuBuffer& target);
 
 		/**
 		 * Returns a number that changes whenever native descriptors created from the buffer go out of date, which is when its native
@@ -941,11 +939,21 @@ namespace b3d::render
 	private:
 		friend class b3d::GpuAsyncUploader;
 
+		/**
+		 * Moves the buffer to the memory of @p target, an initialized buffer of the same description created at a fixed allocation, holding
+		 * a copy of this buffer's contents. Exchanges the native buffers, so @p target holds the old one, moves the allocation ownership,
+		 * and points the bindless slots at the new native buffer. Commands recorded earlier keep using the native buffer they recorded. See
+		 * GpuMemoryDefragmenter.
+		 */
+		void Relocate(GpuBuffer& target);
+
 		/** Publishes the resource for binding once the GPU has finished the entire batch. */
 		void CompleteInitialUpload();
 
 		/** Assigns the requested slots when the resource first becomes usable. */
 		void RegisterBindlessSlots();
+
+		std::atomic<u32> mRelocationLockCount{0};
 	};
 
 	/** Flags used to control the GPU buffer writes. */

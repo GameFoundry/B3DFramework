@@ -493,6 +493,13 @@ namespace b3d
 		 */
 
 		/**
+		 * Serializes acquisition of relocation locks with native resource moves and replacements on this device.
+		 * Hold the mutex from the lock count check through the exchange. If the transfer queue mutex is also
+		 * needed, acquire it first. Never hold this mutex while waiting for a GPU copy.
+		 */
+		[[nodiscard]] Lock AcquireRelocationMutex() { return Lock(mRelocationMutex); }
+
+		/**
 		 * Releases the pins whose UnpinResource() frame completed on the GPU. EndFrame() does this every frame. Thread safe.
 		 *
 		 * @param	isGpuIdle	If true, releases every pin passed to UnpinResource(), whichever frame that was in. The GPU must be idle.
@@ -622,6 +629,8 @@ namespace b3d
 		};
 
 		GpuMemoryDefragmenter mMemoryDefragmenter;
+		Mutex mRelocationMutex;
+
 		TArray<PendingUnpin> mPendingUnpins; /**< In release order, so frame indices ascend. */
 		Mutex mPendingUnpinMutex;
 	};

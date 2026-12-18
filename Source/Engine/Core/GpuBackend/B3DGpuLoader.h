@@ -14,7 +14,7 @@ namespace b3d
 	 */
 
 	/**
-	 * Per-device transport for independent uploads. Calls may overlap. The source, copy descriptions and pinned destination
+	 * Per-device transport for independent uploads. Calls may overlap. The source, copy descriptions and destination
 	 * remain valid until completion. Invoke the callback exactly once, on any thread, after the last access or on failure.
 	 */
 	class B3D_EXPORT IGpuLoader

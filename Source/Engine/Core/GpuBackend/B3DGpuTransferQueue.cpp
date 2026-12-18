@@ -558,37 +558,45 @@ void GpuTransferQueue::SubmitAndWait(u64 batch)
 	submitThread.WaitUntilFence(*mDevice.GetQueue(GQT_GRAPHICS, 0), mBatchFence, batch);
 }
 
-void GpuTransferQueue::QueueRelocation(const TShared<render::GpuBuffer>& resource, const TShared<render::GpuBuffer>& oldResourceHolder)
+bool GpuTransferQueue::TryQueueRelocation(const TShared<render::GpuBuffer>& resource, const TShared<render::GpuBuffer>& oldResourceHolder)
 {
 	if(!B3D_ENSURE(resource != nullptr && oldResourceHolder != nullptr))
-		return;
+		return false;
 
-	// The exchange and the move of the transfer list happen together, so a transfer queued concurrently goes either before the relocation,
-	// to the old native buffer, or after it, to the new one
-	Lock lock(mMutex);
-
-	IGpuResource* const oldResource = resource->GetGpuResource();
-	resource->Relocate(*oldResourceHolder);
-
-	const TransferResourceInformation information = GetTransferResourceInformation(*resource, GQT_GRAPHICS);
-	if(B3D_ENSURE(oldResource != nullptr && information.Resource != nullptr))
-		AppendRelocation(*oldResource, information, resource->GetTotalSize());
+	return TryQueueRelocation(*resource, *oldResourceHolder, resource->GetTotalSize());
 }
 
-void GpuTransferQueue::QueueRelocation(const TShared<render::Texture>& resource, const TShared<render::Texture>& oldResourceHolder)
+bool GpuTransferQueue::TryQueueRelocation(const TShared<render::Texture>& resource, const TShared<render::Texture>& oldResourceHolder)
 {
 	if(!B3D_ENSURE(resource != nullptr && oldResourceHolder != nullptr))
-		return;
+		return false;
 
-	// See QueueRelocation(const TShared<render::GpuBuffer>&, const TShared<render::GpuBuffer>&)
-	Lock lock(mMutex);
+	return TryQueueRelocation(*resource, *oldResourceHolder, 0);
+}
 
-	IGpuResource* const oldResource = resource->GetGpuResource();
-	resource->Relocate(*oldResourceHolder);
+template<class ProxyType>
+bool GpuTransferQueue::TryQueueRelocation(ProxyType& resource, ProxyType& oldResourceHolder, u32 length)
+{
+	if(!B3D_ENSURE(&resource != &oldResourceHolder && &resource.GetDevice() == &mDevice && &oldResourceHolder.GetDevice() == &mDevice))
+		return false;
 
-	const TransferResourceInformation information = GetTransferResourceInformation(*resource, GQT_GRAPHICS);
-	if(B3D_ENSURE(oldResource != nullptr && information.Resource != nullptr))
-		AppendRelocation(*oldResource, information, 0);
+	// Move the transfer list together with the native resource so concurrent transfers see one consistent pair.
+	Lock queueLock(mMutex);
+	Lock relocationLock = mDevice.AcquireRelocationMutex();
+
+	// Either resource could have been locked since the defragmenter planned the move.
+	if(resource.IsRelocationLocked() || oldResourceHolder.IsRelocationLocked())
+		return false;
+
+	IGpuResource* const oldResource = resource.GetGpuResource();
+	if(!B3D_ENSURE(oldResource != nullptr && oldResourceHolder.GetGpuResource() != nullptr))
+		return false;
+
+	resource.Relocate(oldResourceHolder);
+
+	const TransferResourceInformation information = GetTransferResourceInformation(resource, GQT_GRAPHICS);
+	AppendRelocation(*oldResource, information, length);
+	return true;
 }
 
 void GpuTransferQueue::AppendRelocation(IGpuResource& oldResource, const TransferResourceInformation& information, u32 length)
@@ -630,9 +638,10 @@ void GpuTransferQueue::AppendRelocation(IGpuResource& oldResource, const Transfe
 bool GpuTransferQueue::TryRecreateNativeResource(render::GpuBuffer& resource)
 {
 	DroppedTransfers droppedTransfers;
-	Lock lock(mMutex);
+	Lock queueLock(mMutex);
+	Lock relocationLock = resource.GetDevice().AcquireRelocationMutex();
 
-	if(!TryDropTransferListForRecreate(resource.GetGpuResource(), droppedTransfers))
+	if(resource.IsRelocationLocked() || !TryDropTransferListForRecreate(resource.GetGpuResource(), droppedTransfers))
 		return false;
 
 	resource.RecreateInternalBuffer();
@@ -647,9 +656,10 @@ bool GpuTransferQueue::TryRecreateNativeResource(render::Texture& resource)
 		return false;
 
 	DroppedTransfers droppedTransfers;
-	Lock lock(mMutex);
+	Lock queueLock(mMutex);
+	Lock relocationLock = resource.GetDevice().AcquireRelocationMutex();
 
-	if(!TryDropTransferListForRecreate(resource.GetGpuResource(), droppedTransfers))
+	if(resource.IsRelocationLocked() || !TryDropTransferListForRecreate(resource.GetGpuResource(), droppedTransfers))
 		return false;
 
 	resource.RecreateInternalTexture();

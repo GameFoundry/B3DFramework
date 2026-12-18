@@ -993,6 +993,17 @@ void GpuBindlessTestSuite::TestRelocation()
 		const bool wasEnabled = gGpuDefragmentation.Get();
 		gGpuDefragmentation.Set(true);
 
+		// The bindless slots keep the resources alive throughout. Only the relocation locks keep their allocations in place.
+		{
+			const GpuRelocationLock bufferLock = structuredBuffer->LockRelocation();
+			const GpuRelocationLock textureLock = texture->LockRelocation();
+
+			defragmenter.Run();
+
+			B3D_TEST_ASSERT(structuredBuffer->GetGpuResource() == originalNativeResources[0])
+			B3D_TEST_ASSERT(texture->GetGpuResource() == originalNativeResources[2])
+		}
+
 		bool isMoved[kMovedCount] = {};
 		for(u32 passIndex = 0; passIndex < 256; passIndex++)
 		{

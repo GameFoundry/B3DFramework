@@ -35,6 +35,7 @@ namespace b3d
 		void TestThreadEventQueue();
 		void TestThreadPoolJobHandles();
 		void TestThreadPoolConcurrentDispatch();
+		void TestThreadPoolStopAll();
 		void TestMPSCQueue();
 		void TestSPSCQueue();
 		void TestSingleConsumerQueueShutdown();

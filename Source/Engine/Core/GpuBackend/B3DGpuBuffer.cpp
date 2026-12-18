@@ -359,6 +359,9 @@ namespace b3d::render
 
 	void GpuBuffer::SetAllocation(const GpuAllocation& allocation, GpuObjectCreateFlags flags)
 	{
+		if(!B3D_ENSURE_LOG(!IsRelocationLocked(), "Cannot move buffer '{0}' while a relocation lock is held.", mName))
+			return;
+
 		if(GetGpuResource() != nullptr && !GetGpuResource()->ValidateInitialUpload())
 			return;
 

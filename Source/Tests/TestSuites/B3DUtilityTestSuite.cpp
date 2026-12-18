@@ -273,6 +273,7 @@ UtilityTestSuite::UtilityTestSuite()
 	B3D_ADD_TEST(UtilityTestSuite::TestThreadEventQueue)
 	B3D_ADD_TEST(UtilityTestSuite::TestThreadPoolJobHandles)
 	B3D_ADD_TEST(UtilityTestSuite::TestThreadPoolConcurrentDispatch)
+	B3D_ADD_TEST(UtilityTestSuite::TestThreadPoolStopAll)
 	B3D_ADD_TEST(UtilityTestSuite::TestMPSCQueue)
 	B3D_ADD_TEST(UtilityTestSuite::TestSPSCQueue)
 	B3D_ADD_TEST(UtilityTestSuite::TestSingleConsumerQueueShutdown)
@@ -1708,7 +1709,7 @@ void UtilityTestSuite::TestThreadPoolJobHandles()
 				changed.wait(lock);
 		});
 
-		B3D_TEST_ASSERT(pool.GetNumAllocated() == 1 && pool.GetNumActive() == 1)
+		B3D_TEST_ASSERT(pool.GetAllocatedCount() == 1 && pool.GetActiveCount() == 1)
 		B3D_TEST_ASSERT(retained.IsComplete() && !second.IsComplete())
 		retained.BlockUntilComplete();
 
@@ -1739,11 +1740,11 @@ void UtilityTestSuite::TestThreadPoolJobHandles()
 		secondWaiter.WaitUntilComplete();
 
 		B3D_TEST_ASSERT(firstWorker == secondWorker)
-		B3D_TEST_ASSERT(second.IsComplete() && pool.GetNumActive() == 0)
+		B3D_TEST_ASSERT(second.IsComplete() && pool.GetActiveCount() == 0)
 
 		pool.ClearUnused();
 
-		B3D_TEST_ASSERT(pool.GetNumAllocated() == 0)
+		B3D_TEST_ASSERT(pool.GetAllocatedCount() == 0)
 		second.BlockUntilComplete();
 
 		retained = pool.Run("Last", [] {});
@@ -1774,7 +1775,33 @@ void UtilityTestSuite::TestThreadPoolConcurrentDispatch()
 	secondCaller.WaitUntilComplete();
 
 	B3D_TEST_ASSERT(completed == 2 * kJobsPerCaller)
-	B3D_TEST_ASSERT(pool.GetNumActive() == 0 && pool.GetNumAllocated() <= 2)
+	B3D_TEST_ASSERT(pool.GetActiveCount() == 0 && pool.GetAllocatedCount() <= 2)
+}
+
+void UtilityTestSuite::TestThreadPoolStopAll()
+{
+	std::atomic<bool> completed{false};
+	TThreadPool<> pool(1);
+
+	pool.Run("Parent", [&pool, &completed]
+	{
+		// Wait until StopAll has removed this worker from the pool and is waiting for it to finish.
+		while(pool.GetAllocatedCount() != 0)
+			std::this_thread::yield();
+
+		pool.Run("Child", [&pool, &completed]
+		{
+			while(pool.GetAllocatedCount() != 0)
+				std::this_thread::yield();
+
+			pool.Run("Grandchild", [&completed] { completed = true; });
+		});
+	});
+
+	pool.StopAll();
+
+	B3D_TEST_ASSERT(completed)
+	B3D_TEST_ASSERT(pool.GetAllocatedCount() == 0)
 }
 
 void UtilityTestSuite::TestThreadEventQueue()

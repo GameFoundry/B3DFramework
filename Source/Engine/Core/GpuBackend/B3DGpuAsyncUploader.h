@@ -68,6 +68,15 @@ namespace b3d
 		{
 			explicit Upload(GpuUploadSource source) : Source(std::move(source)) { }
 
+			/** Identifies the destination before its native resource is locked against relocation. */
+			const render::RenderProxy* GetDestination() const
+			{
+				if(Buffer)
+					return Buffer.get();
+
+				return Texture.get();
+			}
+
 			GpuUploadSource Source;
 			TShared<render::GpuBuffer> Buffer;
 			TShared<render::Texture> Texture;
@@ -78,6 +87,7 @@ namespace b3d
 
 			TInlineArray<GpuImageCopyInformation, 4> Copies;
 			IGpuResource* Resource = nullptr;
+			GpuRelocationLock RelocationLock; /**< Held by the first write to each destination. */
 		};
 
 		TArray<Upload> mUploads;
@@ -96,6 +106,7 @@ namespace b3d
 		/**
 		 * Queues a nonempty @p batch without blocking. Each destination must be initialized on this device with AsyncInitialUpload
 		 * and belong to exactly one batch. The batch retains its sources and destinations through the callback.
+		 * Destinations are locked against relocation until just before @p onComplete runs.
 		 *
 		 * @p onComplete runs once on the render thread, even if validation fails. On success all queues may use the uploaded
 		 * regions and the requested bindless slots are registered. Unwritten regions remain undefined. On failure discard

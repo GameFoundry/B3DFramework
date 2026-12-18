@@ -136,14 +136,16 @@ namespace b3d
 		 * exchange native resources, so @p resource gets the new memory and @p oldResourceHolder the old one. The queue keeps the old native
 		 * resource until the queued copy of its contents into the new memory has been recorded. The copy runs after the transfers queued to
 		 * the old native resource. No recorded command buffer may use the old native resource. Render thread only.
+		 *
+		 * Returns false without exchanging resources if either has a relocation lock.
 		 */
-		void QueueRelocation(const TShared<render::GpuBuffer>& resource, const TShared<render::GpuBuffer>& oldResourceHolder);
+		bool TryQueueRelocation(const TShared<render::GpuBuffer>& resource, const TShared<render::GpuBuffer>& oldResourceHolder);
 
-		/** Texture equivalent of QueueRelocation(const TShared<render::GpuBuffer>&, const TShared<render::GpuBuffer>&). Copies every subresource. */
-		void QueueRelocation(const TShared<render::Texture>& resource, const TShared<render::Texture>& oldResourceHolder);
+		/** Texture equivalent of TryQueueRelocation(const TShared<render::GpuBuffer>&, const TShared<render::GpuBuffer>&). Copies every subresource. */
+		bool TryQueueRelocation(const TShared<render::Texture>& resource, const TShared<render::Texture>& oldResourceHolder);
 
 		/**
-		 * Gives @p resource a new native buffer and drops the uploads queued to the old one. Refuses, and returns false, if a read or a
+		 * Gives @p resource a new native buffer and drops the uploads queued to the old one. Returns false if @p resource has a relocation lock, if a read or a
 		 * relocation is queued to the old one, or if uploads are queued to it and a recorded command buffer that isn't submitted yet uses it.
 		 * Returns true if the buffer was recreated. Thread safe.
 		 */
@@ -211,6 +213,7 @@ namespace b3d
 
 	private:
 		friend class GpuStagingBuffer;
+		friend class GpuRelocationLock;
 
 		/** Completion tracker of the staging allocators. Its markers are staging epochs. */
 		class EpochTracker final : public IGpuCompletionTracker
@@ -348,6 +351,10 @@ namespace b3d
 		 */
 		template<class ProxyType>
 		u64 AppendReadAndTake(const ProxyType& resource, QueuedTransfer&& read);
+
+		/** Exchanges the native resources and queues the copy. @p length is the buffer size, or zero for a texture. */
+		template<class ProxyType>
+		bool TryQueueRelocation(ProxyType& resource, ProxyType& oldResourceHolder, u32 length);
 
 		/**
 		 * Appends a copy of @p oldResource into the resource @p information describes, its new native resource after a relocation, and moves

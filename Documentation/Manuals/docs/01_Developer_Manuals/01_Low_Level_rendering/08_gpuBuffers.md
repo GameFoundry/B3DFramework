@@ -401,9 +401,20 @@ Allocators key their deferred-free queue on a monotonic completion marker expose
 A pass works in three steps:
  - Every persistent allocator plans moves with @b3d::IGpuAllocator::PlanDefragmentation. The TLSF allocator walks heaps from the highest index down, and allocations in each heap from the highest offset down. It reserves a destination for each movable allocation, either at a lower offset in the same heap or in a lower-index heap, with the alignment of the original allocation. Allocations larger than what remains of the byte budget are skipped.
  - For every move the defragmenter creates a texture or buffer at the destination, and hands both to @b3d::GpuTransferQueue::QueueRelocation.
- - The moved texture or buffer exchanges its native resource with the one at the destination (@b3d::render::Texture::Relocate, @b3d::render::GpuBuffer::Relocate), and the transfer queue queues a copy of the old contents into the new native resource, after the transfers already queued to the resource. Transfers queued later run after the copy. The allocation owner moves to the destination, and the old native resource is destroyed once the copy has executed, which frees the source.
+ - The moved texture or buffer exchanges its native resource with the one at the destination, and the transfer queue queues a copy of the old contents into the new native resource, after the transfers already queued to the resource. Transfers queued later run after the copy. The allocation owner moves to the destination, and the old native resource is destroyed once the copy has executed, which frees the source.
 
 The texture or buffer objects stay the same, so references to them stay valid, and programs bound afterwards use the new native resource. The copies run at the latest at the end of the frame. Bindless resources keep their indices: their slots are updated to the new native resource at the end of the frame, for the next frame's work.
+
+If you need to keep a native handle or mapped address across frames, acquire a @b3d::GpuRelocationLock before reading it. Both @b3d::render::GpuBuffer::LockRelocation and @b3d::render::Texture::LockRelocation keep the resource alive and prevent defragmentation and discard writes from replacing its native resource.
+
+You can acquire a lock on any thread. Acquisition briefly takes the device's relocation mutex, so it can wait for a native resource exchange or replacement on the same device. The mutex is released before the call returns. A GPU copy may still be pending, and you remain responsible for synchronizing access to the resource. The lock does not prevent changes to virtual page mappings.
+
+~~~~~~~~~~~~~{.cpp}
+GpuRelocationLock lock = buffer->LockRelocation();
+void* mappedMemory = buffer->GetMappedMemory();
+~~~~~~~~~~~~~
+
+Keep the lock until the last use of the address. You can move it to another thread and release it there. Destruction or an explicit call to @b3d::GpuRelocationLock::Release releases one lock. The resource can move again once all locks are released.
 
 Only resources at rest in GPU-only memory move. Render targets, depth-stencil targets, multisampled textures, CPU-visible resources, staging buffers, frame graph resources and resources with a fixed location never move. A move is cancelled, by freeing its destination, if a command buffer that was not submitted yet references the resource, since its commands would run after the copy.
 

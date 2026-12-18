@@ -47,6 +47,9 @@ namespace b3d
 		 */
 		void TestCpuWrittenBufferRelocation();
 
+		/** Verifies that a relocation and locks acquired on other threads exclude each other. */
+		void TestRelocationLocks();
+
 		/** Checks that the change stamp of a buffer and of a texture changes when their native resource is recreated. */
 		void TestResourceChangeStamps();
 

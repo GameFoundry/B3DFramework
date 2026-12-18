@@ -39,7 +39,7 @@ struct GpuAsyncUploader::State
 {
 	using Upload = GpuAsyncUploadBatch::Upload;
 
-	/** Owns the requests until publication. Each distinct destination is pinned once. */
+	/** Owns the requests until publication. Each distinct destination is locked against relocation once. */
 	struct Batch
 	{
 		Batch(GpuAsyncUploadBatch&& batch, Function<void(Result)> onComplete)
@@ -70,7 +70,7 @@ struct GpuAsyncUploader::State
 			GetRenderThread().PostTask(SchedulerTask(std::move(command), "GPU upload"));
 	}
 
-	/** Releases the pins and reports the result on the render thread. */
+	/** Releases the relocation locks and reports the result on the render thread. */
 	void Publish(const TShared<Batch>& batch)
 	{
 		GetRenderThread().PostTask(SchedulerTask([this, batch]
@@ -85,7 +85,7 @@ struct GpuAsyncUploader::State
 						destination->Texture->CompleteInitialUpload();
 				}
 
-				destination->Resource->NotifyUnpinned();
+				destination->RelocationLock.Release();
 			}
 
 			batch->OnComplete(batch->Status);
@@ -286,8 +286,6 @@ void GpuAsyncUploader::QueueBatch(GpuAsyncUploadBatch&& batch, GpuUploadPriority
 
 			if((u64)upload.BufferOffset + source.ByteCount > upload.Buffer->GetTotalSize())
 				return fnFail("The upload extends past the end of the buffer.");
-
-			upload.Resource = upload.Buffer->GetGpuResource();
 		}
 		else if(upload.Texture)
 		{
@@ -320,12 +318,9 @@ void GpuAsyncUploader::QueueBatch(GpuAsyncUploadBatch&& batch, GpuUploadPriority
 
 			if(byteCount != source.ByteCount)
 				return fnFail("The source byte count does not match the tightly packed mip levels.");
-
-			upload.Resource = upload.Texture->GetGpuResource();
 		}
-
-		if(upload.Resource == nullptr)
-			return fnFail("The upload destination has no native resource.");
+		else
+			return fnFail("The upload has no destination.");
 
 		writes.Add(&upload);
 	}
@@ -333,8 +328,8 @@ void GpuAsyncUploader::QueueBatch(GpuAsyncUploadBatch&& batch, GpuUploadPriority
 	// Sort only the validation view. The loader still starts writes in the order they were added.
 	std::sort(writes.begin(), writes.end(), [](const State::Upload* left, const State::Upload* right)
 	{
-		if(left->Resource != right->Resource)
-			return std::less<IGpuResource*>()(left->Resource, right->Resource);
+		if(left->GetDestination() != right->GetDestination())
+			return std::less<const render::RenderProxy*>()(left->GetDestination(), right->GetDestination());
 
 		if(left->Buffer)
 			return left->BufferOffset < right->BufferOffset;
@@ -349,15 +344,25 @@ void GpuAsyncUploader::QueueBatch(GpuAsyncUploadBatch&& batch, GpuUploadPriority
 
 	for(State::Upload* upload : writes)
 	{
-		if(!previous || previous->Resource != upload->Resource)
+		if(!previous || previous->GetDestination() != upload->GetDestination())
 		{
+			GpuRelocationLock relocationLock = upload->Buffer ? upload->Buffer->LockRelocation() : upload->Texture->LockRelocation();
+			upload->Resource = upload->Buffer ? upload->Buffer->GetGpuResource() : upload->Texture->GetGpuResource();
+			if(upload->Resource == nullptr)
+				return fnFail("The upload destination has no native resource.");
+
 			if(!upload->Resource->TryClaimInitialUpload())
 				return fnFail("The destination was not reserved for an initial upload or already belongs to a batch.");
 
-			upload->Resource->NotifyPinned();
+			upload->RelocationLock = std::move(relocationLock);
 			pending->Destinations.Add(upload);
+			previous = upload;
+			continue;
 		}
-		else if(upload->Buffer)
+
+		upload->Resource = previous->Resource;
+
+		if(upload->Buffer)
 		{
 			if(upload->BufferOffset < (u64)previous->BufferOffset + previous->Source.ByteCount)
 				return fnFail("Buffer uploads in the same batch overlap.");
