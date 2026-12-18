@@ -546,6 +546,7 @@ namespace b3d
 	protected:
 		Vector<TShared<PixelData>> mCPUSubresourceData;
 		TextureProperties mProperties;
+		bool mNeedsInitialUpload = false; /**< True when the first streaming data load must queue an upload. Cleared on submission. */
 		mutable TShared<PixelData> mInitData;
 
 		/************************************************************************/
@@ -899,6 +900,7 @@ namespace b3d
 			void ClearBufferViews();
 
 			UnorderedMap<TextureViewInformation, TShared<TextureView>, TextureView::HashFunction, TextureView::EqualFunction> mTextureViews;
+			bool mAsyncInitialUpload = false; /**< True from creation until the initial upload succeeds. */
 			GpuBindlessResourceSlots mBindlessSlots;
 			String mName;
 			TextureProperties mProperties;
@@ -926,7 +928,8 @@ namespace b3d
 			 * request a resting transition of every image they create for the texture (see IGpuImageResource::RequestRestingTransition()),
 			 * unless its native layout is already the resting one. Images on memory other resources share get their state from whoever
 			 * places them, and images created while the texture is a frame graph resource (see SetFrameGraphResourceIndex()) from the
-			 * graph's first barrier of it, so they never start at rest.
+			 * graph's first barrier of it, so they never start at rest. Images awaiting an initial upload reach their resting state when the 
+			 * upload batch completes.
 			 */
 			bool StartsAtRest() const;
 
@@ -939,6 +942,15 @@ namespace b3d
 			u32 mFrameGraphId = 0; /**< See SetFrameGraphId(). */
 			std::atomic<bool> mIsUnplaced = false;
 #endif
+
+		private:
+			friend class b3d::GpuAsyncUploader;
+
+			/** Publishes the resource for binding once the GPU has finished the entire batch. */
+			void CompleteInitialUpload();
+
+			/** Assigns the requested slots when the resource first becomes usable. */
+			void RegisterBindlessSlots();
 		};
 
 		/** Flags controlling texture write behavior. */

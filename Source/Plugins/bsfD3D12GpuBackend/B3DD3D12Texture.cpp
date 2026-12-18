@@ -237,7 +237,10 @@ namespace b3d
 			// first, which a transition from the undefined layout does, so the submit thread brings those to rest instead.
 			const bool startsAtRest = StartsAtRest();
 			const bool isTarget = properties.Usage.IsSetAny(TextureUsageFlag::RenderTarget | TextureUsageFlag::DepthStencil);
-			if(startsAtRest && !isTarget)
+
+			if(mAsyncInitialUpload)
+				initialLayout = D3D12TextureLayout::Common();
+			else if(startsAtRest && !isTarget)
 			{
 				D3D12TextureLayoutOptions layoutOptions;
 				layoutOptions.AllowConcurrentQueueReads = allowConcurrentQueueReads;

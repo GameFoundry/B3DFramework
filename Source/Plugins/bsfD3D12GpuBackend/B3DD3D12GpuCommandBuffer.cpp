@@ -1486,34 +1486,36 @@ D3D12GpuCommandBufferSubmitInformation D3D12GpuCommandBuffer::PrepareForSubmitOn
 			continue;
 
 		const D3D12TextureLayout restingTextureLayout = image.GetTextureLayout(restingLayout, queueType, GpuQueueMask::kNone);
+
 		for(GpuTextureAspectFlag aspect : kGpuTextureAspects)
 		{
 			if(!image.GetRange().AspectMask.IsSet(aspect))
 				continue;
 
-			GpuTextureSubresourceRange range = image.GetRange();
-			range.AspectMask = aspect;
-
-			const D3D12TextureLayout committedLayout((D3D12_BARRIER_LAYOUT)image.GetNativeLayout(0, 0, aspect));
-			const D3D12TextureLayout newLayout(restingTextureLayout.GetLayout(aspect));
-			if(committedLayout.GetLayout(aspect) == newLayout.GetLayout(aspect))
-				continue;
-
-			// New images have no contents yet
-			const D3D12_TEXTURE_BARRIER_FLAGS flags = committedLayout.IsUndefined(aspect) ? D3D12_TEXTURE_BARRIER_FLAG_DISCARD : D3D12_TEXTURE_BARRIER_FLAG_NONE;
-
-			if(D3D12BarrierUtility::CanTransitionTextureLayoutOnQueue(committedLayout, newLayout, aspect, queueType))
+			image.VisitNativeLayouts(aspect, [&image, &restingTransitions, &graphicsRestingTransitions, &restingBarrier, restingLayout, restingTextureLayout, aspect, queueType](const GpuTextureSubresourceRange& range, u32 nativeLayout)
 			{
-				restingTransitions.AddTextureBarrier(D3D12BarrierUtility::GetTextureBarrier(image.GetD3D12Resource(), range, restingBarrier, GpuImageLayout::Undefined, restingLayout,
-					committedLayout, newLayout, flags));
-			}
-			else
-			{
-				graphicsRestingTransitions.AddTextureBarrier(D3D12BarrierUtility::GetTextureBarrier(image.GetD3D12Resource(), range, GpuBarrierScope(), GpuImageLayout::Undefined,
-					GpuImageLayout::Undefined, committedLayout, newLayout, flags));
-			}
+				const D3D12TextureLayout committedLayout((D3D12_BARRIER_LAYOUT)nativeLayout);
+				const D3D12TextureLayout newLayout(restingTextureLayout.GetLayout(aspect));
 
-			image.SetNativeLayout(range, (u32)newLayout.GetLayout(aspect));
+				if(committedLayout.GetLayout(aspect) == newLayout.GetLayout(aspect))
+					return;
+
+				// New images have no contents yet
+				const D3D12_TEXTURE_BARRIER_FLAGS flags = committedLayout.IsUndefined(aspect) ? D3D12_TEXTURE_BARRIER_FLAG_DISCARD : D3D12_TEXTURE_BARRIER_FLAG_NONE;
+
+				if(D3D12BarrierUtility::CanTransitionTextureLayoutOnQueue(committedLayout, newLayout, aspect, queueType))
+				{
+					restingTransitions.AddTextureBarrier(D3D12BarrierUtility::GetTextureBarrier(image.GetD3D12Resource(), range, restingBarrier, GpuImageLayout::Undefined, restingLayout,
+						committedLayout, newLayout, flags));
+				}
+				else
+				{
+					graphicsRestingTransitions.AddTextureBarrier(D3D12BarrierUtility::GetTextureBarrier(image.GetD3D12Resource(), range, GpuBarrierScope(), GpuImageLayout::Undefined,
+						GpuImageLayout::Undefined, committedLayout, newLayout, flags));
+				}
+
+				image.SetNativeLayout(range, (u32)newLayout.GetLayout(aspect));
+			});
 		}
 	}
 

@@ -7,8 +7,8 @@ namespace b3d
 {
 	namespace render
 	{
-		NullGpuBuffer::NullGpuBuffer(NullGpuDevice& device, const GpuBufferCreateInformation& createInformation, const GpuAllocation& allocation)
-			: GpuBuffer(device, createInformation, b3d::GpuBuffer::CalculateSuballocatedBufferSize(createInformation, device), allocation)
+		NullGpuBuffer::NullGpuBuffer(NullGpuDevice& device, const GpuBufferCreateInformation& createInformation, const GpuAllocation& allocation, GpuObjectCreateFlags flags)
+			: GpuBuffer(device, createInformation, allocation, flags)
 		{
 			if(allocation.IsPending())
 			{

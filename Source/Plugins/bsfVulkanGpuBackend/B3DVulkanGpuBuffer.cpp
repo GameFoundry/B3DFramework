@@ -129,8 +129,8 @@ VkBufferView VulkanBuffer::GetOrCreateView(VkFormat format)
 	return view;
 }
 
-VulkanGpuBuffer::VulkanGpuBuffer(VulkanGpuDevice& device, const GpuBufferCreateInformation& createInformation, const GpuAllocation& allocation)
-	: GpuBuffer(device, createInformation, b3d::GpuBuffer::CalculateSuballocatedBufferSize(createInformation, device), allocation), mSupportsGPUWrites(createInformation.Flags.IsSet(GpuBufferFlag::GpuWrite))
+VulkanGpuBuffer::VulkanGpuBuffer(VulkanGpuDevice& device, const GpuBufferCreateInformation& createInformation, const GpuAllocation& allocation, GpuObjectCreateFlags flags)
+	: GpuBuffer(device, createInformation, allocation, flags), mSupportsGPUWrites(createInformation.Flags.IsSet(GpuBufferFlag::GpuWrite))
 	{ }
 
 VulkanGpuBuffer::~VulkanGpuBuffer()

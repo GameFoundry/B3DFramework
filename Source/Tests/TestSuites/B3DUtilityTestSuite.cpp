@@ -271,6 +271,8 @@ UtilityTestSuite::UtilityTestSuite()
 	B3D_ADD_TEST(UtilityTestSuite::TestRTTIIterator)
 	B3D_ADD_TEST(UtilityTestSuite::TestRTTIInterfaces)
 	B3D_ADD_TEST(UtilityTestSuite::TestThreadEventQueue)
+	B3D_ADD_TEST(UtilityTestSuite::TestThreadPoolJobHandles)
+	B3D_ADD_TEST(UtilityTestSuite::TestThreadPoolConcurrentDispatch)
 	B3D_ADD_TEST(UtilityTestSuite::TestMPSCQueue)
 	B3D_ADD_TEST(UtilityTestSuite::TestSPSCQueue)
 	B3D_ADD_TEST(UtilityTestSuite::TestSingleConsumerQueueShutdown)
@@ -1674,6 +1676,105 @@ namespace b3d
 
 		inline static std::atomic<u32> LiveAllocations{0};
 	};
+}
+
+void UtilityTestSuite::TestThreadPoolJobHandles()
+{
+	PooledThread retained;
+	B3D_TEST_ASSERT(retained.IsComplete())
+	retained.BlockUntilComplete();
+
+	{
+		TThreadPool<> pool(0);
+		ThreadId firstWorker;
+		ThreadId secondWorker;
+
+		const PooledThread first = pool.Run("First", [&firstWorker] { firstWorker = B3D_CURRENT_THREAD_ID; });
+		retained = first;
+		first.BlockUntilComplete();
+
+		// Hold the next job open while a delayed caller checks the previous job on the same worker.
+		Mutex mutex;
+		ConditionVariable changed;
+		bool releaseWorker = false;
+		u32 waitingCount = 0;
+
+		const PooledThread second = pool.Run("Second", [&mutex, &changed, &releaseWorker, &secondWorker]
+		{
+			secondWorker = B3D_CURRENT_THREAD_ID;
+
+			Lock lock(mutex);
+			while(!releaseWorker)
+				changed.wait(lock);
+		});
+
+		B3D_TEST_ASSERT(pool.GetNumAllocated() == 1 && pool.GetNumActive() == 1)
+		B3D_TEST_ASSERT(retained.IsComplete() && !second.IsComplete())
+		retained.BlockUntilComplete();
+
+		const auto fnWait = [second, &mutex, &changed, &waitingCount]
+		{
+			{
+				Lock lock(mutex);
+				++waitingCount;
+				changed.notify_all();
+			}
+
+			second.BlockUntilComplete();
+		};
+
+		Thread firstWaiter(fnWait);
+		Thread secondWaiter(fnWait);
+
+		{
+			Lock lock(mutex);
+			while(waitingCount != 2)
+				changed.wait(lock);
+
+			releaseWorker = true;
+		}
+
+		changed.notify_all();
+		firstWaiter.WaitUntilComplete();
+		secondWaiter.WaitUntilComplete();
+
+		B3D_TEST_ASSERT(firstWorker == secondWorker)
+		B3D_TEST_ASSERT(second.IsComplete() && pool.GetNumActive() == 0)
+
+		pool.ClearUnused();
+
+		B3D_TEST_ASSERT(pool.GetNumAllocated() == 0)
+		second.BlockUntilComplete();
+
+		retained = pool.Run("Last", [] {});
+	}
+
+	B3D_TEST_ASSERT(retained.IsComplete())
+	retained.BlockUntilComplete();
+}
+
+void UtilityTestSuite::TestThreadPoolConcurrentDispatch()
+{
+	static constexpr u32 kJobsPerCaller = 128;
+	TThreadPool<> pool(2);
+	std::atomic<u32> completed{0};
+
+	const auto fnDispatch = [&pool, &completed]
+	{
+		for(u32 jobIndex = 0; jobIndex < kJobsPerCaller; ++jobIndex)
+		{
+			const PooledThread job = pool.Run("Concurrent", [&completed] { ++completed; });
+			job.BlockUntilComplete();
+		}
+	};
+
+	Thread firstCaller(fnDispatch);
+	Thread secondCaller(fnDispatch);
+	firstCaller.WaitUntilComplete();
+	secondCaller.WaitUntilComplete();
+
+	B3D_TEST_ASSERT(completed == 2 * kJobsPerCaller)
+	B3D_TEST_ASSERT(pool.GetNumActive() == 0 && pool.GetNumAllocated() <= 2)
 }
 
 void UtilityTestSuite::TestThreadEventQueue()

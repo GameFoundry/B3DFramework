@@ -2542,7 +2542,8 @@ void PixelUtility::BulkPixelConversion(const PixelData& source, PixelData& desti
 		const u32 dstSliceSkipBytes = destination.GetSliceSkip();
 
 		// Otherwise, copy per row
-		const u32 rowSize = source.GetWidth() * pixelSize;
+		// Account for a fact that a mip smaller than one compression block occupies a whole block.
+		const u32 rowSize = GetMemorySize(source.GetWidth(), 1, 1, format);
 		for(u32 z = source.GetFront(); z < source.GetBack(); z++)
 		{
 			for(u32 y = source.GetTop(); y < source.GetBottom(); y += blockDim.Y)

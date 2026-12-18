@@ -5311,7 +5311,7 @@ void ImporterTestSuite::TestStreamingDataNone()
 	const auto fnTestLoadWithoutBulkData = [this](const Path& resourcePath)
 	{
 		LoggingScope logScope(*this);
-		logScope.ExpectError("loads without its bulk data");
+		logScope.ExpectError("No readable streaming data matches the data version");
 
 		const HResource loadedHandle = GetResources().Load(resourcePath, ResourceLoadOptions(false));
 		const TShared<UnitTestStreamableResource> loadedResource = loadedHandle != nullptr ? B3DRTTICast<UnitTestStreamableResource>(loadedHandle.GetShared()) : nullptr;
@@ -5411,7 +5411,7 @@ void ImporterTestSuite::TestStreamingDataObsolete()
 
 	// It loads without them, and the error counts them
 	LoggingScope logScope(*this);
-	logScope.ExpectError("and 2 of other versions");
+	logScope.ExpectError("2 entries of other versions");
 
 	const HResource loadedHandle = GetResources().Load(Path(resourcePackagePath.ToString() + "/resource"), ResourceLoadOptions(false));
 	const TShared<UnitTestStreamableResource> loadedResource = loadedHandle != nullptr ? B3DRTTICast<UnitTestStreamableResource>(loadedHandle.GetShared()) : nullptr;
@@ -6420,6 +6420,7 @@ void ImporterTestSuite::TestMeshStreamingDataSaveAndLoad()
 	};
 
 	const TestCase testCases[] = {
+		{ "no-indices", 9, 0, IT_32BIT, { 0, 1 }, MeshFlag::Static, false },
 		{ "sixteen-bit-indices", 8, 9, IT_16BIT, { 0 }, MeshFlag::Static, false },
 		{ "several-streams", 20000, 60000, IT_32BIT, { 0, 1, 3 }, MeshFlag::Static, false },
 		{ "dynamic", 100, 300, IT_32BIT, { 0, 1 }, MeshFlag::Dynamic, false },

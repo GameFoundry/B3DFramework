@@ -72,7 +72,7 @@ namespace b3d
 
 		public:
 			/** Creates an uninitialized D3D12 buffer whose native resource is placed at @p allocation. See GpuDevice::CreateGpuBuffer(). */
-			D3D12GpuBuffer(const GpuBufferCreateInformation& createInformation, GpuDevice& device, const GpuAllocation& allocation);
+			D3D12GpuBuffer(const GpuBufferCreateInformation& createInformation, GpuDevice& device, const GpuAllocation& allocation, GpuObjectCreateFlags flags);
 			~D3D12GpuBuffer() override;
 
 			void Initialize() override;

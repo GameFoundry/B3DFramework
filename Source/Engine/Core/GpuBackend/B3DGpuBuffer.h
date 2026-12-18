@@ -861,17 +861,16 @@ namespace b3d::render
 #endif
 
 	protected:
-		friend class b3d::GpuDevice;
 		friend class b3d::GpuBuffer;
 		friend class b3d::GpuTransferQueue;
 		friend class GpuCommandBuffer;
 		friend struct GpuBufferUtility;
 
 		/**
-		 * Constructs a new GPU buffer whose native resource is created at @p allocation. See
+		 * Constructs a buffer at @p allocation with the creation @p flags. See
 		 * GpuDevice::CreateGpuBuffer(const GpuBufferCreateInformation&, const GpuAllocation&, GpuObjectCreateFlags).
 		 */
-		GpuBuffer(GpuDevice& device, const GpuBufferCreateInformation& createInformation, u32 suballocationSize, const GpuAllocation& allocation);
+		GpuBuffer(GpuDevice& device, const GpuBufferCreateInformation& createInformation, const GpuAllocation& allocation, GpuObjectCreateFlags flags);
 
 		void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
 
@@ -929,6 +928,7 @@ namespace b3d::render
 		bool mIsAllocationOwner = false; /**< True if the buffer is registered as the owner of mCurrentAllocation. */
 
 		u32 mFrameGraphResourceIndex = ~0u; /**< See SetFrameGraphResourceIndex(). */
+		bool mAsyncInitialUpload = false; /**< True from creation until the initial upload succeeds. */
 		GpuBindlessResourceSlots mBindlessSlots;
 		TUnique<GpuPageTable> mPageTable; /**< See GetPageTable(). */
 		u32 mChangeStamp = 1; /**< See GetChangeStamp(). */
@@ -937,6 +937,15 @@ namespace b3d::render
 		u32 mFrameGraphId = 0; /**< See SetFrameGraphId(). */
 		std::atomic<bool> mIsUnplaced = false;
 #endif
+
+	private:
+		friend class b3d::GpuAsyncUploader;
+
+		/** Publishes the resource for binding once the GPU has finished the entire batch. */
+		void CompleteInitialUpload();
+
+		/** Assigns the requested slots when the resource first becomes usable. */
+		void RegisterBindlessSlots();
 	};
 
 	/** Flags used to control the GPU buffer writes. */

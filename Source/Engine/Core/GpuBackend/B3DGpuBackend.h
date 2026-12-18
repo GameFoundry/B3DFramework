@@ -15,6 +15,12 @@ namespace b3d
 	 *  @{
 	 */
 
+	/** Enables background uploads for supported package resources. */
+	extern B3D_EXPORT TConfigVariable<bool> gGpuAsyncUploads;
+
+	/** Soft limit on the combined size of outstanding source regions, in MiB. */
+	extern B3D_EXPORT TConfigVariable<u32> gGpuAsyncUploadInFlightMb;
+
 	/**
 	 * Prefer using integrated GPU over discrete GPU when both are available. Shared by all backends - each defining its
 	 * own copy would register duplicates, and only the first registered copy receives command line/config values.

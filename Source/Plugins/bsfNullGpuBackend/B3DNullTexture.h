@@ -29,6 +29,7 @@ namespace b3d
 			~NullTexture();
 
 			void SetName(const StringView& name) override { mName = name; }
+			GpuTextureMappedScope Map(u32 mipLevel, u32 arrayLayer, GpuMapOptions options) override;
 			GpuDevice& GetDevice() const override { return mGpuDevice; }
 			GpuQueueMask GetUseMask(u32 mipLevel, u32 arrayLayer, GpuAccessFlags accessFlags = GpuAccessFlag::Read | GpuAccessFlag::Write) const override { return GpuQueueMask(); }
 			u32 GetBoundCount(u32 subresourceIdx = 0) const override { (void)subresourceIdx; return 0; }
@@ -40,7 +41,6 @@ namespace b3d
 
 			void RecreateInternalTexture() override;
 			void SwapInternalTexture(Texture& other) override;
-			GpuTextureMappedScope Map(u32 mipLevel, u32 arrayLayer, GpuMapOptions options) override;
 
 		private:
 			NullGpuDevice& mGpuDevice;

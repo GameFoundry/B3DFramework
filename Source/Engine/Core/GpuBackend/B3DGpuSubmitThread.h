@@ -13,6 +13,7 @@ namespace b3d
 	class GpuDevice;
 	class GpuSwapChain;
 	class IGpuResource;
+	class IGpuImageResource;
 	struct GpuPageMapping;
 	struct GpuPageMappingBatch;
 }
@@ -135,6 +136,9 @@ namespace b3d::render
 		GpuSubmitThread(GpuDevice& gpuDevice, IGpuSubmitThreadBackend& backend);
 		~GpuSubmitThread();
 
+		/** True if submissions run on a worker. Otherwise, submit from the render thread. */
+		static bool IsEnabled();
+
 		/**
 		 * Queues a command buffer submit operation to be executed on the submit thread.
 		 *
@@ -149,6 +153,15 @@ namespace b3d::render
 
 		/** Queues a submission of the transfer batches up to and including @p lastBatch that aren't submitted yet. See GpuTransferQueue. */
 		void QueueTransferSubmit(u64 lastBatch);
+
+		/**
+		 * Records initial uploads on queue zero of @p type. Only newly reserved resources and their staging buffers may be accessed.
+		 * @p record runs on the submit thread, possibly after this call returns. Keep its resources alive until @p signalFence is signaled.
+		 */
+		void QueueUploadSubmit(GpuQueueType type, Function<void(GpuCommandBuffer&)> record, GpuTimelineFenceAndValue signalFence);
+
+		/** Makes newly uploaded images ready for sampling. Signals @p signalFence after all transitions have executed. */
+		void QueueRestingTransitionSubmit(TArray<IGpuImageResource*> images, GpuTimelineFenceAndValue signalFence);
 
 		/**
 		 * Queues the execution of a batch of page mappings, which change the memory behind pages of virtual buffers and textures (see

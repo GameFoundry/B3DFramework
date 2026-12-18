@@ -2,7 +2,9 @@
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "Managers/B3DGpuBackendManager.h"
 #include "CoreObject/B3DRenderThread.h"
+#include "GpuBackend/B3DGpuAsyncUploader.h"
 #include "GpuBackend/B3DGpuBackend.h"
+#include "GpuBackend/B3DGpuDevice.h"
 #include "Plugin/B3DPluginLoader.h"
 
 using namespace b3d;
@@ -10,7 +12,22 @@ using namespace b3d;
 GpuBackendManager::~GpuBackendManager()
 {
 	if(mGpuBackendInitialized)
+	{
+		GetRenderThread().PostCommand([]
+		{
+			// Pending reads can submit more GPU work. Finish their callbacks on the render thread before the backend releases its devices.
+			GpuBackend& backend = GpuBackend::Instance();
+
+			for(u32 deviceIndex = 0; deviceIndex < backend.GetDeviceCount(); ++deviceIndex)
+			{
+				const TShared<GpuDevice> device = backend.GetDevice(deviceIndex);
+				if(device && device->IsInitialized() && device->HasSubmitThread())
+					device->GetAsyncUploader().WaitForAllBatches();
+			}
+		}, "Drain GPU uploads before shutdown", true);
+
 		GpuBackend::ShutDown();
+	}
 
 	// Flush any pending render thread work before unloading the plugin DLL,
 	// since GPU backend code referenced by the render thread lives in it.

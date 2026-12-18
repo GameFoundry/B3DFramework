@@ -58,6 +58,8 @@ namespace b3d
 		 * staging memory isn't reused before the copies from it are done.
 		 */
 		void TestTransferQueue();
+		void TestAsyncUploads();
+		void TestAsyncUploadPriority();
 
 		/**
 		 * Uploads through GpuTransferQueue to buffers and texture mip levels that the compute queue accesses, with no queue waits of their own.

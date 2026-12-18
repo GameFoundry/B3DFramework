@@ -1500,23 +1500,24 @@ VulkanGpuCommandBufferSubmitInformation VulkanGpuCommandBuffer::PrepareForSubmit
 			continue;
 
 		const VkImageLayout restingNativeLayout = VulkanUtility::ToVkImageLayout(restingLayout);
+
 		for(GpuTextureAspectFlag aspect : kGpuTextureAspects)
 		{
 			if(!image.GetRange().AspectMask.IsSet(aspect))
 				continue;
 
-			GpuTextureSubresourceRange range = image.GetRange();
-			range.AspectMask = aspect;
-
-			// New images are undefined and window surfaces come from presentation, neither has contents another stage still accesses
-			const VkImageLayout oldLayout = (VkImageLayout)image.GetNativeLayout(0, 0, aspect);
-			if(oldLayout != restingNativeLayout)
+			image.VisitNativeLayouts(aspect, [&image, &restingTransitions, restingNativeLayout, restingDestinationStages, restingDestinationAccess](const GpuTextureSubresourceRange& range, u32 nativeLayout)
 			{
-				restingTransitions.AddImageBarrier(image.GetVulkanHandle(), VulkanUtility::ToVkImageSubresourceRange(range), VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0,
-					restingDestinationStages, restingDestinationAccess, oldLayout, restingNativeLayout);
-			}
+				const VkImageLayout oldLayout = (VkImageLayout)nativeLayout;
 
-			image.SetNativeLayout(range, (u32)restingNativeLayout);
+				if(oldLayout != restingNativeLayout)
+				{
+					restingTransitions.AddImageBarrier(image.GetVulkanHandle(), VulkanUtility::ToVkImageSubresourceRange(range), VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0,
+						restingDestinationStages, restingDestinationAccess, oldLayout, restingNativeLayout);
+				}
+
+				image.SetNativeLayout(range, (u32)restingNativeLayout);
+			});
 		}
 	}
 

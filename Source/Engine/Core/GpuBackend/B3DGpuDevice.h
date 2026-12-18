@@ -32,6 +32,7 @@ namespace b3d
 	class GpuPipelineParameterSetLayout;
 	class GpuCommandCapture;
 	class GpuTransferQueue;
+	class GpuAsyncUploader;
 	class GpuPageMappingQueue;
 	struct GpuPageMapping;
 	struct GpuMemoryRequirements;
@@ -147,6 +148,13 @@ namespace b3d
 		{
 			B3D_ASSERT(mTransferQueue != nullptr);
 			return *mTransferQueue;
+		}
+
+		/** Uploads to resources created with GpuObjectCreateFlag::AsyncInitialUpload. Render thread only, while the device is running. */
+		GpuAsyncUploader& GetAsyncUploader() const
+		{
+			B3D_ASSERT(mAsyncUploader != nullptr);
+			return *mAsyncUploader;
 		}
 
 		/**
@@ -500,12 +508,12 @@ namespace b3d
 
 		GpuDevice();
 
-		/** Creates the transfer queue. Backends call it right after creating the submit thread. */
+		/** Creates the transfer queue and async uploader. Call after creating the submit thread. */
 		void CreateTransferQueue();
 
 		/**
-		 * Destroys the transfer queue, dropping the uploads still queued on it. Backends call it once the device is idle, before destroying
-		 * the submit thread.
+		 * Shuts down the async uploader and discards transfers still queued on the transfer queue. Call once the device is idle,
+		 * before destroying the submit thread.
 		 */
 		void DestroyTransferQueue();
 
@@ -574,6 +582,7 @@ namespace b3d
 
 		/** See GetTransferQueue(). Created and destroyed through CreateTransferQueue() and DestroyTransferQueue(). */
 		TUnique<GpuTransferQueue> mTransferQueue;
+		TUnique<GpuAsyncUploader> mAsyncUploader;
 
 		/**
 		 * See GetPageMappingQueue(). Backends create their implementation during initialization. They clear it once the device is idle,

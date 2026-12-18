@@ -449,6 +449,12 @@ namespace b3d
 		/** Returns queues on which the resource currently has in-flight accesses matching @p useFlags. */
 		GpuQueueMask GetUseInfo(GpuAccessFlags useFlags) const;
 
+		/** True while the resource is reserved for its first upload, including after a failed batch. Thread safe. */
+		bool HasPendingInitialUpload() const { return mInitialUpload.load() != InitialUpload::Ready; }
+
+		/** Returns true if the resource can be accessed. Logs an error if its initial upload is pending. */
+		bool ValidateInitialUpload() const { return B3D_ENSURE_LOG(!HasPendingInitialUpload(), "Cannot access a GPU resource before its initial upload completes."); }
+
 		/** Returns true while transfers to the resource are queued on GpuTransferQueue, see NotifyTransfersQueued(). Thread safe. */
 		bool HasQueuedTransfers() const { return mQueuedTransfersCount.load(std::memory_order_acquire) > 0; }
 
@@ -543,10 +549,36 @@ namespace b3d
 		u8 mWriteUses[kMaximumGpuQueueCount] = {};
 
 	private:
+		friend class GpuAsyncUploader;
+		friend class render::GpuBuffer;
+		friend class render::Texture;
+
+		enum class InitialUpload : u8
+		{
+			Ready, /**< May be used by any queue. */
+			Pending, /**< Waiting for a batch. */
+			Claimed /**< Reserved by a batch. Only success makes the resource usable. */
+		};
+
+		/** Reserves a newly created resource for a single upload batch. */
+		void NotifyInitialUploadPending() { mInitialUpload.store(InitialUpload::Pending); }
+
+		/** Claims the resource for its only batch. A failed upload cannot be retried on the same resource. */
+		bool TryClaimInitialUpload()
+		{
+			InitialUpload expected = InitialUpload::Pending;
+			return mInitialUpload.compare_exchange_strong(expected, InitialUpload::Claimed);
+		}
+
+		/** Marks the contents ready for use on all queues. */
+		void NotifyInitialUploadCompleted() { mInitialUpload.store(InitialUpload::Ready); }
+
 		/** Deletes the resource. Caller must ensure resource is not being used on the GPU or bound to a command buffer. */
 		void DestroyImmediately();
 
 		bool mDestroyRequested = false;
+
+		std::atomic<InitialUpload> mInitialUpload{InitialUpload::Ready};
 
 		/** Number of NotifyTransfersQueued() calls not matched by a NotifyTransfersDequeued() yet. See HasQueuedTransfers(). */
 		std::atomic<u32> mQueuedTransfersCount = 0;
@@ -687,6 +719,44 @@ namespace b3d
 
 		/** Returns the native layout of one face, mip level and aspect. Submit thread only. */
 		u32 GetNativeLayout(u32 face, u32 mipLevel, GpuTextureAspectFlag aspect) const;
+
+		/** Visits disjoint ranges covering @p aspect, each with a single native layout. @p visit may change the layout of its range. Submit thread only. */
+		template<class Visitor>
+		void VisitNativeLayouts(GpuTextureAspectFlag aspect, Visitor&& visit) const
+		{
+			// Only part of a newly uploaded image may have been written. Keep the common case of a full chain in one barrier.
+			const u32 firstLayout = GetNativeLayout(0, 0, aspect);
+			bool uniform = true;
+
+			if(!mHasUniformNativeLayout)
+			{
+				for(u32 face = 0; face < mFaceCount && uniform; ++face)
+					for(u32 mip = 0; mip < mMipLevelCount && uniform; ++mip)
+						uniform = GetNativeLayout(face, mip, aspect) == firstLayout;
+			}
+
+			if(uniform)
+				visit(GpuTextureSubresourceRange(0, mMipLevelCount, 0, mFaceCount, aspect), firstLayout);
+			else
+			{
+				for(u32 face = 0; face < mFaceCount; ++face)
+				{
+					u32 firstMip = 0;
+
+					while(firstMip < mMipLevelCount)
+					{
+						const u32 layout = GetNativeLayout(face, firstMip, aspect);
+						u32 endMip = firstMip + 1;
+
+						while(endMip < mMipLevelCount && GetNativeLayout(face, endMip, aspect) == layout)
+							++endMip;
+
+						visit(GpuTextureSubresourceRange(firstMip, endMip - firstMip, face, 1, aspect), layout);
+						firstMip = endMip;
+					}
+				}
+			}
+		}
 
 		/**
 		 * Sets the native layout of every subresource in @p range. Switches the image to per-subresource layouts if @p range does not cover

@@ -121,8 +121,9 @@ namespace b3d
 			 * @param	allocation			Allocation the buffer's memory comes from, every time the internal buffer is
 			 *								(re)created. See GpuDevice::CreateGpuBuffer(). Its allocator or heap must
 			 *								outlive the buffer.
+			 * @param	flags				Creation options. See GpuDevice::CreateGpuBuffer().
 			 */
-			VulkanGpuBuffer(VulkanGpuDevice& device, const GpuBufferCreateInformation& createInformation, const GpuAllocation& allocation);
+			VulkanGpuBuffer(VulkanGpuDevice& device, const GpuBufferCreateInformation& createInformation, const GpuAllocation& allocation, GpuObjectCreateFlags flags);
 			~VulkanGpuBuffer();
 
 			void SetName(const StringView& name) override;

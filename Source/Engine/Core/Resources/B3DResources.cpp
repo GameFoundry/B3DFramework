@@ -526,8 +526,7 @@ bool Resources::TryLoadStreamingData(InProgressLoadInformation& resourceLoad, Re
 					otherDataVersionCount++;
 			}
 
-			B3D_LOG(Error, LogResources, "Resource '{0}' ({1}) in package '{2}' loads without its bulk data. Registered packages hold no streaming data of its "
-				"data version that can be read, and {3} of other versions.", metaData.Path, resourceId, resourceLoad.PackageReadLock->GetPackage()->GetPackageName(), otherDataVersionCount);
+			B3D_LOG(Error, LogResources, "No readable streaming data matches the data version of resource '{0}' ({1}) in package '{2}'. Registered packages contain {3} entries of other versions.", metaData.Path, resourceId, resourceLoad.PackageReadLock->GetPackage()->GetPackageName(), otherDataVersionCount);
 		}
 	}
 

@@ -158,6 +158,7 @@ namespace b3d
 		/**	Updates the cached CPU buffers with new data. */
 		void UpdateCpuBuffer(u32 subresourceIndex, const MeshData& data);
 
+		bool mNeedsInitialUpload = false; /**< True when the first streaming data load must queue an upload. Cleared on submission. */
 		mutable TShared<MeshData> mCPUData;
 		mutable TShared<MorphShapeDeltas> mMorphShapeDeltas;
 
@@ -339,8 +340,9 @@ namespace b3d
 			 * @param	initialMeshData			Vertex and index data to initialize the mesh with. Null leaves its buffers uninitialized.
 			 * @param	meshCreateInformation	Descriptor containing the properties of the mesh to create.
 			 * @param	bounds					Bounds of the mesh. Ignored if @p initialMeshData is provided, as they are calculated from it.
+			 * @param	flags					GPU buffer creation flags. With AsyncInitialUpload, supply no initial mesh data or morph deltas and upload all nonempty buffers in one batch.
 			 */
-			Mesh(const TShared<MeshData>& initialMeshData, const MeshCreateInformation& meshCreateInformation, const Bounds& bounds = Bounds::kEmpty);
+			Mesh(const TShared<MeshData>& initialMeshData, const MeshCreateInformation& meshCreateInformation, const Bounds& bounds = Bounds::kEmpty, GpuObjectCreateFlags flags = GpuObjectCreateFlag::None);
 
 			~Mesh();
 
@@ -455,12 +457,16 @@ namespace b3d
 			/** Creates the morph shape buffers from @p deltas. Logs an error and creates none if @p deltas don't match the mesh. */
 			void CreateMorphShapeBuffers(const MorphShapeDeltas& deltas);
 
+			/** Creates empty buffers for the mesh's initial upload. Returns null if allocation fails. */
+			const TShared<MorphShapeBuffers>& CreateMorphShapeBuffers(u32 deltaCount);
+
 			TShared<VertexData> mVertexData;
 			TShared<GpuBuffer> mIndexBuffer;
 
 			TShared<VertexDescription> mVertexDescription;
 			MeshFlags mFlags;
 			IndexType mIndexType;
+			GpuObjectCreateFlags mBufferCreateFlags;
 			TShared<MeshData> mTempInitialMeshData;
 			TShared<MorphShapeDeltas> mTempInitialMorphShapeDeltas;
 			TShared<Skeleton> mSkeleton; // Immutable

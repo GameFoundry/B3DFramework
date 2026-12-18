@@ -38,8 +38,8 @@ namespace b3d
 			[mBuffer setLabel:[NSString stringWithUTF8String:nameCopy.c_str()]];
 		}
 
-		MetalGpuBuffer::MetalGpuBuffer(MetalGpuDevice& device, const GpuBufferCreateInformation& createInformation, const GpuAllocation& allocation)
-			: GpuBuffer(device, createInformation, b3d::GpuBuffer::CalculateSuballocatedBufferSize(createInformation, device), allocation), mGpuDevice(device), mMemoryType(MetalGpuMemoryManager::GetBufferMemoryType(createInformation)), mDirectlyMappable(MetalUtility::GetBufferStorageMode(createInformation) == MTLStorageModeShared)
+		MetalGpuBuffer::MetalGpuBuffer(MetalGpuDevice& device, const GpuBufferCreateInformation& createInformation, const GpuAllocation& allocation, GpuObjectCreateFlags flags)
+			: GpuBuffer(device, createInformation, allocation, flags), mGpuDevice(device), mMemoryType(MetalGpuMemoryManager::GetBufferMemoryType(createInformation)), mDirectlyMappable(MetalUtility::GetBufferStorageMode(createInformation) == MTLStorageModeShared)
 		{ }
 
 		MetalGpuBuffer::~MetalGpuBuffer()

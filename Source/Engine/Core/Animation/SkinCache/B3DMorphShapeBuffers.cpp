@@ -29,27 +29,45 @@ namespace b3d::render
 
 	TShared<MorphShapeBuffers> MorphShapeBuffers::Create(GpuDevice& device, const MorphShapeDeltas& deltas)
 	{
-		if(deltas.GetShapeCount() == 0)
+		const TShared<MorphShapeBuffers> buffers = Create(device, deltas.GetVertexCount(), deltas.GetDeltaCount(), deltas.GetShapeCount(), GpuObjectCreateFlag::None);
+		if(!buffers)
+			return nullptr;
+
+		const TArrayView<const u32> vertexRanges = deltas.GetVertexRanges();
+
+		GpuBufferUtility::Write(buffers->mVertexRanges, 0, (u32)(vertexRanges.Size() * sizeof(u32)), vertexRanges.Data());
+
+		if(deltas.GetDeltaCount() > 0)
+		{
+			const TArrayView<const u8> deltaBytes = deltas.GetDeltas();
+
+			GpuBufferUtility::Write(buffers->mDeltas, 0, (u32)deltaBytes.Size(), deltaBytes.Data());
+		}
+
+		return buffers;
+	}
+
+	TShared<MorphShapeBuffers> MorphShapeBuffers::Create(GpuDevice& device, u32 vertexCount, u32 deltaCount, u32 shapeCount, GpuObjectCreateFlags flags)
+	{
+		if(shapeCount == 0)
 			return nullptr;
 
 		// The deformation shader reads both buffers as raw bytes. A GPU buffer can't be empty, so with no deltas the delta buffer has one, never read.
-		const TShared<GpuBuffer> vertexRangeBuffer = device.CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), deltas.GetVertexCount() + 1));
-		const TShared<GpuBuffer> deltaBuffer = device.CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), std::max(1u, deltas.GetDeltaCount()) * MorphShapeDeltas::kDeltaSize / sizeof(u32)));
-		if(!B3D_ENSURE_LOG(vertexRangeBuffer != nullptr && deltaBuffer != nullptr, "Couldn't create the buffers of morph shapes of {0} vertices and {1} deltas.", deltas.GetVertexCount(), deltas.GetDeltaCount()))
+		const TShared<GpuBuffer> vertexRangeBuffer = device.CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), vertexCount + 1), flags);
+
+		if(deltaCount == 0)
+			flags.Unset(GpuObjectCreateFlag::AsyncInitialUpload);
+
+		const TShared<GpuBuffer> deltaBuffer = device.CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), std::max(1u, deltaCount) * MorphShapeDeltas::kDeltaSize / sizeof(u32)), flags);
+
+		if(!B3D_ENSURE_LOG(vertexRangeBuffer != nullptr && deltaBuffer != nullptr, "Couldn't create the buffers of morph shapes of {0} vertices and {1} deltas.", vertexCount, deltaCount))
 		{
 			return nullptr;
 		}
 
 		vertexRangeBuffer->SetName("Morph shape vertex ranges");
 		deltaBuffer->SetName("Morph shape deltas");
-		const TArrayView<const u32> vertexRanges = deltas.GetVertexRanges();
-		GpuBufferUtility::Write(vertexRangeBuffer, 0, (u32)(vertexRanges.Size() * sizeof(u32)), vertexRanges.Data());
-		if(deltas.GetDeltaCount() > 0)
-		{
-			const TArrayView<const u8> deltaBytes = deltas.GetDeltas();
-			GpuBufferUtility::Write(deltaBuffer, 0, (u32)deltaBytes.Size(), deltaBytes.Data());
-		}
 
-		return B3DMakeSharedFromExisting(new(B3DAllocate<MorphShapeBuffers>()) MorphShapeBuffers(vertexRangeBuffer, deltaBuffer, deltas.GetVertexCount(), deltas.GetDeltaCount(), deltas.GetShapeCount()));
+		return B3DMakeSharedFromExisting(new(B3DAllocate<MorphShapeBuffers>()) MorphShapeBuffers(vertexRangeBuffer, deltaBuffer, vertexCount, deltaCount, shapeCount));
 	}
 } // namespace b3d::render

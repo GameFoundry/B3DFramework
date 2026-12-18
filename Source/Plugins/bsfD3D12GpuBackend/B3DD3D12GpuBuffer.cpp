@@ -76,8 +76,8 @@ D3D12Buffer::~D3D12Buffer()
 	GetDevice().GetMemoryManager().FreeMemory(mAllocation);
 }
 
-D3D12GpuBuffer::D3D12GpuBuffer(const GpuBufferCreateInformation& createInformation, GpuDevice& device, const GpuAllocation& allocation)
-	: GpuBuffer(device, createInformation, b3d::GpuBuffer::CalculateSuballocatedBufferSize(createInformation, device), allocation)
+D3D12GpuBuffer::D3D12GpuBuffer(const GpuBufferCreateInformation& createInformation, GpuDevice& device, const GpuAllocation& allocation, GpuObjectCreateFlags flags)
+	: GpuBuffer(device, createInformation, allocation, flags)
 {
 }
 

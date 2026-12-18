@@ -289,7 +289,7 @@ TShared<render::Texture> D3D12GpuDevice::CreateTextureInternal(const TextureCrea
 
 TShared<render::GpuBuffer> D3D12GpuDevice::CreateGpuBufferInternal(const GpuBufferCreateInformation& createInformation, const GpuAllocation& allocation, GpuObjectCreateFlags flags)
 {
-	D3D12GpuBuffer* rawBuffer = new (B3DAllocate<D3D12GpuBuffer>()) D3D12GpuBuffer(createInformation, *this, allocation);
+	D3D12GpuBuffer* rawBuffer = new (B3DAllocate<D3D12GpuBuffer>()) D3D12GpuBuffer(createInformation, *this, allocation, flags);
 
 	TShared<GpuBuffer> output = flags.IsSet(GpuObjectCreateFlag::RenderThreadDestroy) ? B3DMakeSharedFromExisting(rawBuffer) : MakeSharedStandalone<D3D12GpuBuffer>(rawBuffer);
 
@@ -910,6 +910,7 @@ void D3D12GpuDevice::InitializeCapabilities()
 
 	mCapabilities.DeviceName = deviceName;
 	mCapabilities.BackendName = "DirectX12";
+	mCapabilities.RequiresImageLayoutTransitions = true;
 
 	mCapabilities.VertexBufferCount = D3D12_IA_VERTEX_INPUT_RESOURCE_SLOT_COUNT;
 	mCapabilities.RenderTargetCount = D3D12_SIMULTANEOUS_RENDER_TARGET_COUNT;

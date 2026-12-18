@@ -33,6 +33,8 @@ namespace b3d
 		void TestRTTIIterator();
 		void TestRTTIInterfaces();
 		void TestThreadEventQueue();
+		void TestThreadPoolJobHandles();
+		void TestThreadPoolConcurrentDispatch();
 		void TestMPSCQueue();
 		void TestSPSCQueue();
 		void TestSingleConsumerQueueShutdown();

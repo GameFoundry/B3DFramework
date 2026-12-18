@@ -676,7 +676,7 @@ TShared<GpuShaderBindingTable> VulkanGpuDevice::CreateGpuShaderBindingTableInter
 
 TShared<render::GpuBuffer> VulkanGpuDevice::CreateGpuBufferInternal(const GpuBufferCreateInformation& createInformation, const GpuAllocation& allocation, GpuObjectCreateFlags flags)
 {
-	VulkanGpuBuffer* rawBuffer = new(B3DAllocate<VulkanGpuBuffer>()) VulkanGpuBuffer(*this, createInformation, allocation);
+	VulkanGpuBuffer* rawBuffer = new(B3DAllocate<VulkanGpuBuffer>()) VulkanGpuBuffer(*this, createInformation, allocation, flags);
 
 	TShared<GpuBuffer> output = flags.IsSet(GpuObjectCreateFlag::RenderThreadDestroy)
 		? B3DMakeSharedFromExisting(rawBuffer)
@@ -1123,6 +1123,7 @@ void VulkanGpuDevice::InitializeCapabilities()
 	};
 
 	mCapabilities.BackendName = "Vulkan";
+	mCapabilities.RequiresImageLayoutTransitions = true;
 
 	if(deviceFeatures.textureCompressionBC)
 		mCapabilities.SetCapability(RSC_TEXTURE_COMPRESSION_BC);

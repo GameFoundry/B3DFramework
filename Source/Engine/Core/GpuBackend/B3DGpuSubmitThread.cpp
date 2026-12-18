@@ -35,6 +35,11 @@ static void RunSubmitThreadCommand(SingleConsumerQueue& commandQueue, std::funct
 		function();
 }
 
+bool GpuSubmitThread::IsEnabled()
+{
+	return gRenderEnableSubmitThread;
+}
+
 GpuSubmitThread::GpuSubmitThread(GpuDevice& gpuDevice, IGpuSubmitThreadBackend& backend)
 	: mGpuDevice(gpuDevice), mBackend(backend)
 {
@@ -70,15 +75,22 @@ GpuSubmitThread::~GpuSubmitThread()
 {
 	auto fnDestroy = [this]()
 	{
-		for (auto& pool : mCommandBufferPools)
+		for(auto& pool : mCommandBufferPools)
+		{
+			// Inline submission can be shut down by a different thread after the render thread has stopped.
+			if(pool && !gRenderEnableSubmitThread)
+				pool->SetThisAsOwnerThread();
+
 			pool = nullptr;
+		}
 
 		for (Deque<FenceSignal>& fenceSignals : mFenceSignals)
 			fenceSignals.clear();
 	};
 
 	RunSubmitThreadCommand(mCommandQueue, std::move(fnDestroy), "Cleanup submit thread");
-	mCommandQueue.PostRequestShutdownCommand(true);
+	if(gRenderEnableSubmitThread)
+		mCommandQueue.PostRequestShutdownCommand(true);
 
 	gActiveSubmitThread = nullptr;
 }
@@ -121,6 +133,35 @@ void GpuSubmitThread::QueueSubmit(const TShared<GpuCommandBuffer>& commandBuffer
 
 	if (blocking)
 		WaitUntilIdle();
+}
+
+void GpuSubmitThread::QueueUploadSubmit(GpuQueueType type, Function<void(GpuCommandBuffer&)> record, GpuTimelineFenceAndValue signalFence)
+{
+	auto fnSubmit = [this, type, record = std::move(record), signalFence = std::move(signalFence)]
+	{
+		GpuQueue& queue = *mGpuDevice.GetQueue(type, 0);
+		const TShared<GpuCommandBuffer> commandBuffer = GetCommandBufferPool(type).FindOrCreate(GpuCommandBufferCreateInformation::Create("Initial uploads"));
+
+		record(*commandBuffer);
+		commandBuffer->End();
+
+		commandBuffer->NotifyWillQueueForSubmit(queue.GetId(), commandBuffer->GetQueueSyncMask());
+		Submit(queue, commandBuffer, GpuQueueMask(), TArrayView<const GpuTimelineFenceAndValue>(&signalFence, 1));
+	};
+
+	RunSubmitThreadCommand(mCommandQueue, std::move(fnSubmit), "Initial uploads");
+}
+
+void GpuSubmitThread::QueueRestingTransitionSubmit(TArray<IGpuImageResource*> images, GpuTimelineFenceAndValue signalFence)
+{
+	QueueUploadSubmit(GQT_GRAPHICS, [images = std::move(images)](GpuCommandBuffer& commandBuffer)
+	{
+		for(IGpuImageResource* image : images)
+		{
+			image->RequestRestingTransition(GpuImageLayout::ShaderReadOnly);
+			commandBuffer.GetResourceTracker().TrackImageUsage(image, GpuTextureSubresourceRange::AllSubresources(), GpuAccessFlag::None);
+		}
+	}, std::move(signalFence));
 }
 
 void GpuSubmitThread::QueueTransferSubmit(u64 lastBatch)
@@ -375,8 +416,12 @@ void GpuSubmitThread::WaitUntilFence(GpuQueue& queue, const TShared<GpuTimelineF
 {
 	auto fnCommand = [this, &queue, fence, value]()
 	{
-		auto fnWait = [&fence, value] { fence->Wait(value); };
-		gRenderEnableSubmitThread ? RunBlockingCallAsYieldable(fnWait) : fnWait();
+		if(!fence->IsSignaled(value))
+		{
+			auto fnWait = [&fence, value] { fence->Wait(value); };
+
+			gRenderEnableSubmitThread ? RunBlockingCallAsYieldable(fnWait) : fnWait();
+		}
 
 		// Commands execute in order, so the submission that signals the value has been recorded by now, unless it was
 		// already known to be complete and removed. Backends may signal the fence before the queue's own fence that

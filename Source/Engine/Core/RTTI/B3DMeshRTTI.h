@@ -133,6 +133,8 @@ namespace b3d
 				object.mCPUData = mMeshData;
 				object.mMorphShapeDeltas = mMorphShapeDeltas;
 				object.mProperties.Bounds = mBounds;
+				object.mNeedsInitialUpload = mMeshData == nullptr;
+
 				object.Initialize();
 			}
 		}

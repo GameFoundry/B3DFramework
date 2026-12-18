@@ -5,6 +5,10 @@
 
 namespace b3d
 {
+	TConfigVariable<bool> gGpuAsyncUploads("gpu.AsyncUploads",
+		"Load textures and meshes from packages in the background. Disable to use the ordinary transfer queue.", true, ConfigVariableFlag::ReadOnly);
+	TConfigVariable<u32> gGpuAsyncUploadInFlightMb("gpu.AsyncUploadInFlightMb",
+		"Maximum MiB of uploads being read or copied at once. An oversized upload runs alone.", 64);
 	TConfigVariable<bool> gGpuPreferIntegrated("gpu.PreferIntegrated",
 		"Prefer using integrated GPU over discrete GPU when both are available.", false, ConfigVariableFlag::ReadOnly);
 	TConfigVariable<i32> gGpuPreferredDeviceIndex("gpu.PreferredDeviceIndex",

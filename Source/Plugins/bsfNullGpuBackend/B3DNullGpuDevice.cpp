@@ -100,7 +100,12 @@ namespace b3d
 			TArrayView<const GpuTimelineFenceAndValue> waitFences, TArrayView<const GpuTimelineFenceAndValue> signalFences)
 		{
 			// Executes instantly
-			static_cast<NullGpuCommandBuffer&>(*commandBuffer).SetState(GpuCommandBufferState::Done);
+			// Null command buffers have no GPU accesses, but can still track images for a resting transition.
+			auto& commands = static_cast<NullGpuCommandBuffer&>(*commandBuffer);
+
+			commands.GetResourceTracker().NotifyUnbound();
+			commands.GetResourceTracker().Clear();
+			commands.SetState(GpuCommandBufferState::Done);
 			commandBuffer->OnDidComplete();
 			commandBuffer->OnDidComplete.Clear();
 			commandBuffer->OnDestroyed.Clear();
@@ -207,7 +212,7 @@ namespace b3d
 
 		TShared<GpuBuffer> NullGpuDevice::CreateGpuBufferInternal(const GpuBufferCreateInformation& createInformation, const GpuAllocation& allocation, GpuObjectCreateFlags flags)
 		{
-			NullGpuBuffer* rawBuffer = new(B3DAllocate<NullGpuBuffer>()) NullGpuBuffer(*this, createInformation, allocation);
+			NullGpuBuffer* rawBuffer = new(B3DAllocate<NullGpuBuffer>()) NullGpuBuffer(*this, createInformation, allocation, flags);
 
 			// Default: standalone (calling-thread deletion)
 			// With RenderProxy flag: forward destruction to render thread

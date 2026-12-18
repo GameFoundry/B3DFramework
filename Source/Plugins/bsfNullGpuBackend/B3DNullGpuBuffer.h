@@ -20,7 +20,8 @@ namespace b3d
 		class NullGpuBuffer : public GpuBuffer
 		{
 		public:
-			NullGpuBuffer(NullGpuDevice& device, const GpuBufferCreateInformation& createInformation, const GpuAllocation& allocation);
+			/** Creates an uninitialized buffer at @p allocation. See GpuDevice::CreateGpuBuffer(). */
+			NullGpuBuffer(NullGpuDevice& device, const GpuBufferCreateInformation& createInformation, const GpuAllocation& allocation, GpuObjectCreateFlags flags);
 			~NullGpuBuffer();
 
 			void SetName(const StringView& name) override { mName = name; }

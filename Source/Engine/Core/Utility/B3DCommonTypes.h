@@ -703,7 +703,14 @@ namespace b3d
 		 * still use that memory on the GPU, so creation must not write to it; the resource's first alias acquire
 		 * initializes it instead. Only valid for a location with memory.
 		 */
-		Aliased = 1 << 2
+		Aliased = 1 << 2,
+
+		/**
+		 * Creates an empty device buffer or single-sample, sample-only texture. Fill it once with GpuAsyncUploader before use.
+		 * The uploader has exclusive access until the batch completes. Only a successful upload makes the resource available for binding, transfers and relocation.
+		 * Incompatible with virtual, aliased and transient resources or initial data. Discard the resource if the batch fails.
+		 */
+		AsyncInitialUpload = 1 << 3
 	};
 
 	using GpuObjectCreateFlags = Flags<GpuObjectCreateFlag>;
