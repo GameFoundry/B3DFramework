@@ -74,21 +74,19 @@ namespace b3d
 	public:
 		virtual ~Mesh() = default;
 
-		void Initialize() override;
-
 		/**
-		 * Updates the mesh with new data. Provided data buffer will be locked until the operation completes.
+		 * Writes vertex and index data, morph shape deltas, or both. Leave either input null to keep its current contents.
+		 * Multiple meshes can read the same inputs. Do not modify them until the operation completes.
 		 *
-		 * @param	data				Data of valid size and format to write to the subresource.
-		 * @param	discardEntireBuffer When true the existing contents of the resource you are updating will be
-		 *									discarded. This can make the operation faster. Resources with certain buffer
-		 *									types might require this flag to be in a specific state otherwise the operation
-		 *									will fail.
-		 * @return							Async operation object you can use to track operation completion.
+		 * @param	data				Vertex and index data matching the mesh layout.
+		 * @param	discardEntireBuffer	Set to true when replacing the entire contents of a dynamic mesh.
+		 * @param	morphShapeDeltas	Vertex deltas matching the mesh's vertices and morph shapes. With MeshFlag::KeepCPUCopy
+		 *								the mesh retains these deltas, so treat them as read-only.
+		 * @return	An operation that completes once the render thread has processed the write.
 		 *
 		 * @note This is an @ref asyncMethod "asynchronous method".
 		 */
-		TAsyncOp<void> WriteData(const TShared<MeshData>& data, bool discardEntireBuffer);
+		TAsyncOp<void> WriteData(const TShared<MeshData>& data, bool discardEntireBuffer, const TShared<MorphShapeDeltas>& morphShapeDeltas = nullptr);
 
 		/**
 		 * Reads internal mesh data to the provided previously allocated buffer. Provided data buffer will be locked until
@@ -111,20 +109,18 @@ namespace b3d
 		TShared<MeshData> AllocBuffer() const;
 
 		/**
-		 * Returns mesh data cached in the system memory. If the mesh wasn't created with CPU cached usage flag this
-		 * method will not return any data. Caller should not modify the returned data.
+		 * Returns the read-only CPU copy of the vertex and index data, or null without MeshFlag::KeepCPUCopy.
+		 * A write may replace this copy. Call GetCachedData() again to get the latest data.
 		 *
-		 * @note
-		 * The data read is the cached mesh data. Any data written to the mesh from the GPU or render thread will not be
-		 * reflected in this data. Use readData() if you require those changes.
+		 * @note Use ReadData() to see changes made directly on the render thread or GPU.
 		 */
-		TShared<MeshData> GetCachedData() const { return mCPUData; }
+		TShared<MeshData> GetCachedData() const { return mCPUMeshData; }
 
 		/**
-		 * Returns the vertex deltas of the mesh's morph shapes, cached in system memory. Null unless the mesh was created with
-		 * MeshFlag::KeepCPUCopy and deltas. Caller should not modify the returned data.
+		 * Returns the vertex deltas of the mesh's morph shapes, cached in system memory. Null unless MeshFlag::KeepCPUCopy
+		 * is set and deltas have been supplied. Caller should not modify the returned data.
 		 */
-		TShared<MorphShapeDeltas> GetCachedMorphShapeDeltas() const { return mMorphShapeDeltas; }
+		TShared<MorphShapeDeltas> GetCachedMorphShapeDeltas() const { return mCPUMorphShapeDeltas; }
 
 		/** Gets the skeleton required for animation of this mesh, if any is available. */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(Skeleton))
@@ -148,19 +144,11 @@ namespace b3d
 
 		TShared<render::RenderProxy> CreateRenderProxy() const override;
 
-		/**
-		 * Creates buffers used for caching of CPU mesh data.
-		 *
-		 * @note	Make sure to initialize all mesh properties before calling this.
-		 */
-		void CreateCpuBuffer();
-
 		/**	Updates the cached CPU buffers with new data. */
-		void UpdateCpuBuffer(u32 subresourceIndex, const MeshData& data);
+		void UpdateCpuBuffer(const MeshData& data);
 
-		bool mNeedsInitialUpload = false; /**< True when the first streaming data load must queue an upload. Cleared on submission. */
-		mutable TShared<MeshData> mCPUData;
-		mutable TShared<MorphShapeDeltas> mMorphShapeDeltas;
+		TShared<MeshData> mCPUMeshData;
+		TShared<MorphShapeDeltas> mCPUMorphShapeDeltas;
 
 		TShared<VertexDescription> mVertexDescription;
 		MeshFlags mFlags = MeshFlag::Static | MeshFlag::SupportsRayTracing;
@@ -212,7 +200,8 @@ namespace b3d
 		 * Creates a new mesh from an existing mesh data. Created mesh will match the vertex and index buffers described
 		 * by the mesh data exactly. Mesh will have no sub-meshes.
 		 *
-		 * @param	initialData						Vertex and index data to initialize the mesh with.
+		 * @param	initialData						Vertex and index data for the mesh. With MeshFlag::KeepCPUCopy the mesh retains
+		 *											this data as its read-only CPU copy.
 		 * @param	meshCreateInformation			Descriptor containing the properties of the mesh to create. Vertex and index count,
 		 *												vertex descriptor and index type properties are ignored and are read from provided
 		 *												mesh data instead.
@@ -223,7 +212,8 @@ namespace b3d
 		 * Creates a new mesh from an existing mesh data. Created mesh will match the vertex and index buffers described
 		 * by the mesh data exactly. Mesh will have no sub-meshes.
 		 *
-		 * @param	initialData		Vertex and index data to initialize the mesh with.
+		 * @param	initialData		Vertex and index data for the mesh. With MeshFlag::KeepCPUCopy the mesh retains
+		 *							this data as its read-only CPU copy.
 		 * @param	flags			Flags to control various mesh options.
 		 * @param	primitiveType	Determines how should the provided indices be interpreted by the pipeline. Default
 		 *								option is a triangle strip, where three indices represent a single triangle.
@@ -336,13 +326,8 @@ namespace b3d
 		class B3D_EXPORT Mesh : public MeshBase
 		{
 		public:
-			/**
-			 * @param	initialMeshData			Vertex and index data to initialize the mesh with. Null leaves its buffers uninitialized.
-			 * @param	meshCreateInformation	Descriptor containing the properties of the mesh to create.
-			 * @param	bounds					Bounds of the mesh. Ignored if @p initialMeshData is provided, as they are calculated from it.
-			 * @param	flags					GPU buffer creation flags. With AsyncInitialUpload, supply no initial mesh data or morph deltas and upload all nonempty buffers in one batch.
-			 */
-			Mesh(const TShared<MeshData>& initialMeshData, const MeshCreateInformation& meshCreateInformation, const Bounds& bounds = Bounds::kEmpty, GpuObjectCreateFlags flags = GpuObjectCreateFlag::None);
+			/** Creates a mesh with empty buffers and the specified bounds. */
+			Mesh(const MeshCreateInformation& meshCreateInformation, const Bounds& bounds = Bounds::kEmpty);
 
 			~Mesh();
 
@@ -359,8 +344,8 @@ namespace b3d
 			TShared<MorphShapes> GetMorphShapes() const { return mMorphShapes; }
 
 			/**
-			 * Returns the morph shape buffers of the mesh, created from its MorphShapeDeltas when it is initialized. Null if the mesh has no
-			 * morph shapes or deltas, or if the buffers couldn't be created.
+			 * Returns the mesh's morph shape buffers. Null if the mesh has no morph shapes or deltas, or if the buffers
+			 * couldn't be created.
 			 */
 			const TShared<MorphShapeBuffers>& GetMorphShapeBuffers() const;
 
@@ -457,7 +442,7 @@ namespace b3d
 			/** Creates the morph shape buffers from @p deltas. Logs an error and creates none if @p deltas don't match the mesh. */
 			void CreateMorphShapeBuffers(const MorphShapeDeltas& deltas);
 
-			/** Creates empty buffers for the mesh's initial upload. Returns null if allocation fails. */
+			/** Creates empty buffers for morph shape data. Returns null if allocation fails. */
 			const TShared<MorphShapeBuffers>& CreateMorphShapeBuffers(u32 deltaCount);
 
 			TShared<VertexData> mVertexData;
@@ -466,9 +451,6 @@ namespace b3d
 			TShared<VertexDescription> mVertexDescription;
 			MeshFlags mFlags;
 			IndexType mIndexType;
-			GpuObjectCreateFlags mBufferCreateFlags;
-			TShared<MeshData> mTempInitialMeshData;
-			TShared<MorphShapeDeltas> mTempInitialMorphShapeDeltas;
 			TShared<Skeleton> mSkeleton; // Immutable
 			TShared<MorphShapes> mMorphShapes; // Immutable
 			TShared<MorphShapeBuffers> mMorphShapeBuffers;

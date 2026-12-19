@@ -29,7 +29,7 @@ namespace b3d::render
 
 	TShared<MorphShapeBuffers> MorphShapeBuffers::Create(GpuDevice& device, const MorphShapeDeltas& deltas)
 	{
-		const TShared<MorphShapeBuffers> buffers = Create(device, deltas.GetVertexCount(), deltas.GetDeltaCount(), deltas.GetShapeCount(), GpuObjectCreateFlag::None);
+		const TShared<MorphShapeBuffers> buffers = Create(device, deltas.GetVertexCount(), deltas.GetDeltaCount(), deltas.GetShapeCount());
 		if(!buffers)
 			return nullptr;
 
@@ -47,18 +47,14 @@ namespace b3d::render
 		return buffers;
 	}
 
-	TShared<MorphShapeBuffers> MorphShapeBuffers::Create(GpuDevice& device, u32 vertexCount, u32 deltaCount, u32 shapeCount, GpuObjectCreateFlags flags)
+	TShared<MorphShapeBuffers> MorphShapeBuffers::Create(GpuDevice& device, u32 vertexCount, u32 deltaCount, u32 shapeCount)
 	{
 		if(shapeCount == 0)
 			return nullptr;
 
 		// The deformation shader reads both buffers as raw bytes. A GPU buffer can't be empty, so with no deltas the delta buffer has one, never read.
-		const TShared<GpuBuffer> vertexRangeBuffer = device.CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), vertexCount + 1), flags);
-
-		if(deltaCount == 0)
-			flags.Unset(GpuObjectCreateFlag::AsyncInitialUpload);
-
-		const TShared<GpuBuffer> deltaBuffer = device.CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), std::max(1u, deltaCount) * MorphShapeDeltas::kDeltaSize / sizeof(u32)), flags);
+		const TShared<GpuBuffer> vertexRangeBuffer = device.CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), vertexCount + 1));
+		const TShared<GpuBuffer> deltaBuffer = device.CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), std::max(1u, deltaCount) * MorphShapeDeltas::kDeltaSize / sizeof(u32)));
 
 		if(!B3D_ENSURE_LOG(vertexRangeBuffer != nullptr && deltaBuffer != nullptr, "Couldn't create the buffers of morph shapes of {0} vertices and {1} deltas.", vertexCount, deltaCount))
 		{

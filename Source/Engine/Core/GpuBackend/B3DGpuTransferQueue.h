@@ -213,7 +213,6 @@ namespace b3d
 
 	private:
 		friend class GpuStagingBuffer;
-		friend class GpuRelocationLock;
 
 		/** Completion tracker of the staging allocators. Its markers are staging epochs. */
 		class EpochTracker final : public IGpuCompletionTracker

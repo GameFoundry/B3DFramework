@@ -6065,6 +6065,7 @@ void ImporterTestSuite::TestTextureStreamingDataSaveAndLoad()
 
 		// First mip level and mip level count of each StreamingData, by first mip level
 		Map<u32, u32> mipLevelCounts;
+		Vector<StreamingDataSource> coarseLevels;
 		for(const StreamingDataPackageEntry& streamingDataPackageEntry : StreamingData::CreatePackageEntryList(textureId))
 		{
 			const TextureStreamingMetaData* const metaData = streamingDataPackageEntry.MetaData->As<TextureStreamingMetaData>();
@@ -6075,6 +6076,14 @@ void ImporterTestSuite::TestTextureStreamingDataSaveAndLoad()
 			B3D_TEST_ASSERT(metaData->Face == 0 && metaData->PixelFormat == PF_RGBA8)
 			B3D_TEST_ASSERT(streamingDataPackageEntry.ParentDataVersion == textureMetaData->DataVersion)
 			mipLevelCounts[metaData->FirstMipLevel] = metaData->MipLevelCount;
+
+			if(metaData->FirstMipLevel > 0)
+			{
+				const TOptional<StreamingDataLocation> location = package->TryGetStreamingDataLocation(streamingDataPackageEntry.Id);
+				B3D_TEST_ASSERT(location.has_value())
+				if(location)
+					coarseLevels.emplace_back(streamingDataPackageEntry, *location);
+			}
 
 			const TShared<const PackageResourceMetaData> streamingDataMetaData = package->GetResourceMetaData(streamingDataPackageEntry.Id);
 			B3D_TEST_ASSERT(streamingDataMetaData != nullptr && streamingDataMetaData->ParentId == textureId)
@@ -6087,6 +6096,32 @@ void ImporterTestSuite::TestTextureStreamingDataSaveAndLoad()
 		// The pixels are only in the StreamingData
 		const u64 textureByteCount = package->GetResourceSizeInDataStream(textureId);
 		B3D_TEST_ASSERT(textureByteCount > 0 && textureByteCount < 4 * 1024)
+
+		// Load only the coarser levels into an empty virtual texture. The package loader owns its initial mappings.
+		const TShared<GpuDevice> device = GetApplication().GetPrimaryGpuDevice();
+		if(device && device->GetCapabilities().HasCapability(RSC_VIRTUAL_TEXTURES))
+		{
+			TextureCreateInformation virtualInformation = createInformation;
+			virtualInformation.Usage |= TextureUsageFlag::Virtual;
+
+			const HTexture destination = Texture::Create(virtualInformation);
+			const TAsyncOp<Result> load = destination->LoadStreamingData(coarseLevels, StreamingDataLoadFlag::InitialLoad);
+			load.BlockUntilComplete(false);
+			B3D_TEST_ASSERT(load.GetReturnValue().IsSuccessful())
+
+			if(load.GetReturnValue().IsSuccessful())
+			{
+				GetRenderThread().PostCommand([this, proxy = B3DGetRenderProxy(destination)]
+				{
+					B3D_TEST_ASSERT(proxy->GetResidentMipLevel() == 1)
+					B3D_TEST_ASSERT(!proxy->GetPageTable()->IsCommitted(proxy->GetVirtualLayout()->GetMipLevelPages(0, 0)))
+				}, "Check initial virtual texture residency", true);
+
+				const TShared<PixelData> pixels = destination->GetProperties().AllocBuffer(0, 1);
+				destination->ReadData(pixels, 0, 1).BlockUntilComplete(false);
+				B3D_TEST_ASSERT(memcmp(pixels->GetData(), writtenPixels[1]->GetData(), pixels->GetSize()) == 0)
+			}
+		}
 	}
 
 	const auto fnTestLoad = [&](const ResourceLoadOptions& loadOptions)
@@ -6278,6 +6313,12 @@ void ImporterTestSuite::TestTextureStreamingDataConvertsFormat()
 
 	const HTexture texture = Texture::Create(TextureCreateInformation::Create2D(PF_BGRA8, 4, 4, TextureUsageFlag::Default | TextureUsageFlag::CPUCached));
 
+	// Saving an unwritten cached level must not expose uninitialized memory.
+	const TShared<PixelData> unwritten = texture->GetProperties().AllocBuffer(0, 0);
+	memset(unwritten->GetData(), 0xFF, unwritten->GetSize());
+	texture->ReadCachedData(*unwritten, 0, 0);
+	B3D_TEST_ASSERT(std::all_of(unwritten->GetData(), unwritten->GetData() + unwritten->GetSize(), [](u8 value) { return value == 0; }))
+
 	// RGBA8 bytes, different for each pixel and spanning the whole byte range
 	constexpr u32 kPixelCount = 4 * 4;
 	const TShared<MemoryDataStream> bytes = B3DMakeShared<MemoryDataStream>(kPixelCount * 4);
@@ -6467,6 +6508,30 @@ void ImporterTestSuite::TestMeshStreamingDataSaveAndLoad()
 			const HMesh mesh = Mesh::Create(meshData, meshInformation);
 			meshId = mesh.GetId();
 
+			B3D_TEST_ASSERT(AreBoundsEqual(mesh->GetProperties().Bounds, bounds))
+			if(testCase.Flags.IsSet(MeshFlag::KeepCPUCopy))
+			{
+				B3D_TEST_ASSERT(mesh->GetCachedData() == meshData)
+				B3D_TEST_ASSERT(mesh->GetCachedMorphShapeDeltas() == morphShapeDeltas)
+			}
+
+			if(testCase.HasMorphShapes)
+			{
+				// Replace just the deltas. The package should contain the new deltas and the original geometry.
+				const Vector<Vector<MorphVertex>> updatedShapes = {
+					{ MorphVertex(Vector3(2.0f, 3.0f, 4.0f), Vector3(1.0f, 0.0f, 0.0f), 5) },
+					{ MorphVertex(Vector3(5.0f, 6.0f, 7.0f), Vector3(0.0f, 1.0f, 0.0f), 5) } };
+				morphShapeDeltas = MorphShapeDeltas::Create(testCase.VertexCount, updatedShapes);
+				mesh->WriteData(nullptr, false, morphShapeDeltas);
+
+				B3D_TEST_ASSERT(AreBoundsEqual(mesh->GetProperties().Bounds, bounds))
+				if(testCase.Flags.IsSet(MeshFlag::KeepCPUCopy))
+				{
+					B3D_TEST_ASSERT(mesh->GetCachedData() == meshData)
+					B3D_TEST_ASSERT(mesh->GetCachedMorphShapeDeltas() == morphShapeDeltas)
+				}
+			}
+
 			// Uncompressed, so the size of the mesh's own entry shows whether it holds the bulk data
 			B3D_TEST_ASSERT(GetResources().SaveAsSinglePackage(mesh, folder, name, ResourceSaveOptions(true, false)))
 		}
@@ -6509,7 +6574,7 @@ void ImporterTestSuite::TestMeshStreamingDataSaveAndLoad()
 			B3D_TEST_ASSERT(byteCounts.IndexByteCount == testCase.IndexCount * (testCase.IndexType == IT_16BIT ? 2 : 4))
 			B3D_TEST_ASSERT(byteCounts.VertexStreamByteCounts == expectedStreamByteCounts)
 			B3D_TEST_ASSERT(byteCounts.MorphVertexRangeByteCount == (testCase.HasMorphShapes ? (testCase.VertexCount + 1) * 4 : 0))
-			B3D_TEST_ASSERT(byteCounts.MorphDeltaByteCount == (testCase.HasMorphShapes ? 3 * MorphShapeDeltas::kDeltaSize : 0))
+			B3D_TEST_ASSERT(byteCounts.MorphDeltaByteCount == (morphShapeDeltas ? morphShapeDeltas->GetDeltas().Size() : 0))
 
 			const TOptional<StreamingDataLocation> location = package->TryGetStreamingDataLocation(streamingDataEntries[0].Id);
 			B3D_TEST_ASSERT(location.has_value() && location->ByteCount == meshData->GetSize() + byteCounts.MorphVertexRangeByteCount + byteCounts.MorphDeltaByteCount)
@@ -6726,7 +6791,8 @@ void ImporterTestSuite::TestMeshSaveAfterWrite()
 		const Bounds writtenBounds = writtenData->CalculateBounds();
 
 		{
-			const HMesh mesh = Mesh::Create(CreateStreamingTestMeshData(vertexCount, 300, IT_32BIT, { 0, 1 }), testCase.Flags);
+			const TShared<MeshData> initialData = CreateStreamingTestMeshData(vertexCount, 300, IT_32BIT, { 0, 1 });
+			const HMesh mesh = Mesh::Create(initialData, testCase.Flags);
 			B3D_TEST_ASSERT(!AreBoundsEqual(mesh->GetProperties().Bounds, writtenBounds))
 
 			if(testCase.IsWrittenOnRenderThread)
@@ -6735,7 +6801,15 @@ void ImporterTestSuite::TestMeshSaveAfterWrite()
 					"TestMeshSaveAfterWrite", true);
 			}
 			else
+			{
 				mesh->WriteData(writtenData, false);
+
+				if(testCase.Flags.IsSet(MeshFlag::KeepCPUCopy))
+				{
+					B3D_TEST_ASSERT(!AreBoundsEqual(initialData->CalculateBounds(), writtenBounds))
+					B3D_TEST_ASSERT(AreBoundsEqual(mesh->GetCachedData()->CalculateBounds(), writtenBounds))
+				}
+			}
 
 			if(testCase.IsSyncedAfterWrite)
 				mesh->SyncToRenderProxy();

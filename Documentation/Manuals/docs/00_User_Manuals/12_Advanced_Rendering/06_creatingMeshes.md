@@ -57,7 +57,7 @@ Meshes created from a @b3d::VertexLayout through @b3d::RendererMeshData (includi
 Once the **VertexDescription** structure has been filled, you can use it for initializing a **Mesh** as shown above.
 
 # Writing mesh data
-After mesh has been created you need to write some vertex and index data to it by calling @b3d::Mesh::WriteData. This method accepts a @b3d::MeshData object.
+To fill an empty mesh or replace its geometry, pass a @b3d::MeshData object to @b3d::Mesh::WriteData.
 
 ~~~~~~~~~~~~~{.cpp}
 TShared<MeshData> meshData = ...; // Explained below
@@ -65,6 +65,8 @@ TShared<MeshData> meshData = ...; // Explained below
 
 mesh->WriteData(meshData, false);
 ~~~~~~~~~~~~~
+
+If the mesh has morph shapes, you can pass their vertex deltas as the third argument. Omit the deltas to keep the existing ones, or call `mesh->WriteData(nullptr, false, deltas)` to update only the deltas.
 
 ## Creating mesh data
 You can create @b3d::MeshData by calling @b3d::MeshData::Create(u32, u32, const TShared<VertexDescription>&, IndexType) and providing it with vertex description, index type and number of vertices and indices. You must ensure that the formats and sizes match the mesh this will be used on.
@@ -144,12 +146,12 @@ indices[5] = 3;
 ~~~~~~~~~~~~~
 
 ## Discard on write
-When you are sure you will overwrite all the contents of a mesh, make sure to set the last parameter of **Mesh::WriteData()** to true. This ensures the system can more optimally execute the transfer, without requiring the GPU to finish its current action (which can be considerably slow if it is currently using that particular mesh).
+Set **discardEntireBuffer** to true when replacing all vertex and index data in a dynamic mesh. This lets the GPU finish using the previous contents while the new data is written.
 
 # Reading cached CPU data
-Reading cached CPU data allows you to read-back any data you have written to the mesh when calling **Mesh::WriteData()**. It is particularily useful when importing meshes from external files and wish to access their vertex/index data. Note that mesh must be created with the **MeshFlag::KeepCPUCopy** usage flag in order for CPU cached data to be available. When importing meshes this flag will automatically be set if the relevant property is enabled in **MeshImportOptions**.
+Create the mesh with **MeshFlag::KeepCPUCopy** to keep its geometry and morph shape deltas in system memory. @b3d::Mesh::GetCachedData and @b3d::Mesh::GetCachedMorphShapeDeltas reflect writes made through **Mesh::WriteData()**. Changes made directly on the render thread or GPU are only available through readback.
 
-Cached CPU data can be read by calling @b3d::Mesh::GetCachedData.
+Treat both cached objects as read-only. The mesh can share the initial **MeshData** and supplied morph shape deltas with the caller. After a write, call the accessors again to get the latest data.
 
 ~~~~~~~~~~~~~{.cpp}
 TShared<MeshData> meshData = mesh->GetCachedData();

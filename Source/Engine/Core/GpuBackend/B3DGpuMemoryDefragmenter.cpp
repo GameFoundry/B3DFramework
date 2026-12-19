@@ -35,7 +35,7 @@ namespace
 			const TextureUsageFlags excludedUsage = TextureUsageFlag::StoreOnCPUWithGPUAccess | TextureUsageFlag::RenderTarget | TextureUsageFlag::DepthStencil;
 
 			return texture->IsInitialized() && !texture->HasFixedLocation() && !texture->IsRelocationLocked() && texture->GetFrameGraphResourceIndex() == ~0u &&
-				!properties.Usage.IsSetAny(excludedUsage) && properties.SampleCount <= 1 && texture->GetGpuResource() != nullptr && !texture->GetGpuResource()->HasPendingInitialUpload();
+				!properties.Usage.IsSetAny(excludedUsage) && properties.SampleCount <= 1 && texture->GetGpuResource() != nullptr;
 		}
 
 		// Buffers in mapped memory stay in place: the GPU copies a moved buffer's contents later, which would overwrite CPU writes made
@@ -46,7 +46,7 @@ namespace
 		const bool isStaging = information.Type == GpuBufferType::StagingRead || information.Type == GpuBufferType::StagingWrite;
 
 		return buffer->IsInitialized() && !buffer->HasFixedLocation() && !buffer->IsRelocationLocked() && buffer->GetFrameGraphResourceIndex() == ~0u &&
-			information.Memory == GpuBufferMemory::Device && !isStaging && buffer->GetGpuResource() != nullptr && !buffer->GetGpuResource()->HasPendingInitialUpload();
+			information.Memory == GpuBufferMemory::Device && !isStaging && buffer->GetGpuResource() != nullptr;
 	}
 
 	/** Returns the native resource of the texture or buffer that owns an allocation. */

@@ -246,7 +246,7 @@ void GpuTransferQueue::QueueUpload(GpuStagingBuffer&& source, const TShared<rend
 		Lock lock(mMutex);
 
 		const TransferResourceInformation information = GetTransferResourceInformation(*destination, GQT_GRAPHICS);
-		if(!B3D_ENSURE(information.Resource != nullptr) || !information.Resource->ValidateInitialUpload())
+		if(!B3D_ENSURE(information.Resource != nullptr))
 			return;
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
@@ -285,7 +285,7 @@ void GpuTransferQueue::QueueUpload(GpuStagingBuffer&& source, const TShared<rend
 		Lock lock(mMutex);
 
 		const TransferResourceInformation information = GetTransferResourceInformation(*destination, GQT_GRAPHICS);
-		if(!B3D_ENSURE(information.Resource != nullptr) || !information.Resource->ValidateInitialUpload())
+		if(!B3D_ENSURE(information.Resource != nullptr))
 			return;
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
@@ -376,7 +376,7 @@ void GpuTransferQueue::RecordUpload(GpuStagingBuffer&& source, const TShared<ren
 
 void GpuTransferQueue::RecordUpload(GpuStagingBuffer& source, const TransferResourceInformation& information, QueuedTransfer&& upload, GpuCommandBuffer& commandBuffer)
 {
-	if(!B3D_ENSURE(information.Resource != nullptr) || !information.Resource->ValidateInitialUpload())
+	if(!B3D_ENSURE(information.Resource != nullptr))
 		return;
 
 	upload.Type = QueuedTransferType::Upload;
@@ -534,7 +534,7 @@ u64 GpuTransferQueue::AppendReadAndTake(const ProxyType& resource, QueuedTransfe
 	Lock lock(mMutex);
 
 	const TransferResourceInformation information = GetTransferResourceInformation(resource, GQT_GRAPHICS);
-	if(!B3D_ENSURE(information.Resource != nullptr) || !information.Resource->ValidateInitialUpload())
+	if(!B3D_ENSURE(information.Resource != nullptr))
 		return 0;
 
 	read.Source = information.Resource;
@@ -671,9 +671,6 @@ bool GpuTransferQueue::TryDropTransferListForRecreate(IGpuResource* resource, Dr
 {
 	if(resource == nullptr)
 		return true;
-
-	if(!resource->ValidateInitialUpload())
-		return false;
 
 	if(!resource->HasQueuedTransfers())
 		return true;

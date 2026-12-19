@@ -256,9 +256,6 @@ namespace
 	/** Checks that a texture described by @p createInformation can be created on @p device with @p flags, logging the reason if it can't. */
 	bool ValidateTexture(const GpuDevice& device, const TextureCreateInformation& createInformation, GpuObjectCreateFlags flags)
 	{
-		if(flags.IsSet(GpuObjectCreateFlag::AsyncInitialUpload) && !B3D_ENSURE_LOG(!flags.IsSet(GpuObjectCreateFlag::Aliased) && !createInformation.Usage.IsSet(TextureUsageFlag::Virtual) && createInformation.InitialData == nullptr && createInformation.SampleCount <= 1 && GpuBackendUtility::IsSampleableOnly(createInformation.Usage), "An async upload needs an empty, non-virtual, non-aliased, single-sample texture used only for sampling."))
-			return false;
-
 		if(createInformation.Usage.IsSet(TextureUsageFlag::Virtual) && !ValidateVirtualTexture(device, createInformation, flags))
 			return false;
 
@@ -272,9 +269,6 @@ namespace
 	bool ValidateGpuBuffer(const GpuDevice& device, const GpuBufferCreateInformation& createInformation, GpuObjectCreateFlags flags)
 	{
 		const GpuBufferType type = createInformation.Type;
-
-		if(flags.IsSet(GpuObjectCreateFlag::AsyncInitialUpload) && !B3D_ENSURE_LOG(!flags.IsSet(GpuObjectCreateFlag::Aliased) && !createInformation.Flags.IsSet(GpuBufferFlag::Virtual) && createInformation.Memory == GpuBufferMemory::Device && type != GpuBufferType::StagingWrite && type != GpuBufferType::StagingRead, "An async upload needs a non-virtual, non-aliased device buffer."))
-			return false;
 
 		if(createInformation.Flags.IsSet(GpuBufferFlag::AccelerationStructureInput))
 		{

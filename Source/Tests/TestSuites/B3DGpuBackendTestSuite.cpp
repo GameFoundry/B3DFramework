@@ -1812,6 +1812,7 @@ void GpuBackendTestSuite::TestCpuWrittenBufferRelocation()
 			device->WaitUntilIdle();
 		}
 	}, "GpuBackendTestSuite::TestCpuWrittenBufferRelocation", true);
+}
 
 void GpuBackendTestSuite::TestRelocationLocks()
 {
@@ -2368,11 +2369,10 @@ void GpuBackendTestSuite::TestAsyncUploads()
 	{
 		GpuAsyncUploader& uploader = device->GetAsyncUploader();
 		const bool bindless = device->GetBindlessHeaps() != nullptr;
-		const GpuObjectCreateFlags flags = GpuObjectCreateFlag::AsyncInitialUpload;
 
-		const TShared<render::GpuBuffer> buffer = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(4, 1024), flags);
+		const TShared<render::GpuBuffer> buffer = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(4, 1024));
 
-		// A caller-supplied allocation and deferred initialization must preserve the upload reservation.
+		// Exercise deferred initialization with a caller-supplied allocation.
 		GpuBufferCreateInformation stagedInformation = GpuBufferCreateInformation::CreateStructuredStorage(4, 1024, GpuBufferFlag::GpuWrite);
 		if(bindless)
 			stagedInformation.Flags |= GpuBufferFlag::Bindless;
@@ -2381,7 +2381,7 @@ void GpuBackendTestSuite::TestAsyncUploads()
 		const GpuMemoryRequirements requirements = memoryManager.GetMemoryRequirements(stagedInformation);
 		const GpuAllocation allocation = GpuAllocation::CreatePending(memoryManager.GetPersistentAllocator(requirements.MemoryType));
 
-		const TShared<render::GpuBuffer> staged = device->CreateGpuBuffer(stagedInformation, allocation, flags | GpuObjectCreateFlag::DeferredInitialize);
+		const TShared<render::GpuBuffer> staged = device->CreateGpuBuffer(stagedInformation, allocation, GpuObjectCreateFlag::DeferredInitialize);
 
 		TextureCreateInformation information = TextureCreateInformation::Create2D(PF_RGBA8, 29, 17);
 		information.MipMapCount = 3;
@@ -2389,7 +2389,7 @@ void GpuBackendTestSuite::TestAsyncUploads()
 		if(bindless)
 			information.Usage |= TextureUsageFlag::Bindless;
 
-		const TShared<render::Texture> texture = device->CreateTexture(information, flags);
+		const TShared<render::Texture> texture = device->CreateTexture(information);
 
 		B3D_TEST_ASSERT(buffer && staged && texture)
 		if(!buffer || !staged || !texture)
@@ -2399,11 +2399,10 @@ void GpuBackendTestSuite::TestAsyncUploads()
 
 		staged->Initialize();
 
-		B3D_TEST_ASSERT(staged->GetGpuResource()->HasPendingInitialUpload())
-		B3D_TEST_ASSERT(staged->GetBindlessIndex() == kGpuBindlessInvalidIndex)
-		B3D_TEST_ASSERT(buffer->GetGpuResource()->HasPendingInitialUpload())
-		B3D_TEST_ASSERT(texture->GetGpuResource()->HasPendingInitialUpload())
-		B3D_TEST_ASSERT(texture->GetBindlessIndex() == kGpuBindlessInvalidIndex)
+		const u32 bufferIndex = staged->GetBindlessIndex();
+		const u32 textureIndex = texture->GetBindlessIndex();
+		B3D_TEST_ASSERT(!bindless || bufferIndex != kGpuBindlessInvalidIndex)
+		B3D_TEST_ASSERT(!bindless || textureIndex != kGpuBindlessInvalidIndex)
 
 		const u32 faceSize = PixelUtility::GetMipLevelRangeMemorySize(29, 17, 1, PF_RGBA8, 0, 4);
 		GpuAsyncUploadBatch batch;
@@ -2418,7 +2417,7 @@ void GpuBackendTestSuite::TestAsyncUploads()
 		batch.AddTextureUpload(texture, 1, 0, 4, PF_RGBA8, GpuUploadSource(TShared<const void>(bytes, bytes->Data() + 250), faceSize));
 
 		// Leave mip zero undefined. Its layout cannot be used to transition the uploaded levels.
-		const TShared<render::Texture> partial = device->CreateTexture(information, flags);
+		const TShared<render::Texture> partial = device->CreateTexture(information);
 		const u32 tailSize = PixelUtility::GetMipLevelRangeMemorySize(29, 17, 1, PF_RGBA8, 2, 2);
 
 		batch.AddTextureUpload(partial, 1, 2, 2, PF_RGBA8, GpuUploadSource(path, 512, tailSize));
@@ -2427,12 +2426,12 @@ void GpuBackendTestSuite::TestAsyncUploads()
 		volumeInformation.Type = TEX_TYPE_3D;
 		volumeInformation.Depth = 4;
 
-		const TShared<render::Texture> volume = device->CreateTexture(volumeInformation, flags);
+		const TShared<render::Texture> volume = device->CreateTexture(volumeInformation);
 
 		batch.AddTextureUpload(volume, 0, 0, 1, PF_RG8, GpuUploadSource(path, 256, 8 * 8 * 4 * 2));
 
 		// Reject overlaps even when the later write starts before the first. The uploader owns the last reference.
-		TShared<render::GpuBuffer> overlapping = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(4, 1024), flags);
+		TShared<render::GpuBuffer> overlapping = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(4, 1024));
 		const std::weak_ptr<render::GpuBuffer> discarded = overlapping;
 
 		GpuAsyncUploadBatch overlap;
@@ -2451,32 +2450,31 @@ void GpuBackendTestSuite::TestAsyncUploads()
 			TextureCreateInformation compressedInformation = TextureCreateInformation::Create2D(PF_BC1, 16, 16);
 			compressedInformation.MipMapCount = 4;
 
-			compressed = device->CreateTexture(compressedInformation, flags);
+			compressed = device->CreateTexture(compressedInformation);
 			const u32 size = PixelUtility::GetMipLevelRangeMemorySize(16, 16, 1, PF_BC1, 0, 5);
 
 			batch.AddTextureUpload(compressed, 0, 0, 5, PF_BC1, GpuUploadSource(path, 1024, size));
 
 			// Compression requires a separate operation. An upload cannot compress pixels in staging memory.
 			GpuAsyncUploadBatch invalid;
-			invalid.AddTextureUpload(device->CreateTexture(compressedInformation, flags), 0, 0, 1, PF_RGBA8, GpuUploadSource(path, 0, 16 * 16 * 4));
+			invalid.AddTextureUpload(device->CreateTexture(compressedInformation), 0, 0, 1, PF_RGBA8, GpuUploadSource(path, 0, 16 * 16 * 4));
 
 			uploader.QueueBatch(std::move(invalid), GpuUploadPriority::Normal, [&compressionRejected](Result result) { compressionRejected = !result.IsSuccessful(); });
 		}
 
 		bool completed = false;
-		uploader.QueueBatch(std::move(batch), GpuUploadPriority::Normal, [this, &completed, buffer, staged, texture, bindless](Result result)
+		uploader.QueueBatch(std::move(batch), GpuUploadPriority::Normal, [this, &completed, buffer, staged, texture, bufferIndex, textureIndex](Result result)
 		{
 			ASSERT_IF_NOT_RENDER_THREAD;
 
 			B3D_TEST_ASSERT(result.IsSuccessful())
 			B3D_TEST_ASSERT(!buffer->IsRelocationLocked())
+			B3D_TEST_ASSERT(!staged->GetGpuResource()->IsUsed())
+			B3D_TEST_ASSERT(!texture->GetGpuResource()->IsUsed())
 			B3D_TEST_ASSERT(!staged->IsRelocationLocked())
 			B3D_TEST_ASSERT(!texture->IsRelocationLocked())
-			B3D_TEST_ASSERT(!buffer->GetGpuResource()->HasPendingInitialUpload())
-			B3D_TEST_ASSERT(!staged->GetGpuResource()->HasPendingInitialUpload())
-			B3D_TEST_ASSERT(!bindless || staged->GetBindlessIndex() != kGpuBindlessInvalidIndex)
-			B3D_TEST_ASSERT(!texture->GetGpuResource()->HasPendingInitialUpload())
-			B3D_TEST_ASSERT(!bindless || texture->GetBindlessIndex() != kGpuBindlessInvalidIndex)
+			B3D_TEST_ASSERT(staged->GetBindlessIndex() == bufferIndex)
+			B3D_TEST_ASSERT(texture->GetBindlessIndex() == textureIndex)
 
 			completed = true;
 		});
@@ -2485,13 +2483,7 @@ void GpuBackendTestSuite::TestAsyncUploads()
 		B3D_TEST_ASSERT(staged->IsRelocationLocked())
 		B3D_TEST_ASSERT(texture->IsRelocationLocked())
 
-		bool duplicateRejected = false;
-		GpuAsyncUploadBatch duplicate;
-		duplicate.AddBufferUpload(buffer, 0, GpuUploadSource(path, 0, 4096));
-
-		uploader.QueueBatch(std::move(duplicate), GpuUploadPriority::High, [&duplicateRejected](Result result) { duplicateRejected = !result.IsSuccessful(); });
-
-		const TShared<render::GpuBuffer> failed = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(4, 1024), flags);
+		const TShared<render::GpuBuffer> failed = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(4, 1024));
 
 		GpuAsyncUploadBatch truncated;
 		truncated.AddBufferUpload(failed, 0, GpuUploadSource(path, bytes->Size() - 16, 4096));
@@ -2500,7 +2492,7 @@ void GpuBackendTestSuite::TestAsyncUploads()
 		uploader.QueueBatch(std::move(truncated), GpuUploadPriority::High, [&shortReadRejected](Result result) { shortReadRejected = !result.IsSuccessful(); });
 
 		// Truncating this offset to 32 bits would turn a read past EOF into a successful read.
-		const TShared<render::GpuBuffer> pastEnd = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(4, 1024), flags);
+		const TShared<render::GpuBuffer> pastEnd = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(4, 1024));
 
 		GpuAsyncUploadBatch largeOffset;
 		largeOffset.AddBufferUpload(pastEnd, 0, GpuUploadSource(path, (1ull << 32) + 123, 4096));
@@ -2510,12 +2502,11 @@ void GpuBackendTestSuite::TestAsyncUploads()
 
 		uploader.WaitForAllBatches();
 
-		B3D_TEST_ASSERT(completed && duplicateRejected && shortReadRejected && pastEndRejected)
+		B3D_TEST_ASSERT(completed && shortReadRejected && pastEndRejected)
 		B3D_TEST_ASSERT(overlapRejected && discarded.expired())
 		B3D_TEST_ASSERT(!compressed || compressionRejected)
 		B3D_TEST_ASSERT(!failed->IsRelocationLocked())
 		B3D_TEST_ASSERT(!pastEnd->IsRelocationLocked())
-		B3D_TEST_ASSERT(failed->GetGpuResource()->HasPendingInitialUpload())
 		B3D_TEST_ASSERT(!texture->GetGpuResource()->HasQueuedTransfers())
 
 		u8 readback[4096];
@@ -2524,6 +2515,22 @@ void GpuBackendTestSuite::TestAsyncUploads()
 			render::GpuBufferUtility::Read(destination, 0, sizeof(readback), readback);
 			B3D_TEST_ASSERT(memcmp(readback, bytes->Data() + 123, sizeof(readback)) == 0)
 		}
+
+		// Fill a finer mip and replace just the middle of a buffer. Retry the failed destination in the same batch.
+		GpuAsyncUploadBatch update;
+		update.AddTextureUpload(partial, 1, 0, 1, PF_RGBA8, GpuUploadSource(path, 256, 29 * 17 * 4));
+		update.AddBufferUpload(staged, 1024, GpuUploadSource(path, 256, 512));
+		update.AddBufferUpload(failed, 0, GpuUploadSource(path, 123, 4096));
+
+		bool updated = false;
+		uploader.QueueBatch(std::move(update), GpuUploadPriority::Normal, [&updated](Result result) { updated = result.IsSuccessful(); });
+		uploader.WaitForAllBatches();
+		B3D_TEST_ASSERT(updated)
+
+		render::GpuBufferUtility::Read(staged, 0, sizeof(readback), readback);
+		B3D_TEST_ASSERT(memcmp(readback, bytes->Data() + 123, 1024) == 0)
+		B3D_TEST_ASSERT(memcmp(readback + 1024, bytes->Data() + 256, 512) == 0)
+		B3D_TEST_ASSERT(memcmp(readback + 1536, bytes->Data() + 123 + 1536, sizeof(readback) - 1536) == 0)
 
 		// Null copies buffers, but discards every texture copy.
 		if(StringView(GpuBackend::Instance().GetBackendName()) == "bsfNullGpuBackend")
@@ -2547,6 +2554,10 @@ void GpuBackendTestSuite::TestAsyncUploads()
 				offset += pixels->GetSize();
 			}
 		}
+
+		const TShared<PixelData> highResolution = PixelData::Create(29, 17, 1, PF_RGBA8);
+		render::TextureUtility::Read(partial, *highResolution, 0, 1);
+		B3D_TEST_ASSERT(memcmp(highResolution->GetData(), bytes->Data() + 256, highResolution->GetSize()) == 0)
 
 		const TShared<PixelData> lowResolution = PixelData::Create(29 >> 2, 17 >> 2, 1, PF_RGBA8);
 		render::TextureUtility::Read(partial, *lowResolution, 2, 1);
@@ -2580,17 +2591,18 @@ void GpuBackendTestSuite::TestAsyncUploadPriority()
 	class ControlledLoader final : public IGpuLoader
 	{
 	public:
-		void LoadBuffer(const GpuUploadSource& source, IGpuBufferResource&, u32, void*, Function<void(Result)> onComplete) override
+		void LoadBuffer(const GpuUploadSource& source, IGpuBufferResource&, u32, void* mappedMemory, Function<void(Result)> fnDoOnComplete) override
 		{
 			Order.Add(source.FileOffset);
+			UsedMapping = mappedMemory != nullptr;
 
 			if(source.FileOffset == 1)
 			{
-				CompleteFirst = std::move(onComplete);
+				FnCompleteFirst = std::move(fnDoOnComplete);
 				Started.Signal();
 			}
 			else
-				onComplete(Result::Success());
+				fnDoOnComplete(Result::Success());
 		}
 
 		void LoadTexture(const GpuUploadSource&, PixelFormat, IGpuImageResource&, const GpuTextureSubresourceRange&, TArrayView<const GpuImageCopyInformation>, Function<void(Result)>) override
@@ -2599,8 +2611,9 @@ void GpuBackendTestSuite::TestAsyncUploadPriority()
 		}
 
 		SignalEvent Started;
-		Function<void(Result)> CompleteFirst;
-		TInlineArray<u64, 3> Order;
+		Function<void(Result)> FnCompleteFirst;
+		bool UsedMapping = false;
+		TInlineArray<u64, 4> Order;
 	};
 
 	const TShared<GpuDevice> device = backend.GetDevice(0);
@@ -2617,7 +2630,7 @@ void GpuBackendTestSuite::TestAsyncUploadPriority()
 		u32 completed = 0;
 		const auto fnQueue = [&device, &uploader, &completed](u32 number, GpuUploadPriority priority)
 		{
-			const TShared<render::GpuBuffer> buffer = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(4, 16), GpuObjectCreateFlag::AsyncInitialUpload);
+			const TShared<render::GpuBuffer> buffer = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(4, 16));
 			GpuAsyncUploadBatch batch;
 
 			batch.AddBufferUpload(buffer, 0, GpuUploadSource(Path("test"), number, 64));
@@ -2631,8 +2644,29 @@ void GpuBackendTestSuite::TestAsyncUploadPriority()
 		fnQueue(2, GpuUploadPriority::Normal);
 		fnQueue(3, GpuUploadPriority::High);
 
-		control.CompleteFirst(Result::Success());
+		control.FnCompleteFirst(Result::Success());
 		uploader.WaitForAllBatches();
+
+		B3D_TEST_ASSERT(completed == 3)
+		B3D_TEST_ASSERT(control.Order.Size() == 3 && control.Order[0] == 1 && control.Order[1] == 3 && control.Order[2] == 2)
+
+		// Simulate a relocation copy that has left the transfer queue but hasn't finished writing a mapped buffer.
+		const TShared<render::GpuBuffer> destination = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(4, 16));
+		if(destination->GetMappedMemory())
+		{
+			IGpuResource& resource = *destination->GetGpuResource();
+			const GpuQueueId graphics(GQT_GRAPHICS, 0);
+			resource.NotifyBound();
+			resource.NotifyUsed(graphics, GpuAccessFlag::Write);
+
+			GpuAsyncUploadBatch batch;
+			batch.AddBufferUpload(destination, 0, GpuUploadSource(Path("test"), 4, 64));
+			uploader.QueueBatch(std::move(batch), GpuUploadPriority::Normal, [this](Result result) { B3D_TEST_ASSERT(result.IsSuccessful()) });
+
+			uploader.WaitForAllBatches();
+			B3D_TEST_ASSERT(!control.UsedMapping)
+			resource.NotifyDone(graphics, GpuAccessFlag::Write);
+		}
 
 		// Destruction must report every batch, including any still waiting for the byte budget.
 		u32 callbacks = 0;
@@ -2644,7 +2678,7 @@ void GpuBackendTestSuite::TestAsyncUploadPriority()
 
 			for(u32 batchIndex = 0; batchIndex < 4; ++batchIndex)
 			{
-				const TShared<render::GpuBuffer> buffer = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(4, 16), GpuObjectCreateFlag::AsyncInitialUpload);
+				const TShared<render::GpuBuffer> buffer = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(4, 16));
 				GpuAsyncUploadBatch batch;
 
 				batch.AddBufferUpload(buffer, 0, GpuUploadSource(TShared<const void>(bytes, bytes->Data()), 64));
@@ -2656,9 +2690,6 @@ void GpuBackendTestSuite::TestAsyncUploadPriority()
 		B3D_TEST_ASSERT(callbacks == 4)
 
 		gGpuAsyncUploadInFlightMb.Set(previousLimit);
-
-		B3D_TEST_ASSERT(completed == 3)
-		B3D_TEST_ASSERT(control.Order.Size() == 3 && control.Order[0] == 1 && control.Order[1] == 3 && control.Order[2] == 2)
 	}, "GpuBackendTestSuite::TestAsyncUploadPriority", true);
 }
 
@@ -3000,10 +3031,11 @@ void GpuBackendTestSuite::TestResourceUseTracking()
 		{
 			GpuResourceTracker submissionTracker;
 			submissionTracker.TrackBufferUsage(&submittedBuffer, access);
+			submissionTracker.NotifyUsed(queue);
 			const GpuQueueFenceValues waits = submissionTracker.NotifySubmitted(queue, fenceValue).QueueWaits;
 			B3D_TEST_ASSERT(waits[queue.Id] == 0)
 
-			submissionTracker.NotifyUnbound();
+			submissionTracker.NotifyDone(queue);
 			return waits[otherQueue.Id];
 		};
 
@@ -3012,14 +3044,15 @@ void GpuBackendTestSuite::TestResourceUseTracking()
 		{
 			GpuResourceTracker submissionTracker;
 			submissionTracker.TrackImageUsage(&submittedImage, range, access);
+			submissionTracker.NotifyUsed(queue);
 			const GpuQueueFenceValues waits = submissionTracker.NotifySubmitted(queue, fenceValue).QueueWaits;
 			B3D_TEST_ASSERT(waits[queue.Id] == 0)
 
-			submissionTracker.NotifyUnbound();
+			submissionTracker.NotifyDone(queue);
 			return waits[otherQueue.Id];
 		};
 
-		// A read follows other queues' writes, a write their reads too, and reads never wait for each other
+		// Retire each submission before the next one. Other queues still need the writer's fence for memory visibility.
 		B3D_TEST_ASSERT(fnSubmitBuffer(compute, 3, GpuAccessFlag::Write, graphics) == 0)
 		B3D_TEST_ASSERT(fnSubmitBuffer(graphics, 5, GpuAccessFlag::Read, compute) == 3)
 		B3D_TEST_ASSERT(fnSubmitBuffer(compute, 4, GpuAccessFlag::Read, graphics) == 0)

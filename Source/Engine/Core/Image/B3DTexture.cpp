@@ -210,30 +210,14 @@ TShared<PixelData> TextureProperties::AllocBuffer(u32 face, u32 mipLevel) const
 	return dst;
 }
 
-Texture::Texture(const TextureCreateInformation& createInformation, const TShared<PixelData>& pixelData)
-	: Resource(true, createInformation.Name), mProperties(createInformation), mInitData(pixelData)
-{
-	if(mInitData != nullptr)
-		mInitData->LockInternal();
-}
-
 Texture::Texture(const TextureCreateInformation& createInformation)
-	: Texture(createInformation, createInformation.InitialData)
-{
-}
+	: Resource(true, createInformation.Name), mProperties(createInformation)
+{ }
 
 void Texture::Initialize()
 {
-	mNeedsInitialUpload = mNeedsInitialUpload && gGpuAsyncUploads && GetApplication().GetPrimaryGpuDevice() != nullptr && mProperties.SampleCount <= 1 && !mProperties.Usage.IsSet(TextureUsageFlag::Virtual) && GpuBackendUtility::IsSampleableOnly(mProperties.Usage);
-
-	// Allocate CPU buffers if needed
-	if(mProperties.Usage.IsSetAny(TextureUsageFlag::CPUCached))
-	{
-		CreateCpuBuffers();
-
-		if(mInitData != nullptr)
-			UpdateCpuBuffers(0, *mInitData);
-	}
+	if(mProperties.Usage.IsSet(TextureUsageFlag::CPUCached))
+		mCPUSubresourceData.resize(mProperties.GetFaceCount() * (mProperties.MipMapCount + 1));
 
 	Resource::Initialize();
 }
@@ -244,15 +228,8 @@ TShared<render::RenderProxy> Texture::CreateRenderProxy() const
 	if(!gpuDevice)
 		return nullptr;
 
-	TextureCreateInformation createInformation = mProperties;
-	createInformation.InitialData = mInitData;
-	mInitData = nullptr;
-
-	GpuObjectCreateFlags flags = GpuObjectCreateFlag::DeferredInitialize | GpuObjectCreateFlag::RenderThreadDestroy;
-	if(mNeedsInitialUpload)
-		flags |= GpuObjectCreateFlag::AsyncInitialUpload;
-
-	return gpuDevice->CreateTexture(createInformation, flags);
+	const GpuObjectCreateFlags flags = GpuObjectCreateFlag::DeferredInitialize | GpuObjectCreateFlag::RenderThreadDestroy;
+	return gpuDevice->CreateTexture(mProperties, flags);
 }
 
 TAsyncOp<void> Texture::WriteData(const TShared<PixelData>& data, u32 face, u32 mipLevel, bool discardEntireBuffer)
@@ -260,19 +237,24 @@ TAsyncOp<void> Texture::WriteData(const TShared<PixelData>& data, u32 face, u32 
 	u32 subresourceIdx = mProperties.MapToSubresourceIndex(face, mipLevel);
 	UpdateCpuBuffers(subresourceIdx, *data);
 
+	TAsyncOp<void> asyncOp;
+	const TShared<render::Texture>& renderProxy = B3DGetRenderProxy(this);
+	if(!renderProxy)
+	{
+		asyncOp.CompleteOperation();
+		return asyncOp;
+	}
+
 	data->LockInternal();
 
-	auto fnWriteData = [](const TShared<render::Texture>& texture, u32 _face, u32 _mipLevel, const TShared<PixelData>& _pixData,
-		bool _discardEntireBuffer, TAsyncOp<void>& asyncOp)
+	GetRenderThread().PostCommand([renderProxy, face, mipLevel, data, discardEntireBuffer, asyncOp]() mutable
 	{
-		render::TextureWriteFlags flags = _discardEntireBuffer ? render::TextureWriteFlag::Discard : render::TextureWriteFlag::Normal;
-		render::TextureUtility::Write(texture, *_pixData, _mipLevel, _face, flags);
-		_pixData->UnlockInternal();
-		asyncOp.CompleteOperation();
-	};
+		const render::TextureWriteFlags flags = discardEntireBuffer ? render::TextureWriteFlag::Discard : render::TextureWriteFlag::Normal;
+		render::TextureUtility::Write(renderProxy, *data, mipLevel, face, flags);
 
-	TAsyncOp<void> asyncOp;
-	GetRenderThread().PostCommand([fnWriteData = std::move(fnWriteData), renderProxy = B3DGetRenderProxy(this), face, mipLevel, data, discardEntireBuffer, asyncOp]() mutable { fnWriteData(renderProxy, face, mipLevel, data, discardEntireBuffer, asyncOp); }, "Texture::WriteData", false, GetName());
+		data->UnlockInternal();
+		asyncOp.CompleteOperation();
+	}, "Texture::WriteData", false, GetName());
 
 	return asyncOp;
 }
@@ -340,6 +322,9 @@ void Texture::UpdateCpuBuffers(u32 subresourceIdx, const PixelData& pixelData)
 		return;
 	}
 
+	if(!mCPUSubresourceData[subresourceIdx])
+		mCPUSubresourceData[subresourceIdx] = mProperties.AllocBuffer(face, mipLevel);
+
 	if(!B3D_ENSURE_LOG(mCPUSubresourceData[subresourceIdx]->GetSize() == pixelData.GetSize(), "Buffer sizes don't match."))
 		return;
 
@@ -374,6 +359,12 @@ void Texture::ReadCachedData(PixelData& dest, u32 face, u32 mipLevel)
 		return;
 	}
 
+	if(!mCPUSubresourceData[subresourceIdx])
+	{
+		memset(dest.GetData(), 0, dest.GetSize());
+		return;
+	}
+
 	if(!B3D_ENSURE_LOG(mCPUSubresourceData[subresourceIdx]->GetSize() == dest.GetSize(), "Buffer sizes don't match."))
 		return;
 
@@ -381,40 +372,6 @@ void Texture::ReadCachedData(PixelData& dest, u32 face, u32 mipLevel)
 	u8* destinationPointer = dest.GetData();
 
 	memcpy(destinationPointer, sourcePointer, dest.GetSize());
-}
-
-void Texture::CreateCpuBuffers()
-{
-	u32 numFaces = mProperties.GetFaceCount();
-	u32 numMips = mProperties.MipMapCount + 1;
-
-	u32 numSubresources = numFaces * numMips;
-	mCPUSubresourceData.resize(numSubresources);
-
-	for(u32 faceIndex = 0; faceIndex < numFaces; faceIndex++)
-	{
-		u32 curWidth = mProperties.Width;
-		u32 curHeight = mProperties.Height;
-		u32 curDepth = mProperties.Depth;
-
-		for(u32 mipIndex = 0; mipIndex < numMips; mipIndex++)
-		{
-			u32 subresourceIdx = mProperties.MapToSubresourceIndex(faceIndex, mipIndex);
-
-			mCPUSubresourceData[subresourceIdx] = B3DMakeShared<PixelData>(curWidth, curHeight, curDepth, mProperties.Format);
-			if(!mNeedsInitialUpload)
-				mCPUSubresourceData[subresourceIdx]->AllocateInternalBuffer();
-
-			if(curWidth > 1)
-				curWidth = curWidth / 2;
-
-			if(curHeight > 1)
-				curHeight = curHeight / 2;
-
-			if(curDepth > 1)
-				curDepth = curDepth / 2;
-		}
-	}
 }
 
 Vector<TShared<StreamingData>> Texture::CreateStreamingData(const Vector<StreamingDataPackageEntry>& previousStreamingData)
@@ -675,11 +632,17 @@ HTexture Texture::Create(const TextureCreateInformation& createInformation)
 
 TShared<Texture> Texture::CreateShared(const TextureCreateInformation& createInformation)
 {
+	if(!B3D_ENSURE_LOG(!createInformation.InitialData || !createInformation.Usage.IsSet(TextureUsageFlag::Virtual), "Virtual textures must have memory committed before writing data."))
+		return nullptr;
+
 	Texture* const texture = new(B3DAllocate<Texture>()) Texture(createInformation);
 	TShared<Texture> shared = B3DMakeSharedFromExisting<Texture>(texture);
 
 	shared->SetShared(shared);
 	shared->Initialize();
+
+	if(createInformation.InitialData)
+		shared->WriteData(createInformation.InitialData, 0, 0, false);
 
 	return shared;
 }
@@ -725,9 +688,6 @@ Texture::Texture(const TextureCreateInformation& createInformation, const GpuAll
 void Texture::SetAllocation(const GpuAllocation& allocation, GpuObjectCreateFlags flags)
 {
 	if(!B3D_ENSURE_LOG(!IsRelocationLocked(), "Cannot move texture '{0}' while a relocation lock is held.", mName))
-		return;
-
-	if(GetGpuResource() != nullptr && !GetGpuResource()->ValidateInitialUpload())
 		return;
 
 	if(!B3D_ENSURE_LOG(!mProperties.Usage.IsSet(TextureUsageFlag::Bindless), "Cannot move bindless texture '{0}' to an allocation. Bindless textures keep their contents when they move.", mName))
@@ -884,25 +844,7 @@ void Texture::SetCurrentAllocation(const GpuAllocation& allocation)
 
 bool Texture::StartsAtRest() const
 {
-	if(mAsyncInitialUpload && GetDevice().GetCapabilities().RequiresTransitionAfterUpload)
-		return false;
-
 	return !mIsAliased && mFrameGraphResourceIndex == ~0u;
-}
-
-void Texture::CompleteInitialUpload()
-{
-	B3D_ASSERT(mAsyncInitialUpload);
-
-	mAsyncInitialUpload = false;
-	GetGpuResource()->NotifyInitialUploadCompleted();
-	RegisterBindlessSlots();
-}
-
-void Texture::RegisterBindlessSlots()
-{
-	if(mProperties.Usage.IsSet(TextureUsageFlag::Bindless) && B3D_ENSURE(GetGpuResource() != nullptr))
-		mBindlessSlots.Register(GetDevice(), *GetGpuResource(), GpuBindlessResourceView(*this, TextureSurface::kComplete));
 }
 
 void Texture::Initialize()
@@ -927,10 +869,8 @@ void Texture::Initialize()
 
 	NotifyDescriptorsChanged(GpuDescriptorChangeFlag::NativeResource);
 
-	if(mAsyncInitialUpload && GetGpuResource() != nullptr)
-		GetGpuResource()->NotifyInitialUploadPending();
-	else
-		RegisterBindlessSlots();
+	if(mProperties.Usage.IsSet(TextureUsageFlag::Bindless) && B3D_ENSURE(GetGpuResource() != nullptr))
+		mBindlessSlots.Register(GetDevice(), *GetGpuResource(), GpuBindlessResourceView(*this, TextureSurface::kComplete));
 
 	if(mInitData != nullptr)
 	{
@@ -1118,9 +1058,6 @@ void TextureUtility::GetBufferCopyPitchInBytes(const ImageSubresourcePitch& pitc
 
 void TextureUtility::Write(const TShared<Texture>& texture, const PixelData& source, u32 mipLevel, u32 arrayLayer, TextureWriteFlags flags, const TShared<GpuCommandBuffer>& commandBuffer)
 {
-	if(texture != nullptr && texture->GetGpuResource() != nullptr && !texture->GetGpuResource()->ValidateInitialUpload())
-		return;
-
 	ASSERT_IF_NOT_RENDER_THREAD
 	B3D_ASSERT(texture != nullptr);
 
@@ -1233,9 +1170,6 @@ void TextureUtility::Write(const TShared<Texture>& texture, const PixelData& sou
 
 void TextureUtility::Read(const TShared<Texture>& texture, PixelData& destination, u32 mipLevel, u32 arrayLayer)
 {
-	if(texture != nullptr && texture->GetGpuResource() != nullptr && !texture->GetGpuResource()->ValidateInitialUpload())
-		return;
-
 	B3D_ASSERT(texture != nullptr);
 
 	const TextureProperties& textureProperties = texture->GetProperties();
@@ -1311,12 +1245,6 @@ TAsyncOp<TShared<PixelData>> TextureUtility::ReadAsync(const TShared<Texture>& t
 
 	TAsyncOp<TShared<PixelData>> op;
 
-	if(texture->GetGpuResource() != nullptr && !texture->GetGpuResource()->ValidateInitialUpload())
-	{
-		op.CompleteOperation(nullptr);
-		return op;
-	}
-
 	const TShared<PixelData> pixelData = CreateStagingPixelData(texture, mipLevel, arrayLayer);
 
 	// TODO - Staging buffer might not be necessary if he texture is directly mappable
@@ -1339,12 +1267,6 @@ TAsyncOp<TShared<PixelData>> TextureUtility::ReadAsync(FrameGraph& graph, const 
 		return {};
 
 	TAsyncOp<TShared<PixelData>> op;
-
-	if(texture->GetGpuResource() != nullptr && !texture->GetGpuResource()->ValidateInitialUpload())
-	{
-		op.CompleteOperation(nullptr);
-		return op;
-	}
 
 	const TShared<PixelData> pixelData = CreateStagingPixelData(texture, mipLevel, arrayLayer);
 

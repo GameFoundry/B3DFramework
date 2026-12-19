@@ -480,12 +480,6 @@ namespace b3d
 		/** Returns queues on which the resource currently has in-flight accesses matching @p useFlags. */
 		GpuQueueMask GetUseInfo(GpuAccessFlags useFlags) const;
 
-		/** True while the resource is reserved for its first upload, including after a failed batch. Thread safe. */
-		bool HasPendingInitialUpload() const { return mInitialUpload.load() != InitialUpload::Ready; }
-
-		/** Returns true if the resource can be accessed. Logs an error if its initial upload is pending. */
-		bool ValidateInitialUpload() const { return B3D_ENSURE_LOG(!HasPendingInitialUpload(), "Cannot access a GPU resource before its initial upload completes."); }
-
 		/** Returns true while transfers to the resource are queued on GpuTransferQueue, see NotifyTransfersQueued(). Thread safe. */
 		bool HasQueuedTransfers() const { return mQueuedTransfersCount.load(std::memory_order_acquire) > 0; }
 
@@ -580,36 +574,10 @@ namespace b3d
 		u8 mWriteUses[kMaximumGpuQueueCount] = {};
 
 	private:
-		friend class GpuAsyncUploader;
-		friend class render::GpuBuffer;
-		friend class render::Texture;
-
-		enum class InitialUpload : u8
-		{
-			Ready, /**< May be used by any queue. */
-			Pending, /**< Waiting for a batch. */
-			Claimed /**< Reserved by a batch. Only success makes the resource usable. */
-		};
-
-		/** Reserves a newly created resource for a single upload batch. */
-		void NotifyInitialUploadPending() { mInitialUpload.store(InitialUpload::Pending); }
-
-		/** Claims the resource for its only batch. A failed upload cannot be retried on the same resource. */
-		bool TryClaimInitialUpload()
-		{
-			InitialUpload expected = InitialUpload::Pending;
-			return mInitialUpload.compare_exchange_strong(expected, InitialUpload::Claimed);
-		}
-
-		/** Marks the contents ready for use on all queues. */
-		void NotifyInitialUploadCompleted() { mInitialUpload.store(InitialUpload::Ready); }
-
 		/** Deletes the resource. Caller must ensure resource is not being used on the GPU or bound to a command buffer. */
 		void DestroyImmediately();
 
 		bool mDestroyRequested = false;
-
-		std::atomic<InitialUpload> mInitialUpload{InitialUpload::Ready};
 
 		/** Number of NotifyTransfersQueued() calls not matched by a NotifyTransfersDequeued() yet. See HasQueuedTransfers(). */
 		std::atomic<u32> mQueuedTransfersCount = 0;

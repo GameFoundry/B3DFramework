@@ -130,12 +130,11 @@ namespace b3d
 		{
 			if(operationType.IsSet(RTTIOperationType::WriteBit) && !operationType.IsSet(RTTIOperationType::PreExistingObjectBit))
 			{
-				object.mCPUData = mMeshData;
-				object.mMorphShapeDeltas = mMorphShapeDeltas;
 				object.mProperties.Bounds = mBounds;
-				object.mNeedsInitialUpload = mMeshData == nullptr;
-
 				object.Initialize();
+
+				if(mMeshData || mMorphShapeDeltas)
+					object.WriteData(mMeshData, object.mFlags.IsSet(MeshFlag::Dynamic), mMorphShapeDeltas);
 			}
 		}
 

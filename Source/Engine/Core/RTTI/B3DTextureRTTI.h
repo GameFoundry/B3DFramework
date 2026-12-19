@@ -176,10 +176,6 @@ namespace b3d
 				if(texProps.Name.empty())
 					texProps.Name = object.GetName();
 
-				object.mNeedsInitialUpload = mPixelData.empty();
-
-				// A bit clumsy initializing with already set values, but I feel its better than complicating things and storing the values
-				// in mRTTIData.
 				object.Initialize();
 
 				for(size_t i = 0; i < mPixelData.size(); i++)

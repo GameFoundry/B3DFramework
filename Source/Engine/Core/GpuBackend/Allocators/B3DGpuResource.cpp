@@ -1,9 +1,7 @@
 //************************************* B3D Framework - Copyright 2026 Marko Pintera *************************************//
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "GpuBackend/Allocators/B3DGpuResource.h"
-#include "CoreObject/B3DRenderThread.h"
 #include "GpuBackend/B3DGpuResourceManager.h"
-#include "GpuBackend/B3DGpuTransferQueue.h"
 #include "GpuBackend/B3DGpuBackendUtility.h"
 #include "GpuBackend/B3DGpuVirtualMemory.h"
 

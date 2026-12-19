@@ -46,6 +46,9 @@ namespace b3d
 		 */
 		void TestVirtualTextureContents();
 
+		/** Uploads to a subset of a virtual resource immediately after queuing its page mappings. */
+		void TestVirtualUploads();
+
 		/**
 		 * Verifies that sampling a virtual 2D or 3D texture never goes below its resident mip level: through a parameter set right after the level
 		 * changes, through a bindless slot once the frame ends, at explicit levels of detail, and through a view whose first mip level is

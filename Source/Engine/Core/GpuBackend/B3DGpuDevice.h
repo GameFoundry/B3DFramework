@@ -150,7 +150,7 @@ namespace b3d
 			return *mTransferQueue;
 		}
 
-		/** Uploads to resources created with GpuObjectCreateFlag::AsyncInitialUpload. Render thread only, while the device is running. */
+		/** Uploads to idle buffer ranges and texture mip levels. Render thread only, while the device is running. */
 		GpuAsyncUploader& GetAsyncUploader() const
 		{
 			B3D_ASSERT(mAsyncUploader != nullptr);

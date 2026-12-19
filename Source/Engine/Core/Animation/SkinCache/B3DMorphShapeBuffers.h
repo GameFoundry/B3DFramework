@@ -42,8 +42,8 @@ namespace b3d::render
 		 */
 		static TShared<MorphShapeBuffers> Create(GpuDevice& device, const MorphShapeDeltas& deltas);
 
-		/** Creates uninitialized buffers. Returns null for zero shapes or on allocation failure. If @p deltaCount is zero, omit the placeholder delta buffer from the upload batch. */
-		static TShared<MorphShapeBuffers> Create(GpuDevice& device, u32 vertexCount, u32 deltaCount, u32 shapeCount, GpuObjectCreateFlags flags);
+		/** Creates uninitialized buffers. Returns null for zero shapes or on allocation failure. */
+		static TShared<MorphShapeBuffers> Create(GpuDevice& device, u32 vertexCount, u32 deltaCount, u32 shapeCount);
 
 	private:
 		MorphShapeBuffers(const TShared<GpuBuffer>& vertexRanges, const TShared<GpuBuffer>& deltas, u32 vertexCount, u32 deltaCount, u32 shapeCount);

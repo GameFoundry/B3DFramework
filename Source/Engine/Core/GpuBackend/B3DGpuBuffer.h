@@ -937,8 +937,6 @@ namespace b3d::render
 #endif
 
 	private:
-		friend class b3d::GpuAsyncUploader;
-
 		/**
 		 * Moves the buffer to the memory of @p target, an initialized buffer of the same description created at a fixed allocation, holding
 		 * a copy of this buffer's contents. Exchanges the native buffers, so @p target holds the old one, moves the allocation ownership,
@@ -946,12 +944,6 @@ namespace b3d::render
 		 * GpuMemoryDefragmenter.
 		 */
 		void Relocate(GpuBuffer& target);
-
-		/** Publishes the resource for binding once the GPU has finished the entire batch. */
-		void CompleteInitialUpload();
-
-		/** Assigns the requested slots when the resource first becomes usable. */
-		void RegisterBindlessSlots();
 
 		std::atomic<u32> mRelocationLockCount{0};
 	};

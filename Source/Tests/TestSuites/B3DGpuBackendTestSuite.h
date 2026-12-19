@@ -61,7 +61,11 @@ namespace b3d
 		 * staging memory isn't reused before the copies from it are done.
 		 */
 		void TestTransferQueue();
+
+		/** Verifies mixed batches, partial updates, failed reads and retries without rendering a frame. */
 		void TestAsyncUploads();
+
+		/** Verifies that high-priority uploads get the next available space in the upload budget. */
 		void TestAsyncUploadPriority();
 
 		/**

@@ -524,7 +524,6 @@ namespace b3d
 		 */
 		static constexpr u32 kStreamingDataMipTailByteCountThreshold = kGpuPageSize;
 
-		Texture(const TextureCreateInformation& createInformation, const TShared<PixelData>& pixelData);
 		Texture(const TextureCreateInformation& createInformation);
 
 		void Initialize() override;
@@ -533,21 +532,12 @@ namespace b3d
 		/** Calculates the size of the texture, in bytes. */
 		u32 CalculateSize() const;
 
-		/**
-		 * Creates buffers used for caching of CPU texture data.
-		 *
-		 * @note	Make sure to initialize all texture properties before calling this.
-		 */
-		void CreateCpuBuffers();
-
 		/**	Updates the cached CPU buffers with new data. */
 		void UpdateCpuBuffers(u32 subresourceIdx, const PixelData& data);
 
 	protected:
 		Vector<TShared<PixelData>> mCPUSubresourceData;
 		TextureProperties mProperties;
-		bool mNeedsInitialUpload = false; /**< True when the first streaming data load must queue an upload. Cleared on submission. */
-		mutable TShared<PixelData> mInitData;
 
 		/************************************************************************/
 		/* 								SERIALIZATION                      		*/
@@ -898,7 +888,6 @@ namespace b3d
 			void ClearBufferViews();
 
 			UnorderedMap<TextureViewInformation, TShared<TextureView>, TextureView::HashFunction, TextureView::EqualFunction> mTextureViews;
-			bool mAsyncInitialUpload = false; /**< True from creation until the initial upload succeeds. */
 			GpuBindlessResourceSlots mBindlessSlots;
 			String mName;
 			TextureProperties mProperties;
@@ -926,8 +915,7 @@ namespace b3d
 			 * request a resting transition of every image they create for the texture (see IGpuImageResource::RequestRestingTransition()),
 			 * unless its native layout is already the resting one. Images on memory other resources share get their state from whoever
 			 * places them, and images created while the texture is a frame graph resource (see SetFrameGraphResourceIndex()) from the
-			 * graph's first barrier of it, so they never start at rest. An initial upload defers the resting transition only if copies and
-			 * shader reads require different native layouts.
+			 * graph's first barrier of it, so they never start at rest.
 			 */
 			bool StartsAtRest() const;
 
@@ -942,8 +930,6 @@ namespace b3d
 #endif
 
 		private:
-			friend class b3d::GpuAsyncUploader;
-
 			/**
 			 * Moves the texture to the memory of @p target, an initialized texture of the same description created at a fixed allocation,
 			 * holding a copy of this texture's contents. Exchanges the native textures, so @p target holds the old one, moves the allocation
@@ -951,12 +937,6 @@ namespace b3d
 			 * they recorded. See GpuMemoryDefragmenter.
 			 */
 			void Relocate(Texture& target);
-
-			/** Publishes the resource for binding once the GPU has finished the entire batch. */
-			void CompleteInitialUpload();
-
-			/** Assigns the requested slots when the resource first becomes usable. */
-			void RegisterBindlessSlots();
 
 			std::atomic<u32> mRelocationLockCount{0};
 		};

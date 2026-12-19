@@ -279,27 +279,6 @@ namespace b3d::render
 	GpuBuffer::~GpuBuffer()
 	{ }
 
-	void GpuBuffer::CompleteInitialUpload()
-	{
-		B3D_ASSERT(mAsyncInitialUpload);
-
-		mAsyncInitialUpload = false;
-		GetGpuResource()->NotifyInitialUploadCompleted();
-		RegisterBindlessSlots();
-	}
-
-	void GpuBuffer::RegisterBindlessSlots()
-	{
-		if(mInformation.Flags.IsSet(GpuBufferFlag::Bindless) && B3D_ENSURE(GetGpuResource() != nullptr))
-		{
-			// Vertex streams interleave formats and indices may be 16-bit, so shaders read both as raw words
-			const bool isVertexOrIndex = mInformation.Type == GpuBufferType::Vertex || mInformation.Type == GpuBufferType::Index;
-			const GpuBufferViewType defaultViewType = isVertexOrIndex ? GpuBufferViewType::Raw : GpuBufferViewType::Typed;
-
-			mBindlessSlots.Register(mDevice, *GetGpuResource(), GpuBindlessResourceView(*this, defaultViewType, BF_UNKNOWN));
-		}
-	}
-
 	void GpuBuffer::Initialize()
 	{
 		NotifyDescriptorsChanged(GpuDescriptorChangeFlag::NativeResource);
@@ -318,10 +297,14 @@ namespace b3d::render
 			}
 		}
 
-		if(mAsyncInitialUpload && GetGpuResource() != nullptr)
-			GetGpuResource()->NotifyInitialUploadPending();
-		else
-			RegisterBindlessSlots();
+		if(mInformation.Flags.IsSet(GpuBufferFlag::Bindless) && B3D_ENSURE(GetGpuResource() != nullptr))
+		{
+			// Vertex streams interleave formats and indices may be 16-bit, so shaders read both as raw words
+			const bool isVertexOrIndex = mInformation.Type == GpuBufferType::Vertex || mInformation.Type == GpuBufferType::Index;
+			const GpuBufferViewType defaultViewType = isVertexOrIndex ? GpuBufferViewType::Raw : GpuBufferViewType::Typed;
+
+			mBindlessSlots.Register(mDevice, *GetGpuResource(), GpuBindlessResourceView(*this, defaultViewType, BF_UNKNOWN));
+		}
 
 		RenderProxy::Initialize();
 	}
@@ -547,9 +530,6 @@ namespace b3d::render
 
 	void GpuBufferUtility::Write(const TShared<GpuBuffer>& buffer, u32 offset, u32 length, const void* source, GpuBufferWriteFlags flags, const TShared<GpuCommandBuffer>& commandBuffer)
 	{
-		if(buffer != nullptr && buffer->GetGpuResource() != nullptr && !buffer->GetGpuResource()->ValidateInitialUpload())
-			return;
-
 		B3D_ASSERT(buffer != nullptr);
 
 		if((offset + length) > buffer->GetTotalSize())
@@ -662,9 +642,6 @@ namespace b3d::render
 
 	void GpuBufferUtility::Read(const TShared<GpuBuffer>& buffer, u32 offset, u32 length, void* destination)
 	{
-		if(buffer != nullptr && buffer->GetGpuResource() != nullptr && !buffer->GetGpuResource()->ValidateInitialUpload())
-			return;
-
 		B3D_ASSERT(buffer != nullptr);
 
 		if((offset + length) > buffer->GetTotalSize())
@@ -766,12 +743,6 @@ namespace b3d::render
 
 		TAsyncOp<TShared<MemoryDataStream>> op;
 
-		if(buffer->GetGpuResource() != nullptr && !buffer->GetGpuResource()->ValidateInitialUpload())
-		{
-			op.CompleteOperation(nullptr);
-			return op;
-		}
-
 		// TODO - Staging buffer might not be necessary if he texture is directly mappable
 		const TShared<GpuStagingBuffer> stagingBuffer = B3DMakeShared<GpuStagingBuffer>(buffer->GetDevice().GetTransferQueue().CreateStagingReadBuffer(length));
 		if(!B3D_ENSURE(stagingBuffer->GetBuffer() != nullptr))
@@ -792,12 +763,6 @@ namespace b3d::render
 			return {};
 
 		TAsyncOp<TShared<MemoryDataStream>> op;
-
-		if(buffer->GetGpuResource() != nullptr && !buffer->GetGpuResource()->ValidateInitialUpload())
-		{
-			op.CompleteOperation(nullptr);
-			return op;
-		}
 
 		const TShared<GpuStagingBuffer> stagingBuffer = B3DMakeShared<GpuStagingBuffer>(buffer->GetDevice().GetTransferQueue().CreateStagingReadBuffer(length));
 		if(!B3D_ENSURE(stagingBuffer->GetBuffer() != nullptr))

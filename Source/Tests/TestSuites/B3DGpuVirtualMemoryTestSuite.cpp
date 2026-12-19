@@ -4,6 +4,7 @@
 #include "Utility/B3DGpuBarrierTestUtility.h"
 #include "Utility/B3DUnitTestGpuPipelines.h"
 #include "CoreObject/B3DRenderThread.h"
+#include "GpuBackend/B3DGpuAsyncUploader.h"
 #include "GpuBackend/B3DGpuBackend.h"
 #include "GpuBackend/B3DGpuBackendUtility.h"
 #include "GpuBackend/B3DGpuBarriers.h"
@@ -39,6 +40,7 @@ GpuVirtualMemoryTestSuite::GpuVirtualMemoryTestSuite()
 	B3D_ADD_TEST(GpuVirtualMemoryTestSuite::TestVirtualTexture)
 	B3D_ADD_TEST(GpuVirtualMemoryTestSuite::TestVirtualTextureDeviceLayouts)
 	B3D_ADD_TEST(GpuVirtualMemoryTestSuite::TestVirtualTextureContents)
+	B3D_ADD_TEST(GpuVirtualMemoryTestSuite::TestVirtualUploads)
 	// TODO - Re-enable on macOS once Metal clamps sampling to the minLOD of texture views. On macOS 27.2 (Apple M5) views keep their minLOD,
 	// but samples ignore it.
 #if !B3D_PLATFORM_MACOS
@@ -888,6 +890,71 @@ void GpuVirtualMemoryTestSuite::TestVirtualTextureDeviceLayouts()
 		logs.ExpectError("Virtual texture 'Invalid virtual texture' cannot be multisampled.");
 		B3D_TEST_ASSERT(fnCreate(TEX_TYPE_2D, 4) == nullptr)
 	}
+}
+
+void GpuVirtualMemoryTestSuite::TestVirtualUploads()
+{
+	const TShared<GpuDevice> device = GetVirtualTextureDevice();
+	if(!device || !device->GetCapabilities().HasCapability(RSC_VIRTUAL_BUFFERS))
+		return;
+
+	GetRenderThread().PostCommand([this, device]
+	{
+		TextureCreateInformation information = TextureCreateInformation::Create2D(PF_RGBA8, 512, 512);
+		information.Usage |= TextureUsageFlag::Virtual;
+		information.MipMapCount = 9;
+
+		const TShared<render::Texture> texture = device->CreateTexture(information);
+		const TShared<render::GpuBuffer> buffer = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(4, 2 * kGpuPageSize / 4, GpuBufferFlag::Virtual));
+		B3D_TEST_ASSERT(texture && texture->GetPageTable() && buffer && buffer->GetPageTable())
+		if(!texture || !texture->GetPageTable() || !buffer || !buffer->GetPageTable())
+			return;
+
+		const TShared<PixelData> pixels = CreateTestPixelData(128, 128, 1, [](u32 x, u32 y, u32) { return GetTestTexel(0, 2, x, y); });
+		const GpuUploadSource source(TShared<const void>(pixels, pixels->GetData()), pixels->GetSize());
+		GpuAsyncUploader& uploader = device->GetAsyncUploader();
+
+		GpuAsyncUploadBatch uncommitted;
+		uncommitted.AddTextureUpload(texture, 0, 2, 1, PF_RGBA8, source);
+
+		bool rejected = false;
+		uploader.QueueBatch(std::move(uncommitted), GpuUploadPriority::Normal, [&rejected](Result result) { rejected = !result.IsSuccessful(); });
+		uploader.WaitForAllBatches();
+		B3D_TEST_ASSERT(rejected)
+
+		GpuPageMappingQueue& mappings = device->GetPageMappingQueue();
+		B3D_TEST_ASSERT(mappings.TryCommit(*texture->GetPageTable(), texture->GetVirtualLayout()->GetMipLevelPages(0, 2)))
+		B3D_TEST_ASSERT(mappings.TryCommit(*buffer->GetPageTable(), GpuPageRange(1, 1)))
+
+		GpuAsyncUploadBatch batch;
+		batch.AddTextureUpload(texture, 0, 2, 1, PF_RGBA8, source);
+		batch.AddBufferUpload(buffer, kGpuPageSize, source);
+
+		bool uploaded = false;
+		uploader.QueueBatch(std::move(batch), GpuUploadPriority::Normal, [&uploaded](Result result) { uploaded = result.IsSuccessful(); });
+		uploader.WaitForAllBatches();
+		B3D_TEST_ASSERT(uploaded)
+
+		// Rewriting an already mapped mip must leave unrelated buffer mappings queued for the next submission.
+		B3D_TEST_ASSERT(mappings.TryCommit(*buffer->GetPageTable(), GpuPageRange(0, 1)))
+		B3D_TEST_ASSERT(mappings.HasQueuedMappings())
+
+		GpuAsyncUploadBatch update;
+		update.AddTextureUpload(texture, 0, 2, 1, PF_RGBA8, source);
+
+		bool updated = false;
+		uploader.QueueBatch(std::move(update), GpuUploadPriority::Normal, [&updated](Result result) { updated = result.IsSuccessful(); });
+		uploader.WaitForAllBatches();
+		B3D_TEST_ASSERT(updated && mappings.HasQueuedMappings())
+
+		const TShared<PixelData> readback = PixelData::Create(128, 128, 1, PF_RGBA8);
+		render::TextureUtility::Read(texture, *readback, 2, 0);
+		B3D_TEST_ASSERT(memcmp(readback->GetData(), pixels->GetData(), pixels->GetSize()) == 0)
+
+		memset(readback->GetData(), 0, readback->GetSize());
+		render::GpuBufferUtility::Read(buffer, kGpuPageSize, readback->GetSize(), readback->GetData());
+		B3D_TEST_ASSERT(memcmp(readback->GetData(), pixels->GetData(), pixels->GetSize()) == 0)
+	}, "GpuVirtualMemoryTestSuite::TestVirtualUploads", true);
 }
 
 void GpuVirtualMemoryTestSuite::TestVirtualTextureContents()
