@@ -81,19 +81,19 @@ namespace b3d
 			TShared<render::GpuBuffer> Buffer;
 			TShared<render::Texture> Texture;
 
+			void* MappedMemory = nullptr;
 			u32 BufferOffset = 0;
 			GpuTextureSubresourceRange SubresourceRange;
 			PixelFormat Format = PF_UNKNOWN;
 
 			TInlineArray<GpuImageCopyInformation, 4> Copies;
 			IGpuResource* Resource = nullptr;
-			GpuRelocationLock RelocationLock; /**< Held by the first write to each destination. */
 		};
 
 		TArray<Upload> mUploads;
 	};
 
-	/** Fills new GPU resources in the background. All public operations are render thread only. */
+	/** Uploads buffer ranges and texture mip levels in the background. All public operations are render thread only. */
 	class B3D_EXPORT GpuAsyncUploader
 	{
 	public:
@@ -104,15 +104,17 @@ namespace b3d
 		~GpuAsyncUploader();
 
 		/**
-		 * Queues a nonempty @p batch without blocking. Each destination must be initialized on this device with AsyncInitialUpload
-		 * and belong to exactly one batch. The batch retains its sources and destinations through the callback.
-		 * Destinations are locked against relocation until just before @p onComplete runs.
+		 * Queues a nonempty batch of writes to non-staging buffers in device memory and single-sample, sample-only textures.
+		 * Destinations must be initialized on this device, non-aliased and outside the frame graph.
+		 * Writes must be disjoint. No recorded or in-flight work may access the destination ranges from queuing until
+		 * completion. GPU copies synchronize across queues for the entire buffer, even for disjoint ranges. For virtual resources,
+		 * commit all pages of each destination range first and keep them mapped through completion.
 		 *
-		 * @p onComplete runs once on the render thread, even if validation fails. On success all queues may use the uploaded
-		 * regions and the requested bindless slots are registered. Unwritten regions remain undefined. On failure discard
-		 * the destinations. Neither completion nor a blocking wait requires a frame.
+		 * The batch keeps sources and destinations alive through @p fnDoOnComplete and prevents relocation until just before
+		 * it runs. The callback runs once on the render thread, including on failure. On success the uploaded ranges
+		 * are ready for use. On failure their contents are undefined. Other ranges retain their contents.
 		 */
-		void QueueBatch(GpuAsyncUploadBatch&& batch, GpuUploadPriority priority, Function<void(Result)> onComplete);
+		void QueueBatch(GpuAsyncUploadBatch&& batch, GpuUploadPriority priority, Function<void(Result)> fnDoOnComplete);
 
 		/** Waits for queued batches and their callbacks. Do not call from a completion callback. */
 		void WaitForAllBatches();

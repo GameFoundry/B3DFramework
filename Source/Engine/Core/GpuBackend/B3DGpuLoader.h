@@ -16,6 +16,9 @@ namespace b3d
 	/**
 	 * Per-device transport for independent uploads. Calls may overlap. The source, copy descriptions and destination
 	 * remain valid until completion. Invoke the callback exactly once, on any thread, after the last access or on failure.
+	 *
+	 * Virtual destination pages are committed but their mappings may still be queued. Submit any required mappings
+	 * before the GPU writes to those pages. A non-null mapped pointer is ready for CPU writes and caller guarantees it's not used on the GPU.
 	 */
 	class B3D_EXPORT IGpuLoader
 	{
@@ -23,13 +26,13 @@ namespace b3d
 		virtual ~IGpuLoader() = default;
 
 		/** Writes at @p destinationOffset bytes into @p destination. A non-null @p mappedMemory points to byte zero of the buffer. The caller must flush mapped writes after completion. */
-		virtual void LoadBuffer(const GpuUploadSource& source, IGpuBufferResource& destination, u32 destinationOffset, void* mappedMemory, Function<void(Result)> onComplete) = 0;
+		virtual void LoadBuffer(const GpuUploadSource& source, IGpuBufferResource& destination, u32 destinationOffset, void* mappedMemory, Function<void(Result)> fnDoOnComplete) = 0;
 
 		/**
 		 * Writes tightly packed mip levels in @p sourceFormat to @p subresourceRange. Supply one entry in @p copies per
-		 * mip level of a single face, in increasing mip order. On success leave the range in the transfer destination layout.
+		 * mip level of a single face, in increasing mip order. On success leave just this range ready for sampling.
 		 */
-		virtual void LoadTexture(const GpuUploadSource& source, PixelFormat sourceFormat, IGpuImageResource& destination, const GpuTextureSubresourceRange& subresourceRange, TArrayView<const GpuImageCopyInformation> copies, Function<void(Result)> onComplete) = 0;
+		virtual void LoadTexture(const GpuUploadSource& source, PixelFormat sourceFormat, IGpuImageResource& destination, const GpuTextureSubresourceRange& subresourceRange, TArrayView<const GpuImageCopyInformation> copies, Function<void(Result)> fnDoOnComplete) = 0;
 	};
 
 	/** Portable loader for devices that support ordinary buffer and image copies. */
@@ -40,8 +43,8 @@ namespace b3d
 		explicit GpuGenericLoader(GpuDevice& device);
 		~GpuGenericLoader() override;
 
-		void LoadBuffer(const GpuUploadSource& source, IGpuBufferResource& destination, u32 destinationOffset, void* mappedMemory, Function<void(Result)> onComplete) override;
-		void LoadTexture(const GpuUploadSource& source, PixelFormat sourceFormat, IGpuImageResource& destination, const GpuTextureSubresourceRange& subresourceRange, TArrayView<const GpuImageCopyInformation> copies, Function<void(Result)> onComplete) override;
+		void LoadBuffer(const GpuUploadSource& source, IGpuBufferResource& destination, u32 destinationOffset, void* mappedMemory, Function<void(Result)> fnDoOnComplete) override;
+		void LoadTexture(const GpuUploadSource& source, PixelFormat sourceFormat, IGpuImageResource& destination, const GpuTextureSubresourceRange& subresourceRange, TArrayView<const GpuImageCopyInformation> copies, Function<void(Result)> fnDoOnComplete) override;
 
 	private:
 		struct State;

@@ -771,6 +771,9 @@ namespace b3d::render
 		 */
 		bool HasFixedLocation() const { return !mRequestedAllocation.IsPending(); }
 
+		/** Returns true if the buffer shares its memory with other resources over time. See GpuObjectCreateFlag::Aliased. */
+		bool IsAliased() const { return mIsAliased; }
+
 		/** Prevents relocation and native resource replacement while the returned lock is held. See GpuRelocationLock. */
 		[[nodiscard]] GpuRelocationLock LockRelocation() { return GpuRelocationLock(GetDevice(), GetShared(), mRelocationLockCount); }
 
@@ -926,7 +929,7 @@ namespace b3d::render
 		bool mIsAllocationOwner = false; /**< True if the buffer is registered as the owner of mCurrentAllocation. */
 
 		u32 mFrameGraphResourceIndex = ~0u; /**< See SetFrameGraphResourceIndex(). */
-		bool mAsyncInitialUpload = false; /**< True from creation until the initial upload succeeds. */
+		bool mIsAliased = false; /**< See GpuObjectCreateFlag::Aliased. */
 		GpuBindlessResourceSlots mBindlessSlots;
 		TUnique<GpuPageTable> mPageTable; /**< See GetPageTable(). */
 		u32 mChangeStamp = 1; /**< See GetChangeStamp(). */

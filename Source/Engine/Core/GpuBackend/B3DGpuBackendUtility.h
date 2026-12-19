@@ -184,6 +184,12 @@ namespace b3d
 		 */
 		static void CopyToStagingBuffer(render::GpuCommandBuffer& commandBuffer, const TShared<render::RenderWindow>& window, const TShared<render::GpuBuffer>& stagingBuffer);
 
+		/** Returns the read scope of a non-staging buffer, empty on a transfer-only queue. */
+		static render::GpuAccessState GetDeviceBufferRestingState(GpuQueueType queueType);
+
+		/** Returns the resting state of a sample-only texture. A transfer-only queue sets the layout with an empty read scope. */
+		static render::GpuAccessState GetSampledTextureRestingState(GpuQueueType queueType);
+
 		/**
 		 * Returns the resting state of a buffer on queues of @p queueType. A resource outside of the work that declares its state is at
 		 * rest: it may be read in the resting state without a barrier, and whoever writes it brings it back to
@@ -191,6 +197,7 @@ namespace b3d
 		 * as acceleration structure build inputs and deserialization sources. Readback buffers
 		 * (GpuBufferType::StagingRead) rest readable by the host, so a barrier that returns one to rest makes the GPU's writes visible
 		 * to the host. Upload buffers (GpuBufferType::StagingWrite) rest readable by copies, the only GPU work that reads them.
+		 * Non-staging buffers have an empty access scope on transfer-only queues.
 		 */
 		static render::GpuAccessState GetRestingState(const render::GpuBuffer& buffer, GpuQueueType queueType);
 
@@ -204,7 +211,7 @@ namespace b3d
 		 * Returns the resting state of a texture on queues of @p queueType: sampled from every shader stage, including ray tracing
 		 * programs, in GpuImageLayout::ShaderReadOnly. Textures that can be render targets, depth-stencil targets or storage textures, which may have
 		 * compression metadata, rest with GpuCompressionHint::Compressed: compressed in an encoding sampling can read, without fast-clear
-		 * markers. Other textures have no compression metadata, and rest with GpuCompressionHint::Unknown. See
+		 * markers. Other textures rest with GpuCompressionHint::Unknown. On transfer-only queues only the layout and compression hint apply. See
 		 * GetRestingState(const render::GpuBuffer&, GpuQueueType).
 		 */
 		static render::GpuAccessState GetRestingState(const render::Texture& texture, GpuQueueType queueType);

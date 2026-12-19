@@ -2,10 +2,11 @@
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "GpuBackend/B3DGpuLoader.h"
 #include "B3DApplication.h"
-#include "CoreObject/B3DRenderThread.h"
 #include "FileSystem/B3DFileSystem.h"
+#include "GpuBackend/B3DGpuBackendUtility.h"
 #include "GpuBackend/B3DGpuBuffer.h"
 #include "GpuBackend/B3DGpuDevice.h"
+#include "GpuBackend/B3DGpuPageMappingQueue.h"
 #include "GpuBackend/B3DGpuSubmitThread.h"
 #include "GpuBackend/B3DGpuTransferQueue.h"
 #include "Image/B3DPixelUtility.h"
@@ -21,8 +22,8 @@ struct GpuGenericLoader::State
 	/** Keeps the write and its staging allocation together until the copy completes. */
 	struct Request
 	{
-		Request(const GpuUploadSource& source, Function<void(Result)> onComplete)
-			: Source(source), OnComplete(std::move(onComplete)) { }
+		Request(const GpuUploadSource& source, Function<void(Result)> fnDoOnComplete)
+			: Source(source), OnComplete(std::move(fnDoOnComplete)) { }
 
 		const GpuUploadSource& Source;
 		Function<void(Result)> OnComplete;
@@ -40,7 +41,7 @@ struct GpuGenericLoader::State
 	};
 
 	explicit State(GpuDevice& device)
-		: Device(device), CopyFence(device.CreateTimelineFence())
+		: Device(device)
 	{
 		CopyQueueType = device.GetQueueCount(GQT_TRANSFER) ? GQT_TRANSFER : device.GetQueueCount(GQT_COMPUTE) ? GQT_COMPUTE : GQT_GRAPHICS;
 	}
@@ -242,116 +243,136 @@ struct GpuGenericLoader::State
 		}, "Read GPU upload"));
 	}
 
-	/** Inline submission uses command buffers owned by the render thread. */
-	template<class Callback>
-	static void RunSubmissionTask(Callback&& callback, const char* name)
+	/** Submit mappings once for the whole group, and only if a destination still needs them. */
+	void FlushPendingPageMappings(const Vector<TShared<Request>>& group)
 	{
-		if(GpuSubmitThread::IsEnabled())
-			callback();
-		else
-			GetRenderThread().PostTask(SchedulerTask(std::move(callback), name));
+		for(const TShared<Request>& request : group)
+		{
+			if(request->Buffer ? request->Buffer->HasQueuedPageMappingAdds() : request->Image->HasQueuedPageMappingAdds())
+			{
+				Device.GetPageMappingQueue().Flush();
+				break;
+			}
+		}
 	}
 
-	/** Called with CopyMutex held. A second group can be submitted while the first is waiting for its fence. */
+	/** Submits the copies that are ready, with CopyMutex held. */
 	void SubmitReady()
 	{
-		// Keep the next group queued while the GPU copies the current one. Inline submissions must preserve fence order.
+		// Overlap recording the next group with the current copy when a separate submission worker is available.
 		const u32 maximumGroupsInFlight = GpuSubmitThread::IsEnabled() ? 2u : 1u;
 		if(PendingCopies.empty() || InFlightGroupCount >= maximumGroupsInFlight)
 			return;
 
 		++InFlightGroupCount;
 
-		const GpuTimelineFenceAndValue signal(CopyFence, ++CopyFenceValue);
 		const TShared<Vector<TShared<Request>>> group = B3DMakeShared<Vector<TShared<Request>>>();
 		group->swap(PendingCopies);
 
-		auto fnSubmit = [this, signal, group]
+		// Queue mappings ahead of the copy command. With inline submission, only the render thread can execute them.
+		if(GpuSubmitThread::IsEnabled())
+			FlushPendingPageMappings(*group);
+
+		auto fnRecord = [this, group](GpuCommandBuffer& commandBuffer)
 		{
-			Device.GetSubmitThread().QueueUploadSubmit(CopyQueueType, [group](GpuCommandBuffer& commandBuffer)
+			if(!GpuSubmitThread::IsEnabled())
+				FlushPendingPageMappings(*group);
+
+			// Group disjoint writes to the same destination so they can share a barrier.
+			std::sort(group->begin(), group->end(), [](const TShared<Request>& left, const TShared<Request>& right)
 			{
-				const GpuAccessState transferWrite(GpuStageFlag::Transfer, GpuAccessFlag::Write, GpuImageLayout::TransferDestination);
-				TInlineArray<IGpuBufferResource*, 8> buffers;
-				TInlineArray<GpuImageResourceBarrier, 8> imageBarriers;
+				if(left->Image != right->Image)
+					return std::less<IGpuImageResource*>()(left->Image, right->Image);
 
-				for(const TShared<Request>& request : *group)
-				{
-					if(request->Buffer)
-						buffers.Add(request->Buffer);
-					else
-						imageBarriers.Add(GpuImageResourceBarrier(*request->Image, GpuAccessState(), transferWrite, request->SubresourceRange));
-				}
+				return std::less<IGpuBufferResource*>()(left->Buffer, right->Buffer);
+			});
 
-				// Separate writes to a buffer cover disjoint ranges but share one whole-buffer barrier.
-				std::sort(buffers.begin(), buffers.end(), std::less<IGpuBufferResource*>());
+			const GpuAccessState transferWrite(GpuStageFlag::Transfer, GpuAccessFlag::Write, GpuImageLayout::TransferDestination);
+			TInlineArray<GpuBufferResourceBarrier, 8> bufferBarriers;
+			TInlineArray<GpuImageResourceBarrier, 8> imageBarriers;
 
-				TInlineArray<GpuBufferResourceBarrier, 8> bufferBarriers;
-				for(IGpuBufferResource* buffer : buffers)
-				{
-					if(bufferBarriers.Empty() || bufferBarriers.Back().Object != buffer)
-						bufferBarriers.Add(GpuBufferResourceBarrier(*buffer, GpuAccessState(), transferWrite));
-				}
-
-				commandBuffer.IssueBarriers(GpuResourceBarriers(bufferBarriers, imageBarriers));
-
-				for(const TShared<Request>& request : *group)
-				{
-					IGpuBufferResource& staging = static_cast<IGpuBufferResource&>(*request->Staging.GetBuffer()->GetGpuResource());
-
-					if(request->Buffer)
-					{
-						const GpuBufferCopyRange range(0, request->BufferOffset, request->Source.ByteCount);
-
-						commandBuffer.CopyBufferToBuffer(staging, *request->Buffer, TArrayView<const GpuBufferCopyRange>(&range, 1));
-					}
-					else
-					{
-						for(const GpuImageCopyInformation& copy : request->Copies)
-							commandBuffer.CopyBufferToTexture(staging, *request->Image, copy);
-					}
-				}
-
-				for(GpuBufferResourceBarrier& barrier : bufferBarriers)
-					std::swap(barrier.Source, barrier.Destination);
-
-				if(!bufferBarriers.Empty())
-					commandBuffer.IssueBarriers(GpuResourceBarriers(bufferBarriers, {}));
-			}, signal);
-
-			GetApplication().GetTaskScheduler().Post(SchedulerTask([this, signal, group]
+			for(const TShared<Request>& request : *group)
 			{
-				signal.Fence->Wait(signal.Value);
-
-				auto fnFinish = [this, signal, group]
+				if(request->Buffer)
 				{
-					Device.GetSubmitThread().WaitUntilFence(*Device.GetQueue(CopyQueueType, 0), signal.Fence, signal.Value);
+					if(bufferBarriers.Empty() || bufferBarriers.Back().Object != request->Buffer)
+						bufferBarriers.Add(GpuBufferResourceBarrier(*request->Buffer, GpuAccessState(), transferWrite));
 
-					{
-						Lock lock(CopyMutex);
+					continue;
+				}
 
-						--InFlightGroupCount;
-						SubmitReady();
-					}
+				IGpuImageResource& image = *request->Image;
+				if(!imageBarriers.Empty() && imageBarriers.Back().Object == &image && image.IsFullRange(imageBarriers.Back().SubresourceRange))
+					continue;
 
-					for(const TShared<Request>& request : *group)
-					{
-						request->Staging = GpuStagingBuffer();
-						request->OnComplete(Result::Success());
-					}
-				};
+				// On first use the creation-time transition must also put untouched mips at rest. Subsequent
+				// uploads discard and transition only the levels they overwrite.
+				const bool initializeImage = image.ConsumeRestingTransition() != GpuImageLayout::Undefined;
+				const GpuTextureSubresourceRange& range = initializeImage ? image.GetRange() : request->SubresourceRange;
+				imageBarriers.Add(GpuImageResourceBarrier(image, GpuAccessState(), transferWrite, range));
+			}
 
-				RunSubmissionTask(std::move(fnFinish), "Complete GPU copies");
-			}, "Wait for GPU copies"));
+			commandBuffer.IssueBarriers(GpuResourceBarriers(bufferBarriers, imageBarriers));
+
+			for(const TShared<Request>& request : *group)
+			{
+				IGpuBufferResource& staging = static_cast<IGpuBufferResource&>(*request->Staging.GetBuffer()->GetGpuResource());
+
+				if(request->Buffer)
+				{
+					const GpuBufferCopyRange range(0, request->BufferOffset, request->Source.ByteCount);
+
+					commandBuffer.CopyBufferToBuffer(staging, *request->Buffer, TArrayView<const GpuBufferCopyRange>(&range, 1));
+				}
+				else
+				{
+					for(const GpuImageCopyInformation& copy : request->Copies)
+						commandBuffer.CopyBufferToTexture(staging, *request->Image, copy);
+				}
+			}
+
+			// Transfer-only queues set the layout here. Other queues acquire visibility when they wait on this submission.
+			const GpuQueueType queueType = commandBuffer.GetQueueType();
+			const GpuAccessState bufferRest = GpuBackendUtility::GetDeviceBufferRestingState(queueType);
+			const GpuAccessState textureRest = GpuBackendUtility::GetSampledTextureRestingState(queueType);
+
+			for(GpuBufferResourceBarrier& barrier : bufferBarriers)
+			{
+				barrier.Source = transferWrite;
+				barrier.Destination = bufferRest;
+			}
+
+			for(GpuImageResourceBarrier& barrier : imageBarriers)
+			{
+				barrier.Source = transferWrite;
+				barrier.Destination = textureRest;
+			}
+
+			commandBuffer.IssueBarriers(GpuResourceBarriers(bufferBarriers, imageBarriers));
 		};
 
-		RunSubmissionTask(std::move(fnSubmit), "Submit GPU copies");
+		auto fnDoOnComplete = [this, group]
+		{
+			{
+				Lock lock(CopyMutex);
+
+				--InFlightGroupCount;
+				SubmitReady();
+			}
+
+			for(const TShared<Request>& request : *group)
+			{
+				request->Staging = GpuStagingBuffer();
+				request->OnComplete(Result::Success());
+			}
+		};
+
+		Device.GetSubmitThread().QueueRecordAndSubmit(CopyQueueType, "GPU uploads", std::move(fnRecord), std::move(fnDoOnComplete));
 	}
 
 	GpuDevice& Device;
 	GpuQueueType CopyQueueType;
 
-	TShared<GpuTimelineFence> CopyFence;
-	u64 CopyFenceValue = 0;
 	u32 InFlightGroupCount = 0;
 	Mutex CopyMutex;
 	Vector<TShared<Request>> PendingCopies;
@@ -366,9 +387,9 @@ GpuGenericLoader::GpuGenericLoader(GpuDevice& device)
 
 GpuGenericLoader::~GpuGenericLoader() = default;
 
-void GpuGenericLoader::LoadBuffer(const GpuUploadSource& source, IGpuBufferResource& destination, u32 destinationOffset, void* mappedMemory, Function<void(Result)> onComplete)
+void GpuGenericLoader::LoadBuffer(const GpuUploadSource& source, IGpuBufferResource& destination, u32 destinationOffset, void* mappedMemory, Function<void(Result)> fnDoOnComplete)
 {
-	const TShared<State::Request> request = B3DMakeShared<State::Request>(source, std::move(onComplete));
+	const TShared<State::Request> request = B3DMakeShared<State::Request>(source, std::move(fnDoOnComplete));
 	request->Buffer = &destination;
 	request->BufferOffset = destinationOffset;
 	request->MappedMemory = static_cast<u8*>(mappedMemory);
@@ -376,9 +397,9 @@ void GpuGenericLoader::LoadBuffer(const GpuUploadSource& source, IGpuBufferResou
 	mState->Schedule(request);
 }
 
-void GpuGenericLoader::LoadTexture(const GpuUploadSource& source, PixelFormat sourceFormat, IGpuImageResource& destination, const GpuTextureSubresourceRange& subresourceRange, TArrayView<const GpuImageCopyInformation> copies, Function<void(Result)> onComplete)
+void GpuGenericLoader::LoadTexture(const GpuUploadSource& source, PixelFormat sourceFormat, IGpuImageResource& destination, const GpuTextureSubresourceRange& subresourceRange, TArrayView<const GpuImageCopyInformation> copies, Function<void(Result)> fnDoOnComplete)
 {
-	const TShared<State::Request> request = B3DMakeShared<State::Request>(source, std::move(onComplete));
+	const TShared<State::Request> request = B3DMakeShared<State::Request>(source, std::move(fnDoOnComplete));
 	request->Image = &destination;
 	request->SubresourceRange = subresourceRange;
 	request->Format = sourceFormat;

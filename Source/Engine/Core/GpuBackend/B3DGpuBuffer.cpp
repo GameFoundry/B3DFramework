@@ -273,7 +273,7 @@ u32 GpuBuffer::CalculateTotalBufferSize(const GpuBufferInformation& information,
 namespace b3d::render
 {
 	GpuBuffer::GpuBuffer(GpuDevice& device, const GpuBufferCreateInformation& createInformation, const GpuAllocation& allocation, GpuObjectCreateFlags flags)
-		: mInformation(createInformation), mDevice(device), mSuballocationSize(b3d::GpuBuffer::CalculateSuballocatedBufferSize(createInformation, device)), mTotalSize(createInformation.SuballocationCount * mSuballocationSize), mRequestedAllocation(allocation), mAsyncInitialUpload(flags.IsSet(GpuObjectCreateFlag::AsyncInitialUpload))
+		: mInformation(createInformation), mDevice(device), mSuballocationSize(b3d::GpuBuffer::CalculateSuballocatedBufferSize(createInformation, device)), mTotalSize(createInformation.SuballocationCount * mSuballocationSize), mRequestedAllocation(allocation), mIsAliased(flags.IsSet(GpuObjectCreateFlag::Aliased))
 	{ }
 
 	GpuBuffer::~GpuBuffer()
@@ -345,9 +345,6 @@ namespace b3d::render
 		if(!B3D_ENSURE_LOG(!IsRelocationLocked(), "Cannot move buffer '{0}' while a relocation lock is held.", mName))
 			return;
 
-		if(GetGpuResource() != nullptr && !GetGpuResource()->ValidateInitialUpload())
-			return;
-
 		if(!B3D_ENSURE_LOG(!mInformation.Flags.IsSet(GpuBufferFlag::Bindless), "Cannot move bindless buffer '{0}' to an allocation. Bindless buffers keep their contents when they move.", mName))
 			return;
 
@@ -364,6 +361,7 @@ namespace b3d::render
 		B3D_ASSERT((GetGpuResource() == nullptr || !GetGpuResource()->HasQueuedTransfers()) && "Cannot move a buffer with transfers queued on GpuTransferQueue.");
 
 		mRequestedAllocation = allocation;
+		mIsAliased = flags.IsSet(GpuObjectCreateFlag::Aliased);
 		if(IsInitialized())
 		{
 			RecreateInternalBuffer();

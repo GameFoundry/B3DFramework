@@ -720,6 +720,9 @@ namespace b3d
 			 */
 			bool HasFixedLocation() const { return !mRequestedAllocation.IsPending(); }
 
+			/** Returns true if the texture shares its memory with other resources over time. See GpuObjectCreateFlag::Aliased. */
+			bool IsAliased() const { return mIsAliased; }
+
 			/** Prevents relocation and native resource replacement while the returned lock is held. See GpuRelocationLock. */
 			[[nodiscard]] GpuRelocationLock LockRelocation() { return GpuRelocationLock(GetDevice(), GetShared(), mRelocationLockCount); }
 

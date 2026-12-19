@@ -7,7 +7,7 @@
 #include "GpuBackend/B3DGpuBackendUtility.h"
 #include "GpuBackend/B3DGpuBuffer.h"
 #include "GpuBackend/B3DGpuDevice.h"
-#include "GpuBackend/B3DGpuDeviceCapabilities.h"
+#include "GpuBackend/B3DGpuTransferQueue.h"
 #include "GpuBackend/B3DGpuLoader.h"
 #include "GpuBackend/B3DGpuSubmitThread.h"
 #include "GpuBackend/Allocators/B3DGpuResource.h"
@@ -42,12 +42,12 @@ struct GpuAsyncUploader::State
 	/** Owns the requests until publication. Each distinct destination is locked against relocation once. */
 	struct Batch
 	{
-		Batch(GpuAsyncUploadBatch&& batch, Function<void(Result)> onComplete)
-			: Uploads(std::move(batch.mUploads)), OnComplete(std::move(onComplete)) { }
+		Batch(GpuAsyncUploadBatch&& batch, Function<void(Result)> fnDoOnComplete)
+			: Uploads(std::move(batch.mUploads)), OnComplete(std::move(fnDoOnComplete)) { }
 
 		TArray<Upload> Uploads;
 		Function<void(Result)> OnComplete;
-		TInlineArray<Upload*, 4> Destinations;
+		TInlineArray<GpuRelocationLock, 4> RelocationLocks;
 
 		Result Status = Result::Success();
 		u32 NextUpload = 0;
@@ -55,19 +55,19 @@ struct GpuAsyncUploader::State
 	};
 
 	State(GpuDevice& device, TUnique<IGpuLoader> loader)
-		: Device(device), Loader(std::move(loader)), TransitionFence(device.GetCapabilities().RequiresTransitionAfterUpload ? device.CreateTimelineFence() : nullptr)
+		: Device(device), Loader(std::move(loader))
 	{
 		if(render::GpuSubmitThread::IsEnabled())
 			Worker.ScheduleRunUntilShutdown(GetApplication().GetTaskScheduler(), false);
 	}
 
 	/** Serializes batch scheduling and completion even when the submit thread is disabled. */
-	void Post(Function<void()> command)
+	void Post(Function<void()> fnCommand)
 	{
 		if(render::GpuSubmitThread::IsEnabled())
-			Worker.PostCommand(std::move(command), "GPU upload");
+			Worker.PostCommand(std::move(fnCommand), "GPU upload");
 		else
-			GetRenderThread().PostTask(SchedulerTask(std::move(command), "GPU upload"));
+			GetRenderThread().PostTask(SchedulerTask(std::move(fnCommand), "GPU upload"));
 	}
 
 	/** Releases the relocation locks and reports the result on the render thread. */
@@ -75,76 +75,16 @@ struct GpuAsyncUploader::State
 	{
 		GetRenderThread().PostTask(SchedulerTask([this, batch]
 		{
-			for(Upload* destination : batch->Destinations)
-			{
-				if(batch->Status.IsSuccessful())
-				{
-					if(destination->Buffer)
-						destination->Buffer->CompleteInitialUpload();
-					else
-						destination->Texture->CompleteInitialUpload();
-				}
-
-				destination->RelocationLock.Release();
-			}
-
+			batch->RelocationLocks.Clear();
 			batch->OnComplete(batch->Status);
 
 			// A loader callback may still hold the batch on another thread. Release its resources here before waking waiters.
 			batch->OnComplete = nullptr;
-			batch->Destinations.Clear();
 			batch->Uploads.Clear();
 
 			if(--OutstandingBatchCount == 0)
 				Idle.Signal();
 		}, "Publish GPU uploads"));
-	}
-
-	/** Groups batches that finished copying while the previous graphics submission was in flight. */
-	void TransitionImages()
-	{
-		if(!Transitioning.empty() || WaitingForTransition.empty())
-			return;
-
-		Transitioning.swap(WaitingForTransition);
-
-		TArray<IGpuImageResource*> images;
-		for(const TShared<Batch>& batch : Transitioning)
-			for(Upload* destination : batch->Destinations)
-				if(destination->Texture)
-					images.Add(static_cast<IGpuImageResource*>(destination->Resource));
-
-		const GpuTimelineFenceAndValue signal(TransitionFence, ++TransitionFenceValue);
-
-		Device.GetSubmitThread().QueueRestingTransitionSubmit(std::move(images), signal);
-
-		GetApplication().GetTaskScheduler().Post(SchedulerTask([this, signal]
-		{
-			signal.Fence->Wait(signal.Value);
-
-			Post([this, signal]
-			{
-				Device.GetSubmitThread().WaitUntilFence(*Device.GetQueue(GQT_GRAPHICS, 0), signal.Fence, signal.Value);
-
-				for(const TShared<Batch>& batch : Transitioning)
-					Publish(batch);
-
-				Transitioning.clear();
-				TransitionImages();
-			});
-		}, "Wait for uploaded images"));
-	}
-
-	/** Only successful batches containing images need a final graphics submission. */
-	void Finish(const TShared<Batch>& batch)
-	{
-		if(TransitionFence && batch->Status.IsSuccessful() && std::any_of(batch->Destinations.begin(), batch->Destinations.end(), [](const Upload* upload) { return upload->Texture != nullptr; }))
-		{
-			WaitingForTransition.push_back(batch);
-			TransitionImages();
-		}
-		else
-			Publish(batch);
 	}
 
 	/** Starts queued work within the byte budget. An oversized upload may run alone. */
@@ -166,7 +106,7 @@ struct GpuAsyncUploader::State
 					batch->Status = Result::Fail("GPU uploader is shutting down.");
 
 				if(batch->ActiveUploadCount == 0)
-					Finish(batch);
+					Publish(batch);
 
 				continue;
 			}
@@ -182,7 +122,7 @@ struct GpuAsyncUploader::State
 			if(++batch->NextUpload == batch->Uploads.Size())
 				queue.pop_front();
 
-			auto fnComplete = [this, batch, &upload](Result result)
+			auto fnDoOnComplete = [this, batch, &upload](Result result)
 			{
 				Post([this, batch, &upload, result = std::move(result)]
 				{
@@ -190,20 +130,20 @@ struct GpuAsyncUploader::State
 
 					if(!result.IsSuccessful())
 						batch->Status = result;
-					else if(upload.Buffer && upload.Buffer->GetMappedMemory() != nullptr)
+					else if(upload.MappedMemory)
 						upload.Buffer->Flush(upload.BufferOffset, upload.Source.ByteCount);
 
 					if(--batch->ActiveUploadCount == 0 && batch->NextUpload == batch->Uploads.Size())
-						Finish(batch);
+						Publish(batch);
 
 					StartUploads();
 				});
 			};
 
 			if(upload.Buffer)
-				Loader->LoadBuffer(upload.Source, *static_cast<IGpuBufferResource*>(upload.Resource), upload.BufferOffset, upload.Buffer->GetMappedMemory(), std::move(fnComplete));
+				Loader->LoadBuffer(upload.Source, *static_cast<IGpuBufferResource*>(upload.Resource), upload.BufferOffset, upload.MappedMemory, std::move(fnDoOnComplete));
 			else
-				Loader->LoadTexture(upload.Source, upload.Format, *static_cast<IGpuImageResource*>(upload.Resource), upload.SubresourceRange, upload.Copies, std::move(fnComplete));
+				Loader->LoadTexture(upload.Source, upload.Format, *static_cast<IGpuImageResource*>(upload.Resource), upload.SubresourceRange, upload.Copies, std::move(fnDoOnComplete));
 		}
 	}
 
@@ -213,11 +153,6 @@ struct GpuAsyncUploader::State
 
 	Deque<TShared<Batch>> HighPriority;
 	Deque<TShared<Batch>> NormalPriority;
-
-	Vector<TShared<Batch>> WaitingForTransition;
-	Vector<TShared<Batch>> Transitioning;
-	TShared<GpuTimelineFence> TransitionFence;
-	u64 TransitionFenceValue = 0;
 
 	u64 BytesInFlight = 0;
 	bool Stopping = false;
@@ -253,12 +188,12 @@ GpuAsyncUploader::~GpuAsyncUploader()
 		mState->Worker.PostRequestShutdownCommand(true);
 }
 
-void GpuAsyncUploader::QueueBatch(GpuAsyncUploadBatch&& batch, GpuUploadPriority priority, Function<void(Result)> onComplete)
+void GpuAsyncUploader::QueueBatch(GpuAsyncUploadBatch&& batch, GpuUploadPriority priority, Function<void(Result)> fnDoOnComplete)
 {
 	ASSERT_IF_NOT_RENDER_THREAD;
-	B3D_ASSERT(onComplete);
+	B3D_ASSERT(fnDoOnComplete);
 
-	const TShared<State::Batch> pending = B3DMakeShared<State::Batch>(std::move(batch), std::move(onComplete));
+	const TShared<State::Batch> pending = B3DMakeShared<State::Batch>(std::move(batch), std::move(fnDoOnComplete));
 	if(mState->OutstandingBatchCount++ == 0)
 		mState->Idle.Reset();
 
@@ -281,19 +216,36 @@ void GpuAsyncUploader::QueueBatch(GpuAsyncUploadBatch&& batch, GpuUploadPriority
 
 		if(upload.Buffer)
 		{
-			if(!upload.Buffer->IsInitialized() || &upload.Buffer->GetDevice() != &mState->Device || upload.Buffer->GetFrameGraphResourceIndex() != ~0u)
-				return fnFail("The buffer must be initialized on this device and outside the frame graph.");
+			if(!upload.Buffer->IsInitialized() || upload.Buffer->IsAliased() || &upload.Buffer->GetDevice() != &mState->Device || upload.Buffer->GetFrameGraphResourceIndex() != ~0u)
+				return fnFail("The buffer must be initialized on this device, non-aliased and outside the frame graph.");
+
+			const GpuBufferInformation& information = upload.Buffer->GetInformation();
+
+			if(information.Memory != GpuBufferMemory::Device || information.Type == GpuBufferType::StagingRead || information.Type == GpuBufferType::StagingWrite)
+				return fnFail("Uploads require device buffers.");
 
 			if((u64)upload.BufferOffset + source.ByteCount > upload.Buffer->GetTotalSize())
 				return fnFail("The upload extends past the end of the buffer.");
+
+			if(const GpuPageTable* pages = upload.Buffer->GetPageTable())
+			{
+				const u32 firstPage = upload.BufferOffset / kGpuPageSize;
+				const u32 endPage = GetGpuPageCount((u64)upload.BufferOffset + source.ByteCount);
+
+				if(!pages->IsCommitted(GpuPageRange(firstPage, endPage - firstPage)))
+					return fnFail("The upload spans uncommitted buffer pages.");
+			}
 		}
 		else if(upload.Texture)
 		{
-			if(!upload.Texture->IsInitialized() || &upload.Texture->GetDevice() != &mState->Device || upload.Texture->GetFrameGraphResourceIndex() != ~0u)
-				return fnFail("The texture must be initialized on this device and outside the frame graph.");
+			if(!upload.Texture->IsInitialized() || upload.Texture->IsAliased() || &upload.Texture->GetDevice() != &mState->Device || upload.Texture->GetFrameGraphResourceIndex() != ~0u)
+				return fnFail("The texture must be initialized on this device, non-aliased and outside the frame graph.");
 
 			const TextureProperties& properties = upload.Texture->GetProperties();
 			GpuTextureSubresourceRange& range = upload.SubresourceRange;
+
+			if(properties.SampleCount > 1 || !GpuBackendUtility::IsSampleableOnly(properties.Usage))
+				return fnFail("Uploads require single-sample textures used only for sampling.");
 
 			if(range.BaseArrayLayer >= properties.GetFaceCount() || range.MipLevelCount == 0 || (u64)range.BaseMipLevel + range.MipLevelCount > properties.MipMapCount + 1)
 				return fnFail("The texture does not contain the requested face or mip levels.");
@@ -310,8 +262,15 @@ void GpuAsyncUploader::QueueBatch(GpuAsyncUploadBatch&& batch, GpuUploadPriority
 			u64 byteCount = 0;
 			for(u32 level = range.BaseMipLevel; level < range.BaseMipLevel + range.MipLevelCount; ++level)
 			{
-				const GpuImageCopyInformation copy = render::TextureUtility::GetImageCopyInformation(*upload.Texture, level, range.BaseArrayLayer);
+				if(const GpuPageTable* pages = upload.Texture->GetPageTable())
+				{
+					const GpuVirtualTextureLayout* layout = upload.Texture->GetVirtualLayout();
 
+					if(!pages->IsCommitted(layout->GetMipLevelPages(range.BaseArrayLayer, level)))
+						return fnFail("The upload spans uncommitted texture pages.");
+				}
+
+				const GpuImageCopyInformation copy = render::TextureUtility::GetImageCopyInformation(*upload.Texture, level, range.BaseArrayLayer);
 				byteCount += PixelUtility::GetMemorySize(copy.Width, copy.Height, copy.Depth, upload.Format);
 				upload.Copies.Add(copy);
 			}
@@ -346,21 +305,33 @@ void GpuAsyncUploader::QueueBatch(GpuAsyncUploadBatch&& batch, GpuUploadPriority
 	{
 		if(!previous || previous->GetDestination() != upload->GetDestination())
 		{
-			GpuRelocationLock relocationLock = upload->Buffer ? upload->Buffer->LockRelocation() : upload->Texture->LockRelocation();
+			pending->RelocationLocks.Add(upload->Buffer ? upload->Buffer->LockRelocation() : upload->Texture->LockRelocation());
 			upload->Resource = upload->Buffer ? upload->Buffer->GetGpuResource() : upload->Texture->GetGpuResource();
 			if(upload->Resource == nullptr)
 				return fnFail("The upload destination has no native resource.");
 
-			if(!upload->Resource->TryClaimInitialUpload())
-				return fnFail("The destination was not reserved for an initial upload or already belongs to a batch.");
+			const bool hasQueuedTransfers = upload->Resource->HasQueuedTransfers();
+			if(upload->Buffer && upload->Buffer->GetMappedMemory() && !hasQueuedTransfers && !upload->Resource->HasQueuedPageMappingAdds()
+				&& upload->Resource->GetUseInfo(GpuAccessFlag::Write) == GpuQueueMask::kNone)
+			{
+				upload->MappedMemory = upload->Buffer->GetMappedMemory();
+			}
 
-			upload->RelocationLock = std::move(relocationLock);
-			pending->Destinations.Add(upload);
+			if(hasQueuedTransfers)
+			{
+				GpuTransferQueue& transfers = mState->Device.GetTransferQueue();
+				if(upload->Buffer)
+					transfers.SubmitQueuedTransfers(*upload->Buffer);
+				else
+					transfers.SubmitQueuedTransfers(*upload->Texture);
+			}
+
 			previous = upload;
 			continue;
 		}
 
 		upload->Resource = previous->Resource;
+		upload->MappedMemory = previous->MappedMemory;
 
 		if(upload->Buffer)
 		{

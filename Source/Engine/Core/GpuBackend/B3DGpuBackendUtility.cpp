@@ -559,6 +559,14 @@ GpuAccessState GpuBackendUtility::GetRestingState(const render::GpuBuffer& buffe
 	if(buffer.GetInformation().Type == GpuBufferType::StagingWrite)
 		return GpuAccessState(GetQueueStageFlags(queueType) & GpuStageFlag::Transfer, GpuAccessFlag::Read);
 
+	return GetDeviceBufferRestingState(queueType);
+}
+
+GpuAccessState GpuBackendUtility::GetDeviceBufferRestingState(GpuQueueType queueType)
+{
+	if(queueType == GQT_TRANSFER)
+		return GpuAccessState();
+
 	// Acceleration structure builds read ordinary buffers as their geometry and instance inputs, and deserializations read serialized
 	// acceleration structures from them
 	const GpuStageFlags stages = GpuStageFlag::DrawIndirect | GpuStageFlag::VertexInputAttributes | GpuStageFlag::VertexInputIndices | GpuStageFlag::AllShader |
@@ -573,19 +581,29 @@ GpuAccessState GpuBackendUtility::GetRestingState(const render::GpuAccelerationS
 	return GpuAccessState(GetAccelerationStructureStageFlags() & GetQueueStageFlags(queueType), GpuAccessFlag::Read);
 }
 
-GpuAccessState GpuBackendUtility::GetRestingState(const render::Texture& texture, GpuQueueType queueType)
+GpuAccessState GpuBackendUtility::GetSampledTextureRestingState(GpuQueueType queueType)
 {
+	if(queueType == GQT_TRANSFER)
+		return GpuAccessState(GpuStageFlag::None, GpuAccessFlag::None, GpuImageLayout::ShaderReadOnly);
+
 	// Ray tracing programs read textures through the bindless heap, which declares no accesses, so resting textures must already be
 	// readable there
 	const GpuStageFlags stages = GpuStageFlag::VertexShaderNonUniform | GpuStageFlag::FragmentShaderNonUniform | GpuStageFlag::ComputeShaderNonUniform |
 		GpuStageFlag::RayTracingShaderNonUniform;
 
-	// Only render targets, depth-stencil targets and storage textures can have compression metadata. Whoever leaves their write state
-	// resolves fast clears on the way back to rest, so sampling reads the contents directly.
-	const TextureUsageFlags metadataUsage = TextureUsageFlag::RenderTarget | TextureUsageFlag::DepthStencil | TextureUsageFlag::AllowUnorderedAccessOnTheGPU;
-	const GpuCompressionHint compression = texture.GetProperties().Usage.IsSetAny(metadataUsage) ? GpuCompressionHint::Compressed : GpuCompressionHint::Unknown;
+	return GpuAccessState(stages & GetQueueStageFlags(queueType), GpuAccessFlag::Read, GpuImageLayout::ShaderReadOnly);
+}
 
-	return GpuAccessState(stages & GetQueueStageFlags(queueType), GpuAccessFlag::Read, GpuImageLayout::ShaderReadOnly, compression);
+GpuAccessState GpuBackendUtility::GetRestingState(const render::Texture& texture, GpuQueueType queueType)
+{
+	GpuAccessState state = GetSampledTextureRestingState(queueType);
+
+	// Render targets, depth-stencil targets and storage textures resolve fast clears on the way back to rest.
+	const TextureUsageFlags metadataUsage = TextureUsageFlag::RenderTarget | TextureUsageFlag::DepthStencil | TextureUsageFlag::AllowUnorderedAccessOnTheGPU;
+	if(texture.GetProperties().Usage.IsSetAny(metadataUsage))
+		state.Compression = GpuCompressionHint::Compressed;
+
+	return state;
 }
 
 GpuAccessState GpuBackendUtility::GetRestingState(const render::RenderTarget& target, RenderSurfaceMaskBits surface, GpuQueueType queueType)
