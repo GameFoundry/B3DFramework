@@ -2,6 +2,7 @@
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "B3DGpuSubmitThread.h"
 #include "B3DApplication.h"
+#include "CoreObject/B3DRenderThread.h"
 #include "GpuBackend/B3DGpuCommandBuffer.h"
 #include "GpuBackend/B3DGpuDevice.h"
 #include "GpuBackend/B3DGpuPageMappingQueue.h"
@@ -27,12 +28,21 @@ namespace b3d::render
 /** The active submit thread, tracked so AssertIfNotSubmitThread() can be a free function. At most one exists at a time. */
 static GpuSubmitThread* gActiveSubmitThread = nullptr;
 
-static void RunSubmitThreadCommand(SingleConsumerQueue& commandQueue, std::function<void()>&& function, const char* commandName, bool waitUntilComplete = false)
+static void RunSubmitThreadCommand(SingleConsumerQueue& commandQueue, std::function<void()>&& fnCommand, const char* commandName, bool waitUntilComplete = false)
 {
 	if (gRenderEnableSubmitThread)
-		commandQueue.PostCommand(std::move(function), commandName, waitUntilComplete);
+		commandQueue.PostCommand(std::move(fnCommand), commandName, waitUntilComplete);
 	else
-		function();
+		fnCommand();
+}
+
+/** Posts work from any thread. Inline submission still needs to record and retire commands on the render thread. */
+static void PostSubmitThreadTask(SingleConsumerQueue& commandQueue, Function<void()> fnCommand, const char* name)
+{
+	if(gRenderEnableSubmitThread)
+		commandQueue.PostCommand(std::move(fnCommand), name);
+	else
+		GetRenderThread().PostTask(SchedulerTask(std::move(fnCommand), name));
 }
 
 bool GpuSubmitThread::IsEnabled()
@@ -135,33 +145,42 @@ void GpuSubmitThread::QueueSubmit(const TShared<GpuCommandBuffer>& commandBuffer
 		WaitUntilIdle();
 }
 
-void GpuSubmitThread::QueueUploadSubmit(GpuQueueType type, Function<void(GpuCommandBuffer&)> record, GpuTimelineFenceAndValue signalFence)
+void GpuSubmitThread::QueueRecordAndSubmit(GpuQueueType type, const String& name, Function<void(GpuCommandBuffer&)> fnRecord, Function<void()> fnDoOnComplete)
 {
-	auto fnSubmit = [this, type, record = std::move(record), signalFence = std::move(signalFence)]
+	auto fnSubmit = [this, type, name, fnRecord = std::move(fnRecord), fnDoOnComplete = std::move(fnDoOnComplete)]() mutable
 	{
 		GpuQueue& queue = *mGpuDevice.GetQueue(type, 0);
-		const TShared<GpuCommandBuffer> commandBuffer = GetCommandBufferPool(type).FindOrCreate(GpuCommandBufferCreateInformation::Create("Initial uploads"));
+		const TShared<GpuCommandBuffer> commandBuffer = GetCommandBufferPool(type).FindOrCreate(GpuCommandBufferCreateInformation::Create(name));
 
-		record(*commandBuffer);
+		fnRecord(*commandBuffer);
 		commandBuffer->End();
 
 		commandBuffer->NotifyWillQueueForSubmit(queue.GetId(), commandBuffer->GetQueueSyncMask());
-		Submit(queue, commandBuffer, GpuQueueMask(), TArrayView<const GpuTimelineFenceAndValue>(&signalFence, 1));
+
+		const u64 queueValue = Submit(queue, commandBuffer, GpuQueueMask::kNone, {});
+
+		auto fnFinish = [this, &queue, queueValue, fnDoOnComplete = std::move(fnDoOnComplete)]
+		{
+			// Finish command buffer cleanup through this submission before invoking the callback.
+			mBackend.RefreshCompletionState(queue, true, queueValue);
+			RemoveFenceSignals(queue, queueValue);
+
+			u64& completed = mBindlessQueueWaits[queue.GetId().Id];
+			completed = std::max(completed, queueValue);
+
+			fnDoOnComplete();
+		};
+
+		// Waiting on a separate fiber lets the submit thread keep submitting work, even when no frames are rendering.
+		GetApplication().GetTaskScheduler().Post(SchedulerTask([this, &queue, queueValue, fnFinish = std::move(fnFinish)]() mutable
+		{
+			mBackend.ExecuteWaitUntilSubmission(queue, queueValue);
+
+			PostSubmitThreadTask(mCommandQueue, std::move(fnFinish), "Complete GPU submission");
+		}, "Wait for GPU submission"));
 	};
 
-	RunSubmitThreadCommand(mCommandQueue, std::move(fnSubmit), "Initial uploads");
-}
-
-void GpuSubmitThread::QueueRestingTransitionSubmit(TArray<IGpuImageResource*> images, GpuTimelineFenceAndValue signalFence)
-{
-	QueueUploadSubmit(GQT_GRAPHICS, [images = std::move(images)](GpuCommandBuffer& commandBuffer)
-	{
-		for(IGpuImageResource* image : images)
-		{
-			image->RequestRestingTransition(GpuImageLayout::ShaderReadOnly);
-			commandBuffer.GetResourceTracker().TrackImageUsage(image, GpuTextureSubresourceRange::AllSubresources(), GpuAccessFlag::None);
-		}
-	}, std::move(signalFence));
+	PostSubmitThreadTask(mCommandQueue, std::move(fnSubmit), "Record and submit command buffer");
 }
 
 void GpuSubmitThread::QueueTransferSubmit(u64 lastBatch)
@@ -176,7 +195,7 @@ void GpuSubmitThread::QueueTransferSubmit(u64 lastBatch)
 	RunSubmitThreadCommand(mCommandQueue, std::move(fnCommand), "Transfer submit");
 }
 
-void GpuSubmitThread::Submit(GpuQueue& queue, const TShared<GpuCommandBuffer>& commandBuffer, GpuQueueMask syncMask, TArrayView<const GpuTimelineFenceAndValue> signalFences)
+u64 GpuSubmitThread::Submit(GpuQueue& queue, const TShared<GpuCommandBuffer>& commandBuffer, GpuQueueMask syncMask, TArrayView<const GpuTimelineFenceAndValue> signalFences)
 {
 	const GpuQueueId queueId = queue.GetId();
 
@@ -194,8 +213,16 @@ void GpuSubmitThread::Submit(GpuQueue& queue, const TShared<GpuCommandBuffer>& c
 	const u64 fenceValue = mBackend.GetNextSubmitFenceValue(queue);
 	GpuResourceTracker& resourceTracker = commandBuffer->GetResourceTracker();
 	const GpuSubmissionWaits resourceWaits = resourceTracker.NotifySubmitted(queueId, fenceValue);
-	for(u32 queueIndex = 0; queueIndex < kMaximumGpuQueueCount; queueIndex++)
+
+	for(u32 queueIndex = 0; queueIndex < kMaximumGpuQueueCount; ++queueIndex)
+	{
 		queueWaits[queueIndex] = std::max(queueWaits[queueIndex], resourceWaits.QueueWaits[queueIndex]);
+
+		// We don't issue barriers for bindless resources as we don't track them, so wait on completed submissions as well, 
+		// this ensures memory visibility for operations completed on other queues (e.g. data uploads)
+		if(resourceTracker.UsesBindlessHeap())
+			queueWaits[queueIndex] = std::max(queueWaits[queueIndex], mBindlessQueueWaits[queueIndex]);
+	}
 
 	queueWaits[queueId.Id] = 0;
 
@@ -219,6 +246,8 @@ void GpuSubmitThread::Submit(GpuQueue& queue, const TShared<GpuCommandBuffer>& c
 
 	for (const GpuTimelineFenceAndValue& signalFence : signalFences)
 		mFenceSignals[queueId.Id].push_back(FenceSignal{ signalFence.Fence, signalFence.Value, fenceValue });
+
+	return fenceValue;
 }
 
 void GpuSubmitThread::SubmitTakenTransfers(u64 lastBatch)
@@ -416,12 +445,7 @@ void GpuSubmitThread::WaitUntilFence(GpuQueue& queue, const TShared<GpuTimelineF
 {
 	auto fnCommand = [this, &queue, fence, value]()
 	{
-		if(!fence->IsSignaled(value))
-		{
-			auto fnWait = [&fence, value] { fence->Wait(value); };
-
-			gRenderEnableSubmitThread ? RunBlockingCallAsYieldable(fnWait) : fnWait();
-		}
+		fence->Wait(value);
 
 		// Commands execute in order, so the submission that signals the value has been recorded by now, unless it was
 		// already known to be complete and removed. Backends may signal the fence before the queue's own fence that

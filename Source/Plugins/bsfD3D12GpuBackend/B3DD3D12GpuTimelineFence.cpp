@@ -28,15 +28,15 @@ void D3D12GpuTimelineFence::WaitInternal(u64 value)
 		return;
 
 	const HANDLE event = CreateEvent(nullptr, FALSE, FALSE, nullptr);
-	if (event == nullptr)
+	if(event != nullptr)
 	{
-		// Fall back to the base class' polling wait.
-		GpuTimelineFence::WaitInternal(value);
-		return;
+		const bool completed = SUCCEEDED(mFence->SetEventOnCompletion(value, event)) && WaitForSingleObject(event, INFINITE) == WAIT_OBJECT_0;
+		CloseHandle(event);
+
+		if(completed)
+			return;
 	}
 
-	if (SUCCEEDED(mFence->SetEventOnCompletion(value, event)))
-		WaitForSingleObject(event, INFINITE);
-
-	CloseHandle(event);
+	// An event failure doesn't mean the GPU finished. Poll the fence until it reaches the requested value.
+	GpuTimelineFence::WaitInternal(value);
 }

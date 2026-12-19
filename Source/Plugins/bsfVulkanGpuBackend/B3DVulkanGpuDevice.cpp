@@ -827,6 +827,11 @@ void VulkanGpuDevice::ExecuteWaitUntilIdle(GpuQueue& queue)
 	B3D_ASSERT(result == VK_SUCCESS);
 }
 
+void VulkanGpuDevice::ExecuteWaitUntilSubmission(GpuQueue& queue, u64 fenceValue)
+{
+	static_cast<VulkanGpuQueue&>(queue).ExecuteWaitUntilSubmission(fenceValue);
+}
+
 void VulkanGpuDevice::BeginFrame()
 {
 	ASSERT_IF_NOT_RENDER_THREAD

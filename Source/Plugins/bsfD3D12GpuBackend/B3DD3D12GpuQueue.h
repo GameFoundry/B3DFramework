@@ -4,7 +4,7 @@
 
 #include "B3DD3D12Prerequisites.h"
 #include "B3DD3D12GpuDevice.h"
-#include "GpuBackend/B3DGpuTimelineFence.h"
+#include "B3DD3D12GpuTimelineFence.h"
 
 namespace b3d
 {
@@ -67,7 +67,7 @@ namespace b3d
 			 *
 			 * @note	Submit thread only.
 			 */
-			ID3D12Fence* GetSubmitFence() const { return mFence.Get(); }
+			ID3D12Fence* GetSubmitFence() const { return mSubmissionFence.GetD3D12Fence(); }
 
 			/** Returns the value the submit fence was last signaled with. @note Submit thread only. */
 			u64 GetLastSignaledFenceValue() const { return mLastSignaledFenceValue; }
@@ -125,6 +125,9 @@ namespace b3d
 			 */
 			void WaitUntilIdleNative();
 
+			/** Waits for GPU execution through @p fenceValue. Thread safe. */
+			void ExecuteWaitUntilSubmission(u64 fenceValue) { mSubmissionFence.Wait(fenceValue); }
+
 		private:
 			/** Information about a command buffer submission on the queue. */
 			struct QueueSubmissionInformation
@@ -139,7 +142,7 @@ namespace b3d
 			};
 
 			ComPtr<ID3D12CommandQueue> mQueue;
-			ComPtr<ID3D12Fence> mFence;
+			D3D12GpuTimelineFence mSubmissionFence;
 			u64 mNextFenceValue = 1;
 			u64 mLastSignaledFenceValue = 0;
 			HANDLE mFenceEvent = nullptr;

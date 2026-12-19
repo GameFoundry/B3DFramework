@@ -4,7 +4,7 @@
 
 #include "B3DVulkanPrerequisites.h"
 #include "B3DVulkanGpuDevice.h"
-#include "GpuBackend/B3DGpuTimelineFence.h"
+#include "B3DVulkanGpuTimelineFence.h"
 
 namespace b3d
 {
@@ -31,7 +31,6 @@ namespace b3d
 		{
 		public:
 			VulkanGpuQueue(VulkanGpuDevice& device, GpuQueueType type, u32 index, VkQueue vulkanQueue);
-			~VulkanGpuQueue() override;
 
 			void SubmitCommandBuffer(const GpuSubmissionInformation& information) override;
 			void WaitUntilIdle() override;
@@ -94,6 +93,9 @@ namespace b3d
 			/** Returns the progress timeline value the next submission on the queue signals. Submit thread only. */
 			u64 GetNextProgressValue() const { return mNextProgressValue; }
 
+			/** Waits for GPU execution through @p fenceValue. Thread safe. */
+			void ExecuteWaitUntilSubmission(u64 fenceValue) { mSubmissionFence.Wait(fenceValue); }
+
 		protected:
 			/**
 			 * Scratch storage backing a single VkSubmitInfo (or VkPresentInfoKHR). Its data must stay untouched until the
@@ -143,7 +145,7 @@ namespace b3d
 			VkSubmitInfo BuildVkSubmitInfo(SubmitWorkBuffer& outWorkBuffer) const;
 
 			VkQueue mQueue;
-			VkSemaphore mProgressTimeline = VK_NULL_HANDLE;
+			VulkanGpuTimelineFence mSubmissionFence;
 			u64 mNextProgressValue = 1;
 			u64 mLastSubmittedProgressValue = 0; /**< Timeline value of the most recent successful submission, or 0 if nothing was submitted yet. */
 

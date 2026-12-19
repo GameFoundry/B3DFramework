@@ -88,6 +88,7 @@ namespace b3d
 			u64 GetNextSubmitFenceValue(const GpuQueue& queue) const override { return 0; }
 			void ExecuteWaitUntilIdle() override {}
 			void ExecuteWaitUntilIdle(GpuQueue& queue) override {}
+			void ExecuteWaitUntilSubmission(GpuQueue& queue, u64 fenceValue) override {}
 
 			/** @} */
 

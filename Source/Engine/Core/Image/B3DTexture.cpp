@@ -682,7 +682,7 @@ TShared<Texture> Texture::kPink;
 TShared<Texture> Texture::kNormal;
 
 Texture::Texture(const TextureCreateInformation& createInformation, const GpuAllocation& allocation, GpuObjectCreateFlags flags)
-	: mAsyncInitialUpload(flags.IsSet(GpuObjectCreateFlag::AsyncInitialUpload)), mName(createInformation.Name), mProperties(createInformation), mInitData(createInformation.InitialData), mRequestedAllocation(allocation), mIsAliased(flags.IsSet(GpuObjectCreateFlag::Aliased))
+	: mName(createInformation.Name), mProperties(createInformation), mInitData(createInformation.InitialData), mRequestedAllocation(allocation), mIsAliased(flags.IsSet(GpuObjectCreateFlag::Aliased))
 {}
 
 void Texture::SetAllocation(const GpuAllocation& allocation, GpuObjectCreateFlags flags)

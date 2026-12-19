@@ -13,9 +13,12 @@ namespace b3d
 {
 	namespace render
 	{
-		MetalGpuQueue::MetalGpuQueue(GpuDevice& device, GpuQueueType type, u32 index, id<MTL4CommandQueue> commandQueue, id<MTLSharedEvent> sharedEvent)
-			: GpuQueue(device, type, index), mCommandQueue(commandQueue), mSharedEvent(sharedEvent)
-		{ }
+		MetalGpuQueue::MetalGpuQueue(MetalGpuDevice& device, GpuQueueType type, u32 index, id<MTL4CommandQueue> commandQueue)
+			: GpuQueue(device, type, index), mCommandQueue(commandQueue), mSubmissionFence(device)
+		{
+			if(GetSharedEvent() == nil)
+				B3D_LOG(Fatal, LogRenderBackend, "Failed to create a Metal shared event for queue type {0}.", (u32)type);
+		}
 
 		void MetalGpuQueue::Commit(const id<MTL4CommandBuffer>* commandBuffers, u32 count)
 		{
@@ -107,7 +110,7 @@ namespace b3d
 
 			// The listener delivers notifications in order on a serial queue, so completions are reported in submission order
 			MTLSharedEventListener* listener = static_cast<MetalGpuDevice&>(mGpuDevice).GetCompletionListener();
-			[mSharedEvent notifyListener:listener atValue:signalValue block:^(id<MTLSharedEvent>, uint64_t)
+			[GetSharedEvent() notifyListener:listener atValue:signalValue block:^(id<MTLSharedEvent>, uint64_t)
 			{
 				if (onCompleted)
 					onCompleted();
@@ -120,7 +123,7 @@ namespace b3d
 				mCompletionCondition.notify_all();
 			}];
 
-			[mCommandQueue signalEvent:mSharedEvent value:signalValue];
+			[mCommandQueue signalEvent:GetSharedEvent() value:signalValue];
 			mLastCommittedEventValue.store(signalValue, std::memory_order_release);
 
 			Lock lock(mSubmissionMutex);
@@ -132,7 +135,7 @@ namespace b3d
 		void MetalGpuQueue::NotifySubmissionFailed(const TShared<WaitGroup>& ownerCompletion)
 		{
 			const u64 signalValue = ++mLastReservedEventValue;
-			[mCommandQueue signalEvent:mSharedEvent value:signalValue];
+			[mCommandQueue signalEvent:GetSharedEvent() value:signalValue];
 			mLastCommittedEventValue.store(signalValue, std::memory_order_release);
 
 			Lock lock(mSubmissionMutex);

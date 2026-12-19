@@ -2,7 +2,6 @@
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "B3DVulkanGpuQueue.h"
 #include "B3DVulkanGpuCommandBuffer.h"
-#include "B3DVulkanGpuTimelineFence.h"
 #include "B3DIVulkanRenderWindowSurface.h"
 #include "GpuBackend/B3DGpuSubmitThread.h"
 #include "B3DVulkanSwapChain.h"
@@ -38,25 +37,8 @@ void VulkanGpuQueue::SubmitWorkBuffer::Clear()
 }
 
 VulkanGpuQueue::VulkanGpuQueue(VulkanGpuDevice& device, GpuQueueType type, u32 index, VkQueue vulkanQueue)
-	: GpuQueue(device, type, index), mQueue(vulkanQueue)
-{
-	VkSemaphoreTypeCreateInfo timelineCreateInformation = {};
-	timelineCreateInformation.sType = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO;
-	timelineCreateInformation.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE;
-	timelineCreateInformation.initialValue = 0;
-
-	VkSemaphoreCreateInfo semaphoreCreateInformation = {};
-	semaphoreCreateInformation.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
-	semaphoreCreateInformation.pNext = &timelineCreateInformation;
-
-	const VkResult result = vkCreateSemaphore(device.GetLogical(), &semaphoreCreateInformation, gVulkanAllocator, &mProgressTimeline);
-	B3D_ASSERT(result == VK_SUCCESS);
-}
-
-VulkanGpuQueue::~VulkanGpuQueue()
-{
-	vkDestroySemaphore(GetDevice().GetLogical(), mProgressTimeline, gVulkanAllocator);
-}
+	: GpuQueue(device, type, index), mQueue(vulkanQueue), mSubmissionFence(device)
+{ }
 
 void VulkanGpuQueue::SubmitCommandBuffer(const GpuSubmissionInformation& information)
 {
@@ -100,7 +82,7 @@ void VulkanGpuQueue::AppendQueueWaits(const GpuQueueFenceValues& waits, SubmitWo
 
 		// Deliberately also waits on values that have already signaled: ordering against finished queues is still
 		// required so their barriers are issued before this submission.
-		outWorkBuffer.AddWait(static_cast<VulkanGpuQueue&>(queue).mProgressTimeline, waitValue);
+		outWorkBuffer.AddWait(static_cast<VulkanGpuQueue&>(queue).mSubmissionFence.GetTimelineSemaphore(), waitValue);
 	});
 }
 
@@ -125,7 +107,7 @@ void VulkanGpuQueue::AppendFrameFenceWaits(const GpuQueueFenceValues& waits, Sub
 		if(queueId.Id != GetId().Id && waits[queueId.Id] >= waitValue)
 			return;
 
-		outWorkBuffer.AddWait(static_cast<VulkanGpuQueue&>(queue).mProgressTimeline, waitValue);
+		outWorkBuffer.AddWait(static_cast<VulkanGpuQueue&>(queue).mSubmissionFence.GetTimelineSemaphore(), waitValue);
 	});
 }
 
@@ -224,7 +206,7 @@ void VulkanGpuQueue::ExecuteSubmitOnSubmitThread(const VulkanGpuCommandBufferSub
 		record.RetainedFences.Add(signalFence.Fence);
 	}
 
-	primaryWorkBuffer.AddSignal(mProgressTimeline, mNextProgressValue);
+	primaryWorkBuffer.AddSignal(mSubmissionFence.GetTimelineSemaphore(), mNextProgressValue);
 
 	TInlineArray<VkSubmitInfo, 2> submitInfos;
 

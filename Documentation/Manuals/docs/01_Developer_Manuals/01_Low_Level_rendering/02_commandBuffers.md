@@ -93,6 +93,10 @@ gpuContext.SubmitCommandBuffer(commandBuffer);
 
 You must externally synchronize access to **GpuCommandBuffer** when passing it between threads, as it is not thread safe.
 
+## Waiting for a submission
+
+To wait for a submission and its command buffer cleanup, supply a timeline fence in **GpuSubmissionInformation::SignalFences** and call @b3d::GpuQueue::WaitUntilFence with that fence and its value. Later submissions can continue running.
+
 # Command buffer state
 Command buffers have several states that can be queried via @b3d::render::GpuCommandBuffer::GetState:
 - @b3d::render::CommandBufferState::Ready - Buffer is ready to begin recording commands

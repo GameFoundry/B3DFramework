@@ -102,19 +102,6 @@ TShared<MeshData> Mesh::AllocBuffer() const
 	return meshData;
 }
 
-void Mesh::Initialize()
-{
-	mNeedsInitialUpload = mNeedsInitialUpload && gGpuAsyncUploads && !mFlags.IsSet(MeshFlag::Dynamic) && GetApplication().GetPrimaryGpuDevice() != nullptr;
-
-	if(mCPUData != nullptr)
-		UpdateBounds(*mCPUData);
-
-	MeshBase::Initialize();
-
-	if(mFlags.IsSet(MeshFlag::KeepCPUCopy) && mCPUData == nullptr && !mNeedsInitialUpload)
-		CreateCpuBuffer();
-}
-
 void Mesh::UpdateBounds(const MeshData& meshData)
 {
 	mProperties.Bounds = meshData.CalculateBounds();

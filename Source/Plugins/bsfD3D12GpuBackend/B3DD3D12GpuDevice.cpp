@@ -654,6 +654,11 @@ void D3D12GpuDevice::ExecuteWaitUntilIdle(GpuQueue& queue)
 	static_cast<D3D12GpuQueue&>(queue).WaitUntilIdleNative();
 }
 
+void D3D12GpuDevice::ExecuteWaitUntilSubmission(GpuQueue& queue, u64 fenceValue)
+{
+	static_cast<D3D12GpuQueue&>(queue).ExecuteWaitUntilSubmission(fenceValue);
+}
+
 void D3D12GpuDevice::BeginFrame()
 {
 	ASSERT_IF_NOT_RENDER_THREAD

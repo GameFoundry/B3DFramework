@@ -3,6 +3,7 @@
 #pragma once
 
 #include "B3DMetalPrerequisites.h"
+#include "B3DMetalGpuTimelineFence.h"
 #include "GpuBackend/B3DGpuDevice.h"
 #include "Threading/B3DWaitGroup.h"
 #include "Threading/B3DSignalEvent.h"
@@ -25,18 +26,18 @@ namespace b3d
 		 * a signal of the queue's @c MTLSharedEvent with a new value, which Metal performs once all previously committed work
 		 * has finished. Other queues wait on the last committed value.
 		 *
-		 * @note	Commit, wait and signal methods may only be called on the submit thread.
+		 * @note	GPU-side waits, signals and commits may only be issued on the submit thread.
 		 */
 		class MetalGpuQueue : public GpuQueue
 		{
 		public:
-			MetalGpuQueue(GpuDevice& device, GpuQueueType type, u32 index, id<MTL4CommandQueue> commandQueue, id<MTLSharedEvent> sharedEvent);
+			MetalGpuQueue(MetalGpuDevice& device, GpuQueueType type, u32 index, id<MTL4CommandQueue> commandQueue);
 
 			/** Returns the underlying MTL4CommandQueue. */
 			id<MTL4CommandQueue> GetMetalQueue() const { return mCommandQueue; }
 
 			/** Returns the shared event signaled by submissions on this queue. */
-			id<MTLSharedEvent> GetSharedEvent() const { return mSharedEvent; }
+			id<MTLSharedEvent> GetSharedEvent() const { return mSubmissionFence.GetSharedEvent(); }
 
 			/** Returns the highest event value whose submission has been committed on this queue. */
 			u64 GetLastCommittedEventValue() const { return mLastCommittedEventValue.load(std::memory_order_acquire); }
@@ -98,6 +99,9 @@ namespace b3d
 			 */
 			void ExecuteWaitUntilIdle();
 
+			/** Waits for GPU execution through @p fenceValue. Thread safe. */
+			void ExecuteWaitUntilSubmission(u64 fenceValue) { mSubmissionFence.Wait(fenceValue); }
+
 			/**
 			 * Checks which submissions on this queue have finished executing and retires them.
 			 *
@@ -125,7 +129,7 @@ namespace b3d
 			};
 
 			id<MTL4CommandQueue> mCommandQueue = nil;
-			id<MTLSharedEvent> mSharedEvent = nil;
+			MetalGpuTimelineFence mSubmissionFence;
 
 			/** Event value reserved by the most recent submission. The shared event's signaled value tracks completion. */
 			u64 mLastReservedEventValue = 0;

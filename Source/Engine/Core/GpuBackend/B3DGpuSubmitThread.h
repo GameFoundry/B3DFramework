@@ -94,6 +94,12 @@ namespace b3d::render
 		/** Blocks until all work submitted on the provided queue finishes executing on the GPU, using the backend's native wait. */
 		virtual void ExecuteWaitUntilIdle(GpuQueue& queue) = 0;
 
+		/**
+		 * Waits for GPU execution through @p fenceValue on @p queue, as returned by GetLastSubmittedFenceValue().
+		 * Zero returns immediately. Later submissions may still be running.
+		 */
+		virtual void ExecuteWaitUntilSubmission(GpuQueue& queue, u64 fenceValue) = 0;
+
 		/** @} */
 	};
 
@@ -155,13 +161,14 @@ namespace b3d::render
 		void QueueTransferSubmit(u64 lastBatch);
 
 		/**
-		 * Records initial uploads on queue zero of @p type. Only newly reserved resources and their staging buffers may be accessed.
-		 * @p record runs on the submit thread, possibly after this call returns. Keep its resources alive until @p signalFence is signaled.
+		 * Records and submits a command buffer on queue zero of @p type. Both callbacks run on the submit thread.
+		 * @p fnRecord receives an open command buffer. @p fnDoOnComplete runs after the GPU finishes and the submission's
+		 * resource uses have been released. Keep the device and referenced resources alive until then.
+		 *
+		 * Before queuing, submit pending transfers for the resources with GpuTransferQueue::SubmitQueuedTransfers() and
+		 * flush pending page mappings with GpuPageMappingQueue::Flush(). With inline submission, both callbacks run on the render thread.
 		 */
-		void QueueUploadSubmit(GpuQueueType type, Function<void(GpuCommandBuffer&)> record, GpuTimelineFenceAndValue signalFence);
-
-		/** Makes newly uploaded images ready for sampling. Signals @p signalFence after all transitions have executed. */
-		void QueueRestingTransitionSubmit(TArray<IGpuImageResource*> images, GpuTimelineFenceAndValue signalFence);
+		void QueueRecordAndSubmit(GpuQueueType type, const String& name, Function<void(GpuCommandBuffer&)> fnRecord, Function<void()> fnDoOnComplete);
 
 		/**
 		 * Queues the execution of a batch of page mappings, which change the memory behind pages of virtual buffers and textures (see
@@ -272,8 +279,9 @@ namespace b3d::render
 		 * @param	commandBuffer	Command buffer to submit.
 		 * @param	syncMask		Queues whose latest work the submission waits for, in addition to the command buffer's own sync mask.
 		 * @param	signalFences	Timeline-fence + value pairs to signal when the submission completes.
+		 * @return	The value this submission signals on the queue's own fence.
 		 */
-		void Submit(GpuQueue& queue, const TShared<GpuCommandBuffer>& commandBuffer, GpuQueueMask syncMask, TArrayView<const GpuTimelineFenceAndValue> signalFences);
+		u64 Submit(GpuQueue& queue, const TShared<GpuCommandBuffer>& commandBuffer, GpuQueueMask syncMask, TArrayView<const GpuTimelineFenceAndValue> signalFences);
 
 		/**
 		 * Records the transfer batches up to and including @p lastBatch that aren't recorded yet, and submits them on the first graphics queue.
@@ -307,6 +315,12 @@ namespace b3d::render
 		 * Submit thread only.
 		 */
 		Array<Deque<FenceSignal>, kMaximumGpuQueueCount> mFenceSignals;
+
+		/**
+		 * Highest completed QueueRecordAndSubmit() fence value on each queue. Submissions using the bindless heap
+		 * must see those writes even when their resource trackers don't name the destinations. Submit thread only.
+		 */
+		GpuQueueFenceValues mBindlessQueueWaits = {};
 
 		/** Fence that batches of page mappings of virtual resources signal, created with the first batch. Submit thread only. */
 		TShared<GpuTimelineFence> mPageMappingFence;

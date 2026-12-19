@@ -3,7 +3,6 @@
 #include "B3DD3D12GpuQueue.h"
 #include "B3DD3D12GpuDevice.h"
 #include "B3DD3D12GpuCommandBuffer.h"
-#include "B3DD3D12GpuTimelineFence.h"
 #include "B3DD3D12SwapChain.h"
 #include "GpuBackend/B3DGpuSubmitThread.h"
 #include "GpuBackend/B3DRenderWindow.h"
@@ -30,19 +29,14 @@ namespace
 
 }
 
-D3D12GpuQueue::D3D12GpuQueue(D3D12GpuDevice& device, GpuQueueType type, u32 index, ID3D12CommandQueue* d3d12Queue) : GpuQueue(device, type, index)
+D3D12GpuQueue::D3D12GpuQueue(D3D12GpuDevice& device, GpuQueueType type, u32 index, ID3D12CommandQueue* d3d12Queue)
+	: GpuQueue(device, type, index), mSubmissionFence(device)
 {
 	// Takes over the caller's reference instead of adding one of its own. The device creates the queue and hands it off without keeping a reference.
 	mQueue.Attach(d3d12Queue);
 
-	ID3D12Device* d3d12Device = device.GetD3D12Device();
-	HRESULT hr = d3d12Device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&mFence));
-
-	if (FAILED(hr))
-	{
-		B3D_LOG(Error, LogRenderBackend, "Failed to create fence for GPU queue");
+	if(!GetSubmitFence())
 		return;
-	}
 
 	// Create an event for CPU-GPU synchronization
 	mFenceEvent = CreateEvent(nullptr, FALSE, FALSE, nullptr);
@@ -60,9 +54,6 @@ D3D12GpuQueue::~D3D12GpuQueue()
 		CloseHandle(mFenceEvent);
 		mFenceEvent = nullptr;
 	}
-
-	mFence.Reset();
-	mQueue.Reset();
 }
 
 void D3D12GpuQueue::SubmitCommandBuffer(const GpuSubmissionInformation& information)
@@ -164,7 +155,7 @@ void D3D12GpuQueue::ExecuteSubmitOnSubmitThread(const D3D12GpuCommandBufferSubmi
 
 	// Signal the queue submit fence, used by other queues for cross-queue synchronization
 	mLastSignaledFenceValue = mNextFenceValue++;
-	Signal(mFence.Get(), mLastSignaledFenceValue);
+	Signal(GetSubmitFence(), mLastSignaledFenceValue);
 
 	// Signal any explicitly requested timeline fences
 	for (const GpuTimelineFenceAndValue& entry : signalFences)
@@ -265,11 +256,11 @@ void D3D12GpuQueue::WaitUntilIdle()
 
 void D3D12GpuQueue::WaitUntilIdleNative()
 {
-	if (!mQueue || !mFence || !mFenceEvent)
+	if (!mQueue || !GetSubmitFence() || !mFenceEvent)
 		return;
 
 	u64 fenceValue = mNextFenceValue++;
-	HRESULT hr = mQueue->Signal(mFence.Get(), fenceValue);
+	HRESULT hr = mQueue->Signal(GetSubmitFence(), fenceValue);
 
 	if (FAILED(hr))
 	{
@@ -277,9 +268,9 @@ void D3D12GpuQueue::WaitUntilIdleNative()
 		return;
 	}
 
-	if (mFence->GetCompletedValue() < fenceValue)
+	if (GetSubmitFence()->GetCompletedValue() < fenceValue)
 	{
-		hr = mFence->SetEventOnCompletion(fenceValue, mFenceEvent);
+		hr = GetSubmitFence()->SetEventOnCompletion(fenceValue, mFenceEvent);
 		if (SUCCEEDED(hr))
 			WaitForSingleObject(mFenceEvent, INFINITE);
 		else
@@ -343,7 +334,7 @@ HRESULT D3D12GpuQueue::Present(D3D12SwapChain* swapChain, GpuQueueMask syncMask)
 
 	// Signal the queue submit fence so a later submission can detect that the present has been ordered on the GPU.
 	mLastSignaledFenceValue = mNextFenceValue++;
-	Signal(mFence.Get(), mLastSignaledFenceValue);
+	Signal(GetSubmitFence(), mLastSignaledFenceValue);
 
 	return hr;
 }

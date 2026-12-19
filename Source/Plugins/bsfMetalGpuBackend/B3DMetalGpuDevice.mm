@@ -185,12 +185,8 @@ namespace b3d
 
 				[commandQueue addResidencySet:memoryManager.GetResidencySet().GetMetalResidencySet()];
 
-				id<MTLSharedEvent> queueEvent = [mMetalDevice newSharedEvent];
-				if (queueEvent == nil)
-					B3D_LOG(Fatal, LogRenderBackend, "Failed to create a Metal shared event for queue type {0}.", queueTypeIndex);
-
 				mQueueInfos[queueTypeIndex].FamilyIndex = queueTypeIndex;
-				mQueueInfos[queueTypeIndex].Queues.Add(B3DMakeShared<MetalGpuQueue>(*this, (GpuQueueType)queueTypeIndex, 0, commandQueue, queueEvent));
+				mQueueInfos[queueTypeIndex].Queues.Add(B3DMakeShared<MetalGpuQueue>(*this, (GpuQueueType)queueTypeIndex, 0, commandQueue));
 			}
 
 			mPageMappingQueue = B3DMakeUnique<MetalGpuPageMappingQueue>(*this, mFrameCompletionTracker);
@@ -806,6 +802,11 @@ namespace b3d
 		void MetalGpuDevice::ExecuteWaitUntilIdle(GpuQueue& queue)
 		{
 			static_cast<MetalGpuQueue&>(queue).ExecuteWaitUntilIdle();
+		}
+
+		void MetalGpuDevice::ExecuteWaitUntilSubmission(GpuQueue& queue, u64 fenceValue)
+		{
+			static_cast<MetalGpuQueue&>(queue).ExecuteWaitUntilSubmission(fenceValue);
 		}
 
 		u32 MetalGpuDevice::AllocateVisibilityResultSlots(u32 count)
