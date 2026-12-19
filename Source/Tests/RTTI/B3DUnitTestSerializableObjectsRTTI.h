@@ -5,7 +5,6 @@
 #include "FileSystem/B3DDataStream.h"
 #include "Reflection/B3DRTTIType.h"
 #include "RTTI/B3DStdRTTI.h"
-#include "RTTI/B3DStreamingDataRTTI.h"
 
 namespace b3d
 {

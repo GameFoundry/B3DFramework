@@ -62,6 +62,9 @@ namespace b3d
 		 */
 		void TestTransferQueue();
 
+		/** Checks bounded queue waits, timeline reuse and the order of owner cleanup and asynchronous completion. */
+		void TestQueueRetirement();
+
 		/** Verifies mixed batches, partial updates, failed reads and retries without rendering a frame. */
 		void TestAsyncUploads();
 

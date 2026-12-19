@@ -2,6 +2,7 @@
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "B3DGpuQueue.h"
 #include "B3DGpuDevice.h"
+#include "B3DGpuSubmitThread.h"
 #include "B3DRenderWindow.h"
 #include "Profiling/B3DRenderStats.h"
 
@@ -89,4 +90,57 @@ void GpuQueue::WaitUntilFence(const TShared<GpuTimelineFence>& fence, u64 value)
 	}
 
 	mGpuDevice.GetSubmitThread().WaitUntilFence(*this, fence, value);
+}
+
+void GpuQueue::RecordFenceSignals(u64 queueFenceValue, TArrayView<const GpuTimelineFenceAndValue> signals)
+{
+	render::AssertIfNotSubmitThread();
+
+	// Backends with synchronous execution have no outstanding submissions.
+	if(queueFenceValue == 0)
+		return;
+
+	for(const GpuTimelineFenceAndValue& signal : signals)
+	{
+		if(signal.Fence != nullptr)
+			mFenceSignals.push_back({ signal.Fence, signal.Value, queueFenceValue });
+	}
+}
+
+u64 GpuQueue::GetSignalingSubmission(const GpuTimelineFence& fence, u64 value) const
+{
+	render::AssertIfNotSubmitThread();
+
+	if(fence.IsSignalRetired(GetId(), value))
+		return 0;
+
+	for(const FenceSignal& signal : mFenceSignals)
+	{
+		if(signal.Fence.get() == &fence && signal.Value >= value)
+			return signal.QueueFenceValue;
+	}
+
+	return 0;
+}
+
+void GpuQueue::RefreshCompletionState(u64 lastFenceValue)
+{
+	render::AssertIfNotSubmitThread();
+	B3D_ASSERT(lastFenceValue != ~0ull);
+
+	// A later submission can retire first if its wait finishes on another worker.
+	if(lastFenceValue <= mLastCompletedFenceValue)
+		return;
+
+	RefreshCompletionStateInternal(lastFenceValue);
+
+	while(!mFenceSignals.empty() && mFenceSignals.front().QueueFenceValue <= lastFenceValue)
+	{
+		const FenceSignal& signal = mFenceSignals.front();
+		signal.Fence->NotifySignalRetired(GetId(), signal.Value);
+
+		mFenceSignals.pop_front();
+	}
+
+	mLastCompletedFenceValue = lastFenceValue;
 }

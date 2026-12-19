@@ -48,23 +48,6 @@ namespace
 	}
 
 	/**
-	 * Blocks the calling thread until @p fence reaches @p fenceValue, or until @p timeoutMilliseconds elapses.
-	 * Returns false if the wait could not be started at all.
-	 */
-	bool WaitForFenceValue(ID3D12Fence* fence, u64 fenceValue, DWORD timeoutMilliseconds)
-	{
-		HANDLE fenceEvent = CreateEvent(nullptr, FALSE, FALSE, nullptr);
-		if (fenceEvent == nullptr)
-			return false;
-
-		fence->SetEventOnCompletion(fenceValue, fenceEvent);
-		WaitForSingleObject(fenceEvent, timeoutMilliseconds);
-		CloseHandle(fenceEvent);
-
-		return true;
-	}
-
-	/**
 	 * Returns the footprint of the subresource of @p image that @p information describes, laid out in a buffer as it describes.
 	 *
 	 * @param	device		Device that created @p image.
@@ -227,12 +210,6 @@ void D3D12GpuCommandBufferPool::Reset()
 
 D3D12GpuCommandBuffer::D3D12GpuCommandBuffer(D3D12GpuDevice& device, D3D12GpuCommandBufferPool& pool, u32 id, ID3D12GraphicsCommandList7* commandList, ID3D12CommandAllocator* commandAllocator, GpuQueueType queueType, const GpuCommandBufferCreateInformation& createInformation) : GpuCommandBuffer(device, pool, queueType, createInformation), mId(id), mCommandList(commandList), mCommandAllocator(commandAllocator), mPool(pool), mGraphicsPipelineRequiresBind(true), mGraphicsRootSignatureRequiresBind(true), mPrimitiveTopologyRequiresBind(true), mViewportRequiresBind(true), mStencilReferenceValueRequiresBind(true), mScissorRequiresBind(true), mGraphicsParametersRequireBind(false), mComputeParametersRequireBind(false), mGraphicsPushConstantsRequireBind(false), mComputePushConstantsRequireBind(false), mVertexInputsDirty(false)
 {
-	HRESULT hr = GetD3D12GpuDevice().GetD3D12Device()->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&mFence));
-	B3D_ASSERT(SUCCEEDED(hr) && "Failed to create fence");
-
-	// Incremented by the queue just before each submit's fence signal, so it always identifies the latest submission
-	mFenceValue = 0;
-
 	SetName(createInformation.Name);
 }
 
@@ -249,18 +226,13 @@ D3D12GpuCommandBuffer::~D3D12GpuCommandBuffer()
 		Reset();
 	}
 
-	if (mState == GpuCommandBufferState::Executing || mState == GpuCommandBufferState::Done)
-	{
-		// Wait for command buffer to finish
-		if (mFence->GetCompletedValue() < mFenceValue)
-			WaitForFenceValue(mFence.Get(), mFenceValue, 1000); // Give up after one second
-
+	// The queue retains submitted command buffers until the owner has reset them.
+	B3D_ASSERT(mState != GpuCommandBufferState::Executing);
+	if(mState == GpuCommandBufferState::Done)
 		Reset();
-	}
 
 	mCommandList.Reset();
 	mCommandAllocator.Reset();
-	mFence.Reset();
 }
 
 void D3D12GpuCommandBuffer::BindDescriptorHeaps()
@@ -1558,21 +1530,6 @@ void D3D12GpuCommandBuffer::NotifyWillQueueForSubmit(GpuQueueId queueId, GpuQueu
 	mBoundParameterSets.clear();
 	mIndexBuffer = nullptr;
 	mVertexBuffers.clear();
-}
-
-bool D3D12GpuCommandBuffer::UpdateExecutionStatus(bool block)
-{
-	if (mState != GpuCommandBufferState::Executing && mState != GpuCommandBufferState::Done)
-		return true;
-
-	// Note: only checks the fence. The Done state transition is posted back to the command buffer's owning thread by the queue's RefreshCompletionState
-	if (mFence->GetCompletedValue() >= mFenceValue)
-		return true;
-
-	if (block && WaitForFenceValue(mFence.Get(), mFenceValue, INFINITE))
-		return true;
-
-	return false;
 }
 
 void D3D12GpuCommandBuffer::Reset()

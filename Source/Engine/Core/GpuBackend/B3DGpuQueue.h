@@ -237,12 +237,51 @@ namespace b3d
 		 */
 		void WaitUntilFence(const TShared<GpuTimelineFence>& fence, u64 value);
 
+		/** @name Internal
+		 *  @{
+		 */
+
+		/** Records the timeline signals of a submission identified by its queue fence value. Submit thread only. */
+		void RecordFenceSignals(u64 queueFenceValue, TArrayView<const GpuTimelineFenceAndValue> signals);
+
+		/**
+		 * Returns the queue fence value of the first submission that signals @p fence at or above @p value, or zero
+		 * if the signal has already been retired or wasn't submitted on this queue. Submit thread only.
+		 */
+		u64 GetSignalingSubmission(const GpuTimelineFence& fence, u64 value) const;
+
+		/**
+		 * Waits for submissions through @p lastFenceValue and their owner-thread cleanup. Later work stays queued.
+		 * Pass a value returned by render::IGpuSubmitThreadBackend::GetLastSubmittedFenceValue(). Submit thread only.
+		 */
+		void RefreshCompletionState(u64 lastFenceValue);
+
+		/** Returns the last queue fence value whose submissions and callbacks have completed. Does not poll the GPU. Submit thread only. */
+		u64 GetLastCompletedFenceValue() const { return mLastCompletedFenceValue; }
+
+		/** @} */
+
 	protected:
 		GpuQueue(GpuDevice& gpuDevice, GpuQueueType type, u32 index);
+
+		/** Waits for GPU execution and owner-thread cleanup through @p lastFenceValue on this queue. Submit thread only. */
+		virtual void RefreshCompletionStateInternal(u64 lastFenceValue) = 0;
 
 		GpuDevice& mGpuDevice;
 		GpuQueueType mType;
 		u32 mIndex;
+
+	private:
+		struct FenceSignal
+		{
+			TShared<GpuTimelineFence> Fence;
+			u64 Value;
+			u64 QueueFenceValue;
+		};
+
+		/** Only explicit timeline signals need a record. Retain the fence until its submission retires. */
+		Deque<FenceSignal> mFenceSignals;
+		u64 mLastCompletedFenceValue = 0;
 	};
 
 	/** @} */

@@ -620,11 +620,6 @@ void D3D12GpuDevice::ExecuteSubmit(GpuQueue& queue, const TShared<GpuCommandBuff
 	static_cast<D3D12GpuQueue&>(queue).ExecuteSubmitOnSubmitThread(submitInformation, queueWaits, waitFences, signalFences);
 }
 
-void D3D12GpuDevice::RefreshCompletionState(GpuQueue& queue, bool forceWait, u64 lastFenceValue)
-{
-	static_cast<D3D12GpuQueue&>(queue).RefreshCompletionState(forceWait, lastFenceValue);
-}
-
 u64 D3D12GpuDevice::GetLastSubmittedFenceValue(const GpuQueue& queue) const
 {
 	return static_cast<const D3D12GpuQueue&>(queue).GetLastSignaledFenceValue();

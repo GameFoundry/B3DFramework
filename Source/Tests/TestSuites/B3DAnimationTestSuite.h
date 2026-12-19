@@ -6,13 +6,16 @@
 
 namespace b3d
 {
-	/** Tests for the evaluation of animations by AnimationScene. */
+	/** Tests for skeletal animation and morph shape evaluation. */
 	class AnimationTestSuite : public TestSuite
 	{
 	public:
 		AnimationTestSuite();
 
 	private:
+		/** Checks that unanimated bones inherit their parent's transform and respect explicit global pose overrides. */
+		void TestSkeletonPoseOverrides();
+
 		/**
 		 * Evaluates the morph shape weights of a mesh with two channels of two shapes each, at frame weights 0.5 and 1.0. The channels have
 		 * different weights and frame curves that run in opposite directions. At each channel position the two shapes of a channel must

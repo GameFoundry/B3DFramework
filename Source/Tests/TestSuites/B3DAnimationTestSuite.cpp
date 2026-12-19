@@ -4,6 +4,8 @@
 #include "Animation/B3DAnimationClip.h"
 #include "Animation/B3DAnimationScene.h"
 #include "Animation/B3DMorphShapes.h"
+#include "Animation/B3DSkeleton.h"
+#include "Animation/B3DSkeletonMask.h"
 #include "Components/B3DAnimation.h"
 #include "Components/B3DRenderable.h"
 #include "GpuBackend/B3DSubMesh.h"
@@ -76,7 +78,40 @@ namespace
 AnimationTestSuite::AnimationTestSuite()
 	: TestSuite("AnimationTestSuite")
 {
+	B3D_ADD_TEST(AnimationTestSuite::TestSkeletonPoseOverrides)
 	B3D_ADD_TEST(AnimationTestSuite::TestMorphShapeWeights)
+}
+
+void AnimationTestSuite::TestSkeletonPoseOverrides()
+{
+	BoneInformation bones[2];
+	bones[0].Name = "Root";
+	bones[0].Parent = ~0u;
+	bones[0].LocalTfrm = Transform::kIdentity;
+	bones[0].LocalTfrm.SetPosition(Vector3(1, 0, 0));
+	bones[0].InvBindPose = Matrix4::kIdentity;
+
+	bones[1].Name = "Child";
+	bones[1].Parent = 0;
+	bones[1].LocalTfrm = Transform::kIdentity;
+	bones[1].LocalTfrm.SetPosition(Vector3(0, 2, 0));
+	bones[1].InvBindPose = Matrix4::kIdentity;
+
+	const TShared<Skeleton> skeleton = Skeleton::Create(bones, 2);
+	const SkeletonMask mask(2);
+	LocalSkeletonPose localPose(2);
+	Matrix4 pose[2] = { Matrix4::kZero, Matrix4::kZero };
+
+	skeleton->GetPose(pose, localPose, mask, nullptr, 0);
+	B3D_TEST_ASSERT(pose[0] == Matrix4::Translation(Vector3(1, 0, 0)))
+	B3D_TEST_ASSERT(pose[1] == Matrix4::Translation(Vector3(1, 2, 0)))
+
+	localPose.HasOverride[0] = true;
+	pose[0] = Matrix4::Translation(Vector3(3, 0, 0));
+
+	skeleton->GetPose(pose, localPose, mask, nullptr, 0);
+	B3D_TEST_ASSERT(pose[0] == Matrix4::Translation(Vector3(3, 0, 0)))
+	B3D_TEST_ASSERT(pose[1] == Matrix4::Translation(Vector3(3, 2, 0)))
 }
 
 void AnimationTestSuite::TestMorphShapeWeights()

@@ -50,18 +50,6 @@ namespace b3d
 				TArrayView<const GpuTimelineFenceAndValue> waitFences, TArrayView<const GpuTimelineFenceAndValue> signalFences);
 
 			/**
-			 * Checks if any of the active command buffers finished executing on the queue and updates their states
-			 * accordingly (completion notifications are posted back to the command buffers' owning threads).
-			 *
-			 * @param	forceWait		Set to true if the system should wait until all command buffers finish executing.
-			 * @param	lastFenceValue	Submit fence value of the last submission which should be checked. If ~0 is
-			 *							provided, all submitted command buffers will be checked.
-			 *
-			 * @note	Submit thread only.
-			 */
-			void RefreshCompletionState(bool forceWait, u64 lastFenceValue = ~0ull);
-
-			/**
 			 * Returns the fence that is signaled after every submit on this queue. Used together with
 			 * GetLastSignaledFenceValue() for cross-queue synchronization.
 			 *
@@ -129,6 +117,8 @@ namespace b3d
 			void ExecuteWaitUntilSubmission(u64 fenceValue) { mSubmissionFence.Wait(fenceValue); }
 
 		private:
+			void RefreshCompletionStateInternal(u64 lastFenceValue) override;
+
 			/** Information about a command buffer submission on the queue. */
 			struct QueueSubmissionInformation
 			{
@@ -147,8 +137,7 @@ namespace b3d
 			u64 mLastSignaledFenceValue = 0;
 			HANDLE mFenceEvent = nullptr;
 
-			mutable Mutex mMutex;
-			List<QueueSubmissionInformation> mActiveSubmissions;
+			Deque<QueueSubmissionInformation> mActiveSubmissions;
 		};
 
 		/** @} */

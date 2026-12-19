@@ -67,19 +67,17 @@ namespace b3d
 			/** Returns an unique identifier of this command buffer. */
 			u32 GetId() const { return mId; }
 
+			/** Completes the submission immediately and releases its tracked resources and callbacks. */
+			void Execute();
+
 		private:
 			friend class NullGpuCommandBufferPool;
-			friend class NullGpuQueue;
-			friend class NullGpuDevice;
 
 			/** Accepts every barrier, since nothing executes. */
 			bool RecordBarriers(const GpuBarriers& barriers, GpuBarrierPhase phase, GpuSplitBarrier* split) override { return true; }
 
 			/** @copydoc RecordBarriers(const GpuBarriers&, GpuBarrierPhase, GpuSplitBarrier*) */
 			bool RecordBarriers(const GpuResourceBarriers& barriers) override { return true; }
-
-			/** Sets the command buffer state. Only accessible by friends (pool, queue and device). */
-			void SetState(GpuCommandBufferState state) { mState = state; }
 
 			u32 mId;
 		};

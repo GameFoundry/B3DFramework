@@ -82,7 +82,7 @@ void VulkanGpuQueue::AppendQueueWaits(const GpuQueueFenceValues& waits, SubmitWo
 
 		// Deliberately also waits on values that have already signaled: ordering against finished queues is still
 		// required so their barriers are issued before this submission.
-		outWorkBuffer.AddWait(static_cast<VulkanGpuQueue&>(queue).mSubmissionFence.GetTimelineSemaphore(), waitValue);
+		outWorkBuffer.AddWait(static_cast<VulkanGpuQueue&>(queue).GetSubmissionSemaphore(), waitValue);
 	});
 }
 
@@ -107,7 +107,7 @@ void VulkanGpuQueue::AppendFrameFenceWaits(const GpuQueueFenceValues& waits, Sub
 		if(queueId.Id != GetId().Id && waits[queueId.Id] >= waitValue)
 			return;
 
-		outWorkBuffer.AddWait(static_cast<VulkanGpuQueue&>(queue).mSubmissionFence.GetTimelineSemaphore(), waitValue);
+		outWorkBuffer.AddWait(static_cast<VulkanGpuQueue&>(queue).GetSubmissionSemaphore(), waitValue);
 	});
 }
 
@@ -206,7 +206,7 @@ void VulkanGpuQueue::ExecuteSubmitOnSubmitThread(const VulkanGpuCommandBufferSub
 		record.RetainedFences.Add(signalFence.Fence);
 	}
 
-	primaryWorkBuffer.AddSignal(mSubmissionFence.GetTimelineSemaphore(), mNextProgressValue);
+	primaryWorkBuffer.AddSignal(GetSubmissionSemaphore(), mNextProgressValue);
 
 	TInlineArray<VkSubmitInfo, 2> submitInfos;
 
@@ -288,7 +288,7 @@ VkResult VulkanGpuQueue::Present(VulkanSwapChain* swapChain, u32 swapChainImageI
 	GetDevice().DoForEachQueue([this, syncMask, &waits](GpuQueue& queue)
 	{
 		if(queue.GetId().Id != GetId().Id && syncMask.IsSet(queue.GetId()))
-			waits[queue.GetId().Id] = static_cast<VulkanGpuQueue&>(queue).mLastSubmittedProgressValue;
+			waits[queue.GetId().Id] = static_cast<VulkanGpuQueue&>(queue).GetLastSubmittedProgressValue();
 	});
 
 	ExecuteSubmitOnSubmitThread(bridgeSubmitInformation, waits, {}, {});
@@ -315,32 +315,18 @@ VkResult VulkanGpuQueue::Present(VulkanSwapChain* swapChain, u32 swapChainImageI
 	return result;
 }
 
-void VulkanGpuQueue::RefreshCompletionState(bool forceWait, u64 lastProgressValue)
+void VulkanGpuQueue::RefreshCompletionStateInternal(u64 lastFenceValue)
 {
-	AssertIfNotSubmitThread();
-
-	u64 lastFinishedProgressValue = 0;
-	for(const SubmissionRecord& record : mActiveSubmissions)
-	{
-		if(record.ProgressValue > lastProgressValue)
-			break;
-
-		if(!record.CommandBuffers.Back()->UpdateExecutionStatus(forceWait))
-		{
-			B3D_ASSERT(!forceWait);
-			break; // No chance of any later CBs of being done either
-		}
-
-		lastFinishedProgressValue = record.ProgressValue;
-	}
-
 	WaitGroup waitGroup;
-
-	while(!mActiveSubmissions.empty())
+	while(!mActiveSubmissions.empty() && mActiveSubmissions.front().ProgressValue <= lastFenceValue)
 	{
 		SubmissionRecord& record = mActiveSubmissions.front();
-		if(record.ProgressValue > lastFinishedProgressValue)
-			break;
+
+		// The queue timeline may be signalled before the submission's VkFence. Wait before the owner resets it.
+		const VkFence fence = record.CommandBuffers.Back()->GetFence();
+		const VkResult result = vkWaitForFences(GetDevice().GetLogical(), 1, &fence, VK_TRUE, UINT64_MAX);
+		if(result != VK_SUCCESS)
+			B3D_LOG(Fatal, LogRenderBackend, "vkWaitForFences failed while retiring a submission, error {0}.", (i32)result);
 
 		if(!record.RetainedSemaphores.Empty())
 		{
@@ -354,21 +340,17 @@ void VulkanGpuQueue::RefreshCompletionState(bool forceWait, u64 lastProgressValu
 		for(const TShared<VulkanGpuCommandBuffer>& commandBuffer : record.CommandBuffers)
 		{
 			waitGroup.Increment();
-			commandBuffer->GetPool().PostCommand([commandBuffer, waitGroup = forceWait ? &waitGroup : nullptr]()
+			commandBuffer->GetPool().PostCommand([commandBuffer, &waitGroup]()
 			{
-				commandBuffer->mState = GpuCommandBufferState::Done;
-				commandBuffer->OnDidComplete();
+				commandBuffer->NotifyExecutionCompleted();
 				commandBuffer->Reset();
 
-				if(waitGroup != nullptr)
-					waitGroup->NotifyDone();
+				waitGroup.NotifyDone();
 			}, "CommandBufferCompleteCallback");
 		}
 
 		mActiveSubmissions.pop_front();
 	}
 
-	// Ensure the message back callbacks also trigger in the force wait case
-	if(forceWait)
-		waitGroup.Wait();
+	waitGroup.Wait();
 }

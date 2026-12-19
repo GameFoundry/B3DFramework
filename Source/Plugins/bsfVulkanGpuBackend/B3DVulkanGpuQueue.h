@@ -70,18 +70,6 @@ namespace b3d
 			VkResult Present(VulkanSwapChain* swapChain, u32 swapChainImageIndex, GpuQueueMask syncMask, TArrayView<VulkanSemaphore* const> waitSemaphores);
 
 			/**
-			 * Checks if any of the active command buffers finished executing on the queue and updates their states accordingly. Note that you must follow this call
-			 * with a call to RefreshCompletionStateOnRenderThread() in order for the states to correctly update if the command buffers are owned by the render thread.
-			 *
-			 * @param	forceWait			Set to true if the system should wait until all command buffers finish executing.
-			 * @param	lastProgressValue	Progress timeline value of the last submission which should be checked. If ~0 is
-			 *								provided, all submitted command buffers will be checked.
-			 *
-			 * @note	Submit thread only.
-			 */
-			void RefreshCompletionState(bool forceWait, u64 lastProgressValue = ~0ull);
-
-			/**
 			 * Returns the progress timeline value of the most recent submission on this queue, or 0 if nothing has been
 			 * submitted yet. Capture this at a frame boundary and pass it to RefreshCompletionState() to wait for all
 			 * of that frame's work to complete.
@@ -97,6 +85,11 @@ namespace b3d
 			void ExecuteWaitUntilSubmission(u64 fenceValue) { mSubmissionFence.Wait(fenceValue); }
 
 		protected:
+			void RefreshCompletionStateInternal(u64 lastFenceValue) override;
+
+			/** Returns the timeline semaphore that tracks submission progress on this queue. */
+			VkSemaphore GetSubmissionSemaphore() const { return mSubmissionFence.GetTimelineSemaphore(); }
+
 			/**
 			 * Scratch storage backing a single VkSubmitInfo (or VkPresentInfoKHR). Its data must stay untouched until the
 			 * corresponding vkQueueSubmit/vkQueuePresentKHR call returns.

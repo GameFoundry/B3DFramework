@@ -149,10 +149,6 @@ void D3D12GpuQueue::ExecuteSubmitOnSubmitThread(const D3D12GpuCommandBufferSubmi
 	// Surface any validation errors the debug layer recorded for this submission
 	device.LogDebugLayerMessages();
 
-	// Signal the command buffer's own completion fence. The fence value identifies this submission and is what UpdateExecutionStatus() polls for.
-	commandBuffer->mFenceValue++;
-	Signal(commandBuffer->GetFence(), commandBuffer->GetFenceValue());
-
 	// Signal the queue submit fence, used by other queues for cross-queue synchronization
 	mLastSignaledFenceValue = mNextFenceValue++;
 	Signal(GetSubmitFence(), mLastSignaledFenceValue);
@@ -167,79 +163,39 @@ void D3D12GpuQueue::ExecuteSubmitOnSubmitThread(const D3D12GpuCommandBufferSubmi
 			Signal(fence->GetD3D12Fence(), entry.Value);
 	}
 
-	{
-		Lock lock(mMutex);
-		mActiveSubmissions.push_back(QueueSubmissionInformation(commandBuffer, submitInformation.TransitionCommandBuffer, mLastSignaledFenceValue));
-	}
+	mActiveSubmissions.emplace_back(commandBuffer, submitInformation.TransitionCommandBuffer, mLastSignaledFenceValue);
 }
 
-void D3D12GpuQueue::RefreshCompletionState(bool forceWait, u64 lastFenceValue)
+void D3D12GpuQueue::RefreshCompletionStateInternal(u64 lastFenceValue)
 {
-	AssertIfNotSubmitThread();
-
-	u64 lastFinishedFenceValue = 0;
-
-	{
-		Lock lock(mMutex);
-
-		auto submissionIterator = mActiveSubmissions.begin();
-		while (submissionIterator != mActiveSubmissions.end())
-		{
-			const TShared<D3D12GpuCommandBuffer> commandBuffer = submissionIterator->CommandBuffer;
-			if (submissionIterator->FenceValue > lastFenceValue)
-				break;
-
-			if (!commandBuffer->UpdateExecutionStatus(forceWait))
-			{
-				B3D_ASSERT(!forceWait);
-				break; // No chance of any later CBs being done either
-			}
-
-			lastFinishedFenceValue = submissionIterator->FenceValue;
-			++submissionIterator;
-		}
-	}
+	// One queue fence covers the command lists of every submission through this value, including transitions.
+	mSubmissionFence.Wait(lastFenceValue);
 
 	WaitGroup waitGroup;
-
-	// Notifies the command buffer's owning thread that execution finished, so it can recycle the command buffer
-	auto fnPostCompletion = [forceWait, &waitGroup](const TShared<D3D12GpuCommandBuffer>& commandBuffer, const char* debugName)
+	auto fnPostCompletion = [&waitGroup](const TShared<D3D12GpuCommandBuffer>& commandBuffer, const char* debugName)
 	{
 		waitGroup.Increment();
-		commandBuffer->GetPool().PostCommand([commandBuffer, waitGroup = forceWait ? &waitGroup : nullptr]()
+		commandBuffer->GetPool().PostCommand([commandBuffer, &waitGroup]()
 		{
-			commandBuffer->mState = GpuCommandBufferState::Done;
-			commandBuffer->OnDidComplete();
+			commandBuffer->NotifyExecutionCompleted();
 			commandBuffer->Reset();
 
-			if (waitGroup != nullptr)
-				waitGroup->NotifyDone();
+			waitGroup.NotifyDone();
 		}, debugName);
 	};
 
+	while(!mActiveSubmissions.empty() && mActiveSubmissions.front().FenceValue <= lastFenceValue)
 	{
-		Lock lock(mMutex);
+		const QueueSubmissionInformation& submission = mActiveSubmissions.front();
+		fnPostCompletion(submission.CommandBuffer, "CommandBufferCompleteCallback");
 
-		auto submissionIterator = mActiveSubmissions.begin();
-		while (submissionIterator != mActiveSubmissions.end())
-		{
-			if (submissionIterator->FenceValue > lastFinishedFenceValue)
-				break;
+		if(submission.TransitionCommandBuffer)
+			fnPostCompletion(submission.TransitionCommandBuffer, "TransitionCommandBufferCompleteCallback");
 
-			const TShared<D3D12GpuCommandBuffer> commandBuffer = submissionIterator->CommandBuffer;
-			fnPostCompletion(commandBuffer, "CommandBufferCompleteCallback");
-
-			const TShared<D3D12GpuCommandBuffer> transitionCommandBuffer = submissionIterator->TransitionCommandBuffer;
-			if (transitionCommandBuffer != nullptr)
-				fnPostCompletion(transitionCommandBuffer, "TransitionCommandBufferCompleteCallback");
-
-			submissionIterator = mActiveSubmissions.erase(submissionIterator);
-		}
+		mActiveSubmissions.pop_front();
 	}
 
-	// Ensure the message back callbacks also trigger in the force wait case
-	if (forceWait)
-		waitGroup.Wait();
+	waitGroup.Wait();
 }
 
 void D3D12GpuQueue::WaitUntilIdle()

@@ -6,6 +6,8 @@
 
 namespace b3d
 {
+	struct GpuQueueId;
+
 	/** @addtogroup GpuBackend
 	 *  @{
 	 */
@@ -26,7 +28,7 @@ namespace b3d
 		/** Returns true if @p value has been reached. */
 		bool IsSignaled(u64 value) const { return value <= GetCompletedValue(); }
 
-		/**Blocks until @p value has been signaled by the GPU. Returns immediately if it is already signaled. */
+		/** Blocks until @p value has been signaled by the GPU. Returns immediately if it is already signaled. */
 		void Wait(u64 value);
 
 	protected:
@@ -41,6 +43,18 @@ namespace b3d
 		 * native blocking primitive (e.g. vkWaitSemaphores) should override it for efficiency.
 		 */
 		virtual void WaitInternal(u64 value);
+
+	private:
+		friend class GpuQueue;
+
+		/** Returns whether the queue has finished submission cleanup for a signal at or above @p value. Submit thread only. */
+		bool IsSignalRetired(GpuQueueId queueId, u64 value) const;
+
+		/** Records that the queue has finished submission cleanup for the signal at @p value. Submit thread only. */
+		void NotifySignalRetired(GpuQueueId queueId, u64 value);
+
+		/** Keep the highest retired value even when the queue has no outstanding signals, so a repeated wait skips later submissions. */
+		Array<u64, kMaximumGpuQueueCount> mRetiredSignalValues = {};
 	};
 
 	/** Timeline fence and value to signal. */

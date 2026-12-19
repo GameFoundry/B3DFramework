@@ -13,6 +13,7 @@
 #include "GpuBackend/B3DGpuBindlessHeapPool.h"
 #include "GpuBackend/B3DGpuCompletionTracker.h"
 #include "GpuBackend/B3DGpuDevice.h"
+#include "GpuBackend/B3DGpuSubmitThread.h"
 #include "GpuBackend/B3DGpuTransferQueue.h"
 #include "GpuBackend/B3DGpuAsyncUploader.h"
 #include "GpuBackend/B3DGpuLoader.h"
@@ -120,6 +121,7 @@ GpuBackendTestSuite::GpuBackendTestSuite()
 	B3D_ADD_TEST(GpuBackendTestSuite::TestRelocationLocks)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestResourceChangeStamps)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestTransferQueue)
+	B3D_ADD_TEST(GpuBackendTestSuite::TestQueueRetirement)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestAsyncUploads)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestAsyncUploadPriority)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestCrossQueueTransfers)
@@ -2340,6 +2342,88 @@ void GpuBackendTestSuite::TestTransferQueue()
 			}
 		}
 	}, "GpuBackendTestSuite::TestTransferQueue", true);
+}
+
+void GpuBackendTestSuite::TestQueueRetirement()
+{
+	GpuBackend& backend = GpuBackend::Instance();
+	if(backend.GetDeviceCount() == 0)
+		return;
+
+	const TShared<GpuDevice> device = backend.GetDevice(0);
+	if(device->GetCapabilities().BackendName == "Null")
+		return;
+
+	const TShared<GpuQueue> queue = device->GetQueue(GQT_GRAPHICS, 0);
+	GetRenderThread().PostCommand([this, device, queue]
+	{
+		const TShared<GpuCommandBufferPool> pool = GpuBarrierTestUtility::CreateCommandBufferPool(*device);
+		const TShared<GpuTimelineFence> fence = device->CreateTimelineFence();
+		bool completed[4] = {};
+
+		const auto fnSubmit = [&pool, &queue, &fence, &completed](u32 index, u64 signalValue)
+		{
+			GpuSubmissionInformation submission;
+			submission.CommandBuffer = pool->Create(GpuCommandBufferCreateInformation::Create("Queue retirement"));
+			submission.CommandBuffer->OnDidComplete.Connect([&completed, index] { completed[index] = true; });
+			submission.SyncMask = GpuQueueMask::kNone;
+
+			if(signalValue != 0)
+				submission.SignalFences.Add(GpuTimelineFenceAndValue(fence, signalValue));
+
+			queue->SubmitCommandBuffer(submission);
+		};
+
+		fnSubmit(0, 0);
+		fnSubmit(1, 3);
+		fnSubmit(2, 8);
+
+		// Even when the GPU has reached 8, a wait for 2 belongs to the submission that signalled 3.
+		fence->Wait(8);
+		queue->WaitUntilFence(fence, 2);
+		B3D_TEST_ASSERT(completed[0] && completed[1])
+
+		queue->WaitUntilFence(fence, 3);
+		queue->WaitUntilFence(fence, 1);
+
+		// Metal dispatches owner callbacks directly from the native completion listener.
+		if(device->GetCapabilities().BackendName != "Metal")
+			B3D_TEST_ASSERT(!completed[2])
+
+		queue->WaitUntilFence(fence, 7);
+		B3D_TEST_ASSERT(completed[2])
+
+		// Waiting for an old value must still skip later submissions after the queue has retired every signal on the fence.
+		fnSubmit(3, 10);
+		fence->Wait(10);
+		queue->WaitUntilFence(fence, 8);
+		if(device->GetCapabilities().BackendName != "Metal")
+			B3D_TEST_ASSERT(!completed[3])
+
+		queue->WaitUntilFence(fence, 10);
+		B3D_TEST_ASSERT(completed[3])
+	}, "GpuBackendTestSuite::TestQueueRetirement", true);
+
+	// No frame or idle wait should be needed to run either callback.
+	SignalEvent finished;
+	bool ownerCompleted = false;
+	bool retired = false;
+	u64 previousValue = 0;
+	device->GetSubmitThread().QueueRecordAndSubmit(GQT_GRAPHICS, "Async retirement", [&ownerCompleted, &previousValue, queue](GpuCommandBuffer& commands)
+	{
+		previousValue = queue->GetLastCompletedFenceValue();
+		commands.OnDidComplete.Connect([&ownerCompleted, &commands]
+		{
+			ownerCompleted = commands.GetState() == GpuCommandBufferState::Done;
+		});
+	}, [&ownerCompleted, &previousValue, &retired, &finished, queue]
+	{
+		retired = ownerCompleted && previousValue != 0 && queue->GetLastCompletedFenceValue() > previousValue;
+		finished.Signal();
+	});
+
+	finished.Wait();
+	B3D_TEST_ASSERT(retired)
 }
 
 void GpuBackendTestSuite::TestAsyncUploads()

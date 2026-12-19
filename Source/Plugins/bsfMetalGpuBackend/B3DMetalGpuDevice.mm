@@ -769,11 +769,6 @@ namespace b3d
 			metalCommandBuffer.ExecuteSubmitOnSubmitThread(metalQueue, queueWaits, waitFences, signalFences);
 		}
 
-		void MetalGpuDevice::RefreshCompletionState(GpuQueue& queue, bool forceWait, u64 lastFenceValue)
-		{
-			static_cast<MetalGpuQueue&>(queue).RefreshCompletionState(forceWait, lastFenceValue);
-		}
-
 		u64 MetalGpuDevice::GetLastSubmittedFenceValue(const GpuQueue& queue) const
 		{
 			return static_cast<const MetalGpuQueue&>(queue).GetLastCommittedEventValue();

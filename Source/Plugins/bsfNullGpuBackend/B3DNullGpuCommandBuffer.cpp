@@ -21,6 +21,17 @@ namespace b3d
 			mState = GpuCommandBufferState::Done;
 		}
 
+		void NullGpuCommandBuffer::Execute()
+		{
+			// Null command buffers have no GPU accesses, but can still track images for a resting transition.
+			GetResourceTracker().NotifyUnbound();
+			GetResourceTracker().Clear();
+
+			NotifyExecutionCompleted();
+			OnDidComplete.Clear();
+			OnDestroyed.Clear();
+		}
+
 		void NullGpuCommandBuffer::CopyBufferToBuffer(IGpuBufferResource& source, IGpuBufferResource& destination, TArrayView<const GpuBufferCopyRange> ranges)
 		{
 			const u8* const sourceMemory = static_cast<NullBufferResource&>(source).GetMemory();

@@ -1097,7 +1097,7 @@ namespace b3d
 			/** Returns the shared pointer to the current object. */
 			TShared<GpuCommandBuffer> GetShared() const { return mSelf.lock(); }
 
-			/** Triggers when the command buffer finishes execution on the GPU. triggers on the thread that owns the command buffer (the thread the command buffer pool was created on). */
+			/** Triggered on the owning thread when the command buffer finishes execution on the GPU. */
 			Event<void()> OnDidComplete;
 
 			/** Triggered just before a command buffer is about to be destroyed. Provided parameter determines if the command buffer was ever submitted or not. */
@@ -1222,6 +1222,9 @@ namespace b3d
 			 * @param	syncMask	Queues the submission waits for.
 			 */
 			virtual void NotifyWillQueueForSubmit(GpuQueueId queueId, GpuQueueMask syncMask);
+
+			/** Marks the command buffer as done and invokes OnDidComplete before the backend resets it. Called on the owning thread. */
+			void NotifyExecutionCompleted();
 
 			/** Returns the tracker of the resources the command buffer uses. */
 			GpuResourceTracker& GetResourceTracker() { return mResourceTracker; }

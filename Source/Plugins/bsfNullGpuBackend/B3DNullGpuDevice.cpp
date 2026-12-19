@@ -99,16 +99,7 @@ namespace b3d
 		void NullGpuDevice::ExecuteSubmit(GpuQueue& queue, const TShared<GpuCommandBuffer>& commandBuffer, const GpuQueueFenceValues& queueWaits,
 			TArrayView<const GpuTimelineFenceAndValue> waitFences, TArrayView<const GpuTimelineFenceAndValue> signalFences)
 		{
-			// Executes instantly
-			// Null command buffers have no GPU accesses, but can still track images for a resting transition.
-			auto& commands = static_cast<NullGpuCommandBuffer&>(*commandBuffer);
-
-			commands.GetResourceTracker().NotifyUnbound();
-			commands.GetResourceTracker().Clear();
-			commands.SetState(GpuCommandBufferState::Done);
-			commandBuffer->OnDidComplete();
-			commandBuffer->OnDidComplete.Clear();
-			commandBuffer->OnDestroyed.Clear();
+			static_cast<NullGpuCommandBuffer&>(*commandBuffer).Execute();
 		}
 
 		void NullGpuDevice::InitializeCapabilities()

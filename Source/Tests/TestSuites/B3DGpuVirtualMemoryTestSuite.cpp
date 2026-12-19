@@ -721,15 +721,20 @@ void GpuVirtualMemoryTestSuite::TestVirtualTexture()
 		if(texture == nullptr || texture->GetPageTable() == nullptr || texture->GetVirtualLayout() == nullptr)
 			return;
 
-		GpuPageMappingQueue& pageMappingQueue = device->GetPageMappingQueue();
 		GpuPageTable& pageTable = *texture->GetPageTable();
 		const GpuVirtualTextureLayout& layout = *texture->GetVirtualLayout();
 		B3D_TEST_ASSERT(layout.GetPageCount() > 0 && pageTable.GetPageCount() == layout.GetPageCount())
 
+		// The initial sampling limit doesn't mean the coarsest level already has memory.
+		B3D_TEST_ASSERT(!render::TextureUtility::TryCommitMipLevels(*texture, createInformation.MipMapCount - 1, 1))
+		B3D_TEST_ASSERT(!render::TextureUtility::TryCommitMipLevels(*texture, 0, 0))
+		B3D_TEST_ASSERT(!render::TextureUtility::TryCommitMipLevels(*texture, 1, createInformation.MipMapCount + 1))
+		B3D_TEST_ASSERT(pageTable.GetCommittedPageCount() == 0)
+
 		// Streaming in from the smallest mip level commits the pages next to the committed ones
 		const GpuPageRange tailPages = layout.GetTailPages(0);
 		const GpuPageRange mipChainPages = layout.GetMipChainPages(0, 1);
-		B3D_TEST_ASSERT(pageMappingQueue.TryCommit(pageTable, tailPages) && pageMappingQueue.TryCommit(pageTable, mipChainPages))
+		B3D_TEST_ASSERT(render::TextureUtility::TryCommitMipLevels(*texture, 1, createInformation.MipMapCount))
 
 		const u32 expectedCommittedPageCount = mipChainPages.PageCount + (layout.HasSharedTail() ? tailPages.PageCount : 0);
 		B3D_TEST_ASSERT(pageTable.GetCommittedPageCount() == expectedCommittedPageCount)
@@ -756,6 +761,13 @@ void GpuVirtualMemoryTestSuite::TestVirtualTexture()
 			render::TextureUtility::Write(texture, *mipLevelData, 0, 0);
 		}
 #endif
+
+		B3D_TEST_ASSERT(render::TextureUtility::TryCommitMipLevels(*texture, 0, 1))
+		B3D_TEST_ASSERT(pageTable.GetCommittedPageCount() == layout.GetPageCount())
+		B3D_TEST_ASSERT(texture->GetResidentMipLevel() == 1)
+
+		texture->SetResidentMipLevel(0);
+		B3D_TEST_ASSERT(texture->GetResidentMipLevel() == 0)
 
 		texture = nullptr;
 		CompleteFrames(*device);

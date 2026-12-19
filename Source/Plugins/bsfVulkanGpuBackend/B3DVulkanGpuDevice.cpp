@@ -800,11 +800,6 @@ void VulkanGpuDevice::ExecuteSubmit(GpuQueue& queue, const TShared<GpuCommandBuf
 	vulkanQueue.ExecuteSubmitOnSubmitThread(submitInformation, queueWaits, waitFences, signalFences);
 }
 
-void VulkanGpuDevice::RefreshCompletionState(GpuQueue& queue, bool forceWait, u64 lastFenceValue)
-{
-	static_cast<VulkanGpuQueue&>(queue).RefreshCompletionState(forceWait, lastFenceValue);
-}
-
 u64 VulkanGpuDevice::GetLastSubmittedFenceValue(const GpuQueue& queue) const
 {
 	return static_cast<const VulkanGpuQueue&>(queue).GetLastSubmittedProgressValue();

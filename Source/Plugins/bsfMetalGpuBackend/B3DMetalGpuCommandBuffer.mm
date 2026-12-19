@@ -2459,8 +2459,7 @@ namespace b3d
 				mPool.PostCommand([selfShared, ownerCompletion]()
 				{
 					auto* owner = static_cast<MetalGpuCommandBuffer*>(selfShared.get());
-					owner->mState = GpuCommandBufferState::Done;
-					owner->OnDidComplete();
+					owner->NotifyExecutionCompleted();
 					owner->ClearRecordingState();
 					owner->mPool.NotifyCommandBufferReady(owner->mId);
 					ownerCompletion->NotifyDone();
@@ -2521,9 +2520,8 @@ namespace b3d
 				metalSelf->mPool.PostCommand([selfShared, ownerCompletion]()
 				{
 					auto* owner = static_cast<MetalGpuCommandBuffer*>(selfShared.get());
-					owner->mState = GpuCommandBufferState::Done;
 					owner->mPool.NotifyCommandBufferReady(owner->mId);
-					owner->OnDidComplete();
+					owner->NotifyExecutionCompleted();
 					// Listener closures may hold the last references to resources used by this submission
 					owner->ClearRecordingState();
 					ownerCompletion->NotifyDone();

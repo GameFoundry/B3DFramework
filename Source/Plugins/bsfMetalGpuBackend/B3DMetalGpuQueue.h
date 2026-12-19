@@ -102,25 +102,14 @@ namespace b3d
 			/** Waits for GPU execution through @p fenceValue. Thread safe. */
 			void ExecuteWaitUntilSubmission(u64 fenceValue) { mSubmissionFence.Wait(fenceValue); }
 
-			/**
-			 * Checks which submissions on this queue have finished executing and retires them.
-			 *
-			 * @param	forceWait		If true, blocks until every submission up to @p lastEventValue has finished
-			 *							executing, and their owner-side cleanup has run. Submissions are only retired
-			 *							by forced waits.
-			 * @param	lastEventValue	Committed event value of the last submission to check, as returned by
-			 *							GetLastCommittedEventValue(). If ~0, all submissions are checked.
-			 *
-			 * @note	Submit thread only.
-			 */
-			void RefreshCompletionState(bool forceWait, u64 lastEventValue = ~0ull);
-
 			/** @} */
 
 			void SubmitCommandBuffer(const GpuSubmissionInformation& information) override;
 			void WaitUntilIdle() override;
 
 		private:
+			void RefreshCompletionStateInternal(u64 lastFenceValue) override;
+
 			/** Submission on this queue that has not been retired yet. */
 			struct SubmissionRecord
 			{

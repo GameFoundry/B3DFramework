@@ -23,6 +23,9 @@ namespace b3d
 
 			void SubmitCommandBuffer(const GpuSubmissionInformation& information) override;
 			void WaitUntilIdle() override;
+
+		private:
+			void RefreshCompletionStateInternal(u64 lastFenceValue) override { }
 		};
 
 		/** @} */

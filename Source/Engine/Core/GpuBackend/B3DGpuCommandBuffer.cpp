@@ -444,6 +444,12 @@ void GpuCommandBuffer::NotifyWillQueueForSubmit([[maybe_unused]] GpuQueueId queu
 #endif
 }
 
+void GpuCommandBuffer::NotifyExecutionCompleted()
+{
+	mState = GpuCommandBufferState::Done;
+	OnDidComplete();
+}
+
 #if B3D_BUILD_TYPE_DEVELOPMENT
 namespace
 {

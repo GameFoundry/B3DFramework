@@ -201,16 +201,6 @@ namespace b3d
 			bool IsDone() const { return mState == GpuCommandBufferState::Done; }
 
 			/**
-			 * Checks is the command buffer still executing on the GPU. Internal state will be updated if execution finishes.
-			 *
-			 * @param	block	If true, the system will block until the command buffer is done executing.
-			 * @return			True if execution has finished (or was never submitted), false if still running.
-			 *
-			 * @note	Submit thread only.
-			 */
-			bool UpdateExecutionStatus(bool block);
-
-			/**
 			 * Resets the command buffer back in Ready state. Should be called when command buffer is done executing on a
 			 * queue.
 			 */

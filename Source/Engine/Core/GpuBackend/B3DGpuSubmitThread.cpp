@@ -93,9 +93,6 @@ GpuSubmitThread::~GpuSubmitThread()
 
 			pool = nullptr;
 		}
-
-		for (Deque<FenceSignal>& fenceSignals : mFenceSignals)
-			fenceSignals.clear();
 	};
 
 	RunSubmitThreadCommand(mCommandQueue, std::move(fnDestroy), "Cleanup submit thread");
@@ -159,15 +156,9 @@ void GpuSubmitThread::QueueRecordAndSubmit(GpuQueueType type, const String& name
 
 		const u64 queueValue = Submit(queue, commandBuffer, GpuQueueMask::kNone, {});
 
-		auto fnFinish = [this, &queue, queueValue, fnDoOnComplete = std::move(fnDoOnComplete)]
+		auto fnFinish = [&queue, queueValue, fnDoOnComplete = std::move(fnDoOnComplete)]
 		{
-			// Finish command buffer cleanup through this submission before invoking the callback.
-			mBackend.RefreshCompletionState(queue, true, queueValue);
-			RemoveFenceSignals(queue, queueValue);
-
-			u64& completed = mBindlessQueueWaits[queue.GetId().Id];
-			completed = std::max(completed, queueValue);
-
+			queue.RefreshCompletionState(queueValue);
 			fnDoOnComplete();
 		};
 
@@ -199,36 +190,32 @@ u64 GpuSubmitThread::Submit(GpuQueue& queue, const TShared<GpuCommandBuffer>& co
 {
 	const GpuQueueId queueId = queue.GetId();
 
-	// A queue in a sync mask is waited on up to its latest work
 	syncMask |= commandBuffer->GetQueueSyncMask();
-
-	GpuQueueFenceValues queueWaits = {};
-	mGpuDevice.DoForEachQueue([this, syncMask, &queueWaits](GpuQueue& otherQueue)
-	{
-		if(syncMask.IsSet(otherQueue.GetId()))
-			queueWaits[otherQueue.GetId().Id] = mBackend.GetLastSubmittedFenceValue(otherQueue);
-	});
 
 	// Recorded before the submission, because the command buffer may complete, and release what it tracks, as soon as it is submitted
 	const u64 fenceValue = mBackend.GetNextSubmitFenceValue(queue);
 	GpuResourceTracker& resourceTracker = commandBuffer->GetResourceTracker();
 	const GpuSubmissionWaits resourceWaits = resourceTracker.NotifySubmitted(queueId, fenceValue);
 
-	for(u32 queueIndex = 0; queueIndex < kMaximumGpuQueueCount; ++queueIndex)
+	GpuQueueFenceValues queueWaits = resourceWaits.QueueWaits;
+	const bool usesBindlessHeap = resourceTracker.UsesBindlessHeap();
+	mGpuDevice.DoForEachQueue([this, &queueWaits, queueId, syncMask, usesBindlessHeap](GpuQueue& otherQueue)
 	{
-		queueWaits[queueIndex] = std::max(queueWaits[queueIndex], resourceWaits.QueueWaits[queueIndex]);
+		const u32 index = otherQueue.GetId().Id;
+		if(index == queueId.Id)
+			return;
 
-		// We don't issue barriers for bindless resources as we don't track them, so wait on completed submissions as well, 
-		// this ensures memory visibility for operations completed on other queues (e.g. data uploads)
-		if(resourceTracker.UsesBindlessHeap())
-			queueWaits[queueIndex] = std::max(queueWaits[queueIndex], mBindlessQueueWaits[queueIndex]);
-	}
-
-	queueWaits[queueId.Id] = 0;
+		// Explicit waits cover all submitted work. Bindless reads need visibility of retired writes, even when the
+		// tracker doesn't name the resource, but must not wait for unrelated work still in flight.
+		if(syncMask.IsSet(otherQueue.GetId()))
+			queueWaits[index] = mBackend.GetLastSubmittedFenceValue(otherQueue);
+		else if(usesBindlessHeap)
+			queueWaits[index] = std::max(queueWaits[index], otherQueue.GetLastCompletedFenceValue());
+	});
 
 	// Shaders may read any resource with a bindless slot through a bindless heap, so binding one counts as using all of them
 	u64 pageMappingWait = resourceWaits.PageMappingWait;
-	if(resourceTracker.UsesBindlessHeap())
+	if(usesBindlessHeap)
 		pageMappingWait = std::max(pageMappingWait, mBindlessPageMappingFenceValue);
 
 	TInlineArray<GpuTimelineFenceAndValue, 1> waitFences;
@@ -244,8 +231,8 @@ u64 GpuSubmitThread::Submit(GpuQueue& queue, const TShared<GpuCommandBuffer>& co
 
 	mQueueCoverage.AddSubmission(queueId, queueWaits, fenceValue);
 
-	for (const GpuTimelineFenceAndValue& signalFence : signalFences)
-		mFenceSignals[queueId.Id].push_back(FenceSignal{ signalFence.Fence, signalFence.Value, fenceValue });
+	if(!signalFences.IsEmpty())
+		queue.RecordFenceSignals(fenceValue, signalFences);
 
 	return fenceValue;
 }
@@ -362,11 +349,9 @@ void GpuSubmitThread::QueueEndFrameAndWaitForPreviousFrame()
 		// Wait for all command buffers from the previous frame, up to the fence value captured at that frame's boundary.
 		// Checking the full range ensures every command buffer pool and its resources are safe to reuse.
 		const FrameCompletionMarker& previousMarker = mFrameMarkers[nextMarkerIndex];
-		mGpuDevice.DoForEachQueue([this, &previousMarker](GpuQueue& queue)
+		mGpuDevice.DoForEachQueue([&previousMarker](GpuQueue& queue)
 		{
-			const u64 lastFenceValue = previousMarker.LastFenceValues[queue.GetId().Id];
-			mBackend.RefreshCompletionState(queue, true, lastFenceValue);
-			RemoveFenceSignals(queue, lastFenceValue);
+			queue.RefreshCompletionState(previousMarker.LastFenceValues[queue.GetId().Id]);
 		});
 
 		// Page mapping batches run on no engine queue, so the frame's batches are waited for too. Page pools reuse memory, and destroy
@@ -409,8 +394,7 @@ void GpuSubmitThread::WaitUntilIdle(bool performCleanupForShutdown)
 
 		mGpuDevice.DoForEachQueue([this](GpuQueue& queue)
 		{
-			mBackend.RefreshCompletionState(queue, true);
-			RemoveFenceSignals(queue, ~0ull);
+			queue.RefreshCompletionState(mBackend.GetLastSubmittedFenceValue(queue));
 		});
 
 		mGpuDevice.GetPageMappingQueue().NotifyBatchesCompleted(mLastPageMappingFenceValue);
@@ -434,8 +418,7 @@ void GpuSubmitThread::WaitUntilIdle(GpuQueue& queue)
 		auto fnWait = [this, &queue] { mBackend.ExecuteWaitUntilIdle(queue); };
 		gRenderEnableSubmitThread ? RunBlockingCallAsYieldable(fnWait) : fnWait();
 
-		mBackend.RefreshCompletionState(queue, true);
-		RemoveFenceSignals(queue, ~0ull);
+		queue.RefreshCompletionState(mBackend.GetLastSubmittedFenceValue(queue));
 	};
 
 	RunSubmitThreadCommand(mCommandQueue, std::move(fnCommand), "Queue wait idle", true);
@@ -443,38 +426,17 @@ void GpuSubmitThread::WaitUntilIdle(GpuQueue& queue)
 
 void GpuSubmitThread::WaitUntilFence(GpuQueue& queue, const TShared<GpuTimelineFence>& fence, u64 value)
 {
-	auto fnCommand = [this, &queue, fence, value]()
+	auto fnCommand = [&queue, fence, value]()
 	{
 		fence->Wait(value);
 
-		// Commands execute in order, so the submission that signals the value has been recorded by now, unless it was
-		// already known to be complete and removed. Backends may signal the fence before the queue's own fence that
-		// completion is tracked with, so the submission can still be finishing, and is waited for explicitly.
-		const Deque<FenceSignal>& fenceSignals = mFenceSignals[queue.GetId().Id];
-		const auto iterFenceSignal = std::find_if(fenceSignals.begin(), fenceSignals.end(), [&fence, value](const FenceSignal& fenceSignal)
-		{
-			return fenceSignal.Fence == fence && fenceSignal.Value >= value;
-		});
-
-		if (iterFenceSignal == fenceSignals.end())
-		{
-			mBackend.RefreshCompletionState(queue, false);
-			return;
-		}
-
-		const u64 queueFenceValue = iterFenceSignal->QueueFenceValue;
-		mBackend.RefreshCompletionState(queue, true, queueFenceValue);
-		RemoveFenceSignals(queue, queueFenceValue);
+		// The timeline can signal before the queue fence. A missing record has already gone through cleanup.
+		const u64 queueFenceValue = queue.GetSignalingSubmission(*fence, value);
+		if(queueFenceValue != 0)
+			queue.RefreshCompletionState(queueFenceValue);
 	};
 
 	RunSubmitThreadCommand(mCommandQueue, std::move(fnCommand), "Wait for fence", true);
-}
-
-void GpuSubmitThread::RemoveFenceSignals(const GpuQueue& queue, u64 lastFenceValue)
-{
-	Deque<FenceSignal>& fenceSignals = mFenceSignals[queue.GetId().Id];
-	while (!fenceSignals.empty() && fenceSignals.front().QueueFenceValue <= lastFenceValue)
-		fenceSignals.pop_front();
 }
 
 u32 GpuSubmitThread::GetThreadId() const

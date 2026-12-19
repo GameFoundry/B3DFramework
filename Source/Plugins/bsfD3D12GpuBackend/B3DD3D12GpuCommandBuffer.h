@@ -139,12 +139,6 @@ namespace b3d
 			/** Returns the handle to the internal D3D12 command list wrapped by this object. */
 			ID3D12GraphicsCommandList7* GetD3D12Handle() const { return mCommandList.Get(); }
 
-			/** Returns the D3D12 fence associated with this command buffer. */
-			ID3D12Fence* GetFence() const { return mFence.Get(); }
-
-			/** Returns the fence value that will be signaled when this command buffer completes. */
-			u64 GetFenceValue() const { return mFenceValue; }
-
 			/** Returns true if the command buffer is currently being processed by the device. */
 			bool IsSubmitted() const { return mState == GpuCommandBufferState::Executing; }
 
@@ -167,16 +161,6 @@ namespace b3d
 			 * be touched from the submit thread.
 			 */
 			void NotifyWillQueueForSubmit(GpuQueueId queueId, GpuQueueMask syncMask) override;
-
-			/**
-			 * Checks if the command buffer still executing on the GPU.
-			 *
-			 * @param	block	If true, the system will block until the command buffer is done executing.
-			 * @return			True if execution has finished (or was never submitted), false if still running.
-			 *
-			 * @note Submit thread only.
-			 */
-			bool UpdateExecutionStatus(bool block);
 
 			/** Releases the current recording and returns the command buffer to the Ready state. */
 			void Reset();
@@ -263,8 +247,6 @@ namespace b3d
 			ComPtr<ID3D12GraphicsCommandList7> mCommandList;
 			ComPtr<ID3D12CommandAllocator> mCommandAllocator; /**< Allocator of this command buffer only. Null if the pool shares one. */
 			D3D12GpuCommandBufferPool& mPool;
-			ComPtr<ID3D12Fence> mFence;
-			u64 mFenceValue = 0;
 
 			D3D12BindlessHeap* mResourceHeap = nullptr; /**< Shader-visible CBV/SRV/UAV heap bound since the first pipeline was bound. Null before. */
 

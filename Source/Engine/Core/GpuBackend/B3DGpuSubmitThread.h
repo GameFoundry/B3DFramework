@@ -64,17 +64,6 @@ namespace b3d::render
 			TArrayView<const GpuTimelineFenceAndValue> waitFences, TArrayView<const GpuTimelineFenceAndValue> signalFences) = 0;
 
 		/**
-		 * Checks if any of the active command buffers finished executing on the provided queue and updates their
-		 * states accordingly.
-		 *
-		 * @param	queue			Queue whose completion state to refresh.
-		 * @param	forceWait		If true, waits until the relevant command buffers finish executing.
-		 * @param	lastFenceValue	Fence value of the last submission to check, as returned by
-		 *							GetLastSubmittedFenceValue(). If ~0, all submitted command buffers are checked.
-		 */
-		virtual void RefreshCompletionState(GpuQueue& queue, bool forceWait, u64 lastFenceValue = ~0ull) = 0;
-
-		/**
 		 * Returns the value the queue's own fence is signalled with by its most recent submission, or 0 if nothing has
 		 * been submitted yet. Values increase with submission order. A GPU wait on the value must order the waiting
 		 * submission, and every later submission on the waiting queue, after all work submitted on the queue up to that
@@ -105,7 +94,7 @@ namespace b3d::render
 
 	/**
 	 * Runs a worker thread responsible for executing GPU queue submit and present commands. Serializes all
-	 * submission work off the render thread, tracks per-queue completion and paces frames so that at most two
+	 * submission work off the render thread, coordinates queue waits and paces frames so that at most two
 	 * frames of GPU work are in flight.
 	 */
 	class B3D_EXPORT GpuSubmitThread
@@ -257,20 +246,8 @@ namespace b3d::render
 	protected:
 		static constexpr u32 kFrameCount = 2;
 
-		/** Fence signalled by a submission, and the value the submission signals the queue's own fence with. */
-		struct FenceSignal
-		{
-			/** Held so that a fence created at the address of a destroyed one can't match this signal. */
-			TShared<GpuTimelineFence> Fence;
-			u64 Value = 0;
-			u64 QueueFenceValue = 0;
-		};
-
-		/** Removes the fence signals of @p queue whose submissions are complete up to @p lastFenceValue. Submit thread only. */
-		void RemoveFenceSignals(const GpuQueue& queue, u64 lastFenceValue);
-
 		/**
-		 * Submits @p commandBuffer on @p queue, and keeps the fence signals of the submission for WaitUntilFence(). The submission waits for the
+		 * Submits @p commandBuffer on @p queue, and records its signals on the queue for WaitUntilFence(). The submission waits for the
 		 * latest work of the queues in @p syncMask and in the command buffer's own sync mask, and for the earlier submissions on other queues that
 		 * wrote a buffer or image subresource the command buffer uses, or read one it writes. Waits that earlier waits already satisfy are left
 		 * out. Submit thread only.
@@ -308,19 +285,6 @@ namespace b3d::render
 
 		/** Index of the frame marker that holds the frame fence values. Submit thread only. */
 		u32 mFrameFenceMarkerIndex = 0;
-
-		/**
-		 * Fence signals of the submissions on each queue (indexed by GpuQueueId), in submission order, until the
-		 * submissions are known to be complete. WaitUntilFence() looks up the submission that signals a value here.
-		 * Submit thread only.
-		 */
-		Array<Deque<FenceSignal>, kMaximumGpuQueueCount> mFenceSignals;
-
-		/**
-		 * Highest completed QueueRecordAndSubmit() fence value on each queue. Submissions using the bindless heap
-		 * must see those writes even when their resource trackers don't name the destinations. Submit thread only.
-		 */
-		GpuQueueFenceValues mBindlessQueueWaits = {};
 
 		/** Fence that batches of page mappings of virtual resources signal, created with the first batch. Submit thread only. */
 		TShared<GpuTimelineFence> mPageMappingFence;

@@ -185,20 +185,16 @@ namespace b3d
 			mCompletionCondition.wait(lock, [this]() { return mPendingCompletionCount == 0; });
 		}
 
-		void MetalGpuQueue::RefreshCompletionState(bool forceWait, u64 lastEventValue)
+		void MetalGpuQueue::RefreshCompletionStateInternal(u64 lastFenceValue)
 		{
-			AssertIfNotSubmitThread();
-
-			// Completion is only observable once the owner-side cleanup has run, so only forced waits retire submissions
-			if (!forceWait)
-				return;
+			mSubmissionFence.Wait(lastFenceValue);
 
 			TInlineArray<TShared<WaitGroup>, 16> ownerCompletions;
 			{
 				Lock lock(mSubmissionMutex);
 				for (const SubmissionRecord& record : mActiveSubmissions)
 				{
-					if (record.EventValue > lastEventValue)
+					if (record.EventValue > lastFenceValue)
 						break;
 
 					if (record.OwnerCompletion != nullptr)
@@ -211,7 +207,7 @@ namespace b3d
 
 			Lock lock(mSubmissionMutex);
 			size_t retiredCount = 0;
-			while (retiredCount < mActiveSubmissions.size() && mActiveSubmissions[retiredCount].EventValue <= lastEventValue)
+			while (retiredCount < mActiveSubmissions.size() && mActiveSubmissions[retiredCount].EventValue <= lastFenceValue)
 				retiredCount++;
 
 			mActiveSubmissions.erase(mActiveSubmissions.begin(), mActiveSubmissions.begin() + retiredCount);
