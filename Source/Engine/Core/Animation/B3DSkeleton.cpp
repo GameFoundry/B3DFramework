@@ -25,6 +25,7 @@ LocalSkeletonPose::LocalSkeletonPose(u32 boneCount, bool individualOverride)
 	buffer += sizeof(Vector3) * boneCount;
 
 	HasOverride = (bool*)buffer;
+	B3DZeroOut(HasOverride, boneCount * overridesPerBone);
 }
 
 LocalSkeletonPose::LocalSkeletonPose(u32 positionCount, u32 rotationCount, u32 scaleCount)
