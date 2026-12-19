@@ -981,7 +981,7 @@ namespace b3d
 		using TextureWriteFlags = Flags<TextureWriteFlag>;
 		B3D_FLAGS_OPERATORS(TextureWriteFlag)
 
-		/** Utility class for working with textures, providing helper methods for staging buffer operations and data transfer. */
+		/** Render-thread helpers for texture memory, staging and data transfers. */
 		struct B3D_EXPORT TextureUtility
 		{
 			/**
@@ -1024,6 +1024,17 @@ namespace b3d
 			 * @param outSlicePitch		Bytes from the start of one depth slice to the next.
 			 */
 			static void GetBufferCopyPitchInBytes(const ImageSubresourcePitch& pitch, PixelFormat format, u32& outRowPitch, u32& outSlicePitch);
+
+			/**
+			 * Commits pages on the device's page mapping queue for @p mipLevelCount consecutive mip levels of the virtual
+			 * texture @p texture, starting at @p firstMipLevel on every array layer. The range must reach the coarsest level
+			 * or end just before the current resident level. Returns false for an invalid range or if memory couldn't be
+			 * committed. On failure, some pages may already have been committed.
+			 *
+			 * Sampling stays at the current level. Call Texture::SetResidentMipLevel() once the new levels have been written.
+			 * Render thread only.
+			 */
+			static bool TryCommitMipLevels(Texture& texture, u32 firstMipLevel, u32 mipLevelCount);
 
 			/**
 			 * Writes pixel data to a texture subresource.

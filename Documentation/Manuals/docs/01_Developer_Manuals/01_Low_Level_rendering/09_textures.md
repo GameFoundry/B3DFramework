@@ -2,55 +2,18 @@
 title: Textures
 ---
 
-This manual covers working with textures at the render-thread level, including load-store textures and direct texture data manipulation.
+On the render thread, use @b3d::render::Texture to work with a texture's individual mip levels and array layers. Choose how shaders will use the texture when you create it. You can decide separately whether to allocate memory for the whole texture or commit it a page at a time.
 
-# Load-store textures
-
-We discussed textures in detail previously, but we haven't yet mentioned load-store textures. These are a type of textures that can be used in a GPU program for arbitrary reads and writes. This makes them different from normal textures, which can only be used for reading or as render targets. They are particularily useful for compute programs as they are (together with load-store buffers) the only ways to output data from such programs.
-
-They are also known as unordered-access textures, storage textures or random write textures. In HLSL these textures have a *RW* prefix, e.g. *RWTexture2D*, and in GLSL they have an *image* prefix, e.g. *image2D*.
-
-Creation of a load-store texture is essentially the same as for normal textures, except for the addition of the @b3d::TextureUsageFlag::AllowUnorderedAccessOnTheGPU usage flag.
-
-~~~~~~~~~~~~~{.cpp}
-// Creates a 2D load-store texture, 128x128 with a 4-component 32-bit floating point format
-TextureCreateInformation createInformation;
-createInformation.Type = TEX_TYPE_2D;
-createInformation.Width = 128;
-createInformation.Height = 128;
-createInformation.Format = PF_RGBA32F;
-createInformation.Usage = TextureUsageFlag::AllowUnorderedAccessOnTheGPU;
-
-TShared<GpuDevice> gpuDevice = ...;
-TShared<Texture> texture = gpuDevice->CreateTexture(createInformation);
-~~~~~~~~~~~~~
-
-You can then bind a load-store texture to a GPU program by calling @b3d::render::GpuParameterSet::SetStorageTexture as was described in an earlier chapter.
-
-~~~~~~~~~~~~~{.cpp}
-TShared<GpuParameterSet> parameterSet = ...;
-TShared<Texture> texture = ...;
-
-TextureSurface surface = TextureSurface::kComplete;
-parameterSet->SetStorageTexture("myLoadStoreTex", texture, surface);
-~~~~~~~~~~~~~
-
-Load-store textures do not support sampling using sampler states, you can only read-write their pixels directly. They also do not support mip-maps, and if your texture has multiple mip-maps you must provide a @b3d::TextureSurface struct to **render::GpuParameterSet::SetStorageTexture()** in order to specify which mip-level to bind (by default it is the first).
-
-~~~~~~~~~~~~~{.cpp}
-TShared<GpuParameterSet> parameterSet = ...;
-TShared<Texture> texture = ...;
-
-TextureSurface surface;
-surface.MipLevel = 5; // Bind 5th mip-level for load-store operations
-parameterSet->SetStorageTexture("myLoadStoreTex", texture, surface);
-~~~~~~~~~~~~~
-
-Load-store textures can also be bound as normal textures, for read-only operations like sampling. Note that they cannot be bound for both operations at once. Also note that load-store textures are not supported for 3D textures, and have limited support (depending on the rendering backend) for multisampled surfaces.
+| What you want to do | How to do it |
+| --- | --- |
+| Read or replace pixels | Use [TextureUtility](#reading-and-writing-texture-data) for a whole mip level of one array layer. |
+| Upload unused mip levels while rendering | Use [asynchronous uploads](#asynchronous-uploads) for single-sample, GPU-resident textures created only for sampling. |
+| Allocate memory as mip levels stream in | Create a [virtual texture](#virtual-textures) and commit pages before writing them. |
+| Write texels from a shader | Create a [load-store texture](#load-store-textures) and bind a storage view. |
 
 # Reading and writing texture data
 
-For reading and writing texture data on the render thread, use the @b3d::render::TextureUtility class which provides static helper methods. The blocking **Write**, **Read** and **Clear** helpers take a @b3d::GpuWorkContext as their first argument, which they use for any internal staging copy; on the render thread obtain it from @b3d::render::Renderer::GetGpuContext (see the [GPU work context](../Low_Level_rendering/gpuWorkContext) manual).
+Use @b3d::render::TextureUtility on the render thread to write, read or clear a subresource. A subresource is one mip level of one array layer. For a cubemap, each face is a layer.
 
 ## Writing data
 
@@ -67,8 +30,8 @@ render::TextureUtility::Write(texture, pixelData);
 render::TextureUtility::Write(texture, pixelData, 2, 0); // mip 2, layer 0
 
 // Record the staging copy into a command buffer of your own
-TShared<GpuCommandBuffer> commandBuffer = ...;
-render::TextureUtility::Write(texture, pixelData, 0, 0, TextureWriteFlag::Normal, commandBuffer);
+TShared<render::GpuCommandBuffer> commandBuffer = ...;
+render::TextureUtility::Write(texture, pixelData, 0, 0, render::TextureWriteFlag::Normal, commandBuffer);
 ~~~~~~~~~~~~~
 
 **TextureUtility::Write()** automatically chooses the optimal path:
@@ -86,20 +49,21 @@ To read pixel data from a texture subresource:
 
 ~~~~~~~~~~~~~{.cpp}
 TShared<render::Texture> texture = ...;
-PixelData destination = texture->GetProperties().AllocBuffer(0, 0);
+const TShared<PixelData> destination = texture->GetProperties().AllocBuffer(0, 0);
 
 // Blocking read through the device's transfer queue. It sees the writes queued before it, and waits for the GPU to execute it.
-render::TextureUtility::Read(texture, destination);
+render::TextureUtility::Read(texture, *destination);
 
 // Read from specific mip level and array layer
-render::TextureUtility::Read(texture, destination, 2, 0); // mip 2, layer 0
+const TShared<PixelData> mipPixels = texture->GetProperties().AllocBuffer(0, 2);
+render::TextureUtility::Read(texture, *mipPixels, 2, 0);
 ~~~~~~~~~~~~~
 
 For non-blocking reads that integrate with your rendering pipeline:
 
 ~~~~~~~~~~~~~{.cpp}
 TShared<render::Texture> texture = ...;
-TShared<GpuCommandBuffer> commandBuffer = ...;
+TShared<render::GpuCommandBuffer> commandBuffer = ...;
 
 // Queue async read operation
 TAsyncOp<TShared<PixelData>> asyncOp = render::TextureUtility::ReadAsync(texture, *commandBuffer, 0, 0);
@@ -109,7 +73,7 @@ TAsyncOp<TShared<PixelData>> asyncOp = render::TextureUtility::ReadAsync(texture
 // Later, check if complete and get result
 if (asyncOp.HasCompleted())
 {
-	TShared<PixelData> result = asyncOp.GetResult();
+	TShared<PixelData> result = asyncOp.GetReturnValue();
 	// Use the pixel data
 }
 ~~~~~~~~~~~~~
@@ -128,7 +92,7 @@ TShared<render::Texture> texture = ...; // Must be StoreOnCPUWithGPUAccess
 	{
 		PixelData& pixelData = scope.GetPixelData();
 		// Write directly to pixelData
-		pixelData.SetColorAt(0, 0, Color::kRed);
+		pixelData.SetColorAt(Color::kRed, 0, 0);
 	}
 } // Automatically flushes when scope exits
 ~~~~~~~~~~~~~
@@ -142,6 +106,32 @@ For non-coherent memory, render-thread textures provide @b3d::render::Texture::F
  - @b3d::render::Texture::Invalidate - Makes GPU writes visible to the CPU. Must be called after issuing execution and memory barriers, before reading GPU-written data.
 
 These are called automatically when using **GpuTextureMappedScope** — Flush on write-mapped scope destruction, Invalidate before read-mapped scope creation.
+
+## Asynchronous uploads
+
+The uploader accepts single-sample textures in device memory used only for sampling. It excludes render targets, depth-stencil textures, CPU-mapped textures and textures created with `AllowUnorderedAccessOnTheGPU`, even when no storage view is bound. For those textures, use [TextureUtility::Write](#writing-data).
+
+You can [queue an upload](../Low_Level_rendering/gpuBuffers#asynchronous-uploads) from a file or memory to idle mip levels. Keep those levels out of all recorded and in-flight work, including bindless reads, until the callback runs. Add one or more ranges of mip levels to the batch. For example, to fill levels 2 through 4 of face zero, store them consecutively in that order, without row or level padding.
+
+~~~~~~~~~~~~~{.cpp}
+TextureCreateInformation information = TextureCreateInformation::Create2D(PF_RGBA8, 1024, 1024);
+information.MipMapCount = 4;
+const TShared<render::Texture> texture = device.CreateTexture(information);
+const u32 byteCount = PixelUtility::GetMipLevelRangeMemorySize(1024, 1024, 1, PF_RGBA8, 2, 3);
+
+GpuAsyncUploadBatch batch;
+batch.AddTextureUpload(texture, 0, 2, 3, PF_RGBA8, GpuUploadSource(filePath, fileOffset, byteCount));
+
+device.GetAsyncUploader().QueueBatch(std::move(batch), GpuUploadPriority::Normal, [texture](Result result)
+{
+	if(result.IsSuccessful())
+	{
+		// Levels 2 through 4 are ready to sample.
+	}
+});
+~~~~~~~~~~~~~
+
+Pass the format stored in the file and the exact size of the packed levels. The loader converts between uncompressed formats. If either format is block-compressed, the stored format must match the texture's native format. The callback reports success once the uploaded levels are ready for sampling. You can upload levels 0 and 1 later in a second batch while continuing to sample levels 2 through 4. Bind a view with `TextureSurface(2, 3)` to restrict sampling and filtering to the three available levels. For a virtual texture, see [streaming mip levels in](#streaming-mip-levels-in).
 
 ## Staging buffers
 
@@ -169,15 +159,15 @@ transferQueue.QueueUpload(std::move(staging), texture, 0, 0);
 For explicit control over buffer-to-texture transfers, use the command buffer methods:
 
 ~~~~~~~~~~~~~{.cpp}
-TShared<GpuCommandBuffer> commandBuffer = ...;
-TShared<GpuBuffer> stagingBuffer = ...;
+TShared<render::GpuCommandBuffer> commandBuffer = ...;
+TShared<render::GpuBuffer> stagingBuffer = ...;
 TShared<render::Texture> texture = ...;
 
 // Copy from buffer to texture
-commandBuffer->CopyBufferToTexture(stagingBuffer, texture, 0, 0, 0); // buffer offset, face, mip
+commandBuffer->CopyBufferToTexture(stagingBuffer, texture, 0, 0, 0); // buffer offset, mip level, array layer
 
 // Copy from texture to buffer
-commandBuffer->CopyTextureToBuffer(texture, stagingBuffer, 0, 0, 0); // face, mip, buffer offset
+commandBuffer->CopyTextureToBuffer(texture, stagingBuffer, 0, 0, 0); // mip level, array layer, buffer offset
 ~~~~~~~~~~~~~
 
 ## Clearing textures
@@ -195,9 +185,18 @@ render::TextureUtility::Clear(texture, Color::kBlue, 2, 0);
 ~~~~~~~~~~~~~
 
 # Virtual textures
+
 A texture created with @b3d::TextureUsageFlag::Virtual reserves its address range without memory, and gets memory by page through @b3d::GpuDevice::GetPageMappingQueue, passing the texture's @b3d::GpuPageTable returned by @b3d::render::Texture::GetPageTable. Pages are committed, decommitted and flushed the same way as for virtual buffers, see the [virtual buffers](../Low_Level_rendering/gpuBuffers#virtual-buffers) section of the GPU buffers manual. Use virtual textures to stream mip levels: create the texture with its full mip chain, give memory only to the mip levels in use, and limit sampling to them with @b3d::render::Texture::SetResidentMipLevel. The texture keeps its views and bindings as mip levels stream in and out, unlike a texture that is recreated at a new size.
 
-Virtual textures require @b3d::RSC_VIRTUAL_TEXTURES. They must be single sample 2D textures or cubemaps, optionally arrays, or 3D textures, in a format the device supports for virtual textures, stored on the GPU and created without initial data. They cannot be render targets, depth-stencil textures, transient or aliased. They can be sampled, written by copies and uploads, written through storage views, and bound as bindless resources. 3D textures also require @b3d::GpuVirtualMemoryCapabilities::SupportsVolumeTextures. Arrays and cubemaps whose mip chain reaches the mip tail (see below) also require @b3d::GpuVirtualMemoryCapabilities::SupportsMipmappedTextureArrays. Creation logs an error and returns null for textures that don't meet these requirements. The `gpu.VirtualMemory` config variable turns virtual textures off, together with virtual buffers. Without virtual textures, stream mip levels by recreating a regular texture with the new mip count and copying the mip levels it keeps.
+Virtual textures require @b3d::RSC_VIRTUAL_TEXTURES and a format the device supports for virtual textures. Use a single-sample 2D texture, cubemap, array or 3D texture in GPU memory. Create it without initial data, aliasing or transient allocation. The `gpu.VirtualMemory` config variable controls virtual textures and buffers together.
+
+Check the device's @b3d::GpuVirtualMemoryCapabilities for additional requirements.
+
+- 3D textures require `SupportsVolumeTextures`.
+- Arrays and cubemaps whose mip chain reaches the mip tail require `SupportsMipmappedTextureArrays`.
+- Render targets and depth-stencil textures require `SupportsRenderTargets`.
+
+Virtual textures can have [storage views](#load-store-textures). Only virtual textures used exclusively for sampling qualify for [asynchronous uploads](#asynchronous-uploads).
 
 ~~~~~~~~~~~~~{.cpp}
 TextureCreateInformation createInformation;
@@ -215,6 +214,7 @@ const GpuVirtualTextureLayout& layout = *texture->GetVirtualLayout();
 ~~~~~~~~~~~~~
 
 ## Page layout
+
 @b3d::render::Texture::GetVirtualLayout returns the @b3d::GpuVirtualTextureLayout that maps pages to mip levels, array layers and tiles. Each mip level is split into tiles of @b3d::GpuVirtualTextureLayout::GetTileSize texels, one page each. Tiles of 3D textures span several depth slices. Mip levels smaller than a tile, from @b3d::GpuVirtualTextureLayout::GetFirstTailMipLevel on, are packed together into the pages of the mip tail.
 
 Pages are ordered by array layer. Within a layer the tail comes first, followed by the mip levels from the coarsest to the finest, each with its tiles in raster order: by depth, then by row, then by column. A 3D texture has a single array layer, 0. Some devices have a single tail for all array layers (@b3d::GpuVirtualTextureLayout::HasSharedTail), which then comes before the first layer. Use these methods to find the pages to commit:
@@ -226,34 +226,60 @@ Pages are ordered by array layer. Within a layer the tail comes first, followed 
 @b3d::GpuVirtualTextureLayout::GetPageRuns splits a range of pages into runs that each cover consecutive tiles of a single mip level, or part of a tail.
 
 ## Streaming mip levels in
-A new virtual texture has no memory, and starts sampling at its coarsest mip level. Until its pages are committed and written, sampling it reads zero or undefined values, depending on the device (@b3d::GpuVirtualMemoryCapabilities::ReadsZeroFromUncommittedPages). Stream mip levels in from the coarsest one: commit the pages of the mip level in every array layer, upload its contents, then make it resident with @b3d::render::Texture::SetResidentMipLevel. Every page of the resident mip level and of the coarser ones must be committed, which development builds check. Development builds also check that writes and copies target committed pages, and skip the write otherwise.
+
+A new virtual texture starts with its sampling limit at the coarsest level, but even that level has no memory yet. Sampling uncommitted pages returns zero or undefined values depending on @b3d::GpuVirtualMemoryCapabilities::ReadsZeroFromUncommittedPages.
+
+For package data, use [LoadStreamingData](../../User_Manuals/Resources/resourcePackages#streaming-data) with `StreamingDataLoadFlag::StreamIn`. It commits the pages, uploads the supplied levels and changes the sampling limit on success. Use `HasCompleted()` on the returned operation before starting another residency change and check `GetReturnValue().IsSuccessful()` before using the new levels.
+
+For a render-thread upload, call @b3d::render::TextureUtility::TryCommitMipLevels with the texture, the first level and the number of levels to populate on every array layer. It queues the page mappings on the texture's device. Start with a range that includes the coarsest level. Each subsequent range ends just before the finest resident level. For example, on a texture with ten levels, commit levels 2 through 9 with `TextureUtility::TryCommitMipLevels(*texture, 2, 8)`, then levels 0 and 1 with `TextureUtility::TryCommitMipLevels(*texture, 0, 2)` after the first upload succeeds.
+
+Committing memory leaves the sampling limit unchanged. Once the new levels have been written, call @b3d::render::Texture::SetResidentMipLevel. Development builds check that all pages the new limit exposes are committed.
 
 ~~~~~~~~~~~~~{.cpp}
-// Makes mipLevel resident, once the coarser mip levels are
+// Add the next finer level on every layer.
+if(!render::TextureUtility::TryCommitMipLevels(*texture, mipLevel, 1))
+	return;
+
 const u32 arrayLayerCount = texture->GetProperties().GetFaceCount();
-for(u32 arrayLayer = 0; arrayLayer < arrayLayerCount; arrayLayer++)
-{
-	if(!pageMappingQueue.TryCommit(pageTable, layout.GetMipLevelPages(arrayLayer, mipLevel)))
-		B3D_LOG(Warning, LogRenderer, "Out of GPU memory for mip level {0}.", mipLevel);
-}
-
-pageMappingQueue.Flush();
-
 for(u32 arrayLayer = 0; arrayLayer < arrayLayerCount; arrayLayer++)
 	render::TextureUtility::Write(texture, *mipLevelData[arrayLayer], mipLevel, arrayLayer);
 
 texture->SetResidentMipLevel(mipLevel);
 ~~~~~~~~~~~~~
 
-Mip levels in the tail share their pages, so committing one of them commits all of them. Upload every mip level of the tail before making any of them resident.
+For a sample-only texture, you can [upload asynchronously](#asynchronous-uploads) instead. Keep the pages mapped through completion. The uploader orders GPU copies after the mappings they need, so you can queue several batches without flushing between them.
+
+~~~~~~~~~~~~~{.cpp}
+if(!render::TextureUtility::TryCommitMipLevels(*texture, mipLevel, 1))
+	return;
+
+const u32 arrayLayerCount = texture->GetProperties().GetFaceCount();
+GpuAsyncUploadBatch batch;
+for(u32 arrayLayer = 0; arrayLayer < arrayLayerCount; arrayLayer++)
+{
+	const TShared<PixelData>& pixels = mipLevelData[arrayLayer];
+	GpuUploadSource source(TShared<const void>(pixels, pixels->GetData()), pixels->GetSize());
+	batch.AddTextureUpload(texture, arrayLayer, mipLevel, 1, pixels->GetFormat(), std::move(source));
+}
+
+texture->GetDevice().GetAsyncUploader().QueueBatch(std::move(batch), GpuUploadPriority::Normal, [texture, mipLevel](Result result)
+{
+	if(result.IsSuccessful())
+		texture->SetResidentMipLevel(mipLevel);
+});
+~~~~~~~~~~~~~
+
+Mip levels in the tail share their pages. Committing one backs the entire tail, but only the levels you write have valid contents. Keep the sampling limit at the finest level you have populated on every layer.
 
 ## What shaders see
+
 The resident mip level clamps the level of detail of sampling: `Sample`, `SampleLevel`, `SampleGrad` and gathers never read a finer mip level. The mip levels, mip count and dimensions that shaders see stay those of the whole texture. Loads of a texel aren't clamped, so shaders that load from a virtual texture must clamp the mip level themselves, for example to a resident mip level passed in a uniform. Storage views address a single mip level and ignore the resident mip level.
 
 Parameter sets bound after @b3d::render::Texture::SetResidentMipLevel sample with the new level. Bindless slots change at the end of the frame. A view with its own mip range (see @b3d::TextureSurface) is clamped to its last mip level if the resident mip level is past it, and development builds log an error when such a view is bound.
 
 ## Streaming mip levels out
-Lower the resident mip level first, then decommit the pages of the mip levels it no longer samples. Both can happen in the same frame: decommitted memory stays mapped until the GPU finishes the frame, so work of the current frame that still samples with the old level, such as through a bindless slot, keeps reading valid data.
+
+First raise the minimum mip level that shaders can sample, then decommit pages that no remaining level needs. Both can happen in the same frame: decommitted memory stays mapped until the GPU finishes the frame, so work of the current frame that still samples with the old level, such as through a bindless slot, keeps reading valid data.
 
 ~~~~~~~~~~~~~{.cpp}
 // Stops sampling mipLevel, which must be finer than the mip tail
@@ -262,3 +288,21 @@ texture->SetResidentMipLevel(mipLevel + 1);
 for(u32 arrayLayer = 0; arrayLayer < arrayLayerCount; arrayLayer++)
 	pageMappingQueue.Decommit(pageTable, layout.GetMipLevelPages(arrayLayer, mipLevel));
 ~~~~~~~~~~~~~
+
+# Load-store textures
+
+A load-store texture lets a shader read and write individual texels by coordinate. For example, a compute shader can write its output to an HLSL `RWTexture2D` or a GLSL `image2D`. These textures are also called storage textures or unordered-access textures.
+
+Add @b3d::TextureUsageFlag::AllowUnorderedAccessOnTheGPU when creating the texture. Bind one mip level to the shader with @b3d::render::GpuParameterSet::SetStorageTexture.
+
+~~~~~~~~~~~~~{.cpp}
+TextureCreateInformation information = TextureCreateInformation::Create2D(PF_RGBA32F, 128, 128);
+information.Usage |= TextureUsageFlag::AllowUnorderedAccessOnTheGPU;
+
+TShared<render::Texture> texture = device.CreateTexture(information);
+parameterSet->SetStorageTexture("myLoadStoreTex", texture, TextureSurface(0, 1));
+~~~~~~~~~~~~~
+
+A storage view accesses texels directly, without filtering or a sampler. For a later pass that needs filtering, bind the texture as a sampled texture after synchronizing the shader writes. See [barriers](../Low_Level_rendering/barriers).
+
+For a virtual load-store texture, commit the pages the shader will access before dispatching it. Storage views ignore the sampling limit. Use [TextureUtility::Write](#writing-data) for CPU uploads to load-store textures.

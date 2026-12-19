@@ -25,58 +25,6 @@
 
 using namespace b3d;
 
-namespace
-{
-	/** Backs a new resident chain or extends it with finer mip levels on every face. Render thread only. */
-	bool TryCommitMipLevels(render::Texture& texture, u32 firstMipLevel, u32 endMipLevel)
-	{
-		GpuPageTable* pages = texture.GetPageTable();
-		if(!pages)
-			return false;
-
-		GpuPageMappingQueue& mappings = texture.GetDevice().GetPageMappingQueue();
-		const GpuVirtualTextureLayout& layout = *texture.GetVirtualLayout();
-
-		const u32 residentMipLevel = texture.GetResidentMipLevel();
-		if(firstMipLevel > residentMipLevel)
-			return false;
-
-		if(endMipLevel < layout.GetMipLevelCount())
-		{
-			if(endMipLevel != residentMipLevel)
-				return false;
-
-			// A new texture starts clamped to its coarsest level even before that level has memory.
-			for(u32 face = 0; face < layout.GetArrayLayerCount(); ++face)
-			{
-				if(!pages->IsCommitted(layout.GetMipLevelPages(face, endMipLevel)))
-					return false;
-			}
-		}
-
-		if(firstMipLevel == 0)
-			return mappings.TryCommit(*pages, GpuPageRange(0, layout.GetPageCount()));
-
-		// A tail shared by all faces is stored separately from their individual chains.
-		if(layout.HasSharedTail())
-		{
-			if(!mappings.TryCommit(*pages, layout.GetTailPages()))
-				return false;
-
-			if(firstMipLevel >= layout.GetFirstTailMipLevel())
-				return true;
-		}
-
-		for(u32 face = 0; face < layout.GetArrayLayerCount(); ++face)
-		{
-			if(!mappings.TryCommit(*pages, layout.GetMipChainPages(face, firstMipLevel)))
-				return false;
-		}
-
-		return true;
-	}
-}
-
 TextureCreateInformation::TextureCreateInformation(const TShared<PixelData>& initialData)
 	:InitialData(initialData)
 {
@@ -555,6 +503,7 @@ TAsyncOp<Result> Texture::LoadStreamingData(TArrayView<const StreamingDataSource
 		return loadOperation;
 	}
 
+	const u32 uploadMipLevelCount = validSources.empty() ? 0 : endMipLevel - firstMipLevel;
 	TShared<render::Texture> virtualTexture;
 	if(streamIn && mProperties.Usage.IsSet(TextureUsageFlag::Virtual))
 	{
@@ -566,12 +515,11 @@ TAsyncOp<Result> Texture::LoadStreamingData(TArrayView<const StreamingDataSource
 		}
 
 		// The sampling limit applies to every face. Advancing it must not expose any unwritten levels.
-		const u32 levelCount = endMipLevel - firstMipLevel;
-		TInlineArray<bool, 16> supplied(mProperties.GetFaceCount() * levelCount, false);
+		TInlineArray<bool, 16> supplied(mProperties.GetFaceCount() * uploadMipLevelCount, false);
 		for(const StreamingDataSource& source : validSources)
 		{
 			const TextureStreamingMetaData& description = *source.PackageEntry.MetaData->As<TextureStreamingMetaData>();
-			const u32 start = description.Face * levelCount + (description.FirstMipLevel - firstMipLevel);
+			const u32 start = description.Face * uploadMipLevelCount + (description.FirstMipLevel - firstMipLevel);
 			std::fill_n(supplied.Begin() + start, description.MipLevelCount, true);
 		}
 
@@ -602,9 +550,9 @@ TAsyncOp<Result> Texture::LoadStreamingData(TArrayView<const StreamingDataSource
 		if(virtualTexture && !useAsyncUploader)
 		{
 			bool committed = false;
-			GetRenderThread().PostCommand([&committed, virtualTexture, firstMipLevel, endMipLevel]
+			GetRenderThread().PostCommand([&committed, virtualTexture, firstMipLevel, uploadMipLevelCount]
 			{
-				committed = TryCommitMipLevels(*virtualTexture, firstMipLevel, endMipLevel);
+				committed = render::TextureUtility::TryCommitMipLevels(*virtualTexture, firstMipLevel, uploadMipLevelCount);
 			}, "Commit texture pages", true, GetName());
 
 			if(!committed)
@@ -683,9 +631,9 @@ TAsyncOp<Result> Texture::LoadStreamingData(TArrayView<const StreamingDataSource
 	const GpuUploadPriority priority = flags.IsSet(StreamingDataLoadFlag::Blocking) ? GpuUploadPriority::High : GpuUploadPriority::Normal;
 	const TShared<GpuAsyncUploadBatch> pending = B3DMakeShared<GpuAsyncUploadBatch>(std::move(batch));
 
-	GetRenderThread().PostCommand([pending, priority, loadOperation, virtualTexture, firstMipLevel, endMipLevel]() mutable
+	GetRenderThread().PostCommand([pending, priority, loadOperation, virtualTexture, firstMipLevel, uploadMipLevelCount]() mutable
 	{
-		if(virtualTexture && !TryCommitMipLevels(*virtualTexture, firstMipLevel, endMipLevel))
+		if(virtualTexture && !render::TextureUtility::TryCommitMipLevels(*virtualTexture, firstMipLevel, uploadMipLevelCount))
 		{
 			loadOperation.CompleteOperation(Result::Fail("Could not extend the texture's resident mip chain."));
 			return;
@@ -794,6 +742,40 @@ TShared<TextureStreamingData> TextureStreamingData::CreateShared(TShared<Texture
 
 namespace b3d { namespace render
 {
+namespace
+{
+	/** Visits each page range needed to make @p mipLevel resident. Stops and returns false if @p fnVisit returns false. */
+	template<class F>
+	bool ForEachResidentPageRange(const GpuVirtualTextureLayout& layout, u32 mipLevel, F&& fnVisit)
+	{
+		if(mipLevel == 0)
+			return fnVisit(GpuPageRange(0, layout.GetPageCount()));
+
+		// A shared tail occupies one range outside the individual array layers.
+		if(layout.HasSharedTail())
+		{
+			if(!fnVisit(layout.GetTailPages()))
+				return false;
+
+			if(mipLevel >= layout.GetFirstTailMipLevel())
+				return true;
+		}
+
+		for(u32 layer = 0; layer < layout.GetArrayLayerCount(); ++layer)
+		{
+			if(!fnVisit(layout.GetMipChainPages(layer, mipLevel)))
+				return false;
+		}
+
+		return true;
+	}
+
+	bool AreMipLevelsCommitted(const GpuVirtualTextureLayout& layout, const GpuPageTable& pageTable, u32 mipLevel)
+	{
+		return ForEachResidentPageRange(layout, mipLevel, [&pageTable](const GpuPageRange& pages) { return pageTable.IsCommitted(pages); });
+	}
+}
+
 TShared<Texture> Texture::kWhite;
 TShared<Texture> Texture::kBlack;
 TShared<Texture> Texture::kPink;
@@ -882,12 +864,8 @@ void Texture::SetResidentMipLevel(u32 mipLevel)
 #if B3D_BUILD_TYPE_DEVELOPMENT
 	if(mPageTable != nullptr)
 	{
-		const GpuVirtualTextureLayout& layout = *GetVirtualLayout();
-		bool isCommitted = !layout.HasSharedTail() || mPageTable->IsCommitted(layout.GetTailPages());
-		for(u32 arrayLayer = 0; arrayLayer < mProperties.GetFaceCount() && isCommitted; arrayLayer++)
-			isCommitted = mPageTable->IsCommitted(layout.GetMipChainPages(arrayLayer, mipLevel));
-
-		if(!B3D_ENSURE_LOG(isCommitted, "Cannot make mip level {0} of the virtual texture '{1}' resident, since some pages of it or of coarser mip levels have no memory. Commit them first.", mipLevel, mName))
+		if(!B3D_ENSURE_LOG(AreMipLevelsCommitted(*GetVirtualLayout(), *mPageTable, mipLevel),
+			"Cannot make mip level {0} of the virtual texture '{1}' resident, since some pages of it or of coarser mip levels have no memory. Commit them first.", mipLevel, mName))
 			return;
 	}
 #endif
@@ -1172,6 +1150,31 @@ void TextureUtility::GetBufferCopyPitchInBytes(const ImageSubresourcePitch& pitc
 {
 	// The depth of PF_D24S8 shares its pixel with stencil, so only PF_D32_S8X24 transfers less than a full pixel
 	GetPitchInBytes(pitch, format == PF_D32_S8X24 ? PF_D32 : format, outRowPitch, outSlicePitch);
+}
+
+bool TextureUtility::TryCommitMipLevels(Texture& texture, u32 firstMipLevel, u32 mipLevelCount)
+{
+	ASSERT_IF_NOT_RENDER_THREAD;
+
+	GpuPageTable* pageTable = texture.GetPageTable();
+	const u32 residentMipLevel = texture.GetResidentMipLevel();
+	if(!pageTable || firstMipLevel > residentMipLevel || mipLevelCount == 0)
+		return false;
+
+	const GpuVirtualTextureLayout& layout = *texture.GetVirtualLayout();
+	const u64 endMipLevel = (u64)firstMipLevel + mipLevelCount;
+	if(endMipLevel != layout.GetMipLevelCount())
+	{
+		// A new texture starts clamped to its coarsest level even before that level has memory.
+		if(endMipLevel != residentMipLevel || !AreMipLevelsCommitted(layout, *pageTable, residentMipLevel))
+			return false;
+	}
+
+	GpuPageMappingQueue& mappings = texture.GetDevice().GetPageMappingQueue();
+	return ForEachResidentPageRange(layout, firstMipLevel, [pageTable, &mappings](const GpuPageRange& pages)
+	{
+		return mappings.TryCommit(*pageTable, pages);
+	});
 }
 
 void TextureUtility::Write(const TShared<Texture>& texture, const PixelData& source, u32 mipLevel, u32 arrayLayer, TextureWriteFlags flags, const TShared<GpuCommandBuffer>& commandBuffer)
