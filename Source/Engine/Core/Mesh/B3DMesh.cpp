@@ -270,13 +270,15 @@ TAsyncOp<Result> Mesh::LoadStreamingData(TArrayView<const StreamingDataSource> s
 
 	TAsyncOp<Result> loadOperation;
 
-	if(mNeedsInitialUpload && validSources.size() != 1)
+	const bool streamIn = flags.IsSet(StreamingDataLoadFlag::StreamIn);
+	if(streamIn && validSources.size() != 1)
 	{
 		loadOperation.CompleteOperation(Result::Fail("Expected one complete set of buffers for mesh level zero."));
 		return loadOperation;
 	}
 
-	const bool uploadFromFile = mNeedsInitialUpload && !mFlags.IsSet(MeshFlag::KeepCPUCopy);
+	const bool useAsyncUploader = streamIn && gGpuAsyncUploads && GetApplication().GetPrimaryGpuDevice() != nullptr && !mFlags.IsSet(MeshFlag::Dynamic);
+	const bool uploadFromFile = useAsyncUploader && !mFlags.IsSet(MeshFlag::KeepCPUCopy);
 	TShared<MemoryDataStream> uploadBytes;
 
 	if(!uploadFromFile)
@@ -310,25 +312,26 @@ TAsyncOp<Result> Mesh::LoadStreamingData(TArrayView<const StreamingDataSource> s
 				memcpy(morphShapeDeltas->GetDeltas().Data(), vertexRangeBytes + byteCounts.MorphVertexRangeByteCount, byteCounts.MorphDeltaByteCount);
 			}
 
-			if(mNeedsInitialUpload)
+			if(mFlags.IsSet(MeshFlag::KeepCPUCopy))
 			{
-				mCPUData = meshData;
-				mMorphShapeDeltas = morphShapeDeltas;
-				uploadBytes = bytes;
+				// Only the async path finishes reading the source before the caller can edit the CPU copy.
+				if(useAsyncUploader)
+					mCPUMeshData = meshData;
+				else
+					UpdateCpuBuffer(*meshData);
+
+				mCPUMorphShapeDeltas = morphShapeDeltas;
 			}
+
+			if(useAsyncUploader)
+				uploadBytes = bytes;
 			else
 			{
-				if(mFlags.IsSet(MeshFlag::KeepCPUCopy))
-				{
-					UpdateCpuBuffer(0, *meshData);
-					mMorphShapeDeltas = morphShapeDeltas;
-				}
-
 				GetRenderThread().PostCommand([renderProxy = B3DGetRenderProxy(this), meshData, morphShapeDeltas, isDynamic = mFlags.IsSet(MeshFlag::Dynamic)]
 				{
 					renderProxy->WriteData(*meshData, isDynamic, false);
 
-					if(morphShapeDeltas != nullptr)
+					if(morphShapeDeltas)
 						renderProxy->CreateMorphShapeBuffers(*morphShapeDeltas);
 				}, "Mesh::LoadStreamingData", false, GetName());
 			}
@@ -340,14 +343,12 @@ TAsyncOp<Result> Mesh::LoadStreamingData(TArrayView<const StreamingDataSource> s
 			return loadOperation;
 		}
 
-		if(!mNeedsInitialUpload)
+		if(!useAsyncUploader)
 		{
 			loadOperation.CompleteOperation(Result::Success());
 			return loadOperation;
 		}
 	}
-
-	mNeedsInitialUpload = false;
 
 	const GpuUploadPriority priority = flags.IsSet(StreamingDataLoadFlag::Blocking) ? GpuUploadPriority::High : GpuUploadPriority::Normal;
 

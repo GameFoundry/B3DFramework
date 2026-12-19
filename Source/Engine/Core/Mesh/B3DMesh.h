@@ -253,6 +253,13 @@ namespace b3d
 		static TShared<Mesh> CreateEmptyShared();
 
 		Vector<TShared<StreamingData>> CreateStreamingData(const Vector<StreamingDataPackageEntry>& previousStreamingData) override;
+
+		/**
+		 * @copydoc IStreamable::LoadStreamingData
+		 *
+		 * StreamingDataLoadFlag::StreamIn requires one complete level of detail. Only level zero is supported, so the
+		 * entire mesh must be idle until the load completes.
+		 */
 		TAsyncOp<Result> LoadStreamingData(TArrayView<const StreamingDataSource> sources, StreamingDataLoadFlags flags) override;
 
 		/** @} */

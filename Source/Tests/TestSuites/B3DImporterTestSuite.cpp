@@ -19,6 +19,7 @@
 #include "Resources/B3DBuiltinResources.h"
 #include "GpuBackend/B3DGpuDevice.h"
 #include "GpuBackend/B3DGpuDeviceCapabilities.h"
+#include "GpuBackend/B3DGpuBackend.h"
 #include "GpuBackend/B3DGpuBackendUtility.h"
 #include "Utility/B3DGpuBarrierTestUtility.h"
 
@@ -6066,6 +6067,7 @@ void ImporterTestSuite::TestTextureStreamingDataSaveAndLoad()
 		// First mip level and mip level count of each StreamingData, by first mip level
 		Map<u32, u32> mipLevelCounts;
 		Vector<StreamingDataSource> coarseLevels;
+		Vector<StreamingDataSource> fineLevels;
 		for(const StreamingDataPackageEntry& streamingDataPackageEntry : StreamingData::CreatePackageEntryList(textureId))
 		{
 			const TextureStreamingMetaData* const metaData = streamingDataPackageEntry.MetaData->As<TextureStreamingMetaData>();
@@ -6077,11 +6079,13 @@ void ImporterTestSuite::TestTextureStreamingDataSaveAndLoad()
 			B3D_TEST_ASSERT(streamingDataPackageEntry.ParentDataVersion == textureMetaData->DataVersion)
 			mipLevelCounts[metaData->FirstMipLevel] = metaData->MipLevelCount;
 
-			if(metaData->FirstMipLevel > 0)
+			const TOptional<StreamingDataLocation> location = package->TryGetStreamingDataLocation(streamingDataPackageEntry.Id);
+			B3D_TEST_ASSERT(location.has_value())
+			if(location)
 			{
-				const TOptional<StreamingDataLocation> location = package->TryGetStreamingDataLocation(streamingDataPackageEntry.Id);
-				B3D_TEST_ASSERT(location.has_value())
-				if(location)
+				if(metaData->FirstMipLevel == 0)
+					fineLevels.emplace_back(streamingDataPackageEntry, *location);
+				else
 					coarseLevels.emplace_back(streamingDataPackageEntry, *location);
 			}
 
@@ -6097,30 +6101,96 @@ void ImporterTestSuite::TestTextureStreamingDataSaveAndLoad()
 		const u64 textureByteCount = package->GetResourceSizeInDataStream(textureId);
 		B3D_TEST_ASSERT(textureByteCount > 0 && textureByteCount < 4 * 1024)
 
-		// Load only the coarser levels into an empty virtual texture. The package loader owns its initial mappings.
-		const TShared<GpuDevice> device = GetApplication().GetPrimaryGpuDevice();
-		if(device && device->GetCapabilities().HasCapability(RSC_VIRTUAL_TEXTURES))
+		// Stream in mip zero after using the coarse levels. Both loads target the same texture.
+		const auto fnTestStreamIn = [&](TextureUsageFlags usage)
 		{
-			TextureCreateInformation virtualInformation = createInformation;
-			virtualInformation.Usage |= TextureUsageFlag::Virtual;
+			TextureCreateInformation information = createInformation;
+			information.Usage |= usage;
+			const HTexture destination = Texture::Create(information);
+			const bool isVirtual = usage.IsSet(TextureUsageFlag::Virtual);
 
-			const HTexture destination = Texture::Create(virtualInformation);
-			const TAsyncOp<Result> load = destination->LoadStreamingData(coarseLevels, StreamingDataLoadFlag::InitialLoad);
-			load.BlockUntilComplete(false);
-			B3D_TEST_ASSERT(load.GetReturnValue().IsSuccessful())
+			if(isVirtual)
+			{
+				// Mip zero alone would leave a hole between it and the coarsest level.
+				const TAsyncOp<Result> incomplete = destination->LoadStreamingData(fineLevels, StreamingDataLoadFlag::StreamIn);
+				incomplete.BlockUntilComplete(false);
+				B3D_TEST_ASSERT(!incomplete.GetReturnValue().IsSuccessful())
+			}
 
-			if(load.GetReturnValue().IsSuccessful())
+			const TAsyncOp<Result> coarse = destination->LoadStreamingData(coarseLevels, StreamingDataLoadFlag::StreamIn | StreamingDataLoadFlag::Blocking);
+			coarse.BlockUntilComplete(false);
+			B3D_TEST_ASSERT(coarse.GetReturnValue().IsSuccessful())
+			if(!coarse.GetReturnValue().IsSuccessful())
+				return;
+
+			if(isVirtual)
 			{
 				GetRenderThread().PostCommand([this, proxy = B3DGetRenderProxy(destination)]
 				{
 					B3D_TEST_ASSERT(proxy->GetResidentMipLevel() == 1)
 					B3D_TEST_ASSERT(!proxy->GetPageTable()->IsCommitted(proxy->GetVirtualLayout()->GetMipLevelPages(0, 0)))
 				}, "Check initial virtual texture residency", true);
-
-				const TShared<PixelData> pixels = destination->GetProperties().AllocBuffer(0, 1);
-				destination->ReadData(pixels, 0, 1).BlockUntilComplete(false);
-				B3D_TEST_ASSERT(memcmp(pixels->GetData(), writtenPixels[1]->GetData(), pixels->GetSize()) == 0)
 			}
+
+			const TShared<PixelData> pixels = destination->GetProperties().AllocBuffer(0, 1);
+			destination->ReadData(pixels, 0, 1).BlockUntilComplete(false);
+			B3D_TEST_ASSERT(memcmp(pixels->GetData(), writtenPixels[1]->GetData(), pixels->GetSize()) == 0)
+
+			if(isVirtual && !fineLevels.empty())
+			{
+				// A failed read must leave mip zero inaccessible, even if its pages have already been committed.
+				Vector<StreamingDataSource> unreadable = fineLevels;
+				unreadable.front().Location.Offset += 4 * 1024 * 1024;
+
+				LoggingScope logScope(*this);
+				if(!gGpuAsyncUploads)
+					logScope.ExpectError("Cannot read streaming data");
+
+				const TAsyncOp<Result> failed = destination->LoadStreamingData(unreadable, StreamingDataLoadFlag::StreamIn);
+				failed.BlockUntilComplete(false);
+				B3D_TEST_ASSERT(!failed.GetReturnValue().IsSuccessful())
+
+				GetRenderThread().PostCommand([this, proxy = B3DGetRenderProxy(destination)]
+				{
+					B3D_TEST_ASSERT(proxy->GetResidentMipLevel() == 1)
+				}, "Check residency after a failed upload", true);
+			}
+
+			const TAsyncOp<Result> fine = destination->LoadStreamingData(fineLevels, StreamingDataLoadFlag::StreamIn);
+			fine.BlockUntilComplete(false);
+			B3D_TEST_ASSERT(fine.GetReturnValue().IsSuccessful())
+			if(!fine.GetReturnValue().IsSuccessful())
+				return;
+
+			if(isVirtual)
+			{
+				GetRenderThread().PostCommand([this, proxy = B3DGetRenderProxy(destination)]
+				{
+					B3D_TEST_ASSERT(proxy->GetResidentMipLevel() == 0)
+					B3D_TEST_ASSERT(proxy->GetPageTable()->IsCommitted(proxy->GetVirtualLayout()->GetMipLevelPages(0, 0)))
+				}, "Check extended virtual texture residency", true);
+			}
+
+			if(usage.IsSet(TextureUsageFlag::CPUCached))
+			{
+				for(u32 mipLevel : { 0u, 1u })
+				{
+					const TShared<PixelData> cached = destination->GetProperties().AllocBuffer(0, mipLevel);
+					destination->ReadCachedData(*cached, 0, mipLevel);
+					B3D_TEST_ASSERT(memcmp(cached->GetData(), writtenPixels[mipLevel]->GetData(), cached->GetSize()) == 0)
+				}
+			}
+
+			CheckTextureHoldsPixels(*this, *destination, writtenPixels);
+		};
+
+		const TShared<GpuDevice> device = GetApplication().GetPrimaryGpuDevice();
+		if(device && device->GetCapabilities().BackendName != "Null")
+		{
+			fnTestStreamIn(TextureUsageFlag::Default);
+			fnTestStreamIn(TextureUsageFlag::CPUCached);
+			if(device->GetCapabilities().HasCapability(RSC_VIRTUAL_TEXTURES))
+				fnTestStreamIn(TextureUsageFlag::Virtual);
 		}
 	}
 
@@ -6714,6 +6784,16 @@ void ImporterTestSuite::TestMeshStreamingDataMismatch()
 	const Bounds destinationBounds = destination->GetProperties().Bounds;
 	B3D_TEST_ASSERT(fnTryLoad(destination, savedMetaData, *location))
 	CheckMeshHoldsData(*this, *destination, *meshData, destinationBounds);
+
+	// Stream directly into the unused buffers of an existing mesh without a CPU copy.
+	const HMesh streamed = Mesh::Create(8, 12, meshData->GetVertexDescription(), MeshFlag::Static);
+	const Bounds streamedBounds = streamed->GetProperties().Bounds;
+	const Vector<StreamingDataSource> sources = { StreamingDataSource(StreamingDataPackageEntry(streamingData[0]->GetId(), savedMetaData, UUID::kEmpty), *location) };
+	const TAsyncOp<Result> load = streamed->LoadStreamingData(sources, StreamingDataLoadFlag::StreamIn);
+	load.BlockUntilComplete(false);
+	B3D_TEST_ASSERT(load.GetReturnValue().IsSuccessful())
+	if(load.GetReturnValue().IsSuccessful())
+		CheckMeshHoldsData(*this, *streamed, *meshData, streamedBounds);
 }
 
 void ImporterTestSuite::TestMeshDataFallback()

@@ -334,8 +334,6 @@ StreamingData::AddToPackages(*package, resource.GetId(), streamingData, *package
 
 When @b3d::Resources loads a resource whose package entry has the flag, it also finds the resource's @b3d::StreamingData of the entry's data version in registered packages, whether or not dependencies are loaded. It doesn't load them as resources. Instead it calls @b3d::IStreamable::LoadStreamingData with a @b3d::StreamingDataSource for each, which holds its meta-data and where its package file stores its bytes, and the resource reads those bytes from the file. The load finishes once the operation that method returns completes, and the packages stay locked for reading until then. If the operation fails, for example because the bytes can't be read, the load fails too, and the resource's handle remains without a resource.
 
-If registered packages hold no @b3d::StreamingData of the entry's data version, the resource loads without its bulk data, and an error is logged.
-
 A resource whose entry doesn't have the flag holds its bulk data itself. @b3d::IStreamable::LoadStreamingData is then called without any sources.
 
 To implement the method in your own resource, read the bytes with @b3d::StreamingData::TryReadSourceBytes, which blocks until all of them are read:

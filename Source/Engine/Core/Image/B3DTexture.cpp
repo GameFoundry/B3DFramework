@@ -14,6 +14,7 @@
 #include "GpuBackend/B3DGpuAsyncUploader.h"
 #include "GpuBackend/B3DGpuBackend.h"
 #include "GpuBackend/B3DGpuDevice.h"
+#include "GpuBackend/B3DGpuPageMappingQueue.h"
 #include "Renderer/B3DRenderer.h"
 #include "GpuBackend/B3DGpuBackendUtility.h"
 #include "GpuBackend/B3DGpuDeviceCapabilities.h"
@@ -23,6 +24,58 @@
 #include "Utility/B3DUUID.h"
 
 using namespace b3d;
+
+namespace
+{
+	/** Backs a new resident chain or extends it with finer mip levels on every face. Render thread only. */
+	bool TryCommitMipLevels(render::Texture& texture, u32 firstMipLevel, u32 endMipLevel)
+	{
+		GpuPageTable* pages = texture.GetPageTable();
+		if(!pages)
+			return false;
+
+		GpuPageMappingQueue& mappings = texture.GetDevice().GetPageMappingQueue();
+		const GpuVirtualTextureLayout& layout = *texture.GetVirtualLayout();
+
+		const u32 residentMipLevel = texture.GetResidentMipLevel();
+		if(firstMipLevel > residentMipLevel)
+			return false;
+
+		if(endMipLevel < layout.GetMipLevelCount())
+		{
+			if(endMipLevel != residentMipLevel)
+				return false;
+
+			// A new texture starts clamped to its coarsest level even before that level has memory.
+			for(u32 face = 0; face < layout.GetArrayLayerCount(); ++face)
+			{
+				if(!pages->IsCommitted(layout.GetMipLevelPages(face, endMipLevel)))
+					return false;
+			}
+		}
+
+		if(firstMipLevel == 0)
+			return mappings.TryCommit(*pages, GpuPageRange(0, layout.GetPageCount()));
+
+		// A tail shared by all faces is stored separately from their individual chains.
+		if(layout.HasSharedTail())
+		{
+			if(!mappings.TryCommit(*pages, layout.GetTailPages()))
+				return false;
+
+			if(firstMipLevel >= layout.GetFirstTailMipLevel())
+				return true;
+		}
+
+		for(u32 face = 0; face < layout.GetArrayLayerCount(); ++face)
+		{
+			if(!mappings.TryCommit(*pages, layout.GetMipChainPages(face, firstMipLevel)))
+				return false;
+		}
+
+		return true;
+	}
+}
 
 TextureCreateInformation::TextureCreateInformation(const TShared<PixelData>& initialData)
 	:InitialData(initialData)
@@ -451,6 +504,8 @@ TAsyncOp<Result> Texture::LoadStreamingData(TArrayView<const StreamingDataSource
 {
 	const u32 mipLevelCount = mProperties.MipMapCount + 1;
 
+	u32 firstMipLevel = mipLevelCount;
+	u32 endMipLevel = 0;
 	Vector<StreamingDataSource> validSources;
 	for(const StreamingDataSource& source : sources)
 	{
@@ -486,18 +541,50 @@ TAsyncOp<Result> Texture::LoadStreamingData(TArrayView<const StreamingDataSource
 			continue;
 		}
 
+		firstMipLevel = std::min(firstMipLevel, textureMetaData->FirstMipLevel);
+		endMipLevel = std::max(endMipLevel, textureMetaData->FirstMipLevel + textureMetaData->MipLevelCount);
 		validSources.push_back(source);
 	}
 
 	TAsyncOp<Result> loadOperation;
 
-	if(mNeedsInitialUpload && validSources.empty())
+	const bool streamIn = flags.IsSet(StreamingDataLoadFlag::StreamIn);
+	if(streamIn && validSources.empty())
 	{
-		loadOperation.CompleteOperation(Result::Fail("Texture has no valid initial mip levels."));
+		loadOperation.CompleteOperation(Result::Fail("Texture has no valid mip levels to stream in."));
 		return loadOperation;
 	}
 
-	const bool uploadFromFile = mNeedsInitialUpload && !mProperties.Usage.IsSet(TextureUsageFlag::CPUCached);
+	TShared<render::Texture> virtualTexture;
+	if(streamIn && mProperties.Usage.IsSet(TextureUsageFlag::Virtual))
+	{
+		virtualTexture = B3DGetRenderProxy(this);
+		if(!virtualTexture)
+		{
+			loadOperation.CompleteOperation(Result::Fail("Cannot stream into a virtual texture without a GPU texture."));
+			return loadOperation;
+		}
+
+		// The sampling limit applies to every face. Advancing it must not expose any unwritten levels.
+		const u32 levelCount = endMipLevel - firstMipLevel;
+		TInlineArray<bool, 16> supplied(mProperties.GetFaceCount() * levelCount, false);
+		for(const StreamingDataSource& source : validSources)
+		{
+			const TextureStreamingMetaData& description = *source.PackageEntry.MetaData->As<TextureStreamingMetaData>();
+			const u32 start = description.Face * levelCount + (description.FirstMipLevel - firstMipLevel);
+			std::fill_n(supplied.Begin() + start, description.MipLevelCount, true);
+		}
+
+		if(std::find(supplied.Begin(), supplied.End(), false) != supplied.End())
+		{
+			loadOperation.CompleteOperation(Result::Fail("A virtual texture needs consecutive mip levels on every face."));
+			return loadOperation;
+		}
+	}
+
+	const bool useAsyncUploader = streamIn && gGpuAsyncUploads && GetApplication().GetPrimaryGpuDevice() != nullptr &&
+		mProperties.SampleCount <= 1 && GpuBackendUtility::IsSampleableOnly(mProperties.Usage);
+	const bool uploadFromFile = useAsyncUploader && !mProperties.Usage.IsSet(TextureUsageFlag::CPUCached);
 	GpuAsyncUploadBatch batch;
 
 	if(uploadFromFile)
@@ -512,6 +599,21 @@ TAsyncOp<Result> Texture::LoadStreamingData(TArrayView<const StreamingDataSource
 	}
 	else
 	{
+		if(virtualTexture && !useAsyncUploader)
+		{
+			bool committed = false;
+			GetRenderThread().PostCommand([&committed, virtualTexture, firstMipLevel, endMipLevel]
+			{
+				committed = TryCommitMipLevels(*virtualTexture, firstMipLevel, endMipLevel);
+			}, "Commit texture pages", true, GetName());
+
+			if(!committed)
+			{
+				loadOperation.CompleteOperation(Result::Fail("Could not extend the texture's resident mip chain."));
+				return loadOperation;
+			}
+		}
+
 		const Vector<TShared<MemoryDataStream>> sourceBytes = StreamingData::TryReadSourceBytes(validSources);
 		bool areAllSourcesRead = true;
 
@@ -545,7 +647,7 @@ TAsyncOp<Result> Texture::LoadStreamingData(TArrayView<const StreamingDataSource
 					levelPixels = convertedPixels;
 				}
 
-				if(mNeedsInitialUpload)
+				if(useAsyncUploader)
 				{
 					mCPUSubresourceData[mProperties.MapToSubresourceIndex(textureMetaData.Face, mipLevel)] = levelPixels;
 					batch.AddTextureUpload(B3DGetRenderProxy(this), textureMetaData.Face, mipLevel, 1, mProperties.Format, GpuUploadSource(TShared<const void>(levelPixels, levelPixels->GetData()), levelPixels->GetSize()));
@@ -561,26 +663,42 @@ TAsyncOp<Result> Texture::LoadStreamingData(TArrayView<const StreamingDataSource
 			return loadOperation;
 		}
 
-		if(!mNeedsInitialUpload)
+		if(!useAsyncUploader)
 		{
-			loadOperation.CompleteOperation(Result::Success());
+			if(virtualTexture)
+			{
+				GetRenderThread().PostCommand([virtualTexture, firstMipLevel, loadOperation]() mutable
+				{
+					virtualTexture->SetResidentMipLevel(firstMipLevel);
+					loadOperation.CompleteOperation(Result::Success());
+				}, "Make uploaded mip levels resident", false, GetName());
+			}
+			else
+				loadOperation.CompleteOperation(Result::Success());
+
 			return loadOperation;
 		}
-
-		// Partial mip chains leave the other levels undefined but still writable.
-		for(const TShared<PixelData>& pixels : mCPUSubresourceData)
-			if(pixels->GetData() == nullptr)
-				pixels->AllocateInternalBuffer();
 	}
-
-	mNeedsInitialUpload = false;
 
 	const GpuUploadPriority priority = flags.IsSet(StreamingDataLoadFlag::Blocking) ? GpuUploadPriority::High : GpuUploadPriority::Normal;
 	const TShared<GpuAsyncUploadBatch> pending = B3DMakeShared<GpuAsyncUploadBatch>(std::move(batch));
 
-	GetRenderThread().PostCommand([pending, priority, loadOperation]()
+	GetRenderThread().PostCommand([pending, priority, loadOperation, virtualTexture, firstMipLevel, endMipLevel]() mutable
 	{
-		GetApplication().GetPrimaryGpuDevice()->GetAsyncUploader().QueueBatch(std::move(*pending), priority, [loadOperation](Result result) mutable { loadOperation.CompleteOperation(std::move(result)); });
+		if(virtualTexture && !TryCommitMipLevels(*virtualTexture, firstMipLevel, endMipLevel))
+		{
+			loadOperation.CompleteOperation(Result::Fail("Could not extend the texture's resident mip chain."));
+			return;
+		}
+
+		GpuAsyncUploader& uploader = GetApplication().GetPrimaryGpuDevice()->GetAsyncUploader();
+		uploader.QueueBatch(std::move(*pending), priority, [loadOperation, virtualTexture, firstMipLevel](Result result) mutable
+		{
+			if(virtualTexture && result.IsSuccessful())
+				virtualTexture->SetResidentMipLevel(firstMipLevel);
+
+			loadOperation.CompleteOperation(std::move(result));
+		});
 	}, "Upload texture", false, GetName());
 
 	return loadOperation;

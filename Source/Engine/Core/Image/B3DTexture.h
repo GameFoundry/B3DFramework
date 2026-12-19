@@ -511,6 +511,13 @@ namespace b3d
 		 */
 		Vector<TShared<StreamingData>> CreateStreamingData(const Vector<StreamingDataPackageEntry>& previousStreamingData) override;
 
+		/**
+		 * @copydoc IStreamable::LoadStreamingData
+		 *
+		 * With StreamingDataLoadFlag::StreamIn, supply disjoint mip levels. For a virtual texture, supply the same consecutive
+		 * levels on every face, down to the coarsest level or up to the start of the resident chain. The load commits their
+		 * pages and makes the levels resident on success. Finish one load before changing residency again.
+		 */
 		TAsyncOp<Result> LoadStreamingData(TArrayView<const StreamingDataSource> sources, StreamingDataLoadFlags flags) override;
 
 		/** @} */

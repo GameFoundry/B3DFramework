@@ -19,7 +19,14 @@ namespace b3d
 	enum class StreamingDataLoadFlag
 	{
 		None = 0,
-		Blocking = 1 << 0 /**< A thread is waiting for the load, so it should take priority over other loads. */
+		Blocking = 1 << 0, /**< A thread is waiting for the load, so it should take priority over other loads. */
+
+		/**
+		 * Populate unused parts of a new or existing resource. Allows asynchronous GPU uploads. No recorded or in-flight
+		 * work may access the destination ranges until the load completes, including through bindless descriptors.
+		 * Other ranges may remain in use. Omit this flag when overwriting data that may still be in use.
+		 */
+		StreamIn = 1 << 1
 	};
 
 	using StreamingDataLoadFlags = Flags<StreamingDataLoadFlag>;
@@ -59,8 +66,8 @@ namespace b3d
 		/**
 		 * Loads the parts of the resource's bulk data that @p sources hold. The other parts don't change.
 		 *
-		 * @param	sources	StreamingData of the resource, all of them or some. May be empty. The array is only used during the call, but the
-		 *					locations in it must stay valid until the returned operation completes.
+		 * @param	sources	StreamingData of the resource, all of them or some. May be empty unless streaming in data.
+		 *					The array is only used during the call, but the locations in it must stay valid until the returned operation completes.
 		 * @param	flags	Options that control the load.
 		 * @return			Operation that completes once the resource can be used with the loaded data. Fails if the data couldn't be loaded.
 		 */

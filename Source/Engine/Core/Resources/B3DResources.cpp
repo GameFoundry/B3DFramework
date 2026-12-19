@@ -497,6 +497,8 @@ bool Resources::TryLoadStreamingData(InProgressLoadInformation& resourceLoad, Re
 	Vector<StreamingDataSource> sources;
 	if(metaData.Flags.IsSet(PackageResourceFlag::HasStreamingData))
 	{
+		flags |= StreamingDataLoadFlag::StreamIn;
+
 		resourceLoad.SubresourceReadLocks = GetPackageManager().AcquireSubresourceReadLocks(*resourceLoad.PackageReadLock, resourceId, "Load resource");
 		for(const SubresourceReadLock& subresourceReadLock : resourceLoad.SubresourceReadLocks)
 		{
