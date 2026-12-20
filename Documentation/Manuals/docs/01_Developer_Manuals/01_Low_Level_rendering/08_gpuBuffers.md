@@ -290,6 +290,29 @@ The @b3d::render::GpuBufferWriteFlag flags control behavior when writing to a bu
  - @b3d::render::GpuBufferWriteFlag::Discard - Internally reallocates buffer memory so previous GPU operations are not disturbed. Anything not written is undefined.
  - @b3d::render::GpuBufferWriteFlag::NoOverwrite - Allows writing while the GPU is using the buffer. The caller is responsible for not writing to regions the GPU is operating on.
 
+## Asynchronous uploads
+
+When you load a mesh, the engine can read its vertices and indices from a file and upload them to GPU buffers while rendering continues. The resource system handles this for you when loading [streaming data](../../User_Manuals/Resources/resourcePackages#streaming-data). It makes the mesh available once the upload finishes.
+
+If you're writing your own loader, you can use the same @b3d::GpuAsyncUploader. Group one or more buffer or [texture uploads](../Low_Level_rendering/textures#asynchronous-uploads) into a batch. Each upload specifies where to read the data from (a file or memory) and where to put it.
+
+For example, to fill a new GPU buffer from the start of a file, queue the following batch on the render thread.
+
+~~~~~~~~~~~~~{.cpp}
+GpuAsyncUploadBatch batch;
+batch.AddBufferUpload(gpuOnlyBuffer, 0, GpuUploadSource(filePath, 0, gpuOnlyBuffer->GetTotalSize()));
+
+gpuDevice->GetAsyncUploader().QueueBatch(std::move(batch), GpuUploadPriority::Normal, [gpuOnlyBuffer](Result result)
+{
+	if (result.IsSuccessful())
+		B3D_LOG(Info, LogGeneric, "Uploaded {0} bytes.", gpuOnlyBuffer->GetTotalSize());
+	else
+		B3D_LOG(Error, LogGeneric, "Upload failed. {0}", result.GetFullErrorMessage());
+});
+~~~~~~~~~~~~~
+
+Keep the file unchanged and the buffer idle until the callback runs on the render thread. A successful result means the GPU can now use all the data in the batch.
+
 ## Transfer queue
 Writes that need a copy and have no command buffer go through the device's @b3d::GpuTransferQueue (@b3d::GpuDevice::GetTransferQueue), and so do blocking reads. The queue can be used from any thread. A queued write runs before the first submitted command buffer that uses the resource after the write, and at the latest at the end of the frame, in @b3d::GpuDevice::EndFrame. Transfers to the same buffer run in the order they were made, and a write that covers an earlier queued write replaces it, unless a read was queued in between. Command buffers don't track resources they access through the bindless heap, so writes to bindless resources run before the next submitted command buffer.
 
