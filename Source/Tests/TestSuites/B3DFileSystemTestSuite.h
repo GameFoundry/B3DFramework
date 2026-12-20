@@ -73,6 +73,7 @@ namespace b3d
 		void TestAsyncLargeFileChunkChaining();
 		void TestAsyncFallbackWhenNotAsyncOpened();
 		void TestAsyncEmptyFile();
+		void TestAsyncReadsFromSeveralThreads();
 
 		Path mTestDirectory;
 	};

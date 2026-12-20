@@ -17,7 +17,7 @@ namespace b3d
 	 *
 	 * FileAccessFlag::Async and FileAccessFlag::Unbuffered each enable native asynchronous reads via ReadAsync().
 	 * Synchronous Read()/Write() calls wait for the overlapped operation to complete. When neither flag is set,
-	 * ReadAsync() falls back to the synchronous implementation.
+	 * ReadAsync() reads synchronously.
 	 */
 	class Win32FileDataStream final : public DataStream
 	{
@@ -56,6 +56,8 @@ namespace b3d
 	private:
 		struct AsyncChunkReadRequest;
 
+		bool TryReadAt(u64 offset, void* outData, size_t byteCount, size_t& outBytesRead) const override;
+
 		/** Callback fired when an overlapped read's event is signaled. Advances to the next chunk or finalizes the read. */
 		static void __stdcall OnAsyncChunkReadComplete(void* parameter, unsigned char timedOut);
 
@@ -82,7 +84,6 @@ namespace b3d
 		size_t mSectorSize = 1; /**< File offset and transfer size alignment in bytes. */
 		size_t mBufferAlignment = 1; /**< Destination alignment in bytes. */
 		bool mIsOverlapped = false; /**< True if the handle was opened with FILE_FLAG_OVERLAPPED. */
-		void* mSyncEvent = nullptr; /**< Event used to wait on synchronous overlapped Read()/Write() calls. */
 		mutable u64 mCursor = 0; /**< Current read/write byte offset from the start of the file. */
 		mutable bool mEof = false; /**< Set once a read couldn't satisfy the full request (end of file reached). */
 

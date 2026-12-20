@@ -83,9 +83,9 @@ namespace b3d
 		 *								The operation completes with null if the read failed, or with an empty stream if
 		 *								@p byteCount is zero or @p offset is at/after the end of the stream.
 		 *
-		 * @note	The default implementation performs a synchronous Read() and completes immediately. File streams opened
-		 *			with FileAccessFlag::Async may override this to use a native asynchronous path (which on some
-		 *			platforms can also perform hardware-accelerated IO/decompression).
+		 * @note	Thread safe, as long as no thread writes to the stream.
+		 * @note	File streams may complete the operation on another thread, using the platform's native asynchronous
+		 *			I/O (which on some platforms can also perform hardware-accelerated IO/decompression).
 		 */
 		virtual TAsyncOp<TShared<MemoryDataStream>> ReadAsync(u64 offset, size_t byteCount, TOptional<DataRange> userSuppliedMemory = TOptional<DataRange>());
 
@@ -204,6 +204,20 @@ namespace b3d
 		virtual bool Close() = 0;
 
 	protected:
+		/**
+		 * Reads up to @p byteCount bytes starting at @p offset, blocking the calling thread, without using or changing the
+		 * cursor. Stops early at the end of the stream.
+		 *
+		 * @param	offset			Byte offset from the start of the stream.
+		 * @param	outData			Receives the bytes. Must have room for @p byteCount bytes.
+		 * @param	byteCount		Number of bytes to read.
+		 * @param	outBytesRead	Number of bytes read, also when the read fails part way.
+		 * @return					False if the read failed.
+		 *
+		 * @note	Thread safe.
+		 */
+		virtual bool TryReadAt(u64 offset, void* outData, size_t byteCount, size_t& outBytesRead) const = 0;
+
 		static const u32 kStreamTempSize;
 
 		String mName;
@@ -320,6 +334,8 @@ namespace b3d
 		}
 
 	protected:
+		bool TryReadAt(u64 offset, void* outData, size_t byteCount, size_t& outBytesRead) const override;
+
 		/** Reallocates the internal buffer making enough room for @p byteCount. */
 		void ReallocateBuffer(size_t byteCount);
 
@@ -377,41 +393,6 @@ namespace b3d
 
 	using FileAccessFlags = Flags<FileAccessFlag>;
 	B3D_FLAGS_OPERATORS(FileAccessFlag)
-
-	/** Data stream for handling data from standard streams. */
-	class B3D_EXPORT FileDataStream final : public DataStream
-	{
-	public:
-		/**
-		 * Constructs a file stream.
-		 *
-		 * @param	filePath	Path of the file to open.
-		 * @param	access		Combination of FileAccessFlag values determining how the file is accessed.
-		 */
-		FileDataStream(const Path& filePath, FileAccessFlags access = FileAccessFlag::Read);
-		~FileDataStream() override;
-
-		/** Opens the file stream. Must be called before any actions on the stream. Returns false if not successful. */
-		bool Open();
-		bool IsFile() const override { return true; }
-		bool IsReadable() const override { return mAccess.IsSet(FileAccessFlag::Read); }
-		bool IsWriteable() const override { return mAccess.IsSet(FileAccessFlag::Write); }
-		size_t Read(void* data, size_t byteCount) const override;
-		size_t Write(const void* data, size_t byteCount) override;
-		size_t Skip(size_t count) override;
-		size_t Seek(size_t pos) override;
-		size_t Tell() const override;
-		bool Eof() const override;
-		TShared<DataStream> Clone(bool copyData = true) const override;
-		bool Flush() override;
-		bool Close() override;
-		const Path& GetPath() const override { return mPath; }
-
-	protected:
-		Path mPath;
-		FileAccessFlags mAccess;
-		std::fstream mFileStream;
-	};
 
 	/** @} */
 } // namespace b3d

@@ -118,9 +118,7 @@ namespace b3d
 	 * The stream itself owns no ring/reaper - those live in the process-shared manager. The stream's per-instance state
 	 * tracks only outstanding-read counting so Close() can drain in-flight reads before the fd is released.
 	 *
-	 * @note Close() is not safe to call concurrently from multiple threads (matches the Win32 stream contract). The
-	 *       DataStream API is non-thread-safe by contract; the existing mAsyncMutex + CV cover the user-thread vs
-	 *       reaper-thread boundary, which is the only one that actually exists.
+	 * @note Close() is not safe to call concurrently from multiple threads (matches the Win32 stream contract).
 	 */
 	class LinuxFileDataStream final : public UnixFileDataStream
 	{
@@ -130,7 +128,6 @@ namespace b3d
 
 		/** @note If the file system doesn't support unbuffered reads, an Unbuffered stream opens as Async instead. */
 		bool Open() override;
-		size_t Read(void* outData, size_t byteCount) const override;
 		TAsyncOp<TShared<MemoryDataStream>> ReadAsync(u64 offset, size_t byteCount, TOptional<DataRange> userSuppliedMemory = TOptional<DataRange>()) override;
 		TShared<DataStream> Clone(bool copyData = true) const override;
 		bool Close() override;
@@ -143,9 +140,7 @@ namespace b3d
 
 	private:
 		bool LockDescriptor(int fileDescriptor) const override;
-
-		/** Reads directly from the file at the requested offset without moving the stream cursor. */
-		bool ReadDirect(FileReadRequest& request) const;
+		bool TryReadAt(u64 offset, void* outData, size_t byteCount, size_t& outBytesRead) const override;
 
 		size_t mSectorSize = 1;
 		size_t mBufferAlignment = 1;

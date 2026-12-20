@@ -27,8 +27,8 @@ namespace b3d
 	 * macOS file stream. Unbuffered streams disable caching with F_NOCACHE and use pread for arbitrary byte ranges.
 	 * ReadAsync queues these reads on a Grand Central Dispatch worker so they can fill caller memory directly.
 	 *
-	 * Buffered streams use a DISPATCH_IO_RANDOM channel when Async is requested. Without a channel they inherit
-	 * the default synchronous ReadAsync implementation. Close drains outstanding reads on both paths.
+	 * Buffered streams use a DISPATCH_IO_RANDOM channel when Async is requested. Without a channel, ReadAsync() reads
+	 * synchronously. Close drains outstanding reads on both paths.
 	 */
 	class MacOSFileDataStream final : public UnixFileDataStream
 	{

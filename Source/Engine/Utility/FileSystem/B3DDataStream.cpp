@@ -4,6 +4,7 @@
 #include "Debug/B3DDebug.h"
 #include "String/B3DUnicode.h"
 #include "Math/B3DMath.h"
+#include "Private/FileSystem/B3DFileReadRequest.h"
 #include <sstream>
 
 using namespace b3d;
@@ -194,43 +195,42 @@ size_t DataStream::WriteBits(const uint8_t* data, uint32_t count)
 
 TAsyncOp<TShared<MemoryDataStream>> DataStream::ReadAsync(u64 offset, size_t byteCount, TOptional<DataRange> userSuppliedMemory)
 {
-	// Default synchronous implementation: position the cursor, read into the destination, restore the cursor and
-	// complete the operation immediately. Concrete streams opened with ASYNC may override this with a native async path.
+	// Reads synchronously and completes immediately
 	TAsyncOp<TShared<MemoryDataStream>> op;
-
-	if(byteCount == 0)
+	const size_t totalByteCount = offset < mSize ? std::min(byteCount, mSize - (size_t)offset) : 0;
+	if(totalByteCount == 0)
 	{
 		op.CompleteOperation(B3DMakeShared<MemoryDataStream>());
 		return op;
 	}
 
-	void* buffer;
-	bool ownsBuffer;
-	if(userSuppliedMemory.has_value())
+	if(userSuppliedMemory.has_value() && !FileReadRequest::CanReadInto(*userSuppliedMemory, totalByteCount))
 	{
-		buffer = userSuppliedMemory->Data;
-		ownsBuffer = false;
-	}
-	else
-	{
-		buffer = B3DAllocate(byteCount);
-		ownsBuffer = true;
-
-		if(buffer == nullptr)
-		{
-			B3D_LOG(Error, LogFileSystem, "Failed to allocate {0} bytes for an asynchronous read.", (u64)byteCount);
-			op.CompleteOperation(nullptr);
-			return op;
-		}
+		op.CompleteOperation(nullptr);
+		return op;
 	}
 
-	const size_t previousCursor = Tell();
-	Seek((size_t)offset);
-	const size_t bytesRead = Read(buffer, byteCount);
-	Seek(previousCursor);
+	// Page alignment lets streams that bypass the OS file cache read straight into memory the stream allocates
+	constexpr size_t kOwnedBufferAlignment = 4096;
+	const bool ownsBuffer = !userSuppliedMemory.has_value();
+	void* buffer = ownsBuffer ? B3DAllocateAligned(totalByteCount, kOwnedBufferAlignment) : userSuppliedMemory->Data;
+	if(buffer == nullptr)
+	{
+		B3D_LOG(Error, LogFileSystem, "Failed to allocate {0} bytes for an asynchronous read.", (u64)totalByteCount);
+		op.CompleteOperation(nullptr);
+		return op;
+	}
 
-	if(ownsBuffer)
-		op.CompleteOperation(B3DMakeShared<MemoryDataStream>(buffer, bytesRead, true));
+	size_t bytesRead = 0;
+	if(!TryReadAt(offset, buffer, totalByteCount, bytesRead))
+	{
+		if(ownsBuffer)
+			B3DFreeAligned(buffer);
+
+		op.CompleteOperation(nullptr);
+	}
+	else if(ownsBuffer)
+		op.CompleteOperation(B3DMakeShared<MemoryDataStream>(buffer, bytesRead, [](void* data) { B3DFreeAligned(data); }));
 	else
 		op.CompleteOperation(B3DMakeShared<MemoryDataStream>(buffer, bytesRead));
 
@@ -395,6 +395,15 @@ size_t MemoryDataStream::Read(void* outData, size_t byteCount) const
 	return actualByteCount;
 }
 
+bool MemoryDataStream::TryReadAt(u64 offset, void* outData, size_t byteCount, size_t& outBytesRead) const
+{
+	outBytesRead = offset < mSize ? std::min(byteCount, mSize - (size_t)offset) : 0;
+	if(outBytesRead > 0)
+		memcpy(outData, mData + offset, outBytesRead);
+
+	return true;
+}
+
 size_t MemoryDataStream::Write(const void* data, size_t byteCount)
 {
 	const size_t byteCountToWrite = EnsureEnoughSpace(byteCount);
@@ -530,159 +539,4 @@ void MemoryDataStream::ReallocateBuffer(size_t byteCount)
 
 	mData = buffer;
 	mCapacity = byteCount;
-}
-
-FileDataStream::FileDataStream(const Path& path, FileAccessFlags access)
-	: mPath(path), mAccess(access)
-{ }
-
-FileDataStream::~FileDataStream()
-{
-	if(!mFileStream.is_open())
-		return;
-
-	Close();
-}
-
-bool FileDataStream::Open()
-{
-	// Open() must be called on a stream that isn't already open; std::fstream::open() would otherwise fail and leave the
-	// already-open stream in an error state.
-	if(!B3D_ENSURE(!mFileStream.is_open()))
-		return false;
-
-	// Always open in binary mode
-	std::ios::openmode mode = std::ios::binary;
-
-	if(mAccess.IsSet(FileAccessFlag::Read))
-		mode |= std::ios::in;
-
-	if(mAccess.IsSet(FileAccessFlag::Write))
-		mode |= std::ios::out;
-
-	mFileStream.open(mPath.ToPlatformString().c_str(), mode);
-
-	if(mFileStream.fail())
-		return false;
-
-	mFileStream.seekg(0, std::ios_base::end);
-	mSize = (size_t)mFileStream.tellg();
-	mFileStream.seekg(0, std::ios_base::beg);
-
-	return true;
-}
-
-size_t FileDataStream::Read(void* outData, size_t byteCount) const
-{
-	if(!B3D_ENSURE(mFileStream.is_open()))
-		return 0;
-
-	const_cast<std::fstream&>(mFileStream).read(static_cast<char*>(outData), static_cast<std::streamsize>(byteCount));
-	return (size_t)mFileStream.gcount();
-}
-
-size_t FileDataStream::Write(const void* data, size_t byteCount)
-{
-	if(!B3D_ENSURE(mFileStream.is_open()))
-		return 0;
-
-	size_t written = 0;
-	if(B3D_ENSURE(IsWriteable()))
-	{
-		mFileStream.write(static_cast<const char*>(data), static_cast<std::streamsize>(byteCount));
-		written = byteCount;
-	}
-
-	return written;
-}
-
-size_t FileDataStream::Skip(size_t count)
-{
-	if(!B3D_ENSURE(mFileStream.is_open()))
-		return 0;
-
-	// Clear fail status in case eof was set
-	if(mFileStream.eof() && !mFileStream.bad())
-		mFileStream.clear();
-
-	const size_t currentOffset = Tell();
-
-	if(mAccess.IsSet(FileAccessFlag::Write))
-		mFileStream.seekp(static_cast<std::ifstream::pos_type>(count), std::ios::cur);
-	else
-		mFileStream.seekg(static_cast<std::ifstream::pos_type>(count), std::ios::cur);
-
-	const size_t newOffset = Tell();
-	return newOffset - currentOffset;
-}
-
-size_t FileDataStream::Seek(size_t pos)
-{
-	if(!B3D_ENSURE(mFileStream.is_open()))
-		return Tell();
-
-	// Clear fail status in case eof was set
-	if(mFileStream.eof() && !mFileStream.bad())
-		mFileStream.clear();
-
-	if(mAccess.IsSet(FileAccessFlag::Read))
-		mFileStream.seekg(static_cast<std::streamoff>(pos), std::ios::beg);
-
-	if(mAccess.IsSet(FileAccessFlag::Write))
-		mFileStream.seekp(static_cast<std::ifstream::pos_type>(pos), std::ios::beg);
-
-	return Tell();
-}
-
-size_t FileDataStream::Tell() const
-{
-	if(!B3D_ENSURE(mFileStream.is_open()))
-		return 0;
-
-	// Clear fail status in case eof was set
-	if(mFileStream.eof() && !mFileStream.bad())
-		const_cast<std::fstream&>(mFileStream).clear();
-
-	if(mAccess.IsSet(FileAccessFlag::Write))
-		return (size_t)const_cast<std::fstream&>(mFileStream).tellp();
-
-	return (size_t)const_cast<std::fstream&>(mFileStream).tellg();
-}
-
-bool FileDataStream::Eof() const
-{
-	if(!B3D_ENSURE(mFileStream.is_open()))
-		return false;
-
-	return mFileStream.eof();
-}
-
-TShared<DataStream> FileDataStream::Clone(bool copyData) const
-{
-	TShared<FileDataStream> clone = B3DMakeShared<FileDataStream>(mPath, mAccess);
-
-	// A writable clone stays closed, as opening it would truncate the file this stream is still writing
-	if(!mAccess.IsSet(FileAccessFlag::Write))
-		clone->Open();
-
-	return clone;
-}
-
-bool FileDataStream::Flush()
-{
-	if(!B3D_ENSURE(mFileStream.is_open()))
-		return false;
-
-	mFileStream.flush();
-	return !mFileStream.bad();
-}
-
-
-bool FileDataStream::Close()
-{
-	const bool flushResult = Flush();
-	if(mFileStream.is_open())
-		mFileStream.close();
-
-	return flushResult;
 }

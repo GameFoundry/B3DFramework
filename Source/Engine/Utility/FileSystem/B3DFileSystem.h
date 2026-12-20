@@ -179,9 +179,8 @@ namespace b3d
 		static void PlatformShutDown();
 
 		/**
-		 * Platform hook that constructs and opens the concrete synchronous file stream backing OpenFile() and
-		 * CreateAndOpenFile(). The default implementation returns a FileDataStream (backed by std::fstream), but a
-		 * platform may override it to provide a native stream type. Returns null if the stream failed to open.
+		 * Platform hook that constructs and opens the native file stream backing OpenFile() and CreateAndOpenFile().
+		 * Each platform implements it. Returns null if the stream failed to open.
 		 *
 		 * @param	fullPath	Full path to a file.
 		 * @param	access		Combination of FileAccessFlag values the stream should be opened with.

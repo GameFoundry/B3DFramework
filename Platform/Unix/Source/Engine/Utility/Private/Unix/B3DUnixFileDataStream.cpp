@@ -157,25 +157,28 @@ size_t UnixFileDataStream::Read(void* outData, size_t byteCount) const
 	if(!B3D_ENSURE(mFd >= 0))
 		return 0;
 
-	size_t totalBytesRead;
-	ReadAt(mCursor, outData, byteCount, totalBytesRead);
-	mCursor += totalBytesRead;
-	if(totalBytesRead < byteCount)
+	size_t bytesRead;
+	TryReadAt(mCursor, outData, byteCount, bytesRead);
+	mCursor += bytesRead;
+	if(bytesRead < byteCount)
 		mEof = true;
 
-	return totalBytesRead;
+	return bytesRead;
 }
 
-bool UnixFileDataStream::ReadAt(u64 offset, void* outData, size_t byteCount, size_t& totalBytesRead) const
+bool UnixFileDataStream::TryReadAt(u64 offset, void* outData, size_t byteCount, size_t& outBytesRead) const
 {
+	outBytesRead = 0;
+	if(mFd < 0)
+		return false;
+
 	u8* out = static_cast<u8*>(outData);
-	totalBytesRead = 0;
-	while(totalBytesRead < byteCount)
+	while(outBytesRead < byteCount)
 	{
-		const u64 remaining = byteCount - totalBytesRead;
+		const u64 remaining = byteCount - outBytesRead;
 		const size_t bytesToRead = remaining > kMaxTransferPerCall ? (size_t)kMaxTransferPerCall : (size_t)remaining;
 
-		const ssize_t bytesRead = ::pread(mFd, out + totalBytesRead, bytesToRead, (off_t)(offset + totalBytesRead));
+		const ssize_t bytesRead = ::pread(mFd, out + outBytesRead, bytesToRead, (off_t)(offset + outBytesRead));
 		if(bytesRead < 0)
 		{
 			if(errno == EINTR) // Interrupted by signal before transferring any data; safe to retry.
@@ -188,7 +191,7 @@ bool UnixFileDataStream::ReadAt(u64 offset, void* outData, size_t byteCount, siz
 		if(bytesRead == 0) // End of file reached.
 			break;
 
-		totalBytesRead += (size_t)bytesRead;
+		outBytesRead += (size_t)bytesRead;
 	}
 
 	return true;

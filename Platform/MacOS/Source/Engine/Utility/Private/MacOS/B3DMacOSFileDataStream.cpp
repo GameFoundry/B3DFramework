@@ -127,7 +127,7 @@ TAsyncOp<TShared<MemoryDataStream>> MacOSFileDataStream::ReadAsync(u64 offset, s
 		// directly, even when the caller supplied an unaligned buffer or omitted Async.
 		dispatch_async(queue, ^
 		{
-			const bool succeeded = ReadAt(offset, request->Buffer, length, request->BytesRead);
+			const bool succeeded = TryReadAt(offset, request->Buffer, length, request->BytesRead);
 			FinalizeAsyncRead(request, succeeded);
 		});
 		return op;

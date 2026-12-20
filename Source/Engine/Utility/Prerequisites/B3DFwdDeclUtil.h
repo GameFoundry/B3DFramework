@@ -222,7 +222,6 @@ namespace b3d
 	class DynamicLibraryManager;
 	class DataStream;
 	class MemoryDataStream;
-	class FileDataStream;
 	class MeshData;
 	class FileSystem;
 	class Timer;

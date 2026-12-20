@@ -117,6 +117,7 @@ FileSystemTestSuite::FileSystemTestSuite()
 	B3D_ADD_TEST(FileSystemTestSuite::TestAsyncLargeFileChunkChaining);
 	B3D_ADD_TEST(FileSystemTestSuite::TestAsyncFallbackWhenNotAsyncOpened);
 	B3D_ADD_TEST(FileSystemTestSuite::TestAsyncEmptyFile);
+	B3D_ADD_TEST(FileSystemTestSuite::TestAsyncReadsFromSeveralThreads);
 }
 
 void FileSystemTestSuite::TestSharedLifetime()
@@ -1455,8 +1456,8 @@ void FileSystemTestSuite::TestAsyncLargeFileChunkChaining()
 
 void FileSystemTestSuite::TestAsyncFallbackWhenNotAsyncOpened()
 {
-	// Streams opened *without* FileAccessFlag::Async must still service ReadAsync calls by falling back to the
-	// synchronous default DataStream::ReadAsync. The returned op completes inline with the correct data.
+	// Streams opened *without* FileAccessFlag::Async must still service ReadAsync calls by reading synchronously. The
+	// returned op completes inline with the correct data.
 	Path path = mTestDirectory + "async-fallback";
 	const String content = "fallback-path-via-sync-default";
 	CreateFile(path, content);
@@ -1496,5 +1497,99 @@ void FileSystemTestSuite::TestAsyncEmptyFile()
 	B3D_TEST_ASSERT(data->Size() == 0);
 
 	stream->Close();
+	FileSystem::Remove(path);
+}
+
+void FileSystemTestSuite::TestAsyncReadsFromSeveralThreads()
+{
+	// Several threads read different regions through one shared stream, while another thread moves its cursor with Seek()
+	// and Read(). Every read must return its own region, for each way a file can be opened for reading and for a memory
+	// stream.
+	const Path path = mTestDirectory + "async-several-threads";
+	constexpr size_t kFileSize = 4 * 1024 * 1024 + 517;
+	Vector<u8> fileBytes(kFileSize);
+	for(size_t byteIndex = 0; byteIndex < kFileSize; byteIndex++)
+		fileBytes[byteIndex] = (u8)(byteIndex * 37 + byteIndex / 251);
+
+	CreateBinaryFile(path, fileBytes.data(), kFileSize);
+
+	constexpr u32 kReaderThreadCount = 8;
+	constexpr u32 kReadsPerThread = 64;
+	constexpr size_t kMaxReadByteCount = 64 * 1024;
+
+	const FileAccessFlags read = FileAccessFlag::Read;
+	const FileAccessFlags fileAccesses[] = { read, read | FileAccessFlag::Async, read | FileAccessFlag::Unbuffered, read | FileAccessFlag::Async | FileAccessFlag::Unbuffered };
+	for(size_t streamIndex = 0; streamIndex <= std::size(fileAccesses); streamIndex++)
+	{
+		// The last stream holds the file's bytes in memory
+		TShared<DataStream> stream;
+		if(streamIndex < std::size(fileAccesses))
+			stream = FileSystem::OpenFile(path, fileAccesses[streamIndex]);
+		else
+			stream = B3DMakeShared<MemoryDataStream>(fileBytes.data(), kFileSize);
+
+		B3D_TEST_ASSERT(stream != nullptr);
+		if(!stream)
+			continue;
+
+		// Test assertions aren't thread safe, so the threads only count their failures
+		std::atomic<u32> failedReadCount(0);
+		std::atomic<u32> cursorReadCount(0);
+		std::atomic<bool> areReadersDone(false);
+
+		std::thread cursorThread([&]()
+		{
+			u8 bytes[61];
+			size_t offset = 3;
+			while(!areReadersDone.load())
+			{
+				if(stream->Seek(offset) != offset || stream->Read(bytes, sizeof(bytes)) != sizeof(bytes) || stream->Tell() != offset + sizeof(bytes) ||
+				   memcmp(bytes, fileBytes.data() + offset, sizeof(bytes)) != 0)
+				{
+					failedReadCount++;
+				}
+
+				cursorReadCount++;
+				offset = (offset + 4099) % (kFileSize - sizeof(bytes));
+			}
+		});
+
+		Vector<std::thread> readerThreads;
+		for(u32 threadIndex = 0; threadIndex < kReaderThreadCount; threadIndex++)
+		{
+			readerThreads.emplace_back([&, threadIndex]()
+			{
+				Vector<u8> destination(kMaxReadByteCount);
+				for(u32 readIndex = 0; readIndex < kReadsPerThread; readIndex++)
+				{
+					// Regions differ between threads and reads, and most start and end within a sector
+					const size_t offset = ((size_t)(threadIndex * kReadsPerThread + readIndex) * 65537) % kFileSize;
+					const size_t byteCount = std::min<size_t>(1 + (readIndex * 7919) % kMaxReadByteCount, kFileSize - offset);
+
+					TAsyncOp<TShared<MemoryDataStream>> op;
+					if(readIndex % 2 == 0)
+						op = stream->ReadAsync(offset, byteCount);
+					else
+						op = stream->ReadAsync(offset, byteCount, DataRange(destination.data(), byteCount));
+
+					op.BlockUntilComplete();
+					const TShared<MemoryDataStream> data = op.GetReturnValue();
+					if(!data || data->Size() != byteCount || memcmp(data->Data(), fileBytes.data() + offset, byteCount) != 0)
+						failedReadCount++;
+				}
+			});
+		}
+
+		for(std::thread& readerThread : readerThreads)
+			readerThread.join();
+
+		areReadersDone.store(true);
+		cursorThread.join();
+
+		B3D_TEST_ASSERT(failedReadCount.load() == 0);
+		B3D_TEST_ASSERT(cursorReadCount.load() > 0);
+		stream->Close();
+	}
+
 	FileSystem::Remove(path);
 }

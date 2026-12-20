@@ -460,33 +460,26 @@ bool LinuxFileDataStream::Open()
 	return true;
 }
 
-size_t LinuxFileDataStream::Read(void* outData, size_t byteCount) const
+bool LinuxFileDataStream::TryReadAt(u64 offset, void* outData, size_t byteCount, size_t& outBytesRead) const
 {
 	if(!mAccess.IsSet(FileAccessFlag::Unbuffered))
-		return UnixFileDataStream::Read(outData, byteCount);
+		return UnixFileDataStream::TryReadAt(offset, outData, byteCount, outBytesRead);
 
-	if(!B3D_ENSURE(mFd >= 0) || byteCount == 0 || !B3D_ENSURE(outData != nullptr))
-		return 0;
+	outBytesRead = 0;
+	if(mFd < 0)
+		return false;
 
-	const size_t readSize = mCursor < mSize ? std::min(byteCount, mSize - (size_t)mCursor) : 0;
-	FileReadRequest request(mCursor, readSize, outData, mSectorSize, mBufferAlignment);
-	ReadDirect(request);
-
-	mCursor += request.GetBytesRead();
-	if(request.GetBytesRead() < byteCount)
-		mEof = true;
-
-	return request.GetBytesRead();
-}
-
-bool LinuxFileDataStream::ReadDirect(FileReadRequest& request) const
-{
+	// Unbuffered transfers cover whole sectors, so clamp the requested range to the end of the file
+	const size_t readSize = offset < mSize ? std::min(byteCount, mSize - (size_t)offset) : 0;
+	FileReadRequest request(offset, readSize, outData, mSectorSize, mBufferAlignment);
+	bool succeeded = true;
 	while(request.GetBytesRead() < request.GetTotalByteCount())
 	{
 		if(!request.PrepareChunk(kReadChunkBytes))
 		{
 			B3D_LOG(Error, LogFileSystem, "Failed to allocate a read buffer for file '{0}'.", mPath);
-			return false;
+			succeeded = false;
+			break;
 		}
 
 		const ssize_t bytesRead = ::pread(mFd, request.GetChunkBuffer(), request.GetChunkSize(), (off_t)request.GetChunkOffset());
@@ -496,20 +489,21 @@ bool LinuxFileDataStream::ReadDirect(FileReadRequest& request) const
 				continue;
 
 			B3D_LOG(Error, LogFileSystem, "Error while reading from file '{0}' (error {1}).", mPath, String(strerror(errno)));
-			return false;
+			succeeded = false;
+			break;
 		}
 
 		if(!request.CompleteChunk((size_t)bytesRead))
 			break;
 	}
 
-	return true;
+	outBytesRead = request.GetBytesRead();
+	return succeeded;
 }
 
 TAsyncOp<TShared<MemoryDataStream>> LinuxFileDataStream::ReadAsync(u64 offset, size_t byteCount, TOptional<DataRange> userSuppliedMemory)
 {
-	// Buffered streams without an async backend use the synchronous default implementation.
-	if(!mAsyncReady && !mAccess.IsSet(FileAccessFlag::Unbuffered))
+	if(!mAsyncReady)
 		return UnixFileDataStream::ReadAsync(offset, byteCount, userSuppliedMemory);
 
 	TAsyncOp<TShared<MemoryDataStream>> op;
@@ -530,18 +524,6 @@ TAsyncOp<TShared<MemoryDataStream>> LinuxFileDataStream::ReadAsync(u64 offset, s
 		}
 
 		destination = userSuppliedMemory->Data;
-	}
-
-	// io_uring may be disabled by the host. Keep the read positioned and unbuffered in that case.
-	if(!mAsyncReady)
-	{
-		FileReadRequest request(offset, totalByteCount, destination, mSectorSize, mBufferAlignment);
-		if(mFd >= 0 && ReadDirect(request))
-			op.CompleteOperation(request.TakeResult());
-		else
-			op.CompleteOperation(nullptr);
-
-		return op;
 	}
 
 	{
