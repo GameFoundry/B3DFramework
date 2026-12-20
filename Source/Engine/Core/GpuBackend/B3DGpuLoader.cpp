@@ -331,21 +331,31 @@ struct GpuGenericLoader::State
 				}
 			}
 
-			// Transfer-only queues set the layout here. Other queues acquire visibility when they wait on this submission.
 			const GpuQueueType queueType = commandBuffer.GetQueueType();
-			const GpuAccessState bufferRest = GpuBackendUtility::GetDeviceBufferRestingState(queueType);
-			const GpuAccessState textureRest = GpuBackendUtility::GetSampledTextureRestingState(queueType);
+			GpuAccessState bufferAfterCopy = GpuBackendUtility::GetDeviceBufferRestingState(queueType);
+			GpuAccessState textureAfterCopy = GpuBackendUtility::GetSampledTextureRestingState(queueType);
+
+			// Transfer queues don't support the stages of the resting states above, leaving their synchronization scopes empty.
+			// Include transfer reads to make uploaded data visible to subsequent copies on the same queue.
+			// Other queues acquire visibility when they wait on this submission.
+			if(queueType == GQT_TRANSFER)
+			{
+				bufferAfterCopy.Stages |= GpuStageFlag::Transfer;
+				bufferAfterCopy.Access |= GpuAccessFlag::Read;
+				textureAfterCopy.Stages |= GpuStageFlag::Transfer;
+				textureAfterCopy.Access |= GpuAccessFlag::Read;
+			}
 
 			for(GpuBufferResourceBarrier& barrier : bufferBarriers)
 			{
 				barrier.Source = transferWrite;
-				barrier.Destination = bufferRest;
+				barrier.Destination = bufferAfterCopy;
 			}
 
 			for(GpuImageResourceBarrier& barrier : imageBarriers)
 			{
 				barrier.Source = transferWrite;
-				barrier.Destination = textureRest;
+				barrier.Destination = textureAfterCopy;
 			}
 
 			commandBuffer.IssueBarriers(GpuResourceBarriers(bufferBarriers, imageBarriers));

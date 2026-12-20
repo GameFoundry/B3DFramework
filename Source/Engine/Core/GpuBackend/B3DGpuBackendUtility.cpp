@@ -501,19 +501,30 @@ const char* GpuBackendUtility::GetImageLayoutName(GpuImageLayout layout)
 
 void GpuBackendUtility::CopyToStagingBuffer(GpuCommandBuffer& commandBuffer, const TShared<render::Texture>& texture, u32 mipLevel, u32 arrayLayer, const TShared<render::GpuBuffer>& stagingBuffer)
 {
-	const GpuAccessState restingState = GetRestingState(*texture, commandBuffer.GetQueueType());
+	const GpuQueueType queueType = commandBuffer.GetQueueType();
+	GpuAccessState textureState = GetRestingState(*texture, queueType);
+
+	// Read access on a texture will likely require a layout transition (from resting state to transfer source). Because transfer queues don't support 
+	// shader stages, their resting state would have an empty synchronization scope, which means their barriers would not chain, and therfore the layout
+	// transitions may not be ordered correctly. That's why we include transfer read access below, to ensure the layout transition is ordered correctly.
+	if(queueType == GQT_TRANSFER)
+	{
+		textureState.Stages |= GpuStageFlag::Transfer;
+		textureState.Access |= GpuAccessFlag::Read;
+	}
+
 	const GpuAccessState transferRead(GpuStageFlag::Transfer, GpuAccessFlag::Read, GpuImageLayout::TransferSource);
 	const GpuAccessState transferWrite(GpuStageFlag::Transfer, GpuAccessFlag::Write);
-	const GpuAccessState stagingRestingState = GetRestingState(*stagingBuffer, commandBuffer.GetQueueType());
+	const GpuAccessState stagingRestingState = GetRestingState(*stagingBuffer, queueType);
 	const GpuTextureSubresourceRange range(mipLevel, 1, arrayLayer, 1, GetFormatAspects(texture->GetProperties().Format));
 
 	commandBuffer.IssueBarriers(GpuBarriers(
 		{ GpuBufferBarrier(stagingBuffer, stagingRestingState, transferWrite) },
-		{ GpuTextureBarrier(texture, restingState, transferRead, range) }));
+		{ GpuTextureBarrier(texture, textureState, transferRead, range) }));
 	commandBuffer.CopyTextureToBuffer(texture, stagingBuffer, mipLevel, arrayLayer, 0);
 	commandBuffer.IssueBarriers(GpuBarriers(
 		{ GpuBufferBarrier(stagingBuffer, transferWrite, stagingRestingState) },
-		{ GpuTextureBarrier(texture, transferRead, restingState, range) }));
+		{ GpuTextureBarrier(texture, transferRead, textureState, range) }));
 }
 
 void GpuBackendUtility::CopyToStagingBuffer(GpuCommandBuffer& commandBuffer, const TShared<render::GpuBuffer>& buffer, u32 offset, u32 length, const TShared<render::GpuBuffer>& stagingBuffer)

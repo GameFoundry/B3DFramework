@@ -63,6 +63,7 @@ VulkanBarrierTestSuite::VulkanBarrierTestSuite()
 	B3D_ADD_TEST(VulkanBarrierTestSuite::TestRenderPassAttachmentTransitions)
 	B3D_ADD_TEST(VulkanBarrierTestSuite::TestSwapChainTransitions)
 	B3D_ADD_TEST(VulkanBarrierTestSuite::TestMultisampleResolve)
+	B3D_ADD_TEST(VulkanBarrierTestSuite::TestTransferInGeneralLayout)
 	B3D_ADD_TEST(VulkanBarrierTestSuite::TestRepeatedStorageImageDispatch)
 	B3D_ADD_TEST(VulkanBarrierTestSuite::TestFrameFence)
 }
@@ -176,6 +177,55 @@ void VulkanBarrierTestSuite::TestMultisampleResolve()
 
 	B3D_TEST_ASSERT(texturesCreated)
 	B3D_TEST_ASSERT(resolveRecorded)
+}
+
+void VulkanBarrierTestSuite::TestTransferInGeneralLayout()
+{
+	VulkanGpuDevice* const device = GetActiveVulkanDevice();
+	if(device == nullptr || device->GetQueueCount(GQT_TRANSFER) == 0)
+		return;
+
+	GetRenderThread().PostCommand([this, device]()
+	{
+		const TextureUsageFlags usage = TextureUsageFlag::AllowUnorderedAccessOnTheGPU | TextureUsageFlag::AllowConcurrentQueueReads;
+		const TShared<render::Texture> texture = device->CreateTexture(TextureCreateInformation::Create2D(PF_RGBA8, 64, 1, usage));
+		B3D_TEST_ASSERT(std::static_pointer_cast<VulkanTexture>(texture)->UsesGeneralLayout())
+
+		const ImageSubresourcePitch pitch = texture->GetStagingBufferPitchForSubresource(0, 0);
+		const u32 byteCount = pitch.RowPitch * pitch.SliceHeight * sizeof(u32);
+		const TShared<render::GpuBuffer> upload = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStagingWrite(byteCount));
+		const TShared<render::GpuBuffer> readback = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStagingRead(byteCount));
+
+		{
+			const render::GpuBufferMappedScope mapping = upload->Map(GpuMapOption::Write);
+			B3D_TEST_ASSERT(mapping.IsValid())
+			if(!mapping.IsValid())
+				return;
+
+			memset(mapping.GetMappedMemory(), 0x5A, byteCount);
+		}
+
+		const TShared<GpuCommandBufferPool> pool = GpuBarrierTestUtility::CreateCommandBufferPool(*device, GQT_TRANSFER);
+		const TShared<GpuCommandBuffer> commands = pool->Create(GpuCommandBufferCreateInformation::Create("Copy in general layout"));
+		const GpuAccessState write = GpuBarrierTestUtility::GetTransferWriteState();
+		GpuAccessState afterCopy = GpuBackendUtility::GetRestingState(*texture, GQT_TRANSFER);
+		afterCopy.Stages |= GpuStageFlag::Transfer;
+		afterCopy.Access |= GpuAccessFlag::Read;
+
+		commands->IssueBarriers(GpuTextureBarrier(texture, GpuBarrierTestUtility::GetDiscardedRestingState(*texture, GQT_TRANSFER), write));
+		commands->CopyBufferToTexture(upload, texture, 0, 0, 0);
+		commands->IssueBarriers(GpuTextureBarrier(texture, write, afterCopy));
+		GpuBackendUtility::CopyToStagingBuffer(*commands, texture, 0, 0, readback);
+
+		const TShared<GpuWorkContext> context = GpuWorkContext::Create(*device);
+		context->SubmitCommandBuffer(commands, GpuQueueMask::kNone);
+		device->WaitUntilIdle();
+
+		const render::GpuBufferMappedScope mapping = readback->Map(GpuMapOption::Read);
+		u32 expected[64];
+		memset(expected, 0x5A, sizeof(expected));
+		B3D_TEST_ASSERT(mapping.IsValid() && memcmp(mapping.GetMappedMemory(), expected, sizeof(expected)) == 0)
+	}, "VulkanBarrierTestSuite::TestTransferInGeneralLayout", true);
 }
 
 void VulkanBarrierTestSuite::TestRepeatedStorageImageDispatch()

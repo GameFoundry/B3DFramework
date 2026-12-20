@@ -2265,7 +2265,7 @@ bool VulkanGpuCommandBuffer::RecordBarrierBatch(const GpuBarriers& barriers, con
 				batch.AddMemoryBarrier(scope);
 
 			// A layout transition would carry the visibility itself
-			if(sourceLayout == destinationLayout && fnIsReadToRead(barrier))
+			if(sourceLayout == destinationLayout && fnIsReadToRead(barrier) && (phase != GpuBarrierPhase::Full || scope.SourceStages != scope.DestinationStages))
 				batch.AddMemoryBarrier(scope);
 
 			batch.AddImageBarrier(image.GetVulkanHandle(), vkRange, scope, sourceLayout, destinationLayout);

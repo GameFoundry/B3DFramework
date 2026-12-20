@@ -289,7 +289,11 @@ void GpuBackendTestSuite::TestByteAddressBufferAccess()
 void GpuBackendTestSuite::TestTransferRestingStates()
 {
 	const GpuAccessState bufferRest = GpuBackendUtility::GetDeviceBufferRestingState(GQT_TRANSFER);
-	B3D_TEST_ASSERT(bufferRest.Stages == GpuStageFlag::Transfer && bufferRest.Access == GpuAccessFlag::Read)
+	B3D_TEST_ASSERT(bufferRest.Stages == GpuStageFlag::None && bufferRest.Access == GpuAccessFlag::None)
+
+	const GpuAccessState sampledRest = GpuBackendUtility::GetSampledTextureRestingState(GQT_TRANSFER);
+	B3D_TEST_ASSERT(sampledRest.Layout == GpuImageLayout::ShaderReadOnly)
+	B3D_TEST_ASSERT(sampledRest.Stages == GpuStageFlag::None && sampledRest.Access == GpuAccessFlag::None)
 
 	GpuBackend& backend = GpuBackend::Instance();
 	if(backend.GetDeviceCount() == 0)
@@ -312,13 +316,12 @@ void GpuBackendTestSuite::TestTransferRestingStates()
 		const TShared<render::GpuBuffer> firstReadback = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStagingRead(byteCount));
 		const TShared<render::GpuBuffer> secondReadback = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStagingRead(byteCount));
 		const TShared<render::GpuBuffer> textureReadback = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStagingRead(byteCount));
+		const TShared<render::GpuBuffer> overwrittenTextureReadback = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStagingRead(byteCount));
 
 		const GpuAccessState uploadRest = GpuBackendUtility::GetRestingState(*upload, GQT_TRANSFER);
 		const GpuAccessState readbackRest = GpuBackendUtility::GetRestingState(*firstReadback, GQT_TRANSFER);
-		const GpuAccessState textureRest = GpuBackendUtility::GetRestingState(*texture, GQT_TRANSFER);
 		B3D_TEST_ASSERT(uploadRest.Stages == GpuStageFlag::Transfer && uploadRest.Access == GpuAccessFlag::Read)
 		B3D_TEST_ASSERT(readbackRest.Stages == GpuStageFlag::Host && readbackRest.Access == GpuAccessFlag::Read)
-		B3D_TEST_ASSERT(textureRest.Layout == GpuImageLayout::ShaderReadOnly)
 
 		TArray<u32> words(2 * byteCount / sizeof(u32));
 		for(u32 index = 0; index < words.Size(); ++index)
@@ -333,30 +336,42 @@ void GpuBackendTestSuite::TestTransferRestingStates()
 			memcpy(mapping.GetMappedMemory(), words.Data(), 2 * byteCount);
 		}
 
+		const GpuAccessState transferRead(GpuStageFlag::Transfer, GpuAccessFlag::Read);
 		const GpuAccessState transferWrite(GpuStageFlag::Transfer, GpuAccessFlag::Write);
 		const GpuAccessState textureWrite = GpuBarrierTestUtility::GetTransferWriteState();
+		GpuAccessState textureAfterCopy = GpuBackendUtility::GetRestingState(*texture, GQT_TRANSFER);
+		textureAfterCopy.Stages |= GpuStageFlag::Transfer;
+		textureAfterCopy.Access |= GpuAccessFlag::Read;
+
 		const TShared<GpuCommandBuffer> first = pool->Create(GpuCommandBufferCreateInformation::Create("Transfer write, read and overwrite"));
 		B3D_TEST_ASSERT(first->GetQueueType() == GQT_TRANSFER)
 
-		// Read the first pattern at rest, then overwrite the same range before submitting.
+		// Make the first write visible to the copy and wait for that read before overwriting the same range.
 		first->IssueBarriers(GpuBufferBarrier(buffer, bufferRest, transferWrite));
 		first->CopyBufferToBuffer(upload, buffer, 0, 0, byteCount);
-		first->IssueBarriers(GpuBufferBarrier(buffer, transferWrite, bufferRest));
+		first->IssueBarriers(GpuBufferBarrier(buffer, transferWrite, transferRead));
 		GpuBackendUtility::CopyToStagingBuffer(*first, buffer, 0, byteCount, firstReadback);
 
-		first->IssueBarriers(GpuBufferBarrier(buffer, bufferRest, transferWrite));
+		first->IssueBarriers(GpuBufferBarrier(buffer, transferRead, transferWrite));
 		first->CopyBufferToBuffer(upload, buffer, byteCount, 0, byteCount);
-		first->IssueBarriers(GpuBufferBarrier(buffer, transferWrite, bufferRest));
+		first->IssueBarriers(GpuBufferBarrier(buffer, transferWrite, transferRead));
 
 		first->IssueBarriers(GpuTextureBarrier(texture, GpuBarrierTestUtility::GetDiscardedRestingState(*texture, GQT_TRANSFER), textureWrite));
 		first->CopyBufferToTexture(upload, texture, 0, 0, 0);
-		first->IssueBarriers(GpuTextureBarrier(texture, textureWrite, textureRest));
+		first->IssueBarriers(GpuTextureBarrier(texture, textureWrite, textureAfterCopy));
 		context->SubmitCommandBuffer(first, GpuQueueMask::kNone);
 
 		// The second submission has no explicit queue wait or intervening host synchronization.
-		const TShared<GpuCommandBuffer> second = pool->Create(GpuCommandBufferCreateInformation::Create("Copy from transfer rest"));
+		const TShared<GpuCommandBuffer> second = pool->Create(GpuCommandBufferCreateInformation::Create("Read previous transfers"));
 		GpuBackendUtility::CopyToStagingBuffer(*second, buffer, 0, byteCount, secondReadback);
 		GpuBackendUtility::CopyToStagingBuffer(*second, texture, 0, 0, textureReadback);
+
+		// The first read must finish before the overwrite, and the next read must see the new pixels.
+		second->IssueBarriers(GpuTextureBarrier(texture, textureAfterCopy, textureWrite));
+		second->CopyBufferToTexture(upload, texture, byteCount, 0, 0);
+		second->IssueBarriers(GpuTextureBarrier(texture, textureWrite, textureAfterCopy));
+		GpuBackendUtility::CopyToStagingBuffer(*second, texture, 0, 0, overwrittenTextureReadback);
+
 		context->SubmitCommandBuffer(second, GpuQueueMask::kNone);
 
 		TInlineArray<TShared<GpuCommandBufferPool>, 2> consumerPools;
@@ -367,7 +382,7 @@ void GpuBackendTestSuite::TestTransferRestingStates()
 				continue;
 
 			consumerPools.Add(GpuBarrierTestUtility::CreateCommandBufferPool(*device, queueType));
-			const TShared<GpuCommandBuffer> commands = consumerPools.Back()->Create(GpuCommandBufferCreateInformation::Create("Cross-queue copy from transfer rest"));
+			const TShared<GpuCommandBuffer> commands = consumerPools.Back()->Create(GpuCommandBufferCreateInformation::Create("Cross-queue read after upload"));
 			queueReadbacks.Add(device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStagingRead(byteCount)));
 
 			GpuBackendUtility::CopyToStagingBuffer(*commands, buffer, 0, byteCount, queueReadbacks.Back());
@@ -386,6 +401,7 @@ void GpuBackendTestSuite::TestTransferRestingStates()
 		fnCheckBytes(firstReadback, words.Data(), byteCount);
 		fnCheckBytes(secondReadback, secondPattern, byteCount);
 		fnCheckBytes(textureReadback, words.Data(), 64 * sizeof(u32));
+		fnCheckBytes(overwrittenTextureReadback, secondPattern, 64 * sizeof(u32));
 		for(const TShared<render::GpuBuffer>& readback : queueReadbacks)
 			fnCheckBytes(readback, secondPattern, byteCount);
 	}, "GpuBackendTestSuite::TestTransferRestingStates", true);

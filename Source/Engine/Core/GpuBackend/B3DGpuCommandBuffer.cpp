@@ -321,7 +321,7 @@ void GpuCommandBuffer::CopyBufferToTexture(const TShared<GpuBuffer>& source, con
 	if(mBarrierValidator != nullptr)
 	{
 		mBarrierValidator->ValidateBufferAccess(*source, GpuStageFlag::Transfer, GpuAccessFlag::Read);
-		mBarrierValidator->ValidateTextureAccess(*destination, GpuTextureSubresourceRange(mipLevel, 1, arrayLayer, 1, kAllImageAspects), GpuImageLayout::Undefined, GpuStageFlag::Transfer, GpuAccessFlag::Write);
+		mBarrierValidator->ValidateTextureAccess(*destination, GpuTextureSubresourceRange(mipLevel, 1, arrayLayer, 1, kAllImageAspects), GpuImageLayout::TransferDestination, GpuStageFlag::Transfer, GpuAccessFlag::Write);
 	}
 #endif
 
@@ -350,7 +350,7 @@ void GpuCommandBuffer::CopyTextureToBuffer(const TShared<Texture>& source, const
 #if B3D_BUILD_TYPE_DEVELOPMENT
 	if(mBarrierValidator != nullptr)
 	{
-		mBarrierValidator->ValidateTextureAccess(*source, GpuTextureSubresourceRange(mipLevel, 1, arrayLayer, 1, kAllImageAspects), GpuImageLayout::Undefined, GpuStageFlag::Transfer, GpuAccessFlag::Read);
+		mBarrierValidator->ValidateTextureAccess(*source, GpuTextureSubresourceRange(mipLevel, 1, arrayLayer, 1, kAllImageAspects), GpuImageLayout::TransferSource, GpuStageFlag::Transfer, GpuAccessFlag::Read);
 		mBarrierValidator->ValidateBufferAccess(*destination, GpuStageFlag::Transfer, GpuAccessFlag::Write);
 	}
 #endif
@@ -801,10 +801,13 @@ bool GpuCommandBuffer::CopyTexture(const TShared<Texture>& source, const TShared
 	if(mBarrierValidator != nullptr)
 	{
 		const GpuStageFlags stages = needsResolve ? GpuStageFlag::Resolve : GpuStageFlag::Transfer;
+		const GpuImageLayout sourceLayout = needsResolve ? GpuImageLayout::ResolveSource : GpuImageLayout::TransferSource;
+		const GpuImageLayout destinationLayout = needsResolve ? GpuImageLayout::ResolveDestination : GpuImageLayout::TransferDestination;
 		const GpuTextureSubresourceRange sourceRange(copyInformation.SourceMip, 1, copyInformation.SourceFace, copyInformation.FaceCount, kAllImageAspects);
 		const GpuTextureSubresourceRange destinationRange(copyInformation.DestinationMip, 1, copyInformation.DestinationFace, copyInformation.FaceCount, kAllImageAspects);
-		mBarrierValidator->ValidateTextureAccess(*source, sourceRange, GpuImageLayout::Undefined, stages, GpuAccessFlag::Read);
-		mBarrierValidator->ValidateTextureAccess(*destination, destinationRange, GpuImageLayout::Undefined, stages, GpuAccessFlag::Write);
+
+		mBarrierValidator->ValidateTextureAccess(*source, sourceRange, sourceLayout, stages, GpuAccessFlag::Read);
+		mBarrierValidator->ValidateTextureAccess(*destination, destinationRange, destinationLayout, stages, GpuAccessFlag::Write);
 	}
 #endif
 
@@ -871,8 +874,9 @@ bool GpuCommandBuffer::BlitTexture(const TShared<Texture>& source, const TShared
 	{
 		const GpuTextureSubresourceRange sourceRange(blitInformation.SourceMip, 1, blitInformation.SourceFace, blitInformation.FaceCount, kAllImageAspects);
 		const GpuTextureSubresourceRange destinationRange(blitInformation.DestinationMip, 1, blitInformation.DestinationFace, blitInformation.FaceCount, kAllImageAspects);
-		mBarrierValidator->ValidateTextureAccess(*source, sourceRange, GpuImageLayout::Undefined, GpuStageFlag::Transfer, GpuAccessFlag::Read);
-		mBarrierValidator->ValidateTextureAccess(*destination, destinationRange, GpuImageLayout::Undefined, GpuStageFlag::Transfer, GpuAccessFlag::Write);
+
+		mBarrierValidator->ValidateTextureAccess(*source, sourceRange, GpuImageLayout::TransferSource, GpuStageFlag::Transfer, GpuAccessFlag::Read);
+		mBarrierValidator->ValidateTextureAccess(*destination, destinationRange, GpuImageLayout::TransferDestination, GpuStageFlag::Transfer, GpuAccessFlag::Write);
 	}
 
 	// An empty destination volume covers the whole face

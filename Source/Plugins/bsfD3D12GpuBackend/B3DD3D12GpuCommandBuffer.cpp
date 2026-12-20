@@ -2081,8 +2081,10 @@ bool D3D12GpuCommandBuffer::RecordBarrierBatch(const GpuBarriers& barriers, cons
 
 		// The transition this case records, and the queue type that performs it
 		GpuBarrierScope scope = fnGetScope(barrier);
+
 		GpuImageLayout logicalBeforeLayout = barrier.Source.Layout;
 		GpuImageLayout logicalAfterLayout = barrier.Destination.Layout;
+
 		D3D12TextureLayout beforeLayout = sourceLayout;
 		D3D12TextureLayout afterLayout = destinationLayout;
 		GpuQueueType transitionQueueType = releaseQueueType;
@@ -2138,6 +2140,14 @@ bool D3D12GpuCommandBuffer::RecordBarrierBatch(const GpuBarriers& barriers, cons
 			const D3D12_TEXTURE_BARRIER_FLAGS flags = beforeLayout.IsUndefined(aspect) ? D3D12_TEXTURE_BARRIER_FLAG_DISCARD : D3D12_TEXTURE_BARRIER_FLAG_NONE;
 			D3D12_TEXTURE_BARRIER nativeBarrier = D3D12BarrierUtility::GetTextureBarrier(image.GetD3D12Resource(), aspectRange, scope, logicalBeforeLayout, logicalAfterLayout,
 				beforeLayout, afterLayout, flags);
+
+			// Identical reads need no ordering when the native layout also stays the same.
+			if(barrierCase == BarrierCase::Full && nativeBarrier.LayoutBefore == nativeBarrier.LayoutAfter &&
+				scope.SourceAccess == GpuAccessFlag::Read && scope.DestinationAccess == GpuAccessFlag::Read &&
+				nativeBarrier.SyncBefore == nativeBarrier.SyncAfter && nativeBarrier.AccessBefore == nativeBarrier.AccessAfter)
+			{
+				continue;
+			}
 
 			if(barrierCase == BarrierCase::SplitRelease)
 				nativeBarrier.SyncAfter = D3D12_BARRIER_SYNC_SPLIT;

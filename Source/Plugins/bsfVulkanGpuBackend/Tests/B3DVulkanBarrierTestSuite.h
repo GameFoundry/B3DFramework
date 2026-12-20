@@ -28,6 +28,9 @@ namespace b3d
 		/** Resolves a multisampled texture through the Vulkan transfer-native resolve path. */
 		void TestMultisampleResolve();
 
+		/** A transfer write is visible to the next copy even when the image stays in the general layout. */
+		void TestTransferInGeneralLayout();
+
 		/** Two dispatches reuse one storage-image binding and consume each other's writes. */
 		void TestRepeatedStorageImageDispatch();
 

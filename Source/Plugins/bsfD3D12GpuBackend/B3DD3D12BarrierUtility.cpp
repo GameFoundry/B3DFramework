@@ -345,7 +345,8 @@ D3D12_TEXTURE_BARRIER D3D12BarrierUtility::GetTextureBarrier(ID3D12Resource* res
 	B3D_ASSERT(range.HasSingleAspect());
 
 	D3D12BarrierScope beforeScope;
-	beforeScope.Access = GetTextureAccess(scope.SourceStages, scope.SourceAccess, logicalBeforeLayout, range.AspectMask);
+	beforeScope.Access = nativeBeforeLayout.IsUndefined(range.AspectMask) ? D3D12_BARRIER_ACCESS_NO_ACCESS :
+		GetTextureAccess(scope.SourceStages, scope.SourceAccess, logicalBeforeLayout, range.AspectMask);
 	beforeScope.Sync = GetTextureSync(scope.SourceStages, beforeScope.Access);
 	const D3D12BarrierScope afterScope = GetTextureScope(scope.DestinationStages, scope.DestinationAccess, logicalAfterLayout, range.AspectMask);
 
@@ -437,6 +438,10 @@ D3D12_BARRIER_ACCESS D3D12BarrierUtility::GetTextureAccess(GpuStageFlags stages,
 		return D3D12_BARRIER_ACCESS_NO_ACCESS;
 
 	const bool writes = access.IsSet(GpuAccessFlag::Write);
+
+	if(stages == GpuStageFlag::Transfer)
+		return writes ? D3D12_BARRIER_ACCESS_COPY_DEST : D3D12_BARRIER_ACCESS_COPY_SOURCE;
+
 	switch(layout)
 	{
 	case GpuImageLayout::General:

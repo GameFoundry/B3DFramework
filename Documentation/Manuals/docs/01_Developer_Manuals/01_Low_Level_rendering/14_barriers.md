@@ -7,11 +7,11 @@ A barrier tells the GPU that one access of a resource must finish, and its resul
 Command buffers issue no barriers of their own. A [frame graph](../Renderer/frameGraph) plans and records every barrier its passes need, so this manual only matters for work you record on a command buffer directly, such as uploads or low-level utilities. Passes of a graph must not issue barriers.
 
 # Resting states
-Every resource has a resting state, returned by @b3d::GpuBackendUtility::GetRestingState. A resource that nothing is currently working on is expected to be in that state, which keeps barriers local: any code may read a resource at rest with no barrier, and code that needs anything else starts from a known state instead of having to track what happened to the resource earlier.
+Every resource has a resting state, returned by @b3d::GpuBackendUtility::GetRestingState. A resource that nothing is currently working on is expected to be in that state, which keeps barriers local: code can start from a known state without tracking what happened to the resource earlier.
 
 The resting state is what a resource can do without any barrier:
- - Textures are sampled from every shader stage, in **GpuImageLayout::ShaderReadOnly**.
- - Buffers are readable as vertex, index and indirect arguments, from every shader stage, and as acceleration structure build inputs.
+ - Textures rest in **GpuImageLayout::ShaderReadOnly** and can be sampled by the shader stages available on the queue.
+ - On graphics and compute queues, buffers are readable by the available shader, vertex input, indirect and acceleration structure build stages. On transfer-only queues, device buffers and sampled textures have no read access at rest.
  - Acceleration structures are readable by rays traced in every shader stage that can trace rays, and by builds (a top level build reads its bottom level structures), in the stages @b3d::GpuBackendUtility::GetAccelerationStructureStageFlags returns.
  - Readback buffers (**GpuBufferType::StagingRead**) are readable by the host, and upload buffers (**GpuBufferType::StagingWrite**) by copies.
  - The surfaces of a window can only be accessed as attachments, and rest in their attachment layouts.
