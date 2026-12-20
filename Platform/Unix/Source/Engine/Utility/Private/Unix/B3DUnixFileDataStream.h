@@ -57,6 +57,7 @@ namespace b3d
 		/** Takes an open file description lock covering the range reserved by this sharing mode. */
 		bool LockSharingRange(int fileDescriptor) const;
 
+		bool TryReadAt(u64 offset, void* outData, size_t byteCount, size_t& outBytesRead) const override;
 
 		Path mPath;
 		FileAccessFlags mAccess; /**< How the file was opened (read/write/async). */
