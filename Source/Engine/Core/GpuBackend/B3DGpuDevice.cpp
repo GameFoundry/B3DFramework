@@ -226,9 +226,6 @@ namespace
 		if(!B3D_ENSURE_LOG(!flags.IsSet(GpuObjectCreateFlag::Aliased), "Virtual texture '{0}' cannot be aliased. Its memory is mapped by page.", name))
 			return false;
 
-		if(!B3D_ENSURE_LOG(createInformation.InitialData == nullptr, "Virtual texture '{0}' cannot have initial data, since it is created without memory.", name))
-			return false;
-
 		if(!B3D_ENSURE_LOG(!createInformation.Usage.IsSet(TextureUsageFlag::StoreOnCPUWithGPUAccess), "Virtual texture '{0}' must be stored on the GPU.", name))
 			return false;
 

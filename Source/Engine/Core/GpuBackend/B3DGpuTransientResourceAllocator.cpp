@@ -21,7 +21,7 @@ namespace
 	/** Returns true if a texture described by @p createInformation is only accessed by the GPU. */
 	bool IsGpuOnly(const TextureCreateInformation& createInformation)
 	{
-		return !createInformation.Usage.IsSet(TextureUsageFlag::StoreOnCPUWithGPUAccess) && createInformation.InitialData == nullptr;
+		return !createInformation.Usage.IsSet(TextureUsageFlag::StoreOnCPUWithGPUAccess);
 	}
 
 	/** Returns true if a buffer described by @p createInformation is in GPU memory, which transient memory can hold. */

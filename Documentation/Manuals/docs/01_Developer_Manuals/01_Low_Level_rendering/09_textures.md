@@ -17,7 +17,13 @@ Use @b3d::render::TextureUtility on the render thread to write, read or clear a 
 
 ## Writing data
 
-To write pixel data to a texture subresource:
+Use @b3d::render::Texture::Create to create a texture on the primary GPU device and upload its first mip level. The texture takes its dimensions and format from the pixels. You can reuse the pixel buffer as soon as the call returns.
+
+~~~~~~~~~~~~~{.cpp}
+const TShared<render::Texture> texture = render::Texture::Create(pixelData);
+~~~~~~~~~~~~~
+
+Use @b3d::render::TextureUtility::Write to update an existing texture.
 
 ~~~~~~~~~~~~~{.cpp}
 TShared<render::Texture> texture = ...;

@@ -190,6 +190,9 @@ namespace b3d
 		/** Loads, stores and runs atomics through byte address buffers bound to a parameter set, and rejects binding typed buffers raw. */
 		void TestByteAddressBufferAccess();
 
+		/** Checks copy visibility at rest within a transfer command buffer, between submissions and across queues. */
+		void TestTransferRestingStates();
+
 		/** Copies several unsorted, non-adjacent ranges between buffers in one call, and checks the gaps between them are untouched. */
 		void TestCopyBufferRanges();
 

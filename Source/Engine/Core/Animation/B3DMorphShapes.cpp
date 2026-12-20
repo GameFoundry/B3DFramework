@@ -90,8 +90,14 @@ RTTIType* MorphShapes::GetRtti() const
 }
 
 MorphShapeDeltas::MorphShapeDeltas(u32 vertexCount, u32 deltaCount, u32 shapeCount)
-	: mVertexRanges(vertexCount + 1, 0), mDeltas(deltaCount * kDeltaSize, 0), mShapeCount(shapeCount)
+	: mVertexCount(vertexCount), mDeltaCount(deltaCount), mShapeCount(shapeCount)
 { }
+
+MorphShapeDeltas::MorphShapeDeltas(u32 vertexCount, u32 deltaCount, u32 shapeCount, u8* externalBuffer)
+	: MorphShapeDeltas(vertexCount, deltaCount, shapeCount)
+{
+	SetExternalBuffer(externalBuffer);
+}
 
 TShared<MorphShapeDeltas> MorphShapeDeltas::Create(u32 vertexCount, TArrayView<const Vector<MorphVertex>> shapeVertices)
 {
@@ -110,11 +116,15 @@ TShared<MorphShapeDeltas> MorphShapeDeltas::Create(u32 vertexCount, TArrayView<c
 		vertexRanges[vertexIndex + 1] += vertexRanges[vertexIndex];
 
 	const TShared<MorphShapeDeltas> deltas = Create(vertexCount, vertexRanges[vertexCount], (u32)shapeVertices.Size());
+	if(!deltas)
+		return nullptr;
+
 	std::memcpy(deltas->GetVertexRanges().Data(), vertexRanges.data(), vertexRanges.size() * sizeof(u32));
 
 	// Each delta goes to the next free slot of its vertex. Shapes are visited in order, so a vertex's deltas are sorted by shape.
 	vertexRanges.pop_back();
 	Vector<u32>& nextDeltaIndices = vertexRanges;
+	u8* const deltaBytes = deltas->GetDeltas().Data();
 	for(u32 shapeIndex = 0; shapeIndex < (u32)shapeVertices.Size(); shapeIndex++)
 	{
 		for(const MorphVertex& vertex : shapeVertices[shapeIndex])
@@ -122,7 +132,7 @@ TShared<MorphShapeDeltas> MorphShapeDeltas::Create(u32 vertexCount, TArrayView<c
 			if(vertex.SourceIdx >= vertexCount)
 				continue;
 
-			u8* const delta = deltas->GetDeltas().Data() + nextDeltaIndices[vertex.SourceIdx]++ * kDeltaSize;
+			u8* const delta = deltaBytes + nextDeltaIndices[vertex.SourceIdx]++ * kDeltaSize;
 			std::memcpy(delta, &vertex.DeltaPosition, sizeof(Vector3));
 			std::memcpy(delta + 12, &vertex.DeltaNormal, sizeof(Vector3));
 			std::memcpy(delta + 24, &shapeIndex, sizeof(u32));
@@ -134,7 +144,15 @@ TShared<MorphShapeDeltas> MorphShapeDeltas::Create(u32 vertexCount, TArrayView<c
 
 TShared<MorphShapeDeltas> MorphShapeDeltas::Create(u32 vertexCount, u32 deltaCount, u32 shapeCount)
 {
-	return B3DMakeSharedFromExisting(new(B3DAllocate<MorphShapeDeltas>()) MorphShapeDeltas(vertexCount, deltaCount, shapeCount));
+	if(!B3D_ENSURE(((u64)vertexCount + 1) * sizeof(u32) + (u64)deltaCount * kDeltaSize <= ~0u))
+		return nullptr;
+
+	MorphShapeDeltas* const deltas = new(B3DAllocate<MorphShapeDeltas>()) MorphShapeDeltas(vertexCount, deltaCount, shapeCount);
+
+	deltas->AllocateInternalBuffer();
+	B3DZeroOut(deltas->GetData(), deltas->GetSize());
+
+	return B3DMakeSharedFromExisting(deltas);
 }
 
 RTTIType* MorphShapeDeltas::GetRttiStatic()

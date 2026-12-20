@@ -2,28 +2,12 @@
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "Resources/B3DGpuResourceData.h"
 #include "RTTI/B3DGpuResourceDataRTTI.h"
-#include "CoreObject/B3DRenderThread.h"
-
-namespace
-{
-void VerifyLockAndThread(const b3d::GpuResourceData* data)
-{
-	using namespace b3d;
-	if(data->IsLocked())
-	{
-		B3D_ENSURE_LOG(B3D_CURRENT_THREAD_ID == RenderThread::Instance().GetThreadId(), "You are not allowed to access buffer data from non-render thread when the buffer is locked.");
-	}
-}
-}
 
 using namespace b3d;
 
 GpuResourceData::GpuResourceData(const GpuResourceData& copy)
-{
-	mData = copy.mData;
-	mLocked = copy.mLocked; // TODO - This should be shared by all copies pointing to the same data?
-	mOwnsData = false;
-}
+	: mData(copy.GetData())
+{ }
 
 GpuResourceData::~GpuResourceData()
 {
@@ -32,22 +16,21 @@ GpuResourceData::~GpuResourceData()
 
 GpuResourceData& GpuResourceData::operator=(const GpuResourceData& rhs)
 {
-	mData = rhs.mData;
-	mLocked = rhs.mLocked; // TODO - This should be shared by all copies pointing to the same data?
-	mOwnsData = false;
+	if(this != &rhs && mData != rhs.mData)
+	{
+		FreeInternalBuffer();
+
+		mData = rhs.GetData();
+		mOwnsData = false;
+	}
 
 	return *this;
 }
 
-u8* GpuResourceData::GetData() const
-{
-	VerifyLockAndThread(this);
-	return mData;
-}
-
 void GpuResourceData::SetData(TUnique<u8[]>& data)
 {
-	VerifyLockAndThread(this);
+	if(!B3D_ENSURE(!IsLocked()))
+		return;
 
 	FreeInternalBuffer();
 
@@ -62,7 +45,8 @@ void GpuResourceData::AllocateInternalBuffer()
 
 void GpuResourceData::AllocateInternalBuffer(u32 size)
 {
-	VerifyLockAndThread(this);
+	if(!B3D_ENSURE(!IsLocked()))
+		return;
 
 	FreeInternalBuffer();
 
@@ -72,18 +56,20 @@ void GpuResourceData::AllocateInternalBuffer(u32 size)
 
 void GpuResourceData::FreeInternalBuffer()
 {
+	B3D_ENSURE(!IsLocked());
+
 	if(mData == nullptr || !mOwnsData)
 		return;
 
-	VerifyLockAndThread(this);
-
 	B3DFree(mData);
 	mData = nullptr;
+	mOwnsData = false;
 }
 
 void GpuResourceData::SetExternalBuffer(u8* data)
 {
-	VerifyLockAndThread(this);
+	if(!B3D_ENSURE(!IsLocked()))
+		return;
 
 	FreeInternalBuffer();
 
@@ -91,14 +77,34 @@ void GpuResourceData::SetExternalBuffer(u8* data)
 	mOwnsData = false;
 }
 
-void GpuResourceData::LockInternal() const
+bool GpuResourceData::Lock(Access access) const
 {
-	mLocked = true;
+	if(access == Access::Write)
+	{
+		i32 expected = 0;
+		return mAccessCount.compare_exchange_strong(expected, -1);
+	}
+
+	i32 count = mAccessCount.load();
+	while(count >= 0)
+	{
+		if(mAccessCount.compare_exchange_weak(count, count + 1))
+			return true;
+	}
+
+	return false;
 }
 
-void GpuResourceData::UnlockInternal() const
+void GpuResourceData::Unlock() const
 {
-	mLocked = false;
+	const i32 count = mAccessCount.load();
+	if(!B3D_ENSURE(count != 0))
+		return;
+
+	if(count == -1)
+		mAccessCount.store(0);
+	else
+		mAccessCount.fetch_sub(1);
 }
 
 /************************************************************************/

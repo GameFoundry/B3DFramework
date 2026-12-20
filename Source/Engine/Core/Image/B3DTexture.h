@@ -147,15 +147,11 @@ namespace b3d
 			:TextureInformation(other)
 		{ }
 
-		TextureCreateInformation(const TShared<PixelData>& initialData);
-
-		/** Initializes the structure so that is creates a texture that can fit the provided pixel data. */
-		static TextureCreateInformation CreateFromPixelData(const TShared<PixelData>& pixelData);
+		/** Describes a texture with the dimensions and format of @p pixelData. Pass the pixels separately to Texture::Create() to upload them. */
+		static TextureCreateInformation CreateFromPixelData(const PixelData& pixelData);
 
 		/** Returns the information of a 2D texture with a single sample and no mipmaps. */
 		static TextureCreateInformation Create2D(PixelFormat format, u32 width, u32 height, TextureUsageFlags usage = TextureUsageFlag::Default);
-
-		TShared<PixelData> InitialData;
 	};
 
 	/** Structure used for specifying information about a texture copy operation. */
@@ -419,33 +415,23 @@ namespace b3d
 	{
 	public:
 		/**
-		 * Updates the texture with new data. Provided data buffer will be locked until the operation completes.
+		 * Replaces one mip level of one face. Uploads may share @p data for reading. Do not modify the pixels until
+		 * all writes have completed.
 		 *
-		 * @param	data					Pixel data to write. User must ensure it is in format and size compatible with
-		 *									the texture.
-		 * @param	face					Texture face to write to.
-		 * @param	mipLevel				Mipmap level to write to.
-		 * @param	discardEntireBuffer		When true the existing contents of the resource you are updating will be
-		 *									discarded. This can make the operation faster. Resources with certain buffer
-		 *									types might require this flag to be in a specific state otherwise the operation
-		 *									will fail.
-		 * @return							Async operation object you can use to track operation completion.
+		 * With TextureUsageFlag::CPUCached the texture takes shared ownership of @p data as its read-only CPU copy.
+		 * Make a deep copy first if you need to edit the pixels independently.
 		 *
-		 * @note This is an @ref asyncMethod "asynchronous method".
+		 * @param	data				Pixels matching the size and format of the mip level.
+		 * @param	face				Face or array layer to write.
+		 * @param	mipLevel			Mip level to write, starting at zero for the largest.
+		 * @param	discardEntireBuffer	Allow discarding the previous contents of the texture.
+		 * @return						An operation that completes once the render thread has finished reading the pixels.
 		 */
-		TAsyncOp<void> WriteData(const TShared<PixelData>& data, u32 face = 0, u32 mipLevel = 0, bool discardEntireBuffer = false);
+		TAsyncOp<void> WriteData(const TShared<const PixelData>& data, u32 face = 0, u32 mipLevel = 0, bool discardEntireBuffer = false);
 
 		/**
-		 * Reads internal texture data to the provided previously allocated buffer. Provided data buffer will be locked
-		 * until the operation completes.
-		 *
-		 * @param	data		Pre-allocated buffer of proper size and format where data will be read to. You can use
-		 *						TextureProperties::allocBuffer() to allocate a buffer of a correct format and size.
-		 * @param	face		Texture face to read from.
-		 * @param	mipLevel	Mipmap level to read from.
-		 * @return				Async operation object you can use to track operation completion.
-		 *
-		 * @note This is an @ref asyncMethod "asynchronous method".
+		 * Reads GPU data into @p data. The destination must match the resource and be available for exclusive use.
+		 * Wait for the returned operation before accessing the destination.
 		 */
 		TAsyncOp<void> ReadData(const TShared<PixelData>& data, u32 face = 0, u32 mipLevel = 0);
 
@@ -463,20 +449,13 @@ namespace b3d
 		TAsyncOp<TShared<PixelData>> ReadData(u32 face = 0, u32 mipLevel = 0);
 
 		/**
-		 * Reads data from the cached system memory texture buffer into the provided buffer.
-		 *
-		 * @param	data		Pre-allocated buffer of proper size and format where data will be read to. You can use
-		 *						TextureProperties::allocBuffer() to allocate a buffer of a correct format and size.
-		 * @param	face		Texture face to read from.
-		 * @param	mipLevel	Mipmap level to read from.
-		 *
-		 * @note
-		 * The data read is the cached texture data. Any data written to the texture from the GPU or render thread will not
-		 * be reflected in this data. Use ReadData() if you require those changes.
-		 * @note
-		 * The texture must have been created with TextureUsageFlag::CPUCached usage otherwise this method will not return any data.
+		 * Returns the read-only CPU copy of a mip level, or null before its first write or without TextureUsageFlag::CPUCached.
+		 * Writes replace this copy. Use ReadData() to see changes made directly on the render thread or GPU.
 		 */
-		void ReadCachedData(PixelData& data, u32 face = 0, u32 mipLevel = 0);
+		TShared<const PixelData> GetCachedData(u32 face = 0, u32 mipLevel = 0) const;
+
+		/** Copies the cached pixels into a matching buffer. An unwritten mip level reads as zeroes. Requires TextureUsageFlag::CPUCached. */
+		void ReadCachedData(PixelData& data, u32 face = 0, u32 mipLevel = 0) const;
 
 		/**	Returns properties that contain information about the texture. */
 		const TextureProperties& GetProperties() const { return mProperties; }
@@ -486,18 +465,26 @@ namespace b3d
 		/************************************************************************/
 
 		/**
-		 * Creates a new texture.
+		 * Creates a texture and optionally writes @p initialData to mip zero of the first face. Virtual textures require
+		 * memory to be committed before writing, so create them without initial data.
 		 *
-		 * @param	createInformation  	Description of the texture to create.
+		 * Treat the pixels as read-only during upload. With TextureUsageFlag::CPUCached the texture retains them as its
+		 * CPU copy. Make a deep copy first if you need to edit them independently. See WriteData().
 		 */
-		static HTexture Create(const TextureCreateInformation& createInformation);
+		static HTexture Create(const TextureCreateInformation& createInformation, const TShared<const PixelData>& initialData = nullptr);
+
+		/** Creates a texture matching @p initialData and uploads it. Treat the pixels as read-only until the upload completes. */
+		static HTexture Create(const TShared<const PixelData>& initialData);
 
 		/** @name Internal
 		 *  @{
 		 */
 
-		/** Same as Create() excepts it creates a pointer to the texture instead of a texture handle. */
-		static TShared<Texture> CreateShared(const TextureCreateInformation& createInformation);
+		/** @copydoc Create(const TextureCreateInformation&, const TShared<const PixelData>&) */
+		static TShared<Texture> CreateShared(const TextureCreateInformation& createInformation, const TShared<const PixelData>& initialData = nullptr);
+
+		/** @copydoc Create(const TShared<const PixelData>&) */
+		static TShared<Texture> CreateShared(const TShared<const PixelData>& initialData);
 
 		/** Creates an empty texture with default parameters. Requires an explicit call to Initialize() before use. Primarily intended for deserialization. */
 		static TShared<Texture> CreateEmpty();
@@ -533,17 +520,15 @@ namespace b3d
 
 		Texture(const TextureCreateInformation& createInformation);
 
-		void Initialize() override;
 		TShared<render::RenderProxy> CreateRenderProxy() const override;
 
 		/** Calculates the size of the texture, in bytes. */
 		u32 CalculateSize() const;
 
-		/**	Updates the cached CPU buffers with new data. */
-		void UpdateCpuBuffers(u32 subresourceIdx, const PixelData& data);
+		/** Retains the latest CPU copy of a face and mip level. */
+		void CacheCPUPixelData(const TShared<const PixelData>& data, u32 face, u32 mipLevel);
 
-	protected:
-		Vector<TShared<PixelData>> mCPUSubresourceData;
+		Vector<TShared<const PixelData>> mCPUSubresourceData;
 		TextureProperties mProperties;
 
 		/************************************************************************/
@@ -628,6 +613,12 @@ namespace b3d
 			 */
 			Texture(const TextureCreateInformation& createInformation, const GpuAllocation& allocation, GpuObjectCreateFlags flags);
 			virtual ~Texture() {}
+
+			/**
+			 * Creates a texture on the primary GPU device with the dimensions and format of @p initialData.
+			 * The pixels can be reused on return. Returns null if the device is unavailable or creation fails.
+			 */
+			static TShared<Texture> Create(const PixelData& initialData);
 
 			void Initialize() override;
 			void Destroy() override;
@@ -901,7 +892,6 @@ namespace b3d
 			GpuBindlessResourceSlots mBindlessSlots;
 			String mName;
 			TextureProperties mProperties;
-			TShared<PixelData> mInitData;
 			void* mMappedMemory = nullptr;
 
 			/**

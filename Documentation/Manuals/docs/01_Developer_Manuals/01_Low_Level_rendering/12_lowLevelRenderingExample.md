@@ -99,7 +99,7 @@ pixelData->SetColorAt(Color::kBlack, 1, 0);
 pixelData->SetColorAt(Color::kWhite, 1, 1);
 pixelData->SetColorAt(Color::kBlack, 0, 1);
 
-TShared<Texture> surfaceTexture = gpuDevice->CreateTexture(pixelData);
+TShared<Texture> surfaceTexture = Texture::Create(*pixelData);
 
 SamplerStateCreateInformation samplerStateCreateInformation;
 samplerStateCreateInformation.MinFilter = FO_POINT;

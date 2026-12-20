@@ -44,7 +44,7 @@ HMesh MeshEx::Create(const TShared<RendererMeshData>& data, DrawOperationType to
 	desc.SubMeshes = { SubMesh(0, numIndices, topology) };
 	desc.Flags = flags;
 
-	return Mesh::Create(meshData, desc);
+	return Mesh::Create(desc, meshData);
 }
 
 HMesh MeshEx::Create(const TShared<RendererMeshData>& data, const Vector<SubMesh>& subMeshes, MeshFlags flags)
@@ -57,7 +57,7 @@ HMesh MeshEx::Create(const TShared<RendererMeshData>& data, const Vector<SubMesh
 	desc.SubMeshes = subMeshes;
 	desc.Flags = flags;
 
-	return Mesh::Create(meshData, desc);
+	return Mesh::Create(desc, meshData);
 }
 
 Vector<SubMesh> MeshEx::GetSubMeshes(const HMesh& thisPtr)
@@ -84,8 +84,14 @@ void MeshEx::GetBounds(const HMesh& thisPtr, AABox* box, Sphere* sphere)
 
 TShared<RendererMeshData> MeshEx::GetMeshData(const HMesh& thisPtr)
 {
-	const TShared<MeshData>& meshData = thisPtr->GetCachedData();
-	return RendererMeshData::Create(meshData);
+	const TShared<const MeshData> cachedData = thisPtr->GetCachedData();
+	if(!cachedData)
+		return nullptr;
+
+	const TShared<MeshData> data = thisPtr->AllocBuffer();
+	memcpy(data->GetData(), cachedData->GetData(), cachedData->GetSize());
+
+	return RendererMeshData::Create(data);
 }
 
 void MeshEx::SetMeshData(const HMesh& thisPtr, const TShared<RendererMeshData>& value)
@@ -93,6 +99,6 @@ void MeshEx::SetMeshData(const HMesh& thisPtr, const TShared<RendererMeshData>& 
 	if(value != nullptr)
 	{
 		TShared<MeshData> meshData = value->GetData();
-		thisPtr->WriteData(meshData, true);
+		thisPtr->WriteData(meshData);
 	}
 }

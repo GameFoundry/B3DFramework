@@ -99,10 +99,10 @@ TShared<ImportOptions> FBXImporter::CreateImportOptions() const
 TShared<Resource> FBXImporter::Import(const Path& filePath, TShared<const ImportOptions> importOptions)
 {
 	MeshCreateInformation meshCreateInformation;
+	TShared<MorphShapeDeltas> morphShapeDeltas;
 
 	Vector<FBXAnimationClipData> dummy;
-	TShared<RendererMeshData> rendererMeshData = ImportMeshData(filePath, importOptions, meshCreateInformation.SubMeshes, dummy, meshCreateInformation.Skeleton, meshCreateInformation.MorphShapes,
-		meshCreateInformation.MorphShapeDeltas);
+	TShared<RendererMeshData> rendererMeshData = ImportMeshData(filePath, importOptions, meshCreateInformation.SubMeshes, dummy, meshCreateInformation.Skeleton, meshCreateInformation.MorphShapes, morphShapeDeltas);
 
 	const MeshImportOptions* meshImportOptions = static_cast<const MeshImportOptions*>(importOptions.get());
 
@@ -113,7 +113,7 @@ TShared<Resource> FBXImporter::Import(const Path& filePath, TShared<const Import
 	if(meshImportOptions->SupportsRayTracing)
 		meshCreateInformation.Flags |= MeshFlag::SupportsRayTracing;
 
-	TShared<Mesh> mesh = Mesh::CreateShared(rendererMeshData->GetData(), meshCreateInformation);
+	TShared<Mesh> mesh = Mesh::CreateShared(meshCreateInformation, rendererMeshData->GetData(), morphShapeDeltas);
 
 	const String fileName = filePath.GetFilename(false);
 	mesh->SetName(fileName);
@@ -124,9 +124,10 @@ TShared<Resource> FBXImporter::Import(const Path& filePath, TShared<const Import
 Vector<SubResourceRaw> FBXImporter::ImportAll(const Path& filePath, TShared<const ImportOptions> importOptions)
 {
 	MeshCreateInformation desc;
+	TShared<MorphShapeDeltas> morphShapeDeltas;
 
 	Vector<FBXAnimationClipData> animationClips;
-	TShared<RendererMeshData> rendererMeshData = ImportMeshData(filePath, importOptions, desc.SubMeshes, animationClips, desc.Skeleton, desc.MorphShapes, desc.MorphShapeDeltas);
+	TShared<RendererMeshData> rendererMeshData = ImportMeshData(filePath, importOptions, desc.SubMeshes, animationClips, desc.Skeleton, desc.MorphShapes, morphShapeDeltas);
 
 	const MeshImportOptions* meshImportOptions = static_cast<const MeshImportOptions*>(importOptions.get());
 
@@ -137,7 +138,7 @@ Vector<SubResourceRaw> FBXImporter::ImportAll(const Path& filePath, TShared<cons
 	if(meshImportOptions->SupportsRayTracing)
 		desc.Flags |= MeshFlag::SupportsRayTracing;
 
-	TShared<Mesh> mesh = Mesh::CreateShared(rendererMeshData->GetData(), desc);
+	TShared<Mesh> mesh = Mesh::CreateShared(desc, rendererMeshData->GetData(), morphShapeDeltas);
 
 	const String fileName = filePath.GetFilename(false);
 	mesh->SetName(fileName);

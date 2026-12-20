@@ -130,7 +130,7 @@ namespace b3d
 		 * @param	streamIndex   	(optional) Zero-based index of the stream. Each stream will internally be
 		 *								represented as a single vertex buffer.
 		 */
-		void GetVertexData(VertexElementSemantic semantic, void* data, u32 size, u32 semanticIndex = 0, u32 streamIndex = 0);
+		void GetVertexData(VertexElementSemantic semantic, void* data, u32 size, u32 semanticIndex = 0, u32 streamIndex = 0) const;
 
 		/**
 		 * Returns an iterator you can use for easily retrieving or setting Vector2 vertex elements. This is the preferred

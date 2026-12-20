@@ -19,10 +19,6 @@ namespace render {
 
 TShared<render::Texture> Generate4x4RandomizationTexture()
 {
-	const TShared<GpuDevice>& gpuDevice = GetApplication().GetPrimaryGpuDevice();
-	if (!gpuDevice)
-		return nullptr;
-
 	u32 mapping[16] = { 13, 5, 1, 9, 14, 3, 7, 11, 15, 2, 6, 12, 4, 8, 0, 10 };
 	Vector2 bases[16];
 	for(u32 i = 0; i < 16; ++i)
@@ -45,7 +41,7 @@ TShared<render::Texture> Generate4x4RandomizationTexture()
 			pixelData->SetColorAt(color, x, y);
 		}
 
-	return gpuDevice->CreateTexture(pixelData);
+	return Texture::Create(*pixelData);
 }
 
 // Reverse bits functions used for Hammersley sequence
@@ -266,10 +262,6 @@ TShared<render::Texture> GenerateDefaultIndirect()
 
 TShared<render::Texture> GenerateLensFlareGradientTint()
 {
-	const TShared<GpuDevice>& gpuDevice = GetApplication().GetPrimaryGpuDevice();
-	if (!gpuDevice)
-		return nullptr;
-
 	Vector<ColorGradientKey> keys = {
 		ColorGradientKey(Color(1.0f, 1.0f, 1.0f), 0.0f),
 		ColorGradientKey(Color(0.631f, 1.0f, 0.792f), 0.066f),
@@ -290,21 +282,17 @@ TShared<render::Texture> GenerateLensFlareGradientTint()
 	for(u32 i = 16; i < 32; i++)
 		pixels->SetColorAt(Color::kBlack, i, 0);
 
-	return gpuDevice->CreateTexture(pixels);
+	return Texture::Create(*pixels);
 }
 
 TShared<render::Texture> GenerateChromaticAberrationFringe()
 {
-	const TShared<GpuDevice>& gpuDevice = GetApplication().GetPrimaryGpuDevice();
-	if (!gpuDevice)
-		return nullptr;
-
 	TShared<PixelData> pixels = PixelData::Create(3, 1, 1, PF_RGBA8);
 	pixels->SetColorAt(Color(1.0f, 0.0f, 0.0f, 1.0f), 0, 0);
 	pixels->SetColorAt(Color(0.0f, 1.0f, 0.0f, 1.0f), 1, 0);
 	pixels->SetColorAt(Color(0.0f, 0.0f, 1.0f, 1.0f), 2, 0);
 
-	return gpuDevice->CreateTexture(pixels);
+	return Texture::Create(*pixels);
 }
 
 TShared<render::Texture> RendererTextures::preintegratedEnvGF;

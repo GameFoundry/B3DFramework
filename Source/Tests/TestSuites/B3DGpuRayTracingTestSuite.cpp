@@ -2557,7 +2557,7 @@ void GpuRayTracingTestSuite::TestRayTracingGeometry()
 		meshInformation.SubMeshes = { SubMesh(0, 3, DOT_TRIANGLE_LIST), SubMesh(0, 2, DOT_LINE_LIST), SubMesh(3, 3, DOT_TRIANGLE_LIST) };
 		B3D_TEST_ASSERT(meshInformation.Flags.IsSet(MeshFlag::SupportsRayTracing))
 
-		const TShared<render::Mesh> mesh = render::Mesh::Create(meshData, meshInformation);
+		const TShared<render::Mesh> mesh = render::Mesh::Create(meshInformation, meshData);
 		const TShared<render::Mesh> plainMesh = render::Mesh::Create(meshData, MeshFlag::Static);
 
 		const TShared<render::GpuBuffer> vertexBuffer = mesh->GetVertexData()->GetBuffer(0);
@@ -2586,7 +2586,7 @@ void GpuRayTracingTestSuite::TestRayTracingGeometry()
 
 		for(const TShared<MeshData>& unsupportedData : { shortIndexData, floatNormalData })
 		{
-			const TShared<render::Mesh> unsupportedMesh = render::Mesh::Create(unsupportedData, meshInformation);
+			const TShared<render::Mesh> unsupportedMesh = render::Mesh::Create(meshInformation, unsupportedData);
 			B3D_TEST_ASSERT(!unsupportedMesh->SupportsRayTracing() && unsupportedMesh->GetOrCreateRayTracingGeometry() == nullptr)
 			B3D_TEST_ASSERT(!unsupportedMesh->GetIndexBuffer()->GetInformation().Flags.IsSet(GpuBufferFlag::AccelerationStructureInput))
 		}
@@ -2594,7 +2594,7 @@ void GpuRayTracingTestSuite::TestRayTracingGeometry()
 		// A mesh without triangles has no geometry, and stops supporting ray tracing once that is known
 		MeshCreateInformation lineInformation = meshInformation;
 		lineInformation.SubMeshes = { SubMesh(0, 2, DOT_LINE_LIST) };
-		const TShared<render::Mesh> lineMesh = render::Mesh::Create(meshData, lineInformation);
+		const TShared<render::Mesh> lineMesh = render::Mesh::Create(lineInformation, meshData);
 		B3D_TEST_ASSERT(lineMesh->SupportsRayTracing() && lineMesh->GetOrCreateRayTracingGeometry() == nullptr && !lineMesh->SupportsRayTracing())
 
 		const TShared<RayTracingGeometry> geometry = mesh->GetOrCreateRayTracingGeometry();
@@ -2862,7 +2862,7 @@ void GpuRayTracingTestSuite::TestRayTracingGeometry()
 		fnBuildOtherScene("Other scene", otherScene, 1);
 
 		// A write to the mesh rebuilds its bottom level structure, and the top level structure with it
-		mesh->WriteData(*meshData, false);
+		mesh->WriteData(*meshData);
 		B3D_TEST_ASSERT(!geometry->IsBuilt())
 		device->GetTransferQueue().SubmitAllQueuedTransfers();
 		device->WaitUntilIdle();
@@ -2892,7 +2892,7 @@ void GpuRayTracingTestSuite::TestRayTracingGeometry()
 		for(u32 index = 0; index < 6; index++)
 			positionMeshData->GetIndices32()[index] = index;
 
-		const TShared<render::Mesh> positionMesh = render::Mesh::Create(positionMeshData, meshInformation);
+		const TShared<render::Mesh> positionMesh = render::Mesh::Create(meshInformation, positionMeshData);
 		const TShared<RayTracingGeometry> positionGeometry = positionMesh->GetOrCreateRayTracingGeometry();
 		B3D_TEST_ASSERT(positionGeometry != nullptr && positionGeometry->GetGeometryLayouts().Size() == 2)
 		if(positionGeometry == nullptr || positionGeometry->GetGeometryLayouts().Size() != 2)
@@ -2950,7 +2950,7 @@ void GpuRayTracingTestSuite::TestRayTracingGeometry()
 		fnBuildOtherScene("Other scene after compaction", otherScene, 1);
 
 		// A compacted structure is too small for a build, so a rebuild gets a structure of full size, and is compacted again later
-		mesh->WriteData(*meshData, false);
+		mesh->WriteData(*meshData);
 		device->GetTransferQueue().SubmitAllQueuedTransfers();
 		device->WaitUntilIdle();
 		fnTrace("Rewritten after compaction", defaultAttributeHits, 3);
@@ -2974,7 +2974,7 @@ void GpuRayTracingTestSuite::TestRayTracingGeometry()
 
 		// A geometry destroyed with its query pending is left out
 		{
-			const TShared<render::Mesh> droppedMesh = render::Mesh::Create(meshData, meshInformation);
+			const TShared<render::Mesh> droppedMesh = render::Mesh::Create(meshInformation, meshData);
 			const TShared<RayTracingGeometry> droppedGeometry = droppedMesh->GetOrCreateRayTracingGeometry();
 			B3D_TEST_ASSERT(droppedGeometry != nullptr)
 			device->GetTransferQueue().SubmitAllQueuedTransfers();
@@ -2990,7 +2990,7 @@ void GpuRayTracingTestSuite::TestRayTracingGeometry()
 		// Geometry created while compaction is off builds without the query, and keeps its structure
 		B3D_TEST_ASSERT(gRenderRayTracingCompaction.Set(false))
 		{
-			const TShared<render::Mesh> uncompactedMesh = render::Mesh::Create(meshData, meshInformation);
+			const TShared<render::Mesh> uncompactedMesh = render::Mesh::Create(meshInformation, meshData);
 			const TShared<RayTracingGeometry> uncompactedGeometry = uncompactedMesh->GetOrCreateRayTracingGeometry();
 			B3D_TEST_ASSERT(uncompactedGeometry != nullptr)
 			device->GetTransferQueue().SubmitAllQueuedTransfers();

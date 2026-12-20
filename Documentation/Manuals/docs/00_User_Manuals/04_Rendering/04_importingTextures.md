@@ -142,7 +142,7 @@ importOptions->CubemapSourceType = CubemapSourceType::Single; // Single texture 
 ## CPU caching
 Sometimes you need to import a texture you don't want to only use for rendering, but rather for manually reading its contents. When that's the case you can enable the @b3d::TextureImportOptions::CpuCached option.
 
-This will allow you to call @b3d::Texture::GetCachedData and to manually read individual pixels of the texture.
+This will allow you to call @b3d::Texture::GetCachedData and to manually read individual pixels of the texture. The returned pixels are read-only. A later write to the same face and mip level can replace them.
 
 Note that caching a texture means its data will be available in system memory, essentially doubling its memory usage.
 
@@ -153,11 +153,10 @@ importOptions->CpuCached = true;
 // Import texture
 HTexture texture = GetImporter().Import<Texture>("myTexture.jpg", importOptions);
 
-// Allocate a buffer to hold texture contents
-TShared<PixelData> pixelData = PixelData::Create(1024, 1024, 1, PF_RGBA8);
-
-// Read cached data
-texture->GetCachedData(*pixelData);
+// Read the cached pixels directly
+const TShared<const PixelData> pixelData = texture->GetCachedData();
+if(!pixelData)
+    return;
 
 // Read pixels
 Color color = pixelData->GetColorAt(50, 50);
@@ -166,20 +165,20 @@ Color color = pixelData->GetColorAt(50, 50);
 > **PixelData** is explained in detail in the [creating textures](../12_Advanced_Rendering/05_advancedTextures.md) manual.
 
 # Reading pixel data
-When you have CPU-cached texture data, you can read and manipulate individual pixels:
+When you have CPU-cached texture data, you can read and manipulate individual pixels. Use **ReadCachedData** to make an editable copy and **WriteData** to apply your changes.
 
 ~~~~~~~~~~~~~{.cpp}
-TShared<PixelData> pixelData = texture->AllocatePixelBuffer();
-texture->GetCachedData(*pixelData);
+const TShared<PixelData> pixelData = texture->GetProperties().AllocBuffer(0, 0);
+texture->ReadCachedData(*pixelData);
 
 // Get pixel at specific coordinates
 Color color = pixelData->GetColorAt(100, 200);
 
 B3D_LOG(Info, LogGeneric, "Pixel color: R={0}, G={1}, B={2}, A={3}",
-    color.r, color.g, color.b, color.a);
+    color.R, color.G, color.B, color.A);
 
 // Set pixel color
-pixelData->SetColorAt(100, 200, Color::Red);
+pixelData->SetColorAt(Color::kRed, 100, 200);
 
 // Get raw pixel pointer
 u8* pixels = pixelData->GetData();
@@ -189,25 +188,29 @@ u32 width = pixelData->GetWidth();
 u32 height = pixelData->GetHeight();
 u32 depth = pixelData->GetDepth();
 PixelFormat format = pixelData->GetFormat();
+
+// Write the modified pixels back to the texture
+texture->WriteData(pixelData);
 ~~~~~~~~~~~~~
 
 ## Working with different pixel formats
 
 ~~~~~~~~~~~~~{.cpp}
 // For different formats, you may need to work with raw bytes
-TShared<PixelData> pixelData = texture->AllocatePixelBuffer();
-texture->GetCachedData(*pixelData);
-
-u32 pixelSize = PixelUtility::GetFormatSize(pixelData->GetFormat());
-u32 rowPitch = pixelData->GetRowPitch();
-
-// Access pixel at (x, y)
-u32 x = 50, y = 100;
-u8* pixelDataRaw = pixelData->GetData() + (y * rowPitch) + (x * pixelSize);
+const TShared<const PixelData> pixelData = texture->GetCachedData();
+if(!pixelData)
+    return;
 
 // For RGBA8 format, read individual channels
 if (pixelData->GetFormat() == PF_RGBA8)
 {
+    u32 pixelSize = PixelUtility::GetElementByteCount(pixelData->GetFormat());
+    u32 rowPitch = pixelData->GetRowPitch();
+
+    // Access pixel at (x, y)
+    u32 x = 50, y = 100;
+    const u8* pixelDataRaw = pixelData->GetData() + (y * rowPitch) + (x * pixelSize);
+
     u8 r = pixelDataRaw[0];
     u8 g = pixelDataRaw[1];
     u8 b = pixelDataRaw[2];
@@ -218,14 +221,16 @@ if (pixelData->GetFormat() == PF_RGBA8)
 # Writing texture data
 You can write new data to textures. This is an asynchronous operation - the function returns immediately but the actual transfer happens on the GPU.
 
+The returned operation completes when the render thread finishes reading the pixels. Several writes can read the same buffer at once. Wait for all of them before changing the buffer. A CPU-cached texture retains the supplied buffer, so keep it read-only even after the writes complete.
+
 ~~~~~~~~~~~~~{.cpp}
-// Create pixel data with new content
+// Create pixel data for a 512 by 512 RGBA8 texture
 TShared<PixelData> pixelData = PixelData::Create(512, 512, 1, PF_RGBA8);
 
 // Fill with a solid color
 for (u32 y = 0; y < 512; y++)
 	for (u32 x = 0; x < 512; x++)
-		pixelData->SetColorAt(x, y, Color::Blue);
+		pixelData->SetColorAt(Color::kBlue, x, y);
 
 // Write to texture (async operation)
 TAsyncOp<void> asyncOp = texture->WriteData(pixelData);
@@ -239,13 +244,14 @@ asyncOp.BlockUntilComplete();
 For textures with multiple mip levels or array slices, you can specify which subresource to write to:
 
 ~~~~~~~~~~~~~{.cpp}
-TShared<PixelData> pixelData = ...;
+TShared<PixelData> mipTwoPixels = ...;
+TShared<PixelData> mipZeroPixels = ...;
 
 // Write to face 0, mip level 2
-texture->WriteData(pixelData, 0, 2);
+texture->WriteData(mipTwoPixels, 0, 2);
 
 // Write to face 3, mip level 0, discarding previous contents for better performance
-texture->WriteData(pixelData, 3, 0, true);
+texture->WriteData(mipZeroPixels, 3, 0, true);
 ~~~~~~~~~~~~~
 
 # Using builtin textures

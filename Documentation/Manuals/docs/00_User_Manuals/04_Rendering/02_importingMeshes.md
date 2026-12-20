@@ -142,7 +142,7 @@ The collision mesh will be available as a separate resource after import. See th
 ## CPU caching
 Sometimes you need to import a mesh you don't want to only use for rendering, but rather for manually reading its contents. When that's the case you can enable the @b3d::MeshImportOptions::CpuCached option.
 
-This will allow you to call @b3d::Mesh::GetCachedData and to manually read individual vertices and indices of the mesh.
+This will allow you to call @b3d::Mesh::GetCachedData and to manually read individual vertices and indices of the mesh. Use @b3d::Mesh::GetCachedMorphShapeDeltas to read the cached deltas. Both return read-only data that a later write can replace.
 
 Note that caching a mesh means its data will be available in system memory, essentially doubling its memory usage.
 
@@ -154,19 +154,23 @@ importOptions->CpuCached = true;
 HMesh mesh = GetImporter().Import<Mesh>("dragon.fbx", importOptions);
 
 // Read cached data
-TShared<MeshData> meshData = mesh->GetCachedData();
+const TShared<const MeshData> meshData = mesh->GetCachedData();
+if(!meshData)
+    return;
 
 // Read vertex positions using an iterator
-auto positionIterator = meshData->GetVec3DataIter(VES_POSITION);
-while (positionIterator.MoveNext())
+u32 vertexCount = meshData->GetVertexCount();
+u32 stride = meshData->GetVertexDescription()->GetVertexStride(0);
+VertexElemIterator<const Vector3> positionIterator(meshData->GetElementData(VES_POSITION), stride, vertexCount);
+for (u32 i = 0; i < vertexCount; i++)
 {
     Vector3 position = positionIterator.GetValue();
     B3D_LOG(Info, LogGeneric, "Vertex: ({0}, {1}, {2})",
-        position.x, position.y, position.z);
+        position.X, position.Y, position.Z);
+    positionIterator.MoveNext();
 }
 
 // Or read all positions at once
-u32 vertexCount = meshData->GetVertexCount();
 Vector<Vector3> positions(vertexCount);
 meshData->GetVertexData(VES_POSITION, positions.data(),
     vertexCount * sizeof(Vector3));
@@ -186,7 +190,9 @@ importOptions->SupportsRayTracing = false;
 When you have CPU-cached mesh data, you can read various vertex attributes:
 
 ~~~~~~~~~~~~~{.cpp}
-TShared<MeshData> meshData = mesh->GetCachedData();
+const TShared<const MeshData> meshData = mesh->GetCachedData();
+if(!meshData)
+    return;
 
 // Get vertex count
 u32 vertexCount = meshData->GetVertexCount();
@@ -194,8 +200,10 @@ u32 vertexCount = meshData->GetVertexCount();
 // Get index count
 u32 indexCount = meshData->GetIndexCount();
 
+const VertexDescription& description = *meshData->GetVertexDescription();
+
 // Read positions
-auto positionIterator = meshData->GetVec3DataIter(VES_POSITION);
+VertexElemIterator<const Vector3> positionIterator(meshData->GetElementData(VES_POSITION), description.GetVertexStride(0), vertexCount);
 for (u32 i = 0; i < vertexCount; i++)
 {
     Vector3 position = positionIterator.GetValue();
@@ -204,27 +212,35 @@ for (u32 i = 0; i < vertexCount; i++)
 }
 
 // Read normals
-auto normIter = meshData->GetVec3DataIter(VES_NORMAL);
-for (u32 i = 0; i < vertexCount; i++)
+if (const VertexElement* normals = description.FindElement(VES_NORMAL))
 {
-    Vector3 normal = normIter.GetValue();
-    // Process normal...
-    normIter.MoveNext();
+    u32 stream = normals->GetStreamIndex();
+    u32 stride = description.GetVertexStride(stream);
+    const u8* data = meshData->GetElementData(VES_NORMAL, 0, stream);
+    for (u32 i = 0; i < vertexCount; i++)
+    {
+        Vector3 normal = MeshUtility::UnpackNormal(data + i * stride);
+        // Process normal...
+    }
 }
 
 // Read texture coordinates
-auto uvIter = meshData->GetVec2DataIter(VES_TEXCOORD);
-for (u32 i = 0; i < vertexCount; i++)
+if (const VertexElement* coordinates = description.FindElement(VES_TEXCOORD))
 {
-    Vector2 texCoord = uvIter.GetValue();
-    // Process UV...
-    uvIter.MoveNext();
+    u32 stream = coordinates->GetStreamIndex();
+    VertexElemIterator<const Vector2> textureIterator(meshData->GetElementData(VES_TEXCOORD, 0, stream), description.GetVertexStride(stream), vertexCount);
+    for (u32 i = 0; i < vertexCount; i++)
+    {
+        Vector2 texCoord = textureIterator.GetValue();
+        // Process UV...
+        textureIterator.MoveNext();
+    }
 }
 
 // Read indices (32-bit)
 if (meshData->GetIndexType() == IT_32BIT)
 {
-    u32* indices = meshData->GetIndices32();
+    const u32* indices = meshData->GetIndices32();
     for (u32 i = 0; i < indexCount; i++)
     {
         u32 index = indices[i];
@@ -234,7 +250,7 @@ if (meshData->GetIndexType() == IT_32BIT)
 // Read indices (16-bit)
 else
 {
-    u16* indices = meshData->GetIndices16();
+    const u16* indices = meshData->GetIndices16();
     for (u32 i = 0; i < indexCount; i++)
     {
         u16 index = indices[i];
@@ -252,6 +268,8 @@ Available vertex element semantics include:
 - **VES_BLEND_WEIGHTS** - Bone weights for skinning (Vector4)
 - **VES_BLEND_INDICES** - Bone indices for skinning (u32)
 
+Imported meshes store normals and tangents in packed form. Use @b3d::VertexDescription::FindElement to check the stream and format of an attribute. **GetVertexData** copies the stored bytes without converting them.
+
 # Updating mesh data
 You can also write to mesh data and update the GPU buffers:
 
@@ -259,21 +277,22 @@ You can also write to mesh data and update the GPU buffers:
 // Allocate mesh data matching the mesh format
 TShared<MeshData> meshData = mesh->AllocBuffer();
 
-// Modify vertex positions
+// Read the current geometry before modifying vertex positions
+mesh->ReadData(meshData).BlockUntilComplete(false);
 auto positionIterator = meshData->GetVec3DataIter(VES_POSITION);
 for (u32 i = 0; i < meshData->GetVertexCount(); i++)
 {
     Vector3 position = positionIterator.GetValue();
-    position.y += 10.0f; // Move all vertices up
+    position.Y += 10.0f; // Move all vertices up
     positionIterator.SetValue(position);
     positionIterator.MoveNext();
 }
 
 // Write the modified data back to the mesh
-mesh->WriteData(meshData, false);
+mesh->WriteData(meshData);
 ~~~~~~~~~~~~~
 
-> **Note:** `WriteData()` is an asynchronous operation. The mesh will be updated on the next frame.
+> **Note:** `WriteData()` is an asynchronous operation. Wait for the returned operation to complete before modifying the data. A CPU-cached mesh retains the buffer, so keep it read-only after the write.
 
 # Using builtin meshes
 For prototyping and testing, you can use builtin meshes instead of importing:
@@ -296,7 +315,9 @@ Builtin meshes are immediately available and don't require importing or loading.
 You can calculate the bounds of mesh data:
 
 ~~~~~~~~~~~~~{.cpp}
-TShared<MeshData> meshData = mesh->GetCachedData();
+const TShared<const MeshData> meshData = mesh->GetCachedData();
+if(!meshData)
+    return;
 
 // Calculate bounds from all vertices
 Bounds bounds = meshData->CalculateBounds();

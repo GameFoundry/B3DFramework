@@ -188,7 +188,7 @@ texture->WriteData(destinationPixelData);
 ~~~~~~~~~~~~~
 
 ## Creating textures with data
-If you're creating a texture you wish to immediately populate with data, you can set the **TextureCreateInformation::InitialData** field to provide a **PixelData** object directly, allowing you to skip the call to **Texture::WriteData()**.
+If you're creating a texture you wish to immediately populate with data, you can pass a **PixelData** object as the second argument to **Texture::Create**, allowing you to skip the call to **Texture::WriteData()**.
 
 ~~~~~~~~~~~~~{.cpp}
 TShared<PixelData> pixelData = PixelData::Create(128, 128, 1, PF_RGBA8);
@@ -199,10 +199,13 @@ textureCreateInfo.Type = TEX_TYPE_2D;
 textureCreateInfo.Width = 128;
 textureCreateInfo.Height = 128;
 textureCreateInfo.Format = PF_RGBA8;
-textureCreateInfo.InitialData = pixelData;
 
-HTexture texture = Texture::Create(textureCreateInfo);
+HTexture texture = Texture::Create(textureCreateInfo, pixelData);
 ~~~~~~~~~~~~~
+
+**TextureCreateInformation::CreateFromPixelData** derives the dimensions and format from the pixels. For a texture with default settings, **Texture::Create(pixelData)** creates the texture and uploads the pixels in one call.
+
+Several uploads can read the same pixels at once. Wait for every write using those pixels before changing them. With **TextureUsageFlag::CPUCached**, the texture takes shared ownership of the supplied object. Treat the pixels as read-only even after the upload finishes. If you need to keep editing the original, allocate a separate buffer and copy the pixels before the call. A shallow copy of **PixelData** shares the same bytes.
 
 # Reading texture data
 
@@ -213,7 +216,9 @@ Reading data from a texture is done similarly to writing, using **PixelData** ob
 ## Reading cached CPU data
 Reading cached CPU data allows you to read-back any data you have written to the texture by calling **Texture::WriteData()**. It is particularily useful when importing textures from external files and wish to access their pixels. Note that texture must be created with the **TextureUsageFlag::CPUCached** usage flag in order for CPU cached data to be available. When importing textures this flag will automatically be set if the relevant property is enabled in **TextureImportOptions**.
 
-Cached CPU data can be read by calling @b3d::Texture::ReadCachedData. It accepts a **PixelData** parameter to which to output the pixel colors, as well as indices to the face & mip-level to read.
+Use @b3d::Texture::GetCachedData to read the cached pixels directly. It returns a read-only view of the selected face and mip level, or null until its first write.
+
+To get an editable copy, call @b3d::Texture::ReadCachedData. It accepts a **PixelData** parameter to which to output the pixel colors, as well as indices to the face & mip-level to read. An unwritten level reads as zeroes.
 
 ~~~~~~~~~~~~~{.cpp}
 HTexture texture = ...;

@@ -5,10 +5,12 @@ title: Advanced meshes
 In this chapter we'll learn how to create meshes manually and populate them with data.
 
 # Creating a mesh
-To create a mesh call @b3d::Mesh::Create or one if its overloads. You'll need to populate the @b3d::MeshCreateInformation structure and pass it as a parameter. At minimum the structure requires you to provide:
+To create a mesh call @b3d::Mesh::Create or one of its overloads. You'll need to populate the @b3d::MeshCreateInformation structure and pass it as a parameter. For an empty mesh, provide the following fields.
  - @b3d::MeshCreateInformation::VertexCount - Number of vertices in the mesh
  - @b3d::MeshCreateInformation::IndexCount - Number of indices in the mesh
  - @b3d::MeshCreateInformation::VertexDescription - Structure of type @b3d::VertexDescription that describes what kind of data does each individual vertex contains, which we'll discuss in detail later.
+
+If you already have geometry, pass it as the second argument to **Mesh::Create(meshCreateInformation, meshData)**. The mesh takes its vertex layout, vertex count, index count and index type from the data.
 
 Optionally you can also provide:
  - @b3d::MeshCreateInformation::IndexType - Type of each index in the index buffer. They can be 32 or 16 bit, as specified by the @b3d::IndexType enum.
@@ -63,10 +65,16 @@ To fill an empty mesh or replace its geometry, pass a @b3d::MeshData object to @
 TShared<MeshData> meshData = ...; // Explained below
 // ... populate meshData
 
-mesh->WriteData(meshData, false);
+mesh->WriteData(meshData);
 ~~~~~~~~~~~~~
 
-If the mesh has morph shapes, you can pass their vertex deltas as the third argument. Omit the deltas to keep the existing ones, or call `mesh->WriteData(nullptr, false, deltas)` to update only the deltas.
+If the mesh has morph shapes, you can pass their vertex deltas as the second argument. Omit the deltas to keep the existing ones, or call **mesh->WriteData(nullptr, deltas)** to update only the deltas.
+
+Use **MorphShapeDeltas::Create(vertexCount, shapeVertices)** to pack the vertices moved by each shape. To fill the packed data yourself, **MorphShapeDeltas::Create(vertexCount, deltaCount, shapeCount)** allocates zeroed vertex ranges and deltas. To supply both geometry and deltas at creation, set **MeshCreateInformation::MorphShapes** and call **Mesh::Create(meshCreateInformation, meshData, deltas)**.
+
+Several uploads may read the same inputs at once. Wait for every write using an input before changing it. With **MeshFlag::KeepCPUCopy** the mesh takes shared ownership of the supplied objects. Treat them as read-only even after the upload finishes. If you need to keep editing the original geometry, allocate an independent buffer and copy the bytes before passing it to the mesh.
+
+A geometry write normally recalculates the bounding box and sphere. Use **mesh->WriteData(meshData, nullptr, MeshBoundsMode::Preserve)** if the mesh already has the correct bounds. This avoids scanning all vertices when streaming geometry with known bounds.
 
 ## Creating mesh data
 You can create @b3d::MeshData by calling @b3d::MeshData::Create(u32, u32, const TShared<VertexDescription>&, IndexType) and providing it with vertex description, index type and number of vertices and indices. You must ensure that the formats and sizes match the mesh this will be used on.
@@ -146,24 +154,27 @@ indices[5] = 3;
 ~~~~~~~~~~~~~
 
 ## Discard on write
-Set **discardEntireBuffer** to true when replacing all vertex and index data in a dynamic mesh. This lets the GPU finish using the previous contents while the new data is written.
+Writing to a dynamic mesh automatically discards its previous contents. This lets the GPU finish using the previous contents while the new data is written. **MeshFlag::UnorderedAccess** takes precedence over **Dynamic**.
 
 # Reading cached CPU data
 Create the mesh with **MeshFlag::KeepCPUCopy** to keep its geometry and morph shape deltas in system memory. @b3d::Mesh::GetCachedData and @b3d::Mesh::GetCachedMorphShapeDeltas reflect writes made through **Mesh::WriteData()**. Changes made directly on the render thread or GPU are only available through readback.
 
-Treat both cached objects as read-only. The mesh can share the initial **MeshData** and supplied morph shape deltas with the caller. After a write, call the accessors again to get the latest data.
+Treat both cached objects as read-only. Each accessor returns null until its data has been supplied. Writing only geometry or only deltas leaves the other cached object unchanged. After a write, call the accessors again to get the latest data.
 
 ~~~~~~~~~~~~~{.cpp}
-TShared<MeshData> meshData = mesh->GetCachedData();
+TShared<const MeshData> meshData = mesh->GetCachedData();
+if(!meshData)
+	return;
 ~~~~~~~~~~~~~
 
 After reading the data you can access it through @b3d::MeshData::GetVertexData, @b3d::MeshData::GetElementData or through iterators.
 
 ~~~~~~~~~~~~~{.cpp}
 // Read the data for the VES_POSITION element, using iterators
-auto iterator = meshData->GetVec3DataIter(VES_POSITION);
-
 u32 numberOfVertices = meshData->GetVertexCount();
+u32 stride = meshData->GetVertexDescription()->GetVertexStride(0);
+VertexElemIterator<const Vector3> iterator(meshData->GetElementData(VES_POSITION), stride, numberOfVertices);
+
 Vector3* output = B3DNewMultiple<Vector3>(numberOfVertices);
 
 for(u32 i = 0; i < numberOfVertices; i++)

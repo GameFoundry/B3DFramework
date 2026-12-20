@@ -11,31 +11,29 @@ namespace b3d
 	 */
 
 	/**
-	 * You can use this class as a storage for reading and writing from/to various GPU resources. It is meant to be created
-	 * on main thread and used on the render thread. This class is abstract and specific resource types need to implement their
-	 * own type of GpuResourceData.
+	 * CPU storage for GPU resource data. Multiple operations can read the same buffer at once. A writer needs
+	 * exclusive access. An upload reads the buffer and a GPU readback writes to it.
 	 *
-	 * @note
-	 * Normal use of this class involves requesting an instance of GpuResourceData from a Resource, then scheduling a read
-	 * or write on that resource using the provided instance. Instance will be locked while it is used by the render thread
-	 * and main thread will be allowed to access it when the operation ends. Caller can track AsyncOp%s regarding the
-	 * read/write operation to be notified when it is complete.
-	 * @note
-	 * If you allocate an internal buffer to store the resource data, the ownership of the buffer will always remain with
-	 * the initial instance of the class. If that initial instance is deleted, any potential copies will point to garbage
-	 * data.
+	 * Copying a data object creates a non-owning view. Keep the original storage alive and synchronize access across views.
+	 * To keep an independently editable copy, allocate a new buffer and copy the bytes.
 	 */
 	class B3D_EXPORT GpuResourceData : public IReflectable
 	{
 	public:
+		/** How a pending operation uses the CPU buffer. */
+		enum class Access { Read, Write };
+
 		GpuResourceData() = default;
 		GpuResourceData(const GpuResourceData& copy);
 		virtual ~GpuResourceData();
 
 		GpuResourceData& operator=(const GpuResourceData& rhs);
 
-		/** Returns pointer to the internal buffer. */
-		u8* GetData() const;
+		/**
+		 * Returns the storage without acquiring a lock. Only the writer may access it while a write lock is held.
+		 * Treat the data as read-only while a read lock is held or a CPU cache retains it.
+		 */
+		u8* GetData() const { return mData; }
 
 		/**
 		 * Sets the internal pointer to point at provided data. GpuResourceData takes ownership of provided memory.
@@ -73,14 +71,17 @@ namespace b3d
 		 */
 		void SetExternalBuffer(u8* data);
 
-		/** Checks if the internal buffer is locked due to some other thread using it. */
-		bool IsLocked() const { return mLocked; }
+		/** Returns true while any operation is using this instance. */
+		bool IsLocked() const { return mAccessCount.load() != 0; }
 
-		/** Locks the data and makes it available only to the render thread. */
-		void LockInternal() const;
+		/**
+		 * Reserves the buffer without blocking. Multiple readers can share a buffer, but a writer needs exclusive access.
+		 * Returns false on a conflict. Pair each successful lock with one Unlock(), which may run on another thread.
+		 */
+		[[nodiscard]] bool Lock(Access access) const;
 
-		/**	Unlocks the data and makes it available to all threads.  */
-		void UnlockInternal() const;
+		/** Releases one reservation. The last reader or the sole writer makes the buffer available for writing. */
+		void Unlock() const;
 
 	protected:
 		/**
@@ -92,7 +93,9 @@ namespace b3d
 	private:
 		u8* mData = nullptr;
 		bool mOwnsData = false;
-		mutable bool mLocked = false;
+
+		// Number of readers, or -1 while a writer holds the lock.
+		mutable std::atomic<i32> mAccessCount{0};
 
 		/************************************************************************/
 		/* 								SERIALIZATION                      		*/

@@ -134,7 +134,7 @@ namespace b3d
 				object.Initialize();
 
 				if(mMeshData || mMorphShapeDeltas)
-					object.WriteData(mMeshData, object.mFlags.IsSet(MeshFlag::Dynamic), mMorphShapeDeltas);
+					object.WriteData(mMeshData, mMorphShapeDeltas);
 			}
 		}
 

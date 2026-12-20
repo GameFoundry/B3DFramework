@@ -134,8 +134,8 @@ void AnimationTestSuite::TestMorphShapeWeights()
 	for(u32 shapeIndex = 0; shapeIndex < kMorphVertexCount; shapeIndex++)
 		shapeVertices.push_back({ MorphVertex(Vector3(1.0f, 0.0f, 0.0f), Vector3::kZero, shapeIndex) });
 
-	meshInformation.MorphShapeDeltas = MorphShapeDeltas::Create(kMorphVertexCount, shapeVertices);
-	const HMesh mesh = Mesh::Create(meshData->GetData(), meshInformation);
+	const TShared<MorphShapeDeltas> morphShapeDeltas = MorphShapeDeltas::Create(kMorphVertexCount, shapeVertices);
+	const HMesh mesh = Mesh::Create(meshInformation, meshData->GetData(), morphShapeDeltas);
 
 	// The frame curves of the two channels run in opposite directions, so at most times the channels are at different positions
 	const TShared<AnimationCurves> curves = B3DMakeShared<AnimationCurves>();

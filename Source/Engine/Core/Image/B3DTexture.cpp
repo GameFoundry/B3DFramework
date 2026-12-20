@@ -25,28 +25,25 @@
 
 using namespace b3d;
 
-TextureCreateInformation::TextureCreateInformation(const TShared<PixelData>& initialData)
-	:InitialData(initialData)
+namespace
 {
-	if(initialData != nullptr)
+	bool MatchesMipLevel(const TextureProperties& properties, const PixelData& data, u32 mipLevel)
 	{
-		Type = initialData->GetDepth() > 1 ? TEX_TYPE_3D : TEX_TYPE_2D;
-		Width = initialData->GetWidth();
-		Height = initialData->GetHeight();
-		Depth = initialData->GetDepth();
-		Format = initialData->GetFormat();
+		u32 width, height, depth;
+		PixelUtility::GetSizeForMipLevel(properties.Width, properties.Height, properties.Depth, mipLevel, width, height, depth);
+
+		return data.GetWidth() == width && data.GetHeight() == height && data.GetDepth() == depth && data.GetFormat() == properties.Format;
 	}
 }
 
-TextureCreateInformation TextureCreateInformation::CreateFromPixelData(const TShared<PixelData>& pixelData)
+TextureCreateInformation TextureCreateInformation::CreateFromPixelData(const PixelData& pixelData)
 {
 	TextureCreateInformation createInformation;
-	createInformation.Type = pixelData->GetDepth() > 1 ? TEX_TYPE_3D : TEX_TYPE_2D;
-	createInformation.Width = pixelData->GetWidth();
-	createInformation.Height = pixelData->GetHeight();
-	createInformation.Depth = pixelData->GetDepth();
-	createInformation.Format = pixelData->GetFormat();
-	createInformation.InitialData = pixelData;
+	createInformation.Type = pixelData.GetDepth() > 1 ? TEX_TYPE_3D : TEX_TYPE_2D;
+	createInformation.Width = pixelData.GetWidth();
+	createInformation.Height = pixelData.GetHeight();
+	createInformation.Depth = pixelData.GetDepth();
+	createInformation.Format = pixelData.GetFormat();
 
 	return createInformation;
 }
@@ -215,14 +212,6 @@ Texture::Texture(const TextureCreateInformation& createInformation)
 	: Resource(true, createInformation.Name), mProperties(createInformation)
 { }
 
-void Texture::Initialize()
-{
-	if(mProperties.Usage.IsSet(TextureUsageFlag::CPUCached))
-		mCPUSubresourceData.resize(mProperties.GetFaceCount() * (mProperties.MipMapCount + 1));
-
-	Resource::Initialize();
-}
-
 TShared<render::RenderProxy> Texture::CreateRenderProxy() const
 {
 	const TShared<GpuDevice>& gpuDevice = GetApplication().GetPrimaryGpuDevice();
@@ -233,48 +222,68 @@ TShared<render::RenderProxy> Texture::CreateRenderProxy() const
 	return gpuDevice->CreateTexture(mProperties, flags);
 }
 
-TAsyncOp<void> Texture::WriteData(const TShared<PixelData>& data, u32 face, u32 mipLevel, bool discardEntireBuffer)
+TAsyncOp<void> Texture::WriteData(const TShared<const PixelData>& data, u32 face, u32 mipLevel, bool discardEntireBuffer)
 {
-	u32 subresourceIdx = mProperties.MapToSubresourceIndex(face, mipLevel);
-	UpdateCpuBuffers(subresourceIdx, *data);
-
-	TAsyncOp<void> asyncOp;
-	const TShared<render::Texture>& renderProxy = B3DGetRenderProxy(this);
-	if(!renderProxy)
+	TAsyncOp<void> operation;
+	if(!B3D_ENSURE(data && face < mProperties.GetFaceCount() && mipLevel <= mProperties.MipMapCount))
 	{
-		asyncOp.CompleteOperation();
-		return asyncOp;
+		operation.CompleteOperation();
+		return operation;
 	}
 
-	data->LockInternal();
+	const bool cachePixels = mProperties.Usage.IsSet(TextureUsageFlag::CPUCached);
+	if(cachePixels && !B3D_ENSURE_LOG(MatchesMipLevel(mProperties, *data, mipLevel), "Cached pixels must match the mip level's dimensions and format."))
+	{
+		operation.CompleteOperation();
+		return operation;
+	}
 
-	GetRenderThread().PostCommand([renderProxy, face, mipLevel, data, discardEntireBuffer, asyncOp]() mutable
+	const TShared<render::Texture>& renderProxy = B3DGetRenderProxy(this);
+	if(!B3D_ENSURE_LOG(data->Lock(GpuResourceData::Access::Read), "Cannot upload data while it is locked for writing."))
+	{
+		operation.CompleteOperation();
+		return operation;
+	}
+
+	if(cachePixels)
+		CacheCPUPixelData(data, face, mipLevel);
+
+	if(!renderProxy)
+	{
+		data->Unlock();
+		operation.CompleteOperation();
+		return operation;
+	}
+
+	GetRenderThread().PostCommand([renderProxy, face, mipLevel, data, discardEntireBuffer, operation]() mutable
 	{
 		const render::TextureWriteFlags flags = discardEntireBuffer ? render::TextureWriteFlag::Discard : render::TextureWriteFlag::Normal;
 		render::TextureUtility::Write(renderProxy, *data, mipLevel, face, flags);
 
-		data->UnlockInternal();
-		asyncOp.CompleteOperation();
+		data->Unlock();
+		operation.CompleteOperation();
 	}, "Texture::WriteData", false, GetName());
 
-	return asyncOp;
+	return operation;
 }
 
 TAsyncOp<void> Texture::ReadData(const TShared<PixelData>& data, u32 face, u32 mipLevel)
 {
-	data->LockInternal();
-
-	auto fnReadData = [](const TShared<render::Texture>& texture, u32 face, u32 mipLevel, const TShared<PixelData>& pixelData, TAsyncOp<void>& asyncOp)
+	TAsyncOp<void> operation;
+	if(!B3D_ENSURE_LOG(data && data->Lock(GpuResourceData::Access::Write), "Readback requires an unused destination buffer."))
 	{
-		render::TextureUtility::Read(texture, *pixelData, mipLevel, face);
-		pixelData->UnlockInternal();
-		asyncOp.CompleteOperation();
-	};
+		operation.CompleteOperation();
+		return operation;
+	}
 
-	TAsyncOp<void> asyncOp;
-	GetRenderThread().PostCommand([fnReadData = std::move(fnReadData), renderProxy = B3DGetRenderProxy(this), face, mipLevel, data, asyncOp]() mutable { fnReadData(renderProxy, face, mipLevel, data, asyncOp); }, "Texture::ReadData", false, GetName());
+	GetRenderThread().PostCommand([renderProxy = B3DGetRenderProxy(this), face, mipLevel, data, operation]() mutable
+	{
+		render::TextureUtility::Read(renderProxy, *data, mipLevel, face);
+		data->Unlock();
+		operation.CompleteOperation();
+	}, "Texture::ReadData", false, GetName());
 
-	return asyncOp;
+	return operation;
 }
 
 TAsyncOp<TShared<PixelData>> Texture::ReadData(u32 face, u32 mipLevel)
@@ -298,81 +307,35 @@ u32 Texture::CalculateSize() const
 	return mProperties.GetFaceCount() * PixelUtility::GetMemorySize(mProperties.Width, mProperties.Height, mProperties.Depth, mProperties.Format);
 }
 
-void Texture::UpdateCpuBuffers(u32 subresourceIdx, const PixelData& pixelData)
+void Texture::CacheCPUPixelData(const TShared<const PixelData>& data, u32 face, u32 mipLevel)
 {
-	if(!mProperties.Usage.IsSetAny(TextureUsageFlag::CPUCached))
-		return;
+	if(mCPUSubresourceData.empty())
+		mCPUSubresourceData.resize(mProperties.GetFaceCount() * (mProperties.MipMapCount + 1));
 
-	if(subresourceIdx >= (u32)mCPUSubresourceData.size())
-	{
-		B3D_LOG(Error, LogTexture, "Invalid subresource index: {0}. Supported range: 0 .. {1}", subresourceIdx, (u32)mCPUSubresourceData.size());
-		return;
-	}
-
-	u32 mipLevel;
-	u32 face;
-	mProperties.MapFromSubresourceIndex(subresourceIdx, face, mipLevel);
-
-	u32 mipWidth, mipHeight, mipDepth;
-	PixelUtility::GetSizeForMipLevel(mProperties.Width, mProperties.Height, mProperties.Depth, mipLevel, mipWidth, mipHeight, mipDepth);
-
-	if(pixelData.GetWidth() != mipWidth || pixelData.GetHeight() != mipHeight ||
-	   pixelData.GetDepth() != mipDepth || pixelData.GetFormat() != mProperties.Format)
-	{
-		B3D_LOG(Error, LogTexture, "Provided buffer is not of valid dimensions or format in order to update this texture.");
-		return;
-	}
-
-	if(!mCPUSubresourceData[subresourceIdx])
-		mCPUSubresourceData[subresourceIdx] = mProperties.AllocBuffer(face, mipLevel);
-
-	if(!B3D_ENSURE_LOG(mCPUSubresourceData[subresourceIdx]->GetSize() == pixelData.GetSize(), "Buffer sizes don't match."))
-		return;
-
-	u8* dest = mCPUSubresourceData[subresourceIdx]->GetData();
-	u8* src = pixelData.GetData();
-
-	memcpy(dest, src, pixelData.GetSize());
+	mCPUSubresourceData[mProperties.MapToSubresourceIndex(face, mipLevel)] = data;
 }
 
-void Texture::ReadCachedData(PixelData& dest, u32 face, u32 mipLevel)
+TShared<const PixelData> Texture::GetCachedData(u32 face, u32 mipLevel) const
 {
-	if(!mProperties.Usage.IsSetAny(TextureUsageFlag::CPUCached))
-	{
-		B3D_LOG(Error, LogTexture, "Attempting to read CPU data from a texture that is created without CPU caching.");
-		return;
-	}
+	if(mCPUSubresourceData.empty() || !B3D_ENSURE(face < mProperties.GetFaceCount() && mipLevel <= mProperties.MipMapCount))
+		return nullptr;
 
-	u32 mipWidth, mipHeight, mipDepth;
-	PixelUtility::GetSizeForMipLevel(mProperties.Width, mProperties.Height, mProperties.Depth, mipLevel, mipWidth, mipHeight, mipDepth);
+	return mCPUSubresourceData[mProperties.MapToSubresourceIndex(face, mipLevel)];
+}
 
-	if(dest.GetWidth() != mipWidth || dest.GetHeight() != mipHeight ||
-	   dest.GetDepth() != mipDepth || dest.GetFormat() != mProperties.Format)
-	{
-		B3D_LOG(Error, LogTexture, "Provided buffer is not of valid dimensions or format in order to read from this texture.");
-		return;
-	}
-
-	u32 subresourceIdx = mProperties.MapToSubresourceIndex(face, mipLevel);
-	if(subresourceIdx >= (u32)mCPUSubresourceData.size())
-	{
-		B3D_LOG(Error, LogTexture, "Invalid subresource index: {0}. Supported range: 0 .. {1}", subresourceIdx, (u32)mCPUSubresourceData.size());
-		return;
-	}
-
-	if(!mCPUSubresourceData[subresourceIdx])
-	{
-		memset(dest.GetData(), 0, dest.GetSize());
-		return;
-	}
-
-	if(!B3D_ENSURE_LOG(mCPUSubresourceData[subresourceIdx]->GetSize() == dest.GetSize(), "Buffer sizes don't match."))
+void Texture::ReadCachedData(PixelData& data, u32 face, u32 mipLevel) const
+{
+	if(!B3D_ENSURE(mProperties.Usage.IsSet(TextureUsageFlag::CPUCached) && face < mProperties.GetFaceCount() && mipLevel <= mProperties.MipMapCount))
 		return;
 
-	u8* sourcePointer = mCPUSubresourceData[subresourceIdx]->GetData();
-	u8* destinationPointer = dest.GetData();
+	if(!B3D_ENSURE_LOG(MatchesMipLevel(mProperties, data, mipLevel), "The destination must match the mip level's dimensions and format."))
+		return;
 
-	memcpy(destinationPointer, sourcePointer, dest.GetSize());
+	const TShared<const PixelData> pixels = GetCachedData(face, mipLevel);
+	if(!pixels)
+		memset(data.GetData(), 0, data.GetSize());
+	else if(pixels.get() != &data)
+		PixelUtility::BulkPixelConversion(*pixels, data);
 }
 
 Vector<TShared<StreamingData>> Texture::CreateStreamingData(const Vector<StreamingDataPackageEntry>& previousStreamingData)
@@ -597,7 +560,7 @@ TAsyncOp<Result> Texture::LoadStreamingData(TArrayView<const StreamingDataSource
 
 				if(useAsyncUploader)
 				{
-					mCPUSubresourceData[mProperties.MapToSubresourceIndex(textureMetaData.Face, mipLevel)] = levelPixels;
+					CacheCPUPixelData(levelPixels, textureMetaData.Face, mipLevel);
 					batch.AddTextureUpload(B3DGetRenderProxy(this), textureMetaData.Face, mipLevel, 1, mProperties.Format, GpuUploadSource(TShared<const void>(levelPixels, levelPixels->GetData()), levelPixels->GetSize()));
 				}
 				else
@@ -689,16 +652,21 @@ RTTIType* TextureStreamingMetaData::GetRtti() const
 /************************************************************************/
 /* 								STATICS	                      			*/
 /************************************************************************/
-HTexture Texture::Create(const TextureCreateInformation& createInformation)
+HTexture Texture::Create(const TextureCreateInformation& createInformation, const TShared<const PixelData>& initialData)
 {
-	TShared<Texture> texture = CreateShared(createInformation);
+	TShared<Texture> texture = CreateShared(createInformation, initialData);
 
 	return B3DStaticResourceCast<Texture>(GetResources().CreateResourceHandle(texture));
 }
 
-TShared<Texture> Texture::CreateShared(const TextureCreateInformation& createInformation)
+HTexture Texture::Create(const TShared<const PixelData>& initialData)
 {
-	if(!B3D_ENSURE_LOG(!createInformation.InitialData || !createInformation.Usage.IsSet(TextureUsageFlag::Virtual), "Virtual textures must have memory committed before writing data."))
+	return Create(TextureCreateInformation::CreateFromPixelData(*initialData), initialData);
+}
+
+TShared<Texture> Texture::CreateShared(const TextureCreateInformation& createInformation, const TShared<const PixelData>& initialData)
+{
+	if(!B3D_ENSURE_LOG(!initialData || !createInformation.Usage.IsSet(TextureUsageFlag::Virtual), "Virtual textures must have memory committed before writing data."))
 		return nullptr;
 
 	Texture* const texture = new(B3DAllocate<Texture>()) Texture(createInformation);
@@ -707,10 +675,15 @@ TShared<Texture> Texture::CreateShared(const TextureCreateInformation& createInf
 	shared->SetShared(shared);
 	shared->Initialize();
 
-	if(createInformation.InitialData)
-		shared->WriteData(createInformation.InitialData, 0, 0, false);
+	if(initialData)
+		shared->WriteData(initialData);
 
 	return shared;
+}
+
+TShared<Texture> Texture::CreateShared(const TShared<const PixelData>& initialData)
+{
+	return CreateShared(TextureCreateInformation::CreateFromPixelData(*initialData), initialData);
 }
 
 TShared<Texture> Texture::CreateEmpty()
@@ -782,7 +755,7 @@ TShared<Texture> Texture::kPink;
 TShared<Texture> Texture::kNormal;
 
 Texture::Texture(const TextureCreateInformation& createInformation, const GpuAllocation& allocation, GpuObjectCreateFlags flags)
-	: mName(createInformation.Name), mProperties(createInformation), mInitData(createInformation.InitialData), mRequestedAllocation(allocation), mIsAliased(flags.IsSet(GpuObjectCreateFlag::Aliased))
+	: mName(createInformation.Name), mProperties(createInformation), mRequestedAllocation(allocation), mIsAliased(flags.IsSet(GpuObjectCreateFlag::Aliased))
 {}
 
 void Texture::SetAllocation(const GpuAllocation& allocation, GpuObjectCreateFlags flags)
@@ -968,13 +941,6 @@ void Texture::Initialize()
 	if(mProperties.Usage.IsSet(TextureUsageFlag::Bindless) && B3D_ENSURE(GetGpuResource() != nullptr))
 		mBindlessSlots.Register(GetDevice(), *GetGpuResource(), GpuBindlessResourceView(*this, TextureSurface::kComplete));
 
-	if(mInitData != nullptr)
-	{
-		TextureUtility::Write(std::static_pointer_cast<Texture>(GetShared()), *mInitData, 0, 0, TextureWriteFlag::Discard);
-		mInitData->UnlockInternal();
-		mInitData = nullptr;
-	}
-
 	RenderProxy::Initialize();
 }
 
@@ -1022,6 +988,21 @@ TShared<TextureView> Texture::RequestView(const TextureSurface& surface, GpuView
 	}
 
 	return found->second;
+}
+
+TShared<Texture> Texture::Create(const PixelData& initialData)
+{
+	ASSERT_IF_NOT_RENDER_THREAD;
+
+	const TShared<GpuDevice>& gpuDevice = GetApplication().GetPrimaryGpuDevice();
+	if(!gpuDevice)
+		return nullptr;
+
+	const TShared<Texture> texture = gpuDevice->CreateTexture(TextureCreateInformation::CreateFromPixelData(initialData));
+	if(texture)
+		TextureUtility::Write(texture, initialData, 0, 0, TextureWriteFlag::Discard);
+
+	return texture;
 }
 
 ImageSubresourcePitch Texture::GetStagingBufferPitchForSubresource(u32 face, u32 mipLevel) const

@@ -1670,6 +1670,7 @@ ImporterTestSuite::ImporterTestSuite()
 	B3D_ADD_TEST(ImporterTestSuite::TestReplacedResourceScriptObject)
 	B3D_ADD_TEST(ImporterTestSuite::TestResourceHandleGetSharedDuringReplace)
 #endif
+	B3D_ADD_TEST(ImporterTestSuite::TestGpuResourceDataAccess)
 	B3D_ADD_TEST(ImporterTestSuite::TestGpuCompress_BC6H_Psnr)
 	B3D_ADD_TEST(ImporterTestSuite::TestGpuMipmaps_BoxFilter)
 }
@@ -6020,6 +6021,93 @@ void ImporterTestSuite::TestPackageHasStreamingDataFlag()
 		fnTestFlags(*loadedPackage);
 }
 
+void ImporterTestSuite::TestGpuResourceDataAccess()
+{
+	using Access = GpuResourceData::Access;
+
+	const TShared<PixelData> pixels = PixelData::Create(4, 4, 1, PF_RGBA8);
+	B3D_TEST_ASSERT(pixels->Lock(Access::Write))
+	memset(pixels->GetData(), 0x55, pixels->GetSize());
+	pixels->Unlock();
+
+	{
+		const TShared<PixelData> destination = PixelData::Create(2, 2, 1, PF_RGBA8);
+		B3D_TEST_ASSERT(destination->Lock(Access::Read))
+
+		LoggingScope logScope(*this);
+		logScope.ExpectError("GpuResourceData::");
+		*destination = *pixels;
+		destination->Unlock();
+
+		B3D_TEST_ASSERT(destination->GetData() == pixels->GetData() && destination->GetSize() == pixels->GetSize())
+	}
+
+	{
+		const TShared<PixelData> destination = PixelData::Create(2, 2, 1, PF_RGBA8);
+		B3D_TEST_ASSERT(destination->Lock(Access::Write))
+
+		LoggingScope logScope(*this);
+		logScope.ExpectError("GpuResourceData::");
+		destination->FreeInternalBuffer();
+		destination->Unlock();
+
+		B3D_TEST_ASSERT(destination->GetData() == nullptr)
+	}
+
+	const TShared<MeshData> geometry = CreateStreamingTestMeshData(3, 3, IT_32BIT, { 0 });
+	const TShared<MorphShapeDeltas> deltas = MorphShapeDeltas::Create(3, 0, 1);
+
+	const GpuResourceData* inputs[] = { pixels.get(), geometry.get(), deltas.get() };
+	for(const GpuResourceData* data : inputs)
+	{
+		B3D_TEST_ASSERT(data->Lock(Access::Read))
+		B3D_TEST_ASSERT(data->Lock(Access::Read))
+		B3D_TEST_ASSERT(!data->Lock(Access::Write))
+		data->Unlock();
+		B3D_TEST_ASSERT(data->IsLocked() && !data->Lock(Access::Write))
+		data->Unlock();
+
+		B3D_TEST_ASSERT(data->Lock(Access::Write))
+		B3D_TEST_ASSERT(!data->Lock(Access::Read) && !data->Lock(Access::Write))
+		data->Unlock();
+		B3D_TEST_ASSERT(!data->IsLocked())
+	}
+
+	TextureCreateInformation textureInformation = TextureCreateInformation::CreateFromPixelData(*pixels);
+	textureInformation.Usage |= TextureUsageFlag::CPUCached;
+	const HTexture texture = Texture::Create(textureInformation, pixels);
+	B3D_TEST_ASSERT(texture->GetCachedData() == pixels)
+
+	const TShared<PixelData> replacement = texture->GetProperties().AllocBuffer(0, 0);
+	memset(replacement->GetData(), 0xAA, replacement->GetSize());
+	texture->WriteData(replacement).BlockUntilComplete(false);
+
+	B3D_TEST_ASSERT(texture->GetCachedData() == replacement && pixels->GetData()[0] == 0x55)
+	B3D_TEST_ASSERT(!pixels->IsLocked() && !replacement->IsLocked())
+
+	const TShared<PixelData> pixelReadback = texture->GetProperties().AllocBuffer(0, 0);
+	texture->ReadData(pixelReadback).BlockUntilComplete(false);
+	B3D_TEST_ASSERT(!pixelReadback->IsLocked() && pixelReadback->GetData()[0] == 0xAA)
+
+	const HMesh mesh = Mesh::Create(3, 3, geometry->GetVertexDescription(), MeshFlag::Static | MeshFlag::KeepCPUCopy);
+	B3D_TEST_ASSERT(!mesh->GetCachedData() && !mesh->GetCachedMorphShapeDeltas())
+
+	B3D_TEST_ASSERT(geometry->Lock(Access::Read))
+	mesh->WriteData(geometry).BlockUntilComplete(false);
+	B3D_TEST_ASSERT(geometry->IsLocked())
+	geometry->Unlock();
+
+	B3D_TEST_ASSERT(mesh->GetCachedData() == geometry && !geometry->IsLocked())
+
+	const TShared<MeshData> nextGeometry = CreateStreamingTestMeshData(3, 3, IT_32BIT, { 0 });
+	mesh->WriteData(nextGeometry).BlockUntilComplete(false);
+	B3D_TEST_ASSERT(mesh->GetCachedData() == nextGeometry && !nextGeometry->IsLocked())
+
+	const TShared<MeshData> meshReadback = mesh->AllocBuffer();
+	mesh->ReadData(meshReadback).BlockUntilComplete(false);
+	B3D_TEST_ASSERT(!meshReadback->IsLocked())
+}
+
 void ImporterTestSuite::TestTextureStreamingDataSaveAndLoad()
 {
 	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-texture-streaming-data-save-load-" + UUIDGenerator::GenerateRandom().ToString() + "/");
@@ -6383,6 +6471,8 @@ void ImporterTestSuite::TestTextureStreamingDataConvertsFormat()
 
 	const HTexture texture = Texture::Create(TextureCreateInformation::Create2D(PF_BGRA8, 4, 4, TextureUsageFlag::Default | TextureUsageFlag::CPUCached));
 
+	B3D_TEST_ASSERT(!texture->GetCachedData())
+
 	// Saving an unwritten cached level must not expose uninitialized memory.
 	const TShared<PixelData> unwritten = texture->GetProperties().AllocBuffer(0, 0);
 	memset(unwritten->GetData(), 0xFF, unwritten->GetSize());
@@ -6536,6 +6626,7 @@ void ImporterTestSuite::TestMeshStreamingDataSaveAndLoad()
 		{ "several-streams", 20000, 60000, IT_32BIT, { 0, 1, 3 }, MeshFlag::Static, false },
 		{ "dynamic", 100, 300, IT_32BIT, { 0, 1 }, MeshFlag::Dynamic, false },
 		{ "cpu-copy-morph-shapes", 100, 300, IT_32BIT, { 0, 1 }, MeshFlag::Static | MeshFlag::KeepCPUCopy, true },
+		{ "unaligned-morph-shapes", 100, 297, IT_16BIT, { 0, 1 }, MeshFlag::Static | MeshFlag::KeepCPUCopy, true },
 	};
 
 	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-mesh-streaming-data-save-load-" + UUIDGenerator::GenerateRandom().ToString() + "/");
@@ -6570,12 +6661,11 @@ void ImporterTestSuite::TestMeshStreamingDataSaveAndLoad()
 
 			const TShared<MorphChannel> channel = MorphChannel::Create("Channel", { MorphShape::Create("First", 0.5f), MorphShape::Create("Second", 1.0f) });
 			meshInformation.MorphShapes = MorphShapes::Create({ channel }, testCase.VertexCount);
-			meshInformation.MorphShapeDeltas = morphShapeDeltas;
 		}
 
 		UUID meshId;
 		{
-			const HMesh mesh = Mesh::Create(meshData, meshInformation);
+			const HMesh mesh = Mesh::Create(meshInformation, meshData, morphShapeDeltas);
 			meshId = mesh.GetId();
 
 			B3D_TEST_ASSERT(AreBoundsEqual(mesh->GetProperties().Bounds, bounds))
@@ -6592,7 +6682,7 @@ void ImporterTestSuite::TestMeshStreamingDataSaveAndLoad()
 					{ MorphVertex(Vector3(2.0f, 3.0f, 4.0f), Vector3(1.0f, 0.0f, 0.0f), 5) },
 					{ MorphVertex(Vector3(5.0f, 6.0f, 7.0f), Vector3(0.0f, 1.0f, 0.0f), 5) } };
 				morphShapeDeltas = MorphShapeDeltas::Create(testCase.VertexCount, updatedShapes);
-				mesh->WriteData(nullptr, false, morphShapeDeltas);
+				mesh->WriteData(nullptr, morphShapeDeltas);
 
 				B3D_TEST_ASSERT(AreBoundsEqual(mesh->GetProperties().Bounds, bounds))
 				if(testCase.Flags.IsSet(MeshFlag::KeepCPUCopy))
@@ -6665,12 +6755,20 @@ void ImporterTestSuite::TestMeshStreamingDataSaveAndLoad()
 
 			CheckMeshHoldsData(*this, *loadedMesh, *meshData, bounds);
 
-			const TShared<MeshData> cachedData = loadedMesh->GetCachedData();
-			const TShared<MorphShapeDeltas> cachedMorphShapeDeltas = loadedMesh->GetCachedMorphShapeDeltas();
+			const TShared<const MeshData> cachedData = loadedMesh->GetCachedData();
+			const TShared<const MorphShapeDeltas> cachedMorphShapeDeltas = loadedMesh->GetCachedMorphShapeDeltas();
 			if(testCase.Flags.IsSet(MeshFlag::KeepCPUCopy))
 			{
 				B3D_TEST_ASSERT(cachedData != nullptr && cachedData->GetSize() == meshData->GetSize() && memcmp(cachedData->GetData(), meshData->GetData(), meshData->GetSize()) == 0)
 				B3D_TEST_ASSERT(cachedMorphShapeDeltas != nullptr && AreMorphShapeDeltasEqual(*cachedMorphShapeDeltas, *morphShapeDeltas))
+
+				if(cachedData && cachedMorphShapeDeltas)
+				{
+					const u8* const source = cachedData->GetData() + cachedData->GetSize();
+					const bool aligned = reinterpret_cast<size_t>(source) % alignof(u32) == 0;
+					B3D_TEST_ASSERT((cachedMorphShapeDeltas->GetData() == source) == aligned)
+					B3D_TEST_ASSERT(reinterpret_cast<size_t>(cachedMorphShapeDeltas->GetData()) % alignof(u32) == 0)
+				}
 			}
 			else
 				B3D_TEST_ASSERT(cachedData == nullptr && cachedMorphShapeDeltas == nullptr)
@@ -6733,7 +6831,7 @@ void ImporterTestSuite::TestMeshStreamingDataMismatch()
 
 	const auto fnIsZeroed = [](const HMesh& destination)
 	{
-		const TShared<MeshData> cachedData = destination->GetCachedData();
+		const TShared<const MeshData> cachedData = destination->GetCachedData();
 		return std::all_of(cachedData->GetData(), cachedData->GetData() + cachedData->GetSize(), [](u8 value) { return value == 0; });
 	};
 
@@ -6877,12 +6975,12 @@ void ImporterTestSuite::TestMeshSaveAfterWrite()
 
 			if(testCase.IsWrittenOnRenderThread)
 			{
-				GetRenderThread().PostCommand([renderProxy = B3DGetRenderProxy(mesh), writtenData] { renderProxy->WriteData(*writtenData, false); },
+				GetRenderThread().PostCommand([renderProxy = B3DGetRenderProxy(mesh), writtenData] { renderProxy->WriteData(*writtenData); },
 					"TestMeshSaveAfterWrite", true);
 			}
 			else
 			{
-				mesh->WriteData(writtenData, false);
+				mesh->WriteData(writtenData);
 
 				if(testCase.Flags.IsSet(MeshFlag::KeepCPUCopy))
 				{

@@ -71,7 +71,8 @@ namespace b3d
 		static TShared<PixelData> GetPixels(const HTexture& thisPtr, u32 face = 0, u32 mipLevel = 0);
 
 		/**
-		 * Sets pixels for the specified mip level and face.
+		 * Sets pixels for the specified mip level and face. A CPU-cached texture retains the supplied pixels.
+		 * Treat them as read-only after assigning them.
 		 *
 		 * @param data		Pixels to assign to the specified mip level. Pixel data must match the mip level size and
 		 *					texture pixel format.

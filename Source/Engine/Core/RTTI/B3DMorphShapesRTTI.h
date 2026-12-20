@@ -93,16 +93,49 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT MorphShapeDeltasRTTI : public TRTTIType<MorphShapeDeltas, IReflectable, MorphShapeDeltasRTTI>
+	class B3D_EXPORT MorphShapeDeltasRTTI : public TRTTIType<MorphShapeDeltas, GpuResourceData, MorphShapeDeltasRTTI>
 	{
 	private:
+		// Inline meshes store two arrays. Streaming data uses the packed GPU buffer directly.
+		Vector<u32> mVertexRanges;
+		Vector<u8> mDeltas;
+
 		B3D_RTTI_BEGIN_MEMBERS
-			B3D_RTTI_MEMBER(mVertexRanges, 0)
-			B3D_RTTI_MEMBER(mDeltas, 1)
+			B3D_RTTI_GENERATED_MEMBER(mVertexRanges, 0)
+			B3D_RTTI_GENERATED_MEMBER(mDeltas, 1)
 			B3D_RTTI_MEMBER(mShapeCount, 2)
 		B3D_RTTI_END_MEMBERS
 
 	public:
+		void OnOperationStarted(MorphShapeDeltas& object, RTTIOperationTypeFlags operationType, RTTIOperationContext& context) override
+		{
+			if(operationType.IsSet(RTTIOperationType::ReadBit) && operationType != RTTIOperationType::GatherReferences)
+			{
+				const TArrayView<u32> ranges = object.GetVertexRanges();
+				const TArrayView<u8> deltas = object.GetDeltas();
+
+				mVertexRanges.assign(ranges.Data(), ranges.Data() + ranges.Size());
+				mDeltas.assign(deltas.Data(), deltas.Data() + deltas.Size());
+			}
+		}
+
+		void OnOperationEnded(MorphShapeDeltas& object, RTTIOperationTypeFlags operationType, RTTIOperationContext& context) override
+		{
+			if(operationType.IsSet(RTTIOperationType::WriteBit))
+			{
+				if(!B3D_ENSURE(!mVertexRanges.empty() && mDeltas.size() % MorphShapeDeltas::kDeltaSize == 0 && mVertexRanges.size() * sizeof(u32) + mDeltas.size() <= ~0u))
+					return;
+
+				object.mVertexCount = (u32)mVertexRanges.size() - 1;
+				object.mDeltaCount = (u32)mDeltas.size() / MorphShapeDeltas::kDeltaSize;
+				object.AllocateInternalBuffer();
+
+				memcpy(object.GetData(), mVertexRanges.data(), mVertexRanges.size() * sizeof(u32));
+				if(!mDeltas.empty())
+					memcpy(object.GetDeltas().Data(), mDeltas.data(), mDeltas.size());
+			}
+		}
+
 		const String& GetRttiName() override
 		{
 			static String name = "MorphShapeDeltas";

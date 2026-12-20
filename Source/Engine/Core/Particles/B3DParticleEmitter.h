@@ -710,7 +710,7 @@ namespace b3d
 		u32 mBoneIndexStride = 0;
 		u32 mBoneWeightStride = 0;
 
-		TShared<MeshData> mMeshData;
+		TShared<const MeshData> mMeshData;
 
 		// Transient
 		mutable u32 mNextSequentialIdx = 0;

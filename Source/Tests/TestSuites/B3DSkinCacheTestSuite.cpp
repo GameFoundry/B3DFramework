@@ -268,13 +268,14 @@ namespace
 			meshInformation.Skeleton = Skeleton::Create(bones, kBoneCount);
 		}
 
+		TShared<MorphShapeDeltas> morphShapeDeltas;
 		if(hasMorphShapes)
 		{
 			meshInformation.MorphShapes = CreateTestMorphShapes();
-			meshInformation.MorphShapeDeltas = MorphShapeDeltas::Create(kVertexCount, CreateTestMorphShapeVertices());
+			morphShapeDeltas = MorphShapeDeltas::Create(kVertexCount, CreateTestMorphShapeVertices());
 		}
 
-		const TShared<render::Mesh> mesh = render::Mesh::Create(meshData, meshInformation);
+		const TShared<render::Mesh> mesh = render::Mesh::Create(meshInformation, meshData, morphShapeDeltas);
 
 		// The mesh's initial contents are written through the transfer queue
 		device.GetTransferQueue().SubmitAllQueuedTransfers();
@@ -818,9 +819,8 @@ void SkinCacheTestSuite::TestMorphShapeDeltas()
 		meshInformation.SubMeshes = { SubMesh(0, kIndexCount, DOT_TRIANGLE_LIST) };
 		meshInformation.Flags = flags;
 		meshInformation.MorphShapes = CreateTestMorphShapes();
-		meshInformation.MorphShapeDeltas = deltas;
 
-		return b3d::Mesh::CreateShared(meshData, meshInformation);
+		return b3d::Mesh::CreateShared(meshInformation, meshData, deltas);
 	};
 
 	const TShared<b3d::Mesh> mesh = fnCreateMesh(MeshFlag::Static);
@@ -1127,7 +1127,7 @@ void SkinCacheTestSuite::TestChangeDetection()
 		B3D_TEST_ASSERT(!UpdateAndExecute(*this, cache, *context, *device))
 
 		// A mesh without a skeleton or morph shapes gets no entry, nor does one whose vertices the cache can't read
-		const TShared<render::Mesh> staticMesh = render::Mesh::Create(meshData, MeshCreateInformation());
+		const TShared<render::Mesh> staticMesh = render::Mesh::Create(MeshCreateInformation(), meshData);
 		B3D_TEST_ASSERT(cache.CreateEntry(SkinCacheEntryCreateInformation(staticMesh)) == nullptr)
 
 		TInlineArray<VertexElement, 8> floatNormalElements;

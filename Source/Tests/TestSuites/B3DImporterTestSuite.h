@@ -149,6 +149,8 @@ namespace b3d
 		void TestStreamingDataPackageEntryList();
 		/** Verifies the package sets PackageResourceFlag::HasStreamingData for streamable resources and no others, and stores it in its file. */
 		void TestPackageHasStreamingDataFlag();
+		/** Checks that uploads share inputs, readbacks require exclusive access and cached writes retain only the supplied data. */
+		void TestGpuResourceDataAccess();
 		/** Verifies a texture saved with Resources::SaveAsSinglePackage() stores its pixels in StreamingData, with the mip tail together, and loads them back. */
 		void TestTextureStreamingDataSaveAndLoad();
 		/** Verifies a CPU-cached cube map creates StreamingData from its CPU copy, laid out level after level, for every face. */

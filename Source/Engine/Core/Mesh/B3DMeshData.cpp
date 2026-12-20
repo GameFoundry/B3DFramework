@@ -217,7 +217,7 @@ void MeshData::SetVertexData(VertexElementSemantic semantic, void* data, u32 siz
 	}
 }
 
-void MeshData::GetVertexData(VertexElementSemantic semantic, void* data, u32 size, u32 semanticIndex, u32 streamIndex)
+void MeshData::GetVertexData(VertexElementSemantic semantic, void* data, u32 size, u32 semanticIndex, u32 streamIndex) const
 {
 	B3D_ASSERT(data != nullptr);
 
@@ -240,7 +240,7 @@ void MeshData::GetVertexData(VertexElementSemantic semantic, void* data, u32 siz
 	u32 elementOffset = GetElementOffset(semantic, semanticIndex, streamIndex);
 	u32 vertexStride = mVertexDescription->GetVertexStride(streamIndex);
 
-	u8* source = GetData() + indexBufferOffset + elementOffset;
+	const u8* source = GetData() + indexBufferOffset + elementOffset;
 	u8* destination = (u8*)data;
 	for(u32 vertexIndex = 0; vertexIndex < mVertexCount; vertexIndex++)
 	{

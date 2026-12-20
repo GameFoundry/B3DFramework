@@ -147,6 +147,7 @@ GpuBackendTestSuite::GpuBackendTestSuite()
 	B3D_ADD_TEST(GpuBackendTestSuite::TestPipelineParameterLayoutPrograms)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestResourceLocations)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestByteAddressBufferAccess)
+	B3D_ADD_TEST(GpuBackendTestSuite::TestTransferRestingStates)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestCopyBufferRanges)
 	// Shader compilation is performed on the host; console applications load cooked shaders.
 #if !B3D_PLATFORM_PS5
@@ -283,6 +284,111 @@ void GpuBackendTestSuite::TestByteAddressBufferAccess()
 			fnTestInput(GpuBufferCreateInformation::CreateIndex(IT_16BIT, kInputWordCount * 2 - 1, GpuBufferFlag::None, GpuBufferMemory::Mapped), GpuBufferMemory::Device);
 		}
 	}, "GpuBackendTestSuite::TestByteAddressBufferAccess", true);
+}
+
+void GpuBackendTestSuite::TestTransferRestingStates()
+{
+	const GpuAccessState bufferRest = GpuBackendUtility::GetDeviceBufferRestingState(GQT_TRANSFER);
+	B3D_TEST_ASSERT(bufferRest.Stages == GpuStageFlag::Transfer && bufferRest.Access == GpuAccessFlag::Read)
+
+	GpuBackend& backend = GpuBackend::Instance();
+	if(backend.GetDeviceCount() == 0)
+		return;
+
+	const TShared<GpuDevice> device = backend.GetDevice(0);
+	if(device->GetQueueCount(GQT_TRANSFER) == 0)
+		return;
+
+	GetRenderThread().PostCommand([this, &device, bufferRest]()
+	{
+		const TShared<GpuWorkContext> context = GpuWorkContext::Create(*device);
+		const TShared<GpuCommandBufferPool> pool = GpuBarrierTestUtility::CreateCommandBufferPool(*device, GQT_TRANSFER);
+		const TShared<render::Texture> texture = device->CreateTexture(TextureCreateInformation::Create2D(PF_RGBA8, 64, 4));
+		const ImageSubresourcePitch pitch = texture->GetStagingBufferPitchForSubresource(0, 0);
+		const u32 byteCount = pitch.RowPitch * pitch.SliceHeight * sizeof(u32);
+
+		const TShared<render::GpuBuffer> upload = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStagingWrite(2 * byteCount));
+		const TShared<render::GpuBuffer> buffer = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), byteCount / sizeof(u32)));
+		const TShared<render::GpuBuffer> firstReadback = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStagingRead(byteCount));
+		const TShared<render::GpuBuffer> secondReadback = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStagingRead(byteCount));
+		const TShared<render::GpuBuffer> textureReadback = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStagingRead(byteCount));
+
+		const GpuAccessState uploadRest = GpuBackendUtility::GetRestingState(*upload, GQT_TRANSFER);
+		const GpuAccessState readbackRest = GpuBackendUtility::GetRestingState(*firstReadback, GQT_TRANSFER);
+		const GpuAccessState textureRest = GpuBackendUtility::GetRestingState(*texture, GQT_TRANSFER);
+		B3D_TEST_ASSERT(uploadRest.Stages == GpuStageFlag::Transfer && uploadRest.Access == GpuAccessFlag::Read)
+		B3D_TEST_ASSERT(readbackRest.Stages == GpuStageFlag::Host && readbackRest.Access == GpuAccessFlag::Read)
+		B3D_TEST_ASSERT(textureRest.Layout == GpuImageLayout::ShaderReadOnly)
+
+		TArray<u32> words(2 * byteCount / sizeof(u32));
+		for(u32 index = 0; index < words.Size(); ++index)
+			words[index] = 0x12340000 + index;
+
+		{
+			const render::GpuBufferMappedScope mapping = upload->Map(GpuMapOption::Write);
+			B3D_TEST_ASSERT(mapping.IsValid())
+			if(!mapping.IsValid())
+				return;
+
+			memcpy(mapping.GetMappedMemory(), words.Data(), 2 * byteCount);
+		}
+
+		const GpuAccessState transferWrite(GpuStageFlag::Transfer, GpuAccessFlag::Write);
+		const GpuAccessState textureWrite = GpuBarrierTestUtility::GetTransferWriteState();
+		const TShared<GpuCommandBuffer> first = pool->Create(GpuCommandBufferCreateInformation::Create("Transfer write, read and overwrite"));
+		B3D_TEST_ASSERT(first->GetQueueType() == GQT_TRANSFER)
+
+		// Read the first pattern at rest, then overwrite the same range before submitting.
+		first->IssueBarriers(GpuBufferBarrier(buffer, bufferRest, transferWrite));
+		first->CopyBufferToBuffer(upload, buffer, 0, 0, byteCount);
+		first->IssueBarriers(GpuBufferBarrier(buffer, transferWrite, bufferRest));
+		GpuBackendUtility::CopyToStagingBuffer(*first, buffer, 0, byteCount, firstReadback);
+
+		first->IssueBarriers(GpuBufferBarrier(buffer, bufferRest, transferWrite));
+		first->CopyBufferToBuffer(upload, buffer, byteCount, 0, byteCount);
+		first->IssueBarriers(GpuBufferBarrier(buffer, transferWrite, bufferRest));
+
+		first->IssueBarriers(GpuTextureBarrier(texture, GpuBarrierTestUtility::GetDiscardedRestingState(*texture, GQT_TRANSFER), textureWrite));
+		first->CopyBufferToTexture(upload, texture, 0, 0, 0);
+		first->IssueBarriers(GpuTextureBarrier(texture, textureWrite, textureRest));
+		context->SubmitCommandBuffer(first, GpuQueueMask::kNone);
+
+		// The second submission has no explicit queue wait or intervening host synchronization.
+		const TShared<GpuCommandBuffer> second = pool->Create(GpuCommandBufferCreateInformation::Create("Copy from transfer rest"));
+		GpuBackendUtility::CopyToStagingBuffer(*second, buffer, 0, byteCount, secondReadback);
+		GpuBackendUtility::CopyToStagingBuffer(*second, texture, 0, 0, textureReadback);
+		context->SubmitCommandBuffer(second, GpuQueueMask::kNone);
+
+		TInlineArray<TShared<GpuCommandBufferPool>, 2> consumerPools;
+		TInlineArray<TShared<render::GpuBuffer>, 2> queueReadbacks;
+		for(GpuQueueType queueType : { GQT_GRAPHICS, GQT_COMPUTE })
+		{
+			if(device->GetQueueCount(queueType) == 0)
+				continue;
+
+			consumerPools.Add(GpuBarrierTestUtility::CreateCommandBufferPool(*device, queueType));
+			const TShared<GpuCommandBuffer> commands = consumerPools.Back()->Create(GpuCommandBufferCreateInformation::Create("Cross-queue copy from transfer rest"));
+			queueReadbacks.Add(device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStagingRead(byteCount)));
+
+			GpuBackendUtility::CopyToStagingBuffer(*commands, buffer, 0, byteCount, queueReadbacks.Back());
+			context->SubmitCommandBuffer(commands, GpuQueueMask::kNone);
+		}
+
+		device->WaitUntilIdle();
+
+		const auto fnCheckBytes = [this](const TShared<render::GpuBuffer>& readback, const u32* expected, u32 size)
+		{
+			const render::GpuBufferMappedScope mapping = readback->Map(GpuMapOption::Read);
+			B3D_TEST_ASSERT(mapping.IsValid() && memcmp(mapping.GetMappedMemory(), expected, size) == 0)
+		};
+
+		const u32* const secondPattern = words.Data() + byteCount / sizeof(u32);
+		fnCheckBytes(firstReadback, words.Data(), byteCount);
+		fnCheckBytes(secondReadback, secondPattern, byteCount);
+		fnCheckBytes(textureReadback, words.Data(), 64 * sizeof(u32));
+		for(const TShared<render::GpuBuffer>& readback : queueReadbacks)
+			fnCheckBytes(readback, secondPattern, byteCount);
+	}, "GpuBackendTestSuite::TestTransferRestingStates", true);
 }
 
 void GpuBackendTestSuite::TestCopyBufferRanges()

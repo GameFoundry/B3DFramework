@@ -95,7 +95,7 @@ You must externally synchronize access to **GpuCommandBuffer** when passing it b
 
 ## Waiting for a submission
 
-To wait for a submission and its command buffer cleanup, supply a timeline fence in **GpuSubmissionInformation::SignalFences** and call @b3d::GpuQueue::WaitUntilFence with that fence and its value. Later submissions can continue running.
+To wait for a submission and its command buffer cleanup, supply a timeline fence in **GpuSubmissionInformation::SignalFences** and call @b3d::GpuQueue::WaitUntilFence on the submitting queue. The wait covers the first submission that signals at least the requested value and all earlier work on that queue. For example, if two submissions signal 3 and 8, waiting for 2 completes the first submission's callbacks. A subsequent wait for 3 returns without waiting for 8.
 
 # Command buffer state
 Command buffers have several states that can be queried via @b3d::render::GpuCommandBuffer::GetState:

@@ -26,6 +26,17 @@
 
 using namespace b3d;
 
+namespace
+{
+	void SetMeshLayout(MeshCreateInformation& outInformation, const MeshData& data)
+	{
+		outInformation.VertexCount = data.GetVertexCount();
+		outInformation.IndexCount = data.GetIndexCount();
+		outInformation.VertexDescription = data.GetVertexDescription();
+		outInformation.IndexType = data.GetIndexType();
+	}
+}
+
 const MeshCreateInformation MeshCreateInformation::kDefault = MeshCreateInformation();
 
 Mesh::Mesh(const MeshCreateInformation& meshCreateInformation)
@@ -33,66 +44,100 @@ Mesh::Mesh(const MeshCreateInformation& meshCreateInformation)
 {
 }
 
-Mesh::Mesh(const TShared<MeshData>& initialMeshData, const MeshCreateInformation& meshCreateInformation)
-	: MeshBase(initialMeshData->GetVertexCount(), initialMeshData->GetIndexCount(), meshCreateInformation.SubMeshes), mVertexDescription(initialMeshData->GetVertexDescription()), mFlags(meshCreateInformation.Flags), mIndexType(initialMeshData->GetIndexType()), mSkeleton(meshCreateInformation.Skeleton), mMorphShapes(meshCreateInformation.MorphShapes)
-{}
-
 Mesh::Mesh()
 	: MeshBase(0, 0, DOT_TRIANGLE_LIST)
 {}
 
-TAsyncOp<void> Mesh::WriteData(const TShared<MeshData>& data, bool discardEntireBuffer, const TShared<MorphShapeDeltas>& morphShapeDeltas)
+TAsyncOp<void> Mesh::WriteData(const TShared<const MeshData>& data, const TShared<const MorphShapeDeltas>& morphShapeDeltas, MeshBoundsMode boundsMode)
 {
-	if(data)
+	TAsyncOp<void> operation;
+	if(!B3D_ENSURE(data || morphShapeDeltas))
+	{
+		operation.CompleteOperation();
+		return operation;
+	}
+
+	if(data && !B3D_ENSURE_LOG(data->GetVertexCount() == mProperties.VertexCount && data->GetIndexCount() == mProperties.IndexCount &&
+		data->GetIndexType() == mIndexType && *data->GetVertexDescription() == *mVertexDescription, "The geometry must match the mesh layout."))
+	{
+		operation.CompleteOperation();
+		return operation;
+	}
+
+	if(morphShapeDeltas && !B3D_ENSURE_LOG(mMorphShapes && morphShapeDeltas->GetVertexCount() == mProperties.VertexCount &&
+		morphShapeDeltas->GetShapeCount() == mMorphShapes->GetShapeCount(), "The deltas must match the mesh's vertex and morph shape counts."))
+	{
+		operation.CompleteOperation();
+		return operation;
+	}
+
+	if(data && !B3D_ENSURE_LOG(data->Lock(GpuResourceData::Access::Read), "Cannot upload data while it is locked for writing."))
+	{
+		operation.CompleteOperation();
+		return operation;
+	}
+
+	if(morphShapeDeltas && !B3D_ENSURE_LOG(morphShapeDeltas->Lock(GpuResourceData::Access::Read), "Cannot upload morph deltas while they are locked for writing."))
+	{
+		if(data)
+			data->Unlock();
+
+		operation.CompleteOperation();
+		return operation;
+	}
+
+	if(data && boundsMode == MeshBoundsMode::Recalculate)
 		UpdateBounds(*data);
 
 	if(mFlags.IsSet(MeshFlag::KeepCPUCopy))
 	{
-		if(!mCPUMeshData)
+		if(data)
 			mCPUMeshData = data;
-		else if(data && data != mCPUMeshData)
-			UpdateCpuBuffer(*data);
 
-		if(morphShapeDeltas && mMorphShapes && morphShapeDeltas->GetVertexCount() == mProperties.VertexCount &&
-			morphShapeDeltas->GetShapeCount() == mMorphShapes->GetShapeCount())
+		if(morphShapeDeltas)
 			mCPUMorphShapeDeltas = morphShapeDeltas;
 	}
 
-	// Several meshes can read the same source concurrently. Only readback needs exclusive access to its destination.
-	TAsyncOp<void> asyncOp;
-	GetRenderThread().PostCommand([renderProxy = B3DGetRenderProxy(this), data, morphShapeDeltas, bounds = mProperties.Bounds,
-		discardEntireBuffer, asyncOp]() mutable
+	GetRenderThread().PostCommand([renderProxy = B3DGetRenderProxy(this), data, morphShapeDeltas, bounds = mProperties.Bounds, boundsMode, operation]() mutable
 	{
 		if(data)
 		{
-			renderProxy->WriteData(*data, discardEntireBuffer, false);
-			renderProxy->mProperties.Bounds = bounds;
+			renderProxy->WriteData(*data, MeshBoundsMode::Preserve);
+			if(boundsMode == MeshBoundsMode::Recalculate)
+				renderProxy->mProperties.Bounds = bounds;
+
+			data->Unlock();
 		}
 
-		if(morphShapeDeltas && renderProxy->GetMorphShapes())
+		if(morphShapeDeltas)
+		{
 			renderProxy->CreateMorphShapeBuffers(*morphShapeDeltas);
+			morphShapeDeltas->Unlock();
+		}
 
-		asyncOp.CompleteOperation();
+		operation.CompleteOperation();
 	}, "Mesh::WriteData", false, GetName());
 
-	return asyncOp;
+	return operation;
 }
 
 TAsyncOp<void> Mesh::ReadData(const TShared<MeshData>& data)
 {
-	data->LockInternal();
-
-	auto fnReadMeshData = [&](const TShared<render::Mesh>& mesh, const TShared<MeshData>& meshData, TAsyncOp<void>& asyncOp)
+	TAsyncOp<void> operation;
+	if(!B3D_ENSURE_LOG(data && data->Lock(GpuResourceData::Access::Write), "Readback requires an unused destination buffer."))
 	{
-		mesh->ReadData(*meshData);
-		meshData->UnlockInternal();
-		asyncOp.CompleteOperation();
-	};
+		operation.CompleteOperation();
+		return operation;
+	}
 
-	TAsyncOp<void> asyncOp;
-	GetRenderThread().PostCommand([fnReadMeshData = std::move(fnReadMeshData), renderProxy = B3DGetRenderProxy(this), data, asyncOp]() mutable { fnReadMeshData(renderProxy, data, asyncOp); }, "Mesh::ReadData", false, GetName());
+	GetRenderThread().PostCommand([renderProxy = B3DGetRenderProxy(this), data, operation]() mutable
+	{
+		renderProxy->ReadData(*data);
+		data->Unlock();
+		operation.CompleteOperation();
+	}, "Mesh::ReadData", false, GetName());
 
-	return asyncOp;
+	return operation;
 }
 
 TShared<MeshData> Mesh::AllocBuffer() const
@@ -126,27 +171,6 @@ TShared<render::RenderProxy> Mesh::CreateRenderProxy() const
 	renderProxyShared->SetShared(renderProxyShared);
 
 	return renderProxyShared;
-}
-
-void Mesh::UpdateCpuBuffer(const MeshData& data)
-{
-	if(data.GetIndexCount() != mProperties.IndexCount ||
-	   data.GetVertexCount() != mProperties.VertexCount ||
-	   data.GetIndexType() != mIndexType ||
-	   data.GetVertexDescription()->GetVertexStride() != mVertexDescription->GetVertexStride())
-	{
-		B3D_LOG(Error, LogMesh, "Provided buffer is not of valid dimensions or format in order to update this mesh.");
-		return;
-	}
-
-	// A pending upload or a caller holding the previous CPU copy may still be reading it.
-	if(!mCPUMeshData || mCPUMeshData.use_count() > 1)
-		mCPUMeshData = AllocBuffer();
-
-	if(!B3D_ENSURE_LOG(mCPUMeshData->GetSize() == data.GetSize(), "Buffer sizes don't match."))
-		return;
-
-	memcpy(mCPUMeshData->GetData(), data.GetData(), data.GetSize());
 }
 
 HMesh Mesh::Dummy()
@@ -185,10 +209,7 @@ Vector<TShared<StreamingData>> Mesh::CreateStreamingData(const Vector<StreamingD
 	bytes->Write(meshData->GetData(), meshData->GetSize());
 
 	if(morphShapeDeltas != nullptr)
-	{
-		bytes->Write(morphShapeDeltas->GetVertexRanges().Data(), byteCounts.MorphVertexRangeByteCount);
-		bytes->Write(morphShapeDeltas->GetDeltas().Data(), byteCounts.MorphDeltaByteCount);
-	}
+		bytes->Write(morphShapeDeltas->GetData(), morphShapeDeltas->GetSize());
 
 	bytes->Seek(0);
 
@@ -295,7 +316,7 @@ TAsyncOp<Result> Mesh::LoadStreamingData(TArrayView<const StreamingDataSource> s
 				continue;
 			}
 
-			// Points into the bytes that were read. Its deleter keeps them alive until the render thread has written them.
+			// The geometry and morph data share the source bytes for as long as the upload or the CPU cache needs them.
 			const TShared<MeshData> meshData = B3DMakeSharedFromExisting(
 				new(B3DAllocate<MeshData>()) MeshData(mProperties.VertexCount, mProperties.IndexCount, mVertexDescription, mIndexType, bytes->Data()),
 				[bytes](MeshData* data) { B3DDelete(data); });
@@ -305,36 +326,33 @@ TAsyncOp<Result> Mesh::LoadStreamingData(TArrayView<const StreamingDataSource> s
 			TShared<MorphShapeDeltas> morphShapeDeltas;
 			if(byteCounts.MorphVertexRangeByteCount > 0)
 			{
-				morphShapeDeltas = MorphShapeDeltas::Create(mProperties.VertexCount, byteCounts.MorphDeltaByteCount / MorphShapeDeltas::kDeltaSize, mMorphShapes->GetShapeCount());
+				const u32 deltaCount = byteCounts.MorphDeltaByteCount / MorphShapeDeltas::kDeltaSize;
+				const u32 shapeCount = mMorphShapes->GetShapeCount();
+				u8* const morphBytes = bytes->Data() + meshData->GetSize();
 
-				const u8* const vertexRangeBytes = bytes->Data() + meshData->GetSize();
-				memcpy(morphShapeDeltas->GetVertexRanges().Data(), vertexRangeBytes, byteCounts.MorphVertexRangeByteCount);
-				memcpy(morphShapeDeltas->GetDeltas().Data(), vertexRangeBytes + byteCounts.MorphVertexRangeByteCount, byteCounts.MorphDeltaByteCount);
-			}
-
-			if(mFlags.IsSet(MeshFlag::KeepCPUCopy))
-			{
-				// Only the async path finishes reading the source before the caller can edit the CPU copy.
-				if(useAsyncUploader)
-					mCPUMeshData = meshData;
+				// An odd number of 16-bit indices can leave the vertex ranges unaligned.
+				if(reinterpret_cast<size_t>(morphBytes) % alignof(u32) == 0)
+				{
+					morphShapeDeltas = B3DMakeSharedFromExisting(
+						new(B3DAllocate<MorphShapeDeltas>()) MorphShapeDeltas(mProperties.VertexCount, deltaCount, shapeCount, morphBytes),
+						[bytes](MorphShapeDeltas* deltas) { B3DDelete(deltas); });
+				}
 				else
-					UpdateCpuBuffer(*meshData);
-
-				mCPUMorphShapeDeltas = morphShapeDeltas;
+				{
+					morphShapeDeltas = B3DMakeSharedFromExisting(new(B3DAllocate<MorphShapeDeltas>()) MorphShapeDeltas(mProperties.VertexCount, deltaCount, shapeCount));
+					morphShapeDeltas->AllocateInternalBuffer();
+					memcpy(morphShapeDeltas->GetData(), morphBytes, morphShapeDeltas->GetSize());
+				}
 			}
 
 			if(useAsyncUploader)
-				uploadBytes = bytes;
-			else
 			{
-				GetRenderThread().PostCommand([renderProxy = B3DGetRenderProxy(this), meshData, morphShapeDeltas, isDynamic = mFlags.IsSet(MeshFlag::Dynamic)]
-				{
-					renderProxy->WriteData(*meshData, isDynamic, false);
-
-					if(morphShapeDeltas)
-						renderProxy->CreateMorphShapeBuffers(*morphShapeDeltas);
-				}, "Mesh::LoadStreamingData", false, GetName());
+				mCPUMeshData = meshData;
+				mCPUMorphShapeDeltas = morphShapeDeltas;
+				uploadBytes = bytes;
 			}
+			else
+				WriteData(meshData, morphShapeDeltas, MeshBoundsMode::Preserve);
 		}
 
 		if(!areAllSourcesRead)
@@ -449,60 +467,43 @@ HMesh Mesh::Create(u32 vertexCount, u32 indexCount, const TShared<VertexDescript
 	meshCreateInformation.SubMeshes.push_back(SubMesh(0, indexCount, primitiveType));
 	meshCreateInformation.IndexType = indexType;
 
-	TShared<Mesh> meshPtr = CreateShared(meshCreateInformation);
-	return B3DStaticResourceCast<Mesh>(GetResources().CreateResourceHandle(meshPtr));
+	return Create(meshCreateInformation);
 }
 
-HMesh Mesh::Create(const MeshCreateInformation& meshCreateInformation)
+HMesh Mesh::Create(const MeshCreateInformation& meshCreateInformation, const TShared<const MeshData>& initialData, const TShared<const MorphShapeDeltas>& initialMorphShapeDeltas)
 {
-	TShared<Mesh> meshPtr = CreateShared(meshCreateInformation);
-	return B3DStaticResourceCast<Mesh>(GetResources().CreateResourceHandle(meshPtr));
+	const TShared<Mesh> mesh = CreateShared(meshCreateInformation, initialData, initialMorphShapeDeltas);
+	return B3DStaticResourceCast<Mesh>(GetResources().CreateResourceHandle(mesh));
 }
 
-HMesh Mesh::Create(const TShared<MeshData>& initialMeshData, const MeshCreateInformation& meshCreateInformation)
-{
-	TShared<Mesh> meshPtr = CreateShared(initialMeshData, meshCreateInformation);
-	return B3DStaticResourceCast<Mesh>(GetResources().CreateResourceHandle(meshPtr));
-}
-
-HMesh Mesh::Create(const TShared<MeshData>& initialMeshData, MeshFlags flags, DrawOperationType primitiveType)
+HMesh Mesh::Create(const TShared<const MeshData>& initialMeshData, MeshFlags flags, DrawOperationType primitiveType)
 {
 	TShared<Mesh> meshPtr = CreateShared(initialMeshData, flags, primitiveType);
 	return B3DStaticResourceCast<Mesh>(GetResources().CreateResourceHandle(meshPtr));
 }
 
-TShared<Mesh> Mesh::CreateShared(const MeshCreateInformation& meshCreateInformation)
+TShared<Mesh> Mesh::CreateShared(MeshCreateInformation meshCreateInformation, const TShared<const MeshData>& initialData, const TShared<const MorphShapeDeltas>& initialMorphShapeDeltas)
 {
-	TShared<Mesh> mesh = B3DMakeSharedFromExisting<Mesh>(new(B3DAllocate<Mesh>()) Mesh(meshCreateInformation));
+	if(initialData)
+		SetMeshLayout(meshCreateInformation, *initialData);
+
+	const TShared<Mesh> mesh = B3DMakeSharedFromExisting<Mesh>(new(B3DAllocate<Mesh>()) Mesh(meshCreateInformation));
 	mesh->SetShared(mesh);
 	mesh->Initialize();
 
-	if(meshCreateInformation.MorphShapeDeltas)
-		mesh->WriteData(nullptr, meshCreateInformation.Flags.IsSet(MeshFlag::Dynamic), meshCreateInformation.MorphShapeDeltas);
-
-	if(mesh->mFlags.IsSet(MeshFlag::KeepCPUCopy))
-		mesh->mCPUMeshData = mesh->AllocBuffer();
+	if(initialData || initialMorphShapeDeltas)
+		mesh->WriteData(initialData, initialMorphShapeDeltas);
 
 	return mesh;
 }
 
-TShared<Mesh> Mesh::CreateShared(const TShared<MeshData>& initialMeshData, const MeshCreateInformation& meshCreateInformation)
-{
-	TShared<Mesh> mesh = B3DMakeSharedFromExisting<Mesh>(new(B3DAllocate<Mesh>()) Mesh(initialMeshData, meshCreateInformation));
-	mesh->SetShared(mesh);
-	mesh->Initialize();
-	mesh->WriteData(initialMeshData, meshCreateInformation.Flags.IsSet(MeshFlag::Dynamic), meshCreateInformation.MorphShapeDeltas);
-
-	return mesh;
-}
-
-TShared<Mesh> Mesh::CreateShared(const TShared<MeshData>& initialMeshData, MeshFlags flags, DrawOperationType primitiveType)
+TShared<Mesh> Mesh::CreateShared(const TShared<const MeshData>& initialMeshData, MeshFlags flags, DrawOperationType primitiveType)
 {
 	MeshCreateInformation meshCreateInformation;
 	meshCreateInformation.Flags = flags;
 	meshCreateInformation.SubMeshes.push_back(SubMesh(0, initialMeshData->GetIndexCount(), primitiveType));
 
-	return CreateShared(initialMeshData, meshCreateInformation);
+	return CreateShared(std::move(meshCreateInformation), initialMeshData);
 }
 
 TShared<Mesh> Mesh::CreateEmptyShared()
@@ -660,26 +661,11 @@ const TShared<MorphShapeBuffers>& Mesh::GetMorphShapeBuffers() const
 	return mMorphShapeBuffers;
 }
 
-void Mesh::WriteData(const MeshData& meshData, bool discardEntireBuffer, bool performUpdateBounds, const TShared<GpuCommandBuffer>& commandBuffer)
+void Mesh::WriteData(const MeshData& meshData, MeshBoundsMode boundsMode, const TShared<GpuCommandBuffer>& commandBuffer)
 {
 	ASSERT_IF_NOT_RENDER_THREAD;
 
-	if(discardEntireBuffer)
-	{
-		if(mFlags.IsSet(MeshFlag::Static))
-		{
-			B3D_LOG(Warning, LogMesh, "Buffer discard is enabled but buffer was not created as dynamic. Disabling discard.");
-			discardEntireBuffer = false;
-		}
-	}
-	else
-	{
-		if(mFlags.IsSet(MeshFlag::Dynamic))
-		{
-			B3D_LOG(Warning, LogMesh, "Buffer discard is not enabled but buffer was created as dynamic. Enabling discard.");
-			discardEntireBuffer = true;
-		}
-	}
+	const GpuBufferWriteFlags writeFlags = mFlags.IsSet(MeshFlag::Dynamic) && !mFlags.IsSet(MeshFlag::UnorderedAccess) ? GpuBufferWriteFlag::Discard : GpuBufferWriteFlag::Normal;
 
 	// Indices
 	const GpuBufferInformation& indexBufferInformation = mIndexBuffer->GetInformation();
@@ -703,7 +689,7 @@ void Mesh::WriteData(const MeshData& meshData, bool discardEntireBuffer, bool pe
 		B3D_LOG(Error, LogMesh, "Index buffer values are being written out of valid range.");
 	}
 
-	GpuBufferUtility::Write(mIndexBuffer, 0, indicesSize, sourceIndexData, discardEntireBuffer ? GpuBufferWriteFlag::Discard : GpuBufferWriteFlag::Normal, commandBuffer);
+	GpuBufferUtility::Write(mIndexBuffer, 0, indicesSize, sourceIndexData, writeFlags, commandBuffer);
 
 	// Vertices
 	for(u32 streamIndex = 0; streamIndex <= mVertexDescription->GetLargestStreamIndex(); streamIndex++)
@@ -737,14 +723,14 @@ void Mesh::WriteData(const MeshData& meshData, bool discardEntireBuffer, bool pe
 			B3D_LOG(Error, LogMesh, "Vertex buffer values for stream \"{0}\" are being written out of valid range.", streamIndex);
 		}
 
-		GpuBufferUtility::Write(vertexBuffer, 0, bufferSize, sourceVertexBufferData, discardEntireBuffer ? GpuBufferWriteFlag::Discard : GpuBufferWriteFlag::Normal, commandBuffer);
+		GpuBufferUtility::Write(vertexBuffer, 0, bufferSize, sourceVertexBufferData, writeFlags, commandBuffer);
 	}
 
 	// The bottom level structure holds the old triangles until it is built again
 	if(mRayTracingGeometry != nullptr)
 		mRayTracingGeometry->MarkOutOfDate();
 
-	if(performUpdateBounds)
+	if(boundsMode == MeshBoundsMode::Recalculate)
 		UpdateBounds(meshData);
 }
 
@@ -866,41 +852,33 @@ TShared<Mesh> Mesh::Create(u32 vertexCount, u32 indexCount, const TShared<Vertex
 	meshCreateInformation.Flags = flags;
 	meshCreateInformation.IndexType = indexType;
 
-	return Create(meshCreateInformation);
+	return Create(std::move(meshCreateInformation));
 }
 
-TShared<Mesh> Mesh::Create(const MeshCreateInformation& meshCreateInformation)
+TShared<Mesh> Mesh::Create(MeshCreateInformation meshCreateInformation, const TShared<const MeshData>& initialData, const TShared<const MorphShapeDeltas>& initialMorphShapeDeltas)
 {
-	TShared<Mesh> mesh = B3DMakeSharedFromExisting<Mesh>(new(B3DAllocate<Mesh>()) Mesh(meshCreateInformation));
+	if(initialData)
+		SetMeshLayout(meshCreateInformation, *initialData);
+
+	const TShared<Mesh> mesh = B3DMakeSharedFromExisting<Mesh>(new(B3DAllocate<Mesh>()) Mesh(meshCreateInformation));
 	mesh->SetShared(mesh);
 	mesh->Initialize();
 
-	if(meshCreateInformation.MorphShapes && meshCreateInformation.MorphShapeDeltas)
-		mesh->CreateMorphShapeBuffers(*meshCreateInformation.MorphShapeDeltas);
+	if(initialData)
+		mesh->WriteData(*initialData);
+
+	if(initialMorphShapeDeltas && meshCreateInformation.MorphShapes)
+		mesh->CreateMorphShapeBuffers(*initialMorphShapeDeltas);
 
 	return mesh;
 }
 
-TShared<Mesh> Mesh::Create(const TShared<MeshData>& initialMeshData, const MeshCreateInformation& meshCreateInformation)
-{
-	MeshCreateInformation meshCreateInformationCopy = meshCreateInformation;
-	meshCreateInformationCopy.VertexCount = initialMeshData->GetVertexCount();
-	meshCreateInformationCopy.IndexCount = initialMeshData->GetIndexCount();
-	meshCreateInformationCopy.VertexDescription = initialMeshData->GetVertexDescription();
-	meshCreateInformationCopy.IndexType = initialMeshData->GetIndexType();
-
-	TShared<Mesh> mesh = Create(meshCreateInformationCopy);
-	mesh->WriteData(*initialMeshData, meshCreateInformation.Flags.IsSet(MeshFlag::Dynamic));
-
-	return mesh;
-}
-
-TShared<Mesh> Mesh::Create(const TShared<MeshData>& initialMeshData, MeshFlags flags, DrawOperationType drawOp)
+TShared<Mesh> Mesh::Create(const TShared<const MeshData>& initialMeshData, MeshFlags flags, DrawOperationType drawOp)
 {
 	MeshCreateInformation meshCreateInformation;
 	meshCreateInformation.SubMeshes.push_back(SubMesh(0, initialMeshData->GetIndexCount(), drawOp));
 	meshCreateInformation.Flags = flags;
 
-	return Create(initialMeshData, meshCreateInformation);
+	return Create(std::move(meshCreateInformation), initialMeshData);
 }
 }}

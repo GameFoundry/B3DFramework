@@ -2,6 +2,7 @@
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "B3DParticleEmitter.h"
 #include "Mesh/B3DMeshData.h"
+#include "Threading/B3DAsyncOp.h"
 #include "Mesh/B3DMeshUtility.h"
 #include "GpuBackend/B3DVertexDescription.h"
 #include "Math/B3DRandom.h"
@@ -746,12 +747,11 @@ bool MeshEmissionHelper::Initialize(const HMesh& mesh, bool perVertex, bool skin
 
 		if(!mMeshData)
 		{
-			B3D_LOG(Verbose, LogParticles, "Particle emitter mesh not created with CPU caching, performing an expensive GPU read.");
+			B3D_LOG(Verbose, LogParticles, "Particle emitter mesh has no cached data, reading it from the GPU.");
 
-			mMeshData = mesh->AllocBuffer();
-			mesh->ReadData(mMeshData);
-
-			GetRenderThread().PostCommand([] {}, "MeshEmissionHelper", true);
+			const TShared<MeshData> data = mesh->AllocBuffer();
+			mesh->ReadData(data).BlockUntilComplete(false);
+			mMeshData = data;
 		}
 	}
 

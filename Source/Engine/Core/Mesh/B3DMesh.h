@@ -17,6 +17,13 @@ namespace b3d
 	 *  @{
 	 */
 
+	/** How a geometry write affects the mesh's bounding box and sphere. */
+	enum class MeshBoundsMode
+	{
+		Recalculate, /**< Compute bounds from the supplied vertices. */
+		Preserve /**< Keep the existing bounds, for example when streaming geometry with known bounds. */
+	};
+
 	/** Information used for creation of a new Mesh object. */
 	struct B3D_EXPORT MeshCreateInformation
 	{
@@ -56,12 +63,6 @@ namespace b3d
 		/** Optional set of morph shapes that can be used for per-vertex animation of the mesh. */
 		TShared<MorphShapes> MorphShapes;
 
-		/**
-		 * Vertex deltas of the morph shapes in MorphShapes. Written to the GPU when the mesh is initialized, after which the mesh keeps no
-		 * copy, unless it has MeshFlag::KeepCPUCopy.
-		 */
-		TShared<MorphShapeDeltas> MorphShapeDeltas;
-
 		static const MeshCreateInformation kDefault;
 	};
 
@@ -75,28 +76,22 @@ namespace b3d
 		virtual ~Mesh() = default;
 
 		/**
-		 * Writes vertex and index data, morph shape deltas, or both. Leave either input null to keep its current contents.
-		 * Multiple meshes can read the same inputs. Do not modify them until the operation completes.
+		 * Replaces the vertex and index data, the morph shape deltas, or both. Pass null for an input to leave it unchanged.
+		 * Do not modify provided data until all writes have completed.
+		 *
+		 * With MeshFlag::KeepCPUCopy the mesh takes shared ownership of each supplied object as its read-only CPU copy.
+		 * Make a deep copy before the call if you need to edit the data independently.
 		 *
 		 * @param	data				Vertex and index data matching the mesh layout.
-		 * @param	discardEntireBuffer	Set to true when replacing the entire contents of a dynamic mesh.
-		 * @param	morphShapeDeltas	Vertex deltas matching the mesh's vertices and morph shapes. With MeshFlag::KeepCPUCopy
-		 *								the mesh retains these deltas, so treat them as read-only.
-		 * @return	An operation that completes once the render thread has processed the write.
-		 *
-		 * @note This is an @ref asyncMethod "asynchronous method".
+		 * @param	morphShapeDeltas	Deltas matching the mesh's vertex and morph shape counts.
+		 * @param	boundsMode			Whether to recalculate bounds from the supplied vertices. Ignored for a deltas-only write.
+		 * @return	An operation that completes once the render thread has finished reading the inputs.
 		 */
-		TAsyncOp<void> WriteData(const TShared<MeshData>& data, bool discardEntireBuffer, const TShared<MorphShapeDeltas>& morphShapeDeltas = nullptr);
+		TAsyncOp<void> WriteData(const TShared<const MeshData>& data, const TShared<const MorphShapeDeltas>& morphShapeDeltas = nullptr, MeshBoundsMode boundsMode = MeshBoundsMode::Recalculate);
 
 		/**
-		 * Reads internal mesh data to the provided previously allocated buffer. Provided data buffer will be locked until
-		 * the operation completes.
-		 *
-		 * @param	data			Pre-allocated buffer of proper vertex/index format and size where data will be read
-		 *								to. You can use allocBuffer() to allocate a buffer of a correct format and size.
-		 * @return						Async operation object you can use to track operation completion.
-		 *
-		 * @note	This is an @ref asyncMethod "asynchronous method".
+		 * Reads GPU data into @p data. The destination must match the resource and be available for exclusive use.
+		 * Wait for the returned operation before accessing the destination.
 		 */
 		TAsyncOp<void> ReadData(const TShared<MeshData>& data);
 
@@ -109,18 +104,18 @@ namespace b3d
 		TShared<MeshData> AllocBuffer() const;
 
 		/**
-		 * Returns the read-only CPU copy of the vertex and index data, or null without MeshFlag::KeepCPUCopy.
+		 * Returns the read-only CPU copy of the vertex and index data, or null before the first write or without MeshFlag::KeepCPUCopy.
 		 * A write may replace this copy. Call GetCachedData() again to get the latest data.
 		 *
 		 * @note Use ReadData() to see changes made directly on the render thread or GPU.
 		 */
-		TShared<MeshData> GetCachedData() const { return mCPUMeshData; }
+		TShared<const MeshData> GetCachedData() const { return mCPUMeshData; }
 
 		/**
 		 * Returns the vertex deltas of the mesh's morph shapes, cached in system memory. Null unless MeshFlag::KeepCPUCopy
 		 * is set and deltas have been supplied. Caller should not modify the returned data.
 		 */
-		TShared<MorphShapeDeltas> GetCachedMorphShapeDeltas() const { return mCPUMorphShapeDeltas; }
+		TShared<const MorphShapeDeltas> GetCachedMorphShapeDeltas() const { return mCPUMorphShapeDeltas; }
 
 		/** Gets the skeleton required for animation of this mesh, if any is available. */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(Skeleton))
@@ -137,18 +132,14 @@ namespace b3d
 		friend class MeshManager;
 
 		Mesh(const MeshCreateInformation& meshCreateInformation);
-		Mesh(const TShared<MeshData>& initialMeshData, const MeshCreateInformation& meshCreateInformation);
 
 		/**	Updates bounds by calculating them from the vertices in the provided mesh data object. */
 		void UpdateBounds(const MeshData& meshData);
 
 		TShared<render::RenderProxy> CreateRenderProxy() const override;
 
-		/**	Updates the cached CPU buffers with new data. */
-		void UpdateCpuBuffer(const MeshData& data);
-
-		TShared<MeshData> mCPUMeshData;
-		TShared<MorphShapeDeltas> mCPUMorphShapeDeltas;
+		TShared<const MeshData> mCPUMeshData;
+		TShared<const MorphShapeDeltas> mCPUMorphShapeDeltas;
 
 		TShared<VertexDescription> mVertexDescription;
 		MeshFlags mFlags = MeshFlag::Static | MeshFlag::SupportsRayTracing;
@@ -190,60 +181,29 @@ namespace b3d
 		static HMesh Create(u32 vertexCount, u32 indexCount, const TShared<VertexDescription>& vertexDescription, MeshFlags flags = MeshFlag::Static | MeshFlag::SupportsRayTracing, DrawOperationType primitiveType = DOT_TRIANGLE_LIST, IndexType indexType = IT_32BIT);
 
 		/**
-		 * Creates a new empty mesh.
+		 * Creates a mesh with optional geometry and morph shape deltas. When supplied, @p initialData determines the vertex
+		 * layout, index type and both counts. All other properties come from @p meshCreateInformation.
 		 *
-		 * @param	meshCreateInformation	Descriptor containing the properties of the mesh to create.
+		 * Treat the inputs as read-only during upload. With MeshFlag::KeepCPUCopy the mesh retains them as its CPU copies.
+		 * Make a deep copy first if you need to edit the data independently. See WriteData().
 		 */
-		static HMesh Create(const MeshCreateInformation& meshCreateInformation);
+		static HMesh Create(const MeshCreateInformation& meshCreateInformation, const TShared<const MeshData>& initialData = nullptr, const TShared<const MorphShapeDeltas>& initialMorphShapeDeltas = nullptr);
 
 		/**
-		 * Creates a new mesh from an existing mesh data. Created mesh will match the vertex and index buffers described
-		 * by the mesh data exactly. Mesh will have no sub-meshes.
-		 *
-		 * @param	initialData						Vertex and index data for the mesh. With MeshFlag::KeepCPUCopy the mesh retains
-		 *											this data as its read-only CPU copy.
-		 * @param	meshCreateInformation			Descriptor containing the properties of the mesh to create. Vertex and index count,
-		 *												vertex descriptor and index type properties are ignored and are read from provided
-		 *												mesh data instead.
+		 * Creates a mesh with a single sub-mesh covering all indices. With MeshFlag::KeepCPUCopy the mesh retains
+		 * @p initialData as its read-only CPU copy. See WriteData().
 		 */
-		static HMesh Create(const TShared<MeshData>& initialData, const MeshCreateInformation& meshCreateInformation);
-
-		/**
-		 * Creates a new mesh from an existing mesh data. Created mesh will match the vertex and index buffers described
-		 * by the mesh data exactly. Mesh will have no sub-meshes.
-		 *
-		 * @param	initialData		Vertex and index data for the mesh. With MeshFlag::KeepCPUCopy the mesh retains
-		 *							this data as its read-only CPU copy.
-		 * @param	flags			Flags to control various mesh options.
-		 * @param	primitiveType	Determines how should the provided indices be interpreted by the pipeline. Default
-		 *								option is a triangle strip, where three indices represent a single triangle.
-		 */
-		static HMesh Create(const TShared<MeshData>& initialData, MeshFlags flags = MeshFlag::Static | MeshFlag::SupportsRayTracing, DrawOperationType primitiveType = DOT_TRIANGLE_LIST);
+		static HMesh Create(const TShared<const MeshData>& initialData, MeshFlags flags = MeshFlag::Static | MeshFlag::SupportsRayTracing, DrawOperationType primitiveType = DOT_TRIANGLE_LIST);
 
 		/** @name Internal
 		 *  @{
 		 */
 
-		/**
-		 * @copydoc	Create(const MeshCreateInformation&)
-		 *
-		 * @note	Internal method. Use create() for normal use.
-		 */
-		static TShared<Mesh> CreateShared(const MeshCreateInformation& meshCreateInformation);
+		/** @copydoc Create(const MeshCreateInformation&, const TShared<const MeshData>&, const TShared<const MorphShapeDeltas>&) */
+		static TShared<Mesh> CreateShared(MeshCreateInformation meshCreateInformation, const TShared<const MeshData>& initialData = nullptr, const TShared<const MorphShapeDeltas>& initialMorphShapeDeltas = nullptr);
 
-		/**
-		 * @copydoc	Create(const TShared<MeshData>&, const MeshCreateInformation&)
-		 *
-		 * @note	Internal method. Use create() for normal use.
-		 */
-		static TShared<Mesh> CreateShared(const TShared<MeshData>& initialData, const MeshCreateInformation& meshCreateInformation);
-
-		/**
-		 * @copydoc	Create(const TShared<MeshData>&, int, DrawOperationType)
-		 *
-		 * @note	Internal method. Use create() for normal use.
-		 */
-		static TShared<Mesh> CreateShared(const TShared<MeshData>& initialData, MeshFlags flags = MeshFlag::Static | MeshFlag::SupportsRayTracing, DrawOperationType primitiveType = DOT_TRIANGLE_LIST);
+		/** @copydoc Create(const TShared<const MeshData>&, MeshFlags, DrawOperationType) */
+		static TShared<Mesh> CreateShared(const TShared<const MeshData>& initialData, MeshFlags flags = MeshFlag::Static | MeshFlag::SupportsRayTracing, DrawOperationType primitiveType = DOT_TRIANGLE_LIST);
 
 		/**
 		 * Creates a new empty and uninitialized mesh. You will need to manually initialize the mesh before using it.
@@ -371,17 +331,10 @@ namespace b3d
 			const TShared<RayTracingGeometry>& GetOrCreateRayTracingGeometry();
 
 			/**
-			 * Updates the current mesh with the provided data.
-			 *
-			 * @param	data					Data to update the mesh with.
-			 * @param	discardEntireBuffer		When true the existing contents of the resource you are updating will be
-			 *									discarded. This can make the operation faster. Resources with certain buffer
-			 *									types might require this flag to be in a specific state otherwise the operation
-			 *									will fail.
-			 * @param	updateBounds			If true the internal bounds of the mesh will be recalculated based on the provided data.
-			 * @param	commandBuffer			Command buffer on which to issue a copy operation, in case the internal buffers aren't directly writeable.
+			 * Writes vertex and index data. Dynamic meshes discard their previous contents. Use MeshBoundsMode::Preserve
+			 * if the bounds are already known. Pass @p commandBuffer to record copies into it instead of the transfer queue.
 			 */
-			virtual void WriteData(const MeshData& data, bool discardEntireBuffer, bool updateBounds = true, const TShared<GpuCommandBuffer>& commandBuffer = nullptr);
+			virtual void WriteData(const MeshData& data, MeshBoundsMode boundsMode = MeshBoundsMode::Recalculate, const TShared<GpuCommandBuffer>& commandBuffer = nullptr);
 
 			/**
 			 * Reads the current mesh data into the provided @p data parameter. Data buffer needs to be pre-allocated.
@@ -411,34 +364,13 @@ namespace b3d
 			static TShared<Mesh> Create(u32 vertexCount, u32 indexCount, const TShared<VertexDescription>& vertexDescription, MeshFlags flags = MeshFlag::Static | MeshFlag::SupportsRayTracing, DrawOperationType primitiveType = DOT_TRIANGLE_LIST, IndexType indexType = IT_32BIT);
 
 			/**
-			 * Creates a new empty mesh.
-			 *
-			 * @param	meshCreateInformation	Descriptor containing the properties of the mesh to create.
-			 * @param	deviceMask				Mask that determines on which GPU devices should the object be created on.
+			 * Creates a mesh and writes any supplied geometry and morph shape deltas. The geometry determines the vertex
+			 * layout, index type and both counts when present.
 			 */
-			static TShared<Mesh> Create(const MeshCreateInformation& meshCreateInformation);
+			static TShared<Mesh> Create(MeshCreateInformation meshCreateInformation, const TShared<const MeshData>& initialData = nullptr, const TShared<const MorphShapeDeltas>& initialMorphShapeDeltas = nullptr);
 
-			/**
-			 * Creates a new mesh from an existing mesh data. Created mesh will match the vertex and index buffers described
-			 * by the mesh data exactly.
-			 *
-			 * @param	initialData				Vertex and index data to initialize the mesh with.
-			 * @param	meshCreateInformation	Descriptor containing the properties of the mesh to create. Vertex and index count,
-			 *										vertex descriptor and index type properties are ignored and are read from provided
-			 *										mesh data instead.
-			 */
-			static TShared<Mesh> Create(const TShared<MeshData>& initialData, const MeshCreateInformation& meshCreateInformation);
-
-			/**
-			 * Creates a new mesh from an existing mesh data. Created mesh will match the vertex and index buffers described
-			 * by the mesh data exactly. Mesh will have no sub-meshes.
-			 *
-			 * @param	initialData		Vertex and index data to initialize the mesh with.
-			 * @param	flags			Flags to control various mesh options.
-			 * @param	drawOp			Determines how should the provided indices be interpreted by the pipeline. Default
-			 *								option is a triangle strip, where three indices represent a single triangle.
-			 */
-			static TShared<Mesh> Create(const TShared<MeshData>& initialData, MeshFlags flags = MeshFlag::Static | MeshFlag::SupportsRayTracing, DrawOperationType drawOp = DOT_TRIANGLE_LIST);
+			/** Creates a mesh with one sub-mesh covering all indices in @p initialData. */
+			static TShared<Mesh> Create(const TShared<const MeshData>& initialData, MeshFlags flags = MeshFlag::Static | MeshFlag::SupportsRayTracing, DrawOperationType drawOp = DOT_TRIANGLE_LIST);
 
 		protected:
 			friend class b3d::Mesh;

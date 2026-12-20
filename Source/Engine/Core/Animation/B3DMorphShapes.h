@@ -3,7 +3,7 @@
 #pragma once
 
 #include "B3DPrerequisites.h"
-#include "Reflection/B3DIReflectable.h"
+#include "Resources/B3DGpuResourceData.h"
 #include "Script/B3DIScriptExportable.h"
 #include "Math/B3DVector3.h"
 
@@ -172,20 +172,20 @@ namespace b3d
 
 	/**
 	 * The vertex deltas of all morph shapes of a mesh, in the layout the GPU reads them in: the index of each vertex's first delta, then the
-	 * deltas sorted by vertex. Shapes are numbered in the order of MorphShapes: its channels, then the shapes within a channel. A mesh hands
-	 * them to the GPU when it is initialized (see MeshCreateInformation::MorphShapeDeltas).
+	 * deltas sorted by vertex. Shapes are numbered in the order of MorphShapes: its channels, then the shapes within a channel. Pass these to
+	 * Mesh::Create() or Mesh::WriteData() alongside the geometry or on their own.
 	 */
-	class B3D_EXPORT MorphShapeDeltas : public IReflectable
+	class B3D_EXPORT MorphShapeDeltas : public GpuResourceData
 	{
 	public:
 		/** Size of a delta, in bytes: a position delta and a normal delta of three floats each, then the index of the shape as a u32. */
 		static constexpr u32 kDeltaSize = 28;
 
 		/** Returns the number of vertices of the mesh. */
-		u32 GetVertexCount() const { return mVertexRanges.empty() ? 0 : (u32)mVertexRanges.size() - 1; }
+		u32 GetVertexCount() const { return mVertexCount; }
 
 		/** Returns the number of deltas, of all shapes. */
-		u32 GetDeltaCount() const { return (u32)mDeltas.size() / kDeltaSize; }
+		u32 GetDeltaCount() const { return mDeltaCount; }
 
 		/** Returns the number of shapes. */
 		u32 GetShapeCount() const { return mShapeCount; }
@@ -194,16 +194,16 @@ namespace b3d
 		 * Returns the index of each vertex's first delta in GetDeltas(), with one more value at the end: the number of deltas. A vertex's
 		 * deltas are [ranges[v], ranges[v + 1]).
 		 */
-		TArrayView<const u32> GetVertexRanges() const { return mVertexRanges; }
+		TArrayView<const u32> GetVertexRanges() const { return { reinterpret_cast<u32*>(GetData()), mVertexCount + 1 }; }
 
 		/** @copydoc GetVertexRanges() const */
-		TArrayView<u32> GetVertexRanges() { return mVertexRanges; }
+		TArrayView<u32> GetVertexRanges() { return { reinterpret_cast<u32*>(GetData()), mVertexCount + 1 }; }
 
 		/** Returns the deltas, sorted by vertex, and by shape within a vertex. kDeltaSize bytes each. */
-		TArrayView<const u8> GetDeltas() const { return mDeltas; }
+		TArrayView<const u8> GetDeltas() const { return { GetData() + (mVertexCount + 1) * sizeof(u32), mDeltaCount * kDeltaSize }; }
 
 		/** @copydoc GetDeltas() const */
-		TArrayView<u8> GetDeltas() { return mDeltas; }
+		TArrayView<u8> GetDeltas() { return { GetData() + (mVertexCount + 1) * sizeof(u32), mDeltaCount * kDeltaSize }; }
 
 		/**
 		 * Creates the deltas of a mesh with @p vertexCount vertices from the vertices each shape moves: one list per shape in
@@ -211,15 +211,25 @@ namespace b3d
 		 */
 		static TShared<MorphShapeDeltas> Create(u32 vertexCount, TArrayView<const Vector<MorphVertex>> shapeVertices);
 
-		/** Creates zeroed deltas of the given counts, for the caller to fill in. */
+		/** Creates a zeroed buffer for the vertex ranges and packed deltas. */
 		static TShared<MorphShapeDeltas> Create(u32 vertexCount, u32 deltaCount, u32 shapeCount);
 
+		/** Returns the total size of the vertex ranges and deltas in bytes. */
+		u32 GetSize() const { return GetInternalBufferSize(); }
+
 	private:
+		friend class Mesh;
+
 		MorphShapeDeltas() = default;
 		MorphShapeDeltas(u32 vertexCount, u32 deltaCount, u32 shapeCount);
 
-		Vector<u32> mVertexRanges;
-		Vector<u8> mDeltas;
+		/** Uses the aligned vertex ranges and packed deltas at @p externalBuffer. See SetExternalBuffer(). */
+		MorphShapeDeltas(u32 vertexCount, u32 deltaCount, u32 shapeCount, u8* externalBuffer);
+
+		u32 GetInternalBufferSize() const override { return (mVertexCount + 1) * (u32)sizeof(u32) + mDeltaCount * kDeltaSize; }
+
+		u32 mVertexCount = 0;
+		u32 mDeltaCount = 0;
 		u32 mShapeCount = 0;
 
 		/************************************************************************/
