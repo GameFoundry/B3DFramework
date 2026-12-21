@@ -146,43 +146,23 @@ u8* FrameAllocator::AllocateAligned(u32 allocationSize, u32 alignment)
 	allocationSize += kDebugHeaderSize + kDebugTrailerSize;
 #endif
 
-	u32 freeMemory = 0;
-	u32 freePointer = 0;
-	if(mFreeBlock != nullptr)
+	// The block itself only guarantees 16-byte alignment. Align the actual user address, including on a fresh block.
+	B3D_ASSERT(alignment > 0 && (alignment & (alignment - 1)) == 0);
+	const auto fnGetPadding = [alignment](const MemoryBlock& block)
 	{
-		freeMemory = mFreeBlock->Size - mFreeBlock->FreePointer;
-
+		uintptr_t address = reinterpret_cast<uintptr_t>(block.Data + block.FreePointer);
 #if B3D_DEBUG
-		// In debug builds, account for header when calculating alignment
-		freePointer = mFreeBlock->FreePointer + kDebugHeaderSize;
-#else
-		freePointer = mFreeBlock->FreePointer;
+		address += kDebugHeaderSize;
 #endif
-	}
+		const u32 misalignment = (u32)(address & (alignment - 1));
+		return misalignment == 0 ? 0u : alignment - misalignment;
+	};
 
-	// Calculate alignment offset using bit manipulation
-	// Formula: Rounds up freePointer to next alignment boundary
-	// Example: freePointer=10, alignment=16 → offset=6 (10+6=16)
-	u32 alignmentOffset = (alignment - (freePointer & (alignment - 1))) & (alignment - 1);
-
-	if((allocationSize + alignmentOffset) > freeMemory)
+	u32 alignmentOffset = mFreeBlock ? fnGetPadding(*mFreeBlock) : 0;
+	if(!mFreeBlock || allocationSize + alignmentOffset > mFreeBlock->Size - mFreeBlock->FreePointer)
 	{
-		// Need to allocate a new block
-		// New blocks are allocated on a 16-byte boundary (kBlockAlignment)
-		// Calculate worst-case alignment offset for the new block
-
-#if B3D_DEBUG
-		// In debug, header comes first, so align relative to header size
-		alignmentOffset = (alignment - (kDebugHeaderSize & (alignment - 1))) & (alignment - 1);
-#else
-		// In release, if alignment > 16, we need extra space since blocks are 16-byte aligned
-		if(alignment > kBlockAlignment)
-			alignmentOffset = alignment - kBlockAlignment;
-		else
-			alignmentOffset = 0;
-#endif
-
-		AllocateBlock(allocationSize + alignmentOffset);
+		AllocateBlock(allocationSize + alignment - 1);
+		alignmentOffset = fnGetPadding(*mFreeBlock);
 	}
 
 	// Include alignment offset in total allocation
@@ -193,7 +173,10 @@ u8* FrameAllocator::AllocateAligned(u32 allocationSize, u32 alignment)
 	// Update total allocation tracking
 	mTotalAllocatedBytes.fetch_add(allocationSize, std::memory_order_relaxed);
 
-	// Write debug header at the aligned position (after alignment offset)
+	// CheckMemory skips zero padding. The first byte of every header is part of the nonzero guard pattern.
+	if(alignmentOffset > 0)
+		std::memset(data, 0, alignmentOffset);
+
 	WriteDebugHeader(data + alignmentOffset, allocationSize, mCurrentFrameDepth, userSize);
 
 	// Calculate user data pointer
@@ -495,31 +478,39 @@ bool FrameAllocator::CheckMemory() const
 {
 	B3D_ASSERT(mOwnerThread == ThreadId() && "FrameAllocator accessed from different thread than owner");
 
-	bool allValid = true;
-
-	// Walk through all active blocks
 	for(u32 blockIndex = 0; blockIndex < mNextBlockIndex; ++blockIndex)
 	{
-		MemoryBlock* block = mBlocks[blockIndex];
-		u8* current = block->Data;
-		u8* end = block->Data + block->FreePointer;
-
-		// Walk through allocations in this block
+		const MemoryBlock& block = *mBlocks[blockIndex];
+		const u8* current = block.Data;
+		const u8* const end = block.Data + block.FreePointer;
 		while(current < end)
 		{
+			// Aligned allocations keep their header next to the user data. Their total size includes the leading padding.
+			const u8* header = current;
+			while(header < end && *header == 0)
+				header++;
+
+			constexpr u32 kOverhead = kDebugHeaderSize + kDebugTrailerSize;
+			if(end - header < kOverhead)
+				return false;
+
 			u32 totalSize;
 			u32 frameDepth;
 			u32 userSize;
-			ReadDebugHeader(current, totalSize, frameDepth, userSize);
+			ReadDebugHeader(header, totalSize, frameDepth, userSize);
 
-			if(!ValidateAllocation(current, totalSize, userSize))
-				allValid = false;
+			// A damaged size must never stall the walk or let it read outside the block.
+			if(userSize > end - header - kOverhead || totalSize != (header - current) + kOverhead + userSize)
+				return false;
+
+			if(!ValidateAllocation(header, totalSize, userSize))
+				return false;
 
 			current += totalSize;
 		}
 	}
 
-	return allValid;
+	return true;
 }
 #endif
 
