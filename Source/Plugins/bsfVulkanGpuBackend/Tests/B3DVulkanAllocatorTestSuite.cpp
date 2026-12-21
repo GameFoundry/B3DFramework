@@ -7,6 +7,7 @@
 #include "GpuBackend/Allocators/B3DGpuTlsfAllocator.h"
 #include "GpuBackend/B3DGpuBuffer.h"
 #include "GpuBackend/B3DGpuDeviceCapabilities.h"
+#include "GpuBackend/B3DGpuTransferQueue.h"
 #include "Image/B3DTexture.h"
 #include "Renderer/B3DRenderer.h"
 
@@ -463,4 +464,29 @@ void VulkanAllocatorTestSuite::TestGpuReadBufferPlacement()
 		hasCachedMemory |= (memoryProperties.memoryTypes[typeIndex].propertyFlags & VK_MEMORY_PROPERTY_HOST_CACHED_BIT) != 0;
 
 	B3D_TEST_ASSERT(!hasCachedMemory || (readFlags & VK_MEMORY_PROPERTY_HOST_CACHED_BIT) != 0)
+
+	// Upload staging is CPU-cached only on request. Cached staging is then aligned for unbuffered file reads, also when buffers share a heap.
+	const auto fnGetStagingFlags = [&](GpuBufferMemory memory)
+	{
+		GpuBufferCreateInformation createInformation = GpuBufferCreateInformation::CreateStagingWrite(64);
+		createInformation.Memory = memory;
+
+		return fnGetMemoryTypeFlags(VulkanMemoryType::Decode(memoryManager.GetMemoryRequirements(createInformation).MemoryType));
+	};
+
+	B3D_TEST_ASSERT(!hasCachedMemory || (fnGetStagingFlags(GpuBufferMemory::MappedCached) & VK_MEMORY_PROPERTY_HOST_CACHED_BIT) != 0)
+	B3D_TEST_ASSERT(fnGetStagingFlags(GpuBufferMemory::Mapped) == fnGetStagingFlags(GpuBufferMemory::Device))
+
+	GpuTransferQueue& transferQueue = device->GetTransferQueue();
+	const GpuStagingBuffer stagingBuffers[] = {
+		transferQueue.CreateStagingWriteBuffer(64, GpuBufferMemory::MappedCached),
+		transferQueue.CreateStagingWriteBuffer(64, GpuBufferMemory::MappedCached)
+	};
+
+	for (const GpuStagingBuffer& stagingBuffer : stagingBuffers)
+	{
+		B3D_TEST_ASSERT(stagingBuffer.GetBuffer() != nullptr)
+		if (stagingBuffer.GetBuffer() != nullptr)
+			B3D_TEST_ASSERT(stagingBuffer.GetBuffer()->GetMappedMemory() != nullptr && (uintptr_t)stagingBuffer.GetBuffer()->GetMappedMemory() % 4096 == 0)
+	}
 }

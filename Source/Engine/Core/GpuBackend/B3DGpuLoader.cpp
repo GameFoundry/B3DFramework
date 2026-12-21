@@ -180,7 +180,10 @@ struct GpuGenericLoader::State
 
 		const u32 stagingByteCount = request.Buffer ? source.ByteCount : (u32)previousMipEnd;
 
-		request.Staging = Device.GetTransferQueue().CreateStagingWriteBuffer(stagingByteCount);
+		// Windows spends more CPU time on unbuffered file reads into write-combined memory
+		const GpuBufferMemory stagingMemory = source.Memory ? GpuBufferMemory::Mapped : GpuBufferMemory::MappedCached;
+
+		request.Staging = Device.GetTransferQueue().CreateStagingWriteBuffer(stagingByteCount, stagingMemory);
 		if(!request.Staging.GetBuffer())
 			return false;
 

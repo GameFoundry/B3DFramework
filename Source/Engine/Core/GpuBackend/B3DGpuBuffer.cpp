@@ -663,8 +663,7 @@ namespace b3d::render
 		// If memory is host visible try mapping it directly, unless it's uncached memory, which is slow to read from. Uncached reads of a
 		// discrete GPU's memory (Resizable BAR) cross PCI Express, so those read through a staging buffer the CPU caches instead.
 		const GpuDeviceCapabilities& capabilities = buffer->GetDevice().GetCapabilities();
-		const bool isCached = gpuBufferInformation.Type == GpuBufferType::StagingRead ||
-			(gpuBufferInformation.Type != GpuBufferType::StagingWrite && gpuBufferInformation.Memory == GpuBufferMemory::MappedCached);
+		const bool isCached = gpuBufferInformation.Type == GpuBufferType::StagingRead || gpuBufferInformation.Memory == GpuBufferMemory::MappedCached;
 		// Pages committed since mappings of a virtual buffer were queued may have no memory yet
 		const bool hasQueuedPageMappingAdds = gpuResource != nullptr && gpuResource->HasQueuedPageMappingAdds();
 		const bool readsThroughStaging = (!isCached && capabilities.HasCapability(RSC_RESIZABLE_BAR)) || hasQueuedPageMappingAdds;

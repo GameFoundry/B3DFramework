@@ -307,7 +307,7 @@ D3D12HeapClass D3D12GpuMemoryManager::GetBufferHeapClass(GpuBufferType type, Gpu
 	switch(type)
 	{
 	case GpuBufferType::StagingWrite:
-		return fnGetMappedSystemMemoryClass(mUploadHeapMemory);
+		return memory == GpuBufferMemory::MappedCached ? D3D12HeapClass::CustomWriteBackBuffer : fnGetMappedSystemMemoryClass(mUploadHeapMemory);
 	case GpuBufferType::StagingRead:
 		return fnGetMappedSystemMemoryClass(mReadbackHeapMemory);
 	default:

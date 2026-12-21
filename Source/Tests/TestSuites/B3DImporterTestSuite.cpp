@@ -4868,7 +4868,18 @@ void ImporterTestSuite::TestStreamingDataSaveAndLoad()
 			B3D_TEST_ASSERT(!GetResources().IsLoaded(streamingDataId))
 
 		loadedHandle = nullptr;
-		GetResources().UnloadAllUnused();
+
+		// The thread that finished the load may hold its handles for a moment after BlockUntilLoaded() returns. The next load would then return
+		// the same resource instead of loading it.
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+		while(GetResources().IsLoaded(resourceId) && std::chrono::steady_clock::now() < deadline)
+		{
+			ResourceListenerManager::Instance().Update();
+			GetResources().UnloadAllUnused();
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+
+		B3D_TEST_ASSERT(!GetResources().IsLoaded(resourceId))
 	};
 
 	fnTestLoad(ResourceLoadOptions(true));

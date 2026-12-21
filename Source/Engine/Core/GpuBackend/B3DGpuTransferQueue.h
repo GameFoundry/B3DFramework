@@ -91,8 +91,12 @@ namespace b3d
 		 * Creates a single-use, CPU-writable staging buffer of @p size bytes for a copy to the GPU. Pass it to QueueUpload() or RecordUpload().
 		 * Its memory is reused once the copy from it has executed, or once the handle is destroyed if it was never passed on. Returns an empty
 		 * handle if the buffer can't be created. Thread safe.
+		 *
+		 * @param size		Size of the buffer, in bytes.
+		 * @param memory	GpuBufferMemory::Mapped for data the CPU writes. GpuBufferMemory::MappedCached for data read from a file, since
+		 *					reading into memory the CPU caches takes less CPU time on some systems. GpuBufferMemory::Device isn't allowed.
 		 */
-		GpuStagingBuffer CreateStagingWriteBuffer(u32 size);
+		GpuStagingBuffer CreateStagingWriteBuffer(u32 size, GpuBufferMemory memory = GpuBufferMemory::Mapped);
 
 		/**
 		 * Creates a single-use, CPU-readable staging buffer of @p size bytes for a copy from the GPU. Its memory is reused once the handle is

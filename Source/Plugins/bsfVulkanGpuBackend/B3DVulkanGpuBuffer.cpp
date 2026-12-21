@@ -226,6 +226,11 @@ u32 VulkanGpuBuffer::GetMinimumAlignment(const VulkanGpuDevice& device, GpuBuffe
 {
 	u32 alignment = 1u;
 
+	// Unbuffered file reads only go straight into memory aligned to the disk's physical sectors
+	static constexpr u32 kFileReadAlignment = 4096;
+	if(type == GpuBufferType::StagingWrite && memory == GpuBufferMemory::MappedCached)
+		alignment = kFileReadAlignment;
+
 	// The alignments are zero on devices without acceleration structures. Scratch-capable buffers can also receive serialized
 	// acceleration structures.
 	// TODO - Every buffer that can hold serialized data pays for this alignment, though few ever do. If the overhead proves too large, align only
@@ -265,8 +270,9 @@ void VulkanGpuBuffer::GetMemoryFlags(const VulkanGpuDevice& device, GpuBufferTyp
 	}
 	else if(type == GpuBufferType::StagingWrite)
 	{
-		// CPU upload staging: host-visible + coherent for write-combined upload.
-		outMemoryFlags = VulkanMemoryFlags(VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+		// CPU upload staging: host-visible + coherent for write-combined upload, unless cached memory is requested.
+		const VkMemoryPropertyFlags cachedFlags = memory == GpuBufferMemory::MappedCached ? VK_MEMORY_PROPERTY_HOST_CACHED_BIT : 0;
+		outMemoryFlags = VulkanMemoryFlags(VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | cachedFlags);
 	}
 	else
 	{

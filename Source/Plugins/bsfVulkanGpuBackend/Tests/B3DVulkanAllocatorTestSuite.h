@@ -49,6 +49,7 @@ namespace b3d
 		 * GPU memory, which only Resizable BAR and some unified memory devices can. Such mapped buffers use other allocators than
 		 * GpuBufferMemory::Mapped buffers of the same Vulkan memory type, since their heaps fall back to other memory. Buffers the GPU writes
 		 * are device-local, and GpuBufferMemory::MappedCached buffers host-visible, mapped, and CPU-cached where the device has such memory.
+		 * So are upload staging buffers created with it, which are also aligned to 4 KiB.
 		 */
 		void TestGpuReadBufferPlacement();
 	};

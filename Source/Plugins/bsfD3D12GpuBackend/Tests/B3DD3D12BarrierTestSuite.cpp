@@ -15,6 +15,7 @@
 #include "GpuBackend/B3DGpuDevice.h"
 #include "GpuBackend/B3DGpuDeviceCapabilities.h"
 #include "GpuBackend/B3DGpuSubmitThread.h"
+#include "GpuBackend/B3DGpuTransferQueue.h"
 #include "GpuBackend/B3DGpuWorkContext.h"
 #include "CoreObject/B3DRenderThread.h"
 #include "Image/B3DTexture.h"
@@ -1001,6 +1002,14 @@ void D3D12BarrierTestSuite::TestGpuReadBufferPlacement()
 	{
 		B3D_TEST_ASSERT(cachedBuffer->GetMappedMemory() != nullptr)
 		B3D_TEST_ASSERT(fnIsCustomHeap(heapProperties))
+	}
+
+	// Upload staging is CPU-cached on request
+	const GpuStagingBuffer cachedStaging = device->GetTransferQueue().CreateStagingWriteBuffer(64, GpuBufferMemory::MappedCached);
+	if(fnGetHeapProperties(cachedStaging.GetBuffer(), heapProperties))
+	{
+		B3D_TEST_ASSERT(cachedStaging.GetBuffer()->GetMappedMemory() != nullptr)
+		B3D_TEST_ASSERT(fnIsCustomHeap(heapProperties) && heapProperties.CPUPageProperty == D3D12_CPU_PAGE_PROPERTY_WRITE_BACK)
 	}
 
 	// Buffers in device memory the device maps use other allocators than buffers in mapped memory, since their heaps fall back to default

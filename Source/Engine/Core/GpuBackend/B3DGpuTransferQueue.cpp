@@ -144,9 +144,14 @@ GpuTransferQueue::~GpuTransferQueue()
 	mStagingAllocators.clear();
 }
 
-GpuStagingBuffer GpuTransferQueue::CreateStagingWriteBuffer(u32 size)
+GpuStagingBuffer GpuTransferQueue::CreateStagingWriteBuffer(u32 size, GpuBufferMemory memory)
 {
-	return CreateStagingBuffer(GpuBufferCreateInformation::CreateStagingWrite(size));
+	B3D_ASSERT(memory != GpuBufferMemory::Device && "Staging buffers must be mappable.");
+
+	GpuBufferCreateInformation createInformation = GpuBufferCreateInformation::CreateStagingWrite(size);
+	createInformation.Memory = memory;
+
+	return CreateStagingBuffer(createInformation);
 }
 
 GpuStagingBuffer GpuTransferQueue::CreateStagingReadBuffer(u32 size)

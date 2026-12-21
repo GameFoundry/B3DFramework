@@ -35,7 +35,7 @@ namespace b3d
 		Uniform, /**< Contains GPU program parameters. */
 		SimpleStorage, /**< Contains arbitrary data, formatted as an array of primitive types using one of the supported buffer formats. */
 		StructuredStorage, /**< Contains arbitrary data, formatted as an array of structures. Structure layout is up to the user. */
-		StagingWrite, /**< Special type of CPU writeable buffer type used only as a source of copy operations. Ignores the memory type and is always mapped. */
+		StagingWrite, /**< Special type of CPU writeable buffer type used only as a source of copy operations. Always mapped, may or map not be CPU-cached. */
 		StagingRead /**< Special type of CPU readable buffer type used only as a destination of copy operations. Ignores the memory type and is always mapped, CPU-cached. */
 	};
 
@@ -173,7 +173,7 @@ namespace b3d
 
 		GpuBufferType Type = GpuBufferType::Vertex; /**< Controls at which parts of the GPU pipeline is the buffer intended to be primarily used in. */
 		GpuBufferFlags Flags = GpuBufferFlag::None; /**< How the GPU uses the buffer. */
-		GpuBufferMemory Memory = GpuBufferMemory::Device; /**< Memory the buffer is placed in. Ignored by staging buffers. */
+		GpuBufferMemory Memory = GpuBufferMemory::Device; /**< Memory the buffer is placed in. Staging buffers are always mapped, see GpuBufferType. */
 
 		/**
 		 * Number of sub-allocated buffers to create. Internally this will allocate memory for this many buffers, which can be bound by providing a dynamic offset when

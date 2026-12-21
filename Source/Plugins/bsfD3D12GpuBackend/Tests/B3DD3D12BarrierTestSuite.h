@@ -38,7 +38,8 @@ namespace b3d
 		/**
 		 * Checks a buffer in GpuBufferMemory::Device memory is mapped exactly when the device can map its GPU memory, in a GPU upload heap or
 		 * a custom heap in pool L0, and in an unmapped default heap otherwise, with other allocators than GpuBufferMemory::Mapped buffers.
-		 * Buffers the GPU writes are in default heaps, and GpuBufferMemory::MappedCached buffers in custom heaps in pool L0. Buffers the GPU
+		 * Buffers the GPU writes are in default heaps, and GpuBufferMemory::MappedCached buffers in custom heaps in pool L0. Upload
+		 * staging buffers created with it are in write-back heaps. Buffers the GPU
 		 * writes in mapped memory fail to create.
 		 */
 		void TestGpuReadBufferPlacement();
