@@ -13,19 +13,30 @@ namespace b3d
 		NullGpuCommandBuffer::NullGpuCommandBuffer(NullGpuDevice& device, NullGpuCommandBufferPool& pool, u32 id, GpuQueueType queueType, const GpuCommandBufferCreateInformation& createInformation)
 			: GpuCommandBuffer(device, pool, queueType, createInformation)
 			, mId(id)
-		{ }
+		{
+			mState = GpuCommandBufferState::Recording;
+		}
 
 		void NullGpuCommandBuffer::End()
 		{
-			// Transition from Ready to Done (null backend executes instantly)
-			mState = GpuCommandBufferState::Done;
+			B3D_ASSERT(mState == GpuCommandBufferState::Recording);
+			mState = GpuCommandBufferState::RecordingDone;
 		}
 
-		void NullGpuCommandBuffer::Execute()
+		void NullGpuCommandBuffer::NotifyWillQueueForSubmit(GpuQueueId queueId, GpuQueueMask syncMask)
 		{
-			// Null command buffers have no GPU accesses, but can still track images for a resting transition.
-			GetResourceTracker().NotifyUnbound();
-			GetResourceTracker().Clear();
+			GpuCommandBuffer::NotifyWillQueueForSubmit(queueId, syncMask);
+			mResourceTracker.NotifyUsed(queueId);
+		}
+
+		void NullGpuCommandBuffer::Execute(GpuQueueId queueId)
+		{
+			for(const BufferCopy& copy : mBufferCopies)
+				memcpy(copy.Destination, copy.Source, copy.Size);
+
+			mBufferCopies.Clear();
+			mResourceTracker.NotifyDone(queueId);
+			mResourceTracker.Clear();
 
 			NotifyExecutionCompleted();
 			OnDidComplete.Clear();
@@ -34,10 +45,15 @@ namespace b3d
 
 		void NullGpuCommandBuffer::CopyBufferToBuffer(IGpuBufferResource& source, IGpuBufferResource& destination, TArrayView<const GpuBufferCopyRange> ranges)
 		{
+			// The tracker keeps both native allocations alive until the copy executes or the recording is discarded.
+			mResourceTracker.TrackBufferUsage(&source, GpuAccessFlag::Read);
+			mResourceTracker.TrackBufferUsage(&destination, GpuAccessFlag::Write);
+
 			const u8* const sourceMemory = static_cast<NullBufferResource&>(source).GetMemory();
 			u8* const destinationMemory = static_cast<NullBufferResource&>(destination).GetMemory();
+
 			for(const GpuBufferCopyRange& range : ranges)
-				memcpy(destinationMemory + range.DestinationOffset, sourceMemory + range.SourceOffset, range.Size);
+				mBufferCopies.EmplaceBack(sourceMemory + range.SourceOffset, destinationMemory + range.DestinationOffset, range.Size);
 		}
 
 		void NullGpuCommandBuffer::CopyWindowToBuffer(const TShared<RenderWindow>& source, const TShared<GpuBuffer>& destination)

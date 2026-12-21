@@ -16,12 +16,7 @@ namespace b3d
 		 *  @{
 		 */
 
-		/**
-		 * Command buffer implementation for Null backend.
-		 *
-		 * Accepts all rendering commands but does not execute them. State tracking is implemented
-		 * to allow proper command buffer lifecycle management (Ready -> Done transitions).
-		 */
+		/** Null command buffer. Buffer copies run on submission, while drawing and dispatching have no effect. */
 		class NullGpuCommandBuffer final : public GpuCommandBuffer
 		{
 		public:
@@ -49,13 +44,13 @@ namespace b3d
 			void EndLabel() override {}
 			void InsertLabel(const StringView& name) override {}
 			void End() override;
+			void NotifyWillQueueForSubmit(GpuQueueId queueId, GpuQueueMask syncMask) override;
 
 			using GpuCommandBuffer::CopyBufferToBuffer;
 			using GpuCommandBuffer::CopyBufferToTexture;
 			using GpuCommandBuffer::CopyTextureToBuffer;
 			using GpuCommandBuffer::CopyTexture;
 
-			/** Copies between the CPU memory of the buffers, so data written through staging buffers reaches the destination. */
 			void CopyBufferToBuffer(IGpuBufferResource& source, IGpuBufferResource& destination, TArrayView<const GpuBufferCopyRange> ranges) override;
 			void CopyBufferToTexture(IGpuBufferResource& source, IGpuImageResource& destination, const GpuImageCopyInformation& information) override {}
 			void CopyTextureToBuffer(IGpuImageResource& source, IGpuBufferResource& destination, const GpuImageCopyInformation& information) override {}
@@ -64,22 +59,32 @@ namespace b3d
 			/** Writes a black image, the contents of every null window. */
 			void CopyWindowToBuffer(const TShared<RenderWindow>& source, const TShared<GpuBuffer>& destination) override;
 
-			/** Returns an unique identifier of this command buffer. */
+			/** Returns the identifier of this command buffer within its pool. */
 			u32 GetId() const { return mId; }
 
-			/** Completes the submission immediately and releases its tracked resources and callbacks. */
-			void Execute();
+			/** Executes recorded copies and completes the submission on @p queueId. */
+			void Execute(GpuQueueId queueId);
 
 		private:
 			friend class NullGpuCommandBufferPool;
 
-			/** Accepts every barrier, since nothing executes. */
+			struct BufferCopy
+			{
+				BufferCopy(const u8* source, u8* destination, u32 size)
+					: Source(source), Destination(destination), Size(size)
+				{ }
+
+				const u8* Source;
+				u8* Destination;
+				u32 Size;
+			};
+
 			bool RecordBarriers(const GpuBarriers& barriers, GpuBarrierPhase phase, GpuSplitBarrier* split) override { return true; }
 
-			/** @copydoc RecordBarriers(const GpuBarriers&, GpuBarrierPhase, GpuSplitBarrier*) */
 			bool RecordBarriers(const GpuResourceBarriers& barriers) override { return true; }
 
 			u32 mId;
+			TInlineArray<BufferCopy, 1> mBufferCopies;
 		};
 
 		/** @} */

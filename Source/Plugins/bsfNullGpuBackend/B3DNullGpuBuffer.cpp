@@ -21,6 +21,8 @@ namespace b3d
 			else
 				mAllocation = allocation;
 
+			SetCurrentAllocation(mAllocation);
+
 			// The native resource owns the persistently mapped memory, so the memory stays while the native resource is pinned or bound
 			mBuffer = CreateBufferResource();
 			mMappedMemory = mBuffer->GetMemory();

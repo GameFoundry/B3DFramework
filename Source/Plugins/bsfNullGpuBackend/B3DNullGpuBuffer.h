@@ -25,14 +25,14 @@ namespace b3d
 			~NullGpuBuffer();
 
 			void SetName(const StringView& name) override { mName = name; }
-			GpuQueueMask GetUseMask(GpuAccessFlags accessFlags) override { return GpuQueueMask::kNone; }
-			u32 GetBoundCount() const override { return 0; }
-			u32 GetUseCount() const override { return 0; }
+			GpuQueueMask GetUseMask(GpuAccessFlags accessFlags) override { return mBuffer->GetUseInfo(accessFlags); }
+			u32 GetBoundCount() const override { return mBuffer->GetBoundCount(); }
+			u32 GetUseCount() const override { return mBuffer->GetUseCount(); }
 			IGpuResource* GetGpuResource() const override { return mBuffer; }
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
-			bool IsRangeBound(u32 offset, u32 size) const override { return false; }
-			bool IsRangeInUse(u32 offset, u32 size) const override { return false; }
+			bool IsRangeBound(u32 offset, u32 size) const override { return mBuffer->IsRangeBound(offset, size); }
+			bool IsRangeInUse(u32 offset, u32 size) const override { return mBuffer->IsRangeInUse(offset, size); }
 #endif
 
 		protected:

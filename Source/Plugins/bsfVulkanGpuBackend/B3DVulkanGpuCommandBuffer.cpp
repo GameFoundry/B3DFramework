@@ -230,13 +230,6 @@ VulkanGpuCommandBuffer::VulkanGpuCommandBuffer(VulkanGpuDevice& device, VulkanGp
 
 VulkanGpuCommandBuffer::~VulkanGpuCommandBuffer()
 {
-	if(IsRecording())
-	{
-		// If there are any non-submitted resources, this will release them
-		End();
-		Reset();
-	}
-
 	VkDevice device = GetVulkanGpuDevice().GetLogical();
 
 	if(mState == GpuCommandBufferState::Executing)
