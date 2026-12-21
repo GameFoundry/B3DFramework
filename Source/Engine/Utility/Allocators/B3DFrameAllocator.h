@@ -116,24 +116,34 @@ namespace b3d
 		~FrameAllocator();
 
 		/**
-		 * Allocates a new block of memory of the specified size.
+		 * Allocates @p allocationSize bytes. Returns null if the allocation cannot fit in a frame allocator block.
 		 *
 		 * @param	allocationSize	Amount of memory to allocate, in bytes.
 		 *
 		 * @note	Not thread safe.
 		 */
-		u8* Allocate(u32 allocationSize);
+		u8* Allocate(size_t allocationSize);
+
+		/** Allocates space for @p elementCount objects without constructing them. Returns null if the array is too large. */
+		template<class T>
+		T* Allocate(size_t elementCount)
+		{
+			if(elementCount > std::numeric_limits<size_t>::max() / sizeof(T))
+				return nullptr;
+
+			return (T*)AllocateAligned(elementCount * sizeof(T), alignof(T));
+		}
 
 		/**
-		 * Allocates a new block of memory of the specified size aligned to the specified boundary. If the aligment is less
-		 * or equal to 16 it is more efficient to use the AllocAligned16() alternative of this method.
+		 * Allocates memory at the requested alignment. Returns null if the alignment isn't a power of two, or if the allocation
+		 * is too large for the allocator. The largest possible allocation is slightly below 4 GB and shrinks as the alignment grows.
 		 *
 		 * @param	allocationSize	Amount of memory to allocate, in bytes.
-		 * @param	alignment		Alignment of the allocated memory. Must be power of two.
+		 * @param	alignment		Required alignment in bytes.
 		 *
 		 * @note	Not thread safe.
 		 */
-		u8* AllocateAligned(u32 allocationSize, u32 alignment);
+		u8* AllocateAligned(size_t allocationSize, size_t alignment);
 
 		/**
 		 * Allocates and constructs a new object.
@@ -143,7 +153,11 @@ namespace b3d
 		template <class T, class... Args>
 		T* Construct(Args&&... args)
 		{
-			return new((T*)Allocate(sizeof(T))) T(std::forward<Args>(args)...);
+			T* data = Allocate<T>(1);
+			if(!data)
+				return nullptr;
+
+			return new(data) T(std::forward<Args>(args)...);
 		}
 
 		/**
@@ -245,7 +259,7 @@ namespace b3d
 		Vector<MemoryBlock*> mBlocks;
 		MemoryBlock* mFreeBlock;
 		u32 mNextBlockIndex;
-		std::atomic<u32> mTotalAllocatedBytes;
+		std::atomic<u64> mTotalAllocatedBytes;
 		void* mLastFrame;
 		u32 mCurrentFrameDepth;
 
@@ -360,14 +374,7 @@ namespace b3d
 			if(num == 0)
 				return nullptr;
 
-			if(num > static_cast<size_t>(-1) / sizeof(T))
-				return nullptr; // Error
-
-			void* const pv = mFrameAlloc->Allocate((u32)(num * sizeof(T)));
-			if(!pv)
-				return nullptr; // Error
-
-			return static_cast<T*>(pv);
+			return mFrameAlloc->Allocate<T>(num);
 		}
 
 		/** Deallocate storage p of deleted elements. */
@@ -416,17 +423,17 @@ namespace b3d
 	B3D_EXPORT FrameAllocator& GetFrameAllocator();
 
 	/**
-	 * Allocates some memory using the global frame allocator.
+	 * Allocates memory from the current frame allocator. Returns null if the allocation is too large.
 	 *
 	 * @param	byteCount	Number of bytes to allocate.
 	 */
-	B3D_EXPORT u8* B3DFrameAllocate(u32 byteCount);
+	B3D_EXPORT u8* B3DFrameAllocate(size_t byteCount);
 
 	/**
-	 * Allocates the specified number of bytes aligned to the provided boundary, using the global frame allocator. Boundary
-	 * is in bytes and must be a power of two.
+	 * Allocates @p byteCount bytes from the current frame allocator. Returns null if @p alignment isn't a power of two
+	 * or if the allocation is too large.
 	 */
-	B3D_EXPORT u8* B3DFrameAllocateAligned(u32 count, u32 align);
+	B3D_EXPORT u8* B3DFrameAllocateAligned(size_t byteCount, size_t alignment);
 
 	/**
 	 * Deallocates memory allocated with the global frame allocator.
@@ -449,7 +456,7 @@ namespace b3d
 	template <class T>
 	T* B3DFrameAllocate()
 	{
-		return (T*)B3DFrameAllocate(sizeof(T));
+		return GetFrameAllocator().Allocate<T>(1);
 	}
 
 	/**
@@ -457,9 +464,9 @@ namespace b3d
 	 * construct the object.
 	 */
 	template <class T>
-	T* B3DFrameAllocate(u32 elementCount)
+	T* B3DFrameAllocate(size_t elementCount)
 	{
-		return (T*)B3DFrameAllocate(sizeof(T) * elementCount);
+		return GetFrameAllocator().Allocate<T>(elementCount);
 	}
 
 	/**
@@ -467,11 +474,13 @@ namespace b3d
 	 * and constructs them.
 	 */
 	template <class T>
-	T* B3DFrameNew(u32 elementCount = 0)
+	T* B3DFrameNew(size_t elementCount = 0)
 	{
 		T* data = B3DFrameAllocate<T>(elementCount);
+		if(!data)
+			return nullptr;
 
-		for(unsigned int elementIndex = 0; elementIndex < elementCount; elementIndex++)
+		for(size_t elementIndex = 0; elementIndex < elementCount; elementIndex++)
 			new((void*)&data[elementIndex]) T;
 
 		return data;
@@ -481,11 +490,13 @@ namespace b3d
 	 * Allocates enough memory to hold the object(s) of specified type using the global frame allocator, and constructs them.
 	 */
 	template <class T, class... Args>
-	T* B3DFrameNew(Args&&... args, u32 elementCount = 0)
+	T* B3DFrameNew(Args&&... args, size_t elementCount = 0)
 	{
 		T* data = B3DFrameAllocate<T>(elementCount);
+		if(!data)
+			return nullptr;
 
-		for(unsigned int elementIndex = 0; elementIndex < elementCount; elementIndex++)
+		for(size_t elementIndex = 0; elementIndex < elementCount; elementIndex++)
 			new((void*)&data[elementIndex]) T(std::forward<Args>(args)...);
 
 		return data;
@@ -510,9 +521,9 @@ namespace b3d
 	 * @note	Free on the allocating thread and fiber, at the original frame depth.
 	 */
 	template <class T>
-	void B3DFrameDelete(T* data, u32 elementCount)
+	void B3DFrameDelete(T* data, size_t elementCount)
 	{
-		for(unsigned int elementIndex = 0; elementIndex < elementCount; elementIndex++)
+		for(size_t elementIndex = 0; elementIndex < elementCount; elementIndex++)
 			data[elementIndex].~T();
 
 		B3DFrameFree((u8*)data);
@@ -622,7 +633,7 @@ namespace b3d
 		/** @copydoc MemoryAllocator::Allocate */
 		static void* Allocate(size_t bytes)
 		{
-			return B3DFrameAllocate((u32)bytes);
+			return B3DFrameAllocate(bytes);
 		}
 
 		/** @copydoc MemoryAllocator::AllocateAligned */
@@ -632,7 +643,7 @@ namespace b3d
 			IncrementAllocationCount();
 #endif
 
-			return B3DFrameAllocateAligned((u32)bytes, (u32)alignment);
+			return B3DFrameAllocateAligned(bytes, alignment);
 		}
 
 		/** @copydoc MemoryAllocator::AllocateAligned16 */
@@ -642,7 +653,7 @@ namespace b3d
 			IncrementAllocationCount();
 #endif
 
-			return B3DFrameAllocateAligned((u32)bytes, 16);
+			return B3DFrameAllocateAligned(bytes, 16);
 		}
 
 		/** @copydoc MemoryAllocator::Free */

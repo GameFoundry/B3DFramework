@@ -295,11 +295,44 @@ void UtilityTestSuite::TestAlignedFrameAllocations()
 	allocator.SetCheckFrequency(1);
 #endif
 
-	u8* const prefix = allocator.Allocate(4);
+	// Reject oversized requests before allocating a block or advancing the current allocation offset.
+	constexpr size_t kMaxSize = std::numeric_limits<size_t>::max();
+	B3D_TEST_ASSERT(allocator.Allocate(kMaxSize) == nullptr)
+	B3D_TEST_ASSERT(allocator.AllocateAligned(kMaxSize, 256) == nullptr)
+	B3D_TEST_ASSERT(allocator.AllocateAligned(0xFFFFFF08u, 256) == nullptr)
+	B3D_TEST_ASSERT(allocator.AllocateAligned(4, 0) == nullptr)
+	B3D_TEST_ASSERT(allocator.AllocateAligned(4, 3) == nullptr)
+#if B3D_DEBUG
+	B3D_TEST_ASSERT(allocator.Allocate(std::numeric_limits<u32>::max()) == nullptr)
+#endif
+
+	// A byte count just over 4 GB would look like a small allocation if narrowed before validation.
+	if constexpr(sizeof(size_t) > sizeof(u32))
+	{
+		constexpr size_t kLargeSize = (size_t)std::numeric_limits<u32>::max() + 17;
+		B3D_TEST_ASSERT(allocator.Allocate(kLargeSize) == nullptr)
+		B3D_TEST_ASSERT(B3DFrameAllocate(kLargeSize) == nullptr)
+		B3D_TEST_ASSERT(B3DFrameAllocateAligned(kLargeSize, 256) == nullptr)
+		B3D_TEST_ASSERT(B3DFrameAllocateAligned(16, kLargeSize) == nullptr)
+	}
+
+	StdFrameAlloc<u32> typedAllocator(&allocator);
+	constexpr size_t kOverflowCount = kMaxSize / sizeof(u32) + 2;
+	B3D_TEST_ASSERT(typedAllocator.allocate(kOverflowCount) == nullptr)
+	B3D_TEST_ASSERT(B3DFrameAllocate<u32>(kOverflowCount) == nullptr)
+
+	// A byte allocation can leave the next address misaligned for a typed allocation.
+	u8* const prefix = allocator.Allocate(1);
+	u32* const value = allocator.Allocate<u32>(1);
+	B3D_TEST_ASSERT(prefix != nullptr)
+	B3D_TEST_ASSERT(value != nullptr && reinterpret_cast<uintptr_t>(value) % alignof(u32) == 0)
+
+	B3D_TEST_ASSERT(allocator.AllocateAligned(0xFFFFFFFEu, 256) == nullptr)
+
 	u8* const aligned = allocator.AllocateAligned(64, 256);
 	u8* const large = allocator.AllocateAligned(2048, 256);
-	B3D_TEST_ASSERT(reinterpret_cast<uintptr_t>(aligned) % 256 == 0)
-	B3D_TEST_ASSERT(reinterpret_cast<uintptr_t>(large) % 256 == 0)
+	B3D_TEST_ASSERT(aligned != nullptr && reinterpret_cast<uintptr_t>(aligned) % 256 == 0)
+	B3D_TEST_ASSERT(large != nullptr && reinterpret_cast<uintptr_t>(large) % 256 == 0)
 
 #if B3D_DEBUG
 	B3D_TEST_ASSERT(allocator.CheckMemory())
@@ -307,6 +340,7 @@ void UtilityTestSuite::TestAlignedFrameAllocations()
 
 	allocator.Free(large);
 	allocator.Free(aligned);
+	allocator.Free((u8*)value);
 	allocator.Free(prefix);
 	allocator.Clear();
 }

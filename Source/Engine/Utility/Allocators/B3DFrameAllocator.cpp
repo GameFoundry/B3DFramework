@@ -36,158 +36,97 @@ FrameAllocator::~FrameAllocator()
 #if B3D_DEBUG
 void FrameAllocator::WriteDebugHeader(u8* data, u32 totalSize, u32 frameDepth, u32 userSize)
 {
-	// Write pre-guard
-	u32* preGuard = reinterpret_cast<u32*>(data);
-	*preGuard = kGuardPattern;
-
-	// Write header fields after pre-guard
-	u32* sizePointer = reinterpret_cast<u32*>(data + kGuardSize);
-	u32* depthPointer = sizePointer + 1;
-	u32* userSizePointer = depthPointer + 1;
-
-	*sizePointer = totalSize;
-	*depthPointer = frameDepth;
-	*userSizePointer = userSize;
+	// The allocation can start at any byte, so the header and guards need not be aligned for u32.
+	const u32 header[] = { kGuardPattern, totalSize, frameDepth, userSize };
+	std::memcpy(data, header, sizeof(header));
 }
 
 void FrameAllocator::ReadDebugHeader(const u8* data, u32& outTotalSize, u32& outDepth, u32& outUserSize) const
 {
-	// Read header fields (after pre-guard)
-	const u32* sizePointer = reinterpret_cast<const u32*>(data + kGuardSize);
-	const u32* depthPointer = sizePointer + 1;
-	const u32* userSizePointer = depthPointer + 1;
+	u32 fields[3];
+	std::memcpy(fields, data + kGuardSize, sizeof(fields));
 
-	outTotalSize = *sizePointer;
-	outDepth = *depthPointer;
-	outUserSize = *userSizePointer;
+	outTotalSize = fields[0];
+	outDepth = fields[1];
+	outUserSize = fields[2];
 }
 
 bool FrameAllocator::ValidateAllocation(const u8* data, u32 totalSize, u32 userSize) const
 {
-	// Check pre-guard
-	const u32* preGuard = reinterpret_cast<const u32*>(data);
-	if (*preGuard != kGuardPattern)
-		return false;  // Buffer underrun detected
+	u32 preGuard;
+	std::memcpy(&preGuard, data, kGuardSize);
+	if(preGuard != kGuardPattern)
+		return false;
 
-	// Check post-guard
-	const u8* userData = data + kDebugHeaderSize;
-	const u32* postGuard = reinterpret_cast<const u32*>(userData + userSize);
-	if (*postGuard != kGuardPattern)
-		return false;  // Buffer overrun detected
-
-	return true;
+	u32 postGuard;
+	std::memcpy(&postGuard, data + kDebugHeaderSize + userSize, kGuardSize);
+	return postGuard == kGuardPattern;
 }
 #endif
 
-u8* FrameAllocator::Allocate(u32 allocationSize)
+u8* FrameAllocator::Allocate(size_t allocationSize)
 {
+	return AllocateAligned(allocationSize, 1);
+}
+
+u8* FrameAllocator::AllocateAligned(size_t allocationSize, size_t alignment)
+{
+	if(alignment == 0 || (alignment & (alignment - 1)) != 0)
+		return nullptr;
+
 #if B3D_DEBUG
-	// Validate thread ownership
 	B3D_ASSERT(mOwnerThread == ThreadId() && "FrameAllocator accessed from different thread than owner");
-
-	// Store original user-requested size before expanding
-	u32 userSize = allocationSize;
-
-	// Expand allocation to include debug header and trailer
-	allocationSize += kDebugHeaderSize + kDebugTrailerSize;
-#endif
-
-	// Check if current block has enough free memory
-	u32 freeMemory = 0;
-	if(mFreeBlock != nullptr)
-		freeMemory = mFreeBlock->Size - mFreeBlock->FreePointer;
-
-	// Allocate new block if current block doesn't have enough space
-	if(allocationSize > freeMemory)
-		AllocateBlock(allocationSize);
-
-	// Perform bump pointer allocation within the block
-	u8* data = mFreeBlock->Alloc(allocationSize);
-
-#if B3D_DEBUG
-	// Update total allocation tracking
-	mTotalAllocatedBytes.fetch_add(allocationSize, std::memory_order_relaxed);
-
-	// Write debug header with guard, size, depth, and user size
-	WriteDebugHeader(data, allocationSize, mCurrentFrameDepth, userSize);
-
-	// Calculate user data pointer
-	u8* userData = data + kDebugHeaderSize;
-
-	// Fill user memory with uninitialized pattern
-	std::memset(userData, kUninitPattern, userSize);
-
-	// Write post-guard after user data
-	u32* postGuard = reinterpret_cast<u32*>(userData + userSize);
-	*postGuard = kGuardPattern;
-
-	// Periodic integrity check
-	mAllocationCount++;
-	if(mCheckFrequency > 0 && (mAllocationCount % mCheckFrequency) == 0)
-		CheckMemory();
-
-	// Return pointer past the debug header to user
-	return userData;
+	constexpr size_t kOverhead = kDebugHeaderSize + kDebugTrailerSize;
 #else
-	return data;
+	constexpr size_t kOverhead = 0;
 #endif
-}
 
-u8* FrameAllocator::AllocateAligned(u32 allocationSize, u32 alignment)
-{
-#if B3D_DEBUG
-	// Validate thread ownership
-	B3D_ASSERT(mOwnerThread == ThreadId() && "FrameAllocator accessed from different thread than owner");
+	// Check the remaining capacity before adding padding so even a SIZE_MAX request cannot wrap.
+	constexpr size_t kMaxSize = std::numeric_limits<u32>::max() - kOverhead;
+	const size_t maxPadding = alignment - 1;
+	if(allocationSize > kMaxSize || maxPadding > kMaxSize - allocationSize)
+		return nullptr;
 
-	// Store original user-requested size before expanding
-	u32 userSize = allocationSize;
-
-	// Expand allocation to include debug header and trailer
-	allocationSize += kDebugHeaderSize + kDebugTrailerSize;
-#endif
+	const size_t requiredSize = allocationSize + kOverhead;
 
 	// The block itself only guarantees 16-byte alignment. Align the actual user address, including on a fresh block.
-	B3D_ASSERT(alignment > 0 && (alignment & (alignment - 1)) == 0);
 	const auto fnGetPadding = [alignment](const MemoryBlock& block)
 	{
 		uintptr_t address = reinterpret_cast<uintptr_t>(block.Data + block.FreePointer);
 #if B3D_DEBUG
 		address += kDebugHeaderSize;
 #endif
-		const u32 misalignment = (u32)(address & (alignment - 1));
+		const size_t misalignment = address & (alignment - 1);
 		return misalignment == 0 ? 0u : alignment - misalignment;
 	};
 
-	u32 alignmentOffset = mFreeBlock ? fnGetPadding(*mFreeBlock) : 0;
-	if(!mFreeBlock || allocationSize + alignmentOffset > mFreeBlock->Size - mFreeBlock->FreePointer)
+	size_t alignmentOffset = mFreeBlock ? fnGetPadding(*mFreeBlock) : 0;
+	if(!mFreeBlock || requiredSize + alignmentOffset > mFreeBlock->Size - mFreeBlock->FreePointer)
 	{
-		AllocateBlock(allocationSize + alignment - 1);
+		AllocateBlock((u32)(requiredSize + maxPadding));
 		alignmentOffset = fnGetPadding(*mFreeBlock);
 	}
 
-	// Include alignment offset in total allocation
-	allocationSize += alignmentOffset;
-	u8* data = mFreeBlock->Alloc(allocationSize);
+	const u32 totalSize = (u32)(requiredSize + alignmentOffset);
+	u8* data = mFreeBlock->Alloc(totalSize);
 
 #if B3D_DEBUG
-	// Update total allocation tracking
-	mTotalAllocatedBytes.fetch_add(allocationSize, std::memory_order_relaxed);
+	mTotalAllocatedBytes.fetch_add(totalSize, std::memory_order_relaxed);
 
 	// CheckMemory skips zero padding. The first byte of every header is part of the nonzero guard pattern.
 	if(alignmentOffset > 0)
 		std::memset(data, 0, alignmentOffset);
 
-	WriteDebugHeader(data + alignmentOffset, allocationSize, mCurrentFrameDepth, userSize);
+	WriteDebugHeader(data + alignmentOffset, totalSize, mCurrentFrameDepth, (u32)allocationSize);
 
 	// Calculate user data pointer
 	u8* userData = data + alignmentOffset + kDebugHeaderSize;
 
 	// Fill user memory with uninitialized pattern
-	std::memset(userData, kUninitPattern, userSize);
+	std::memset(userData, kUninitPattern, allocationSize);
 
 	// Write post-guard after user data
-	u32* postGuard = reinterpret_cast<u32*>(userData + userSize);
-	*postGuard = kGuardPattern;
+	std::memcpy(userData + allocationSize, &kGuardPattern, kGuardSize);
 
 	// Periodic integrity check
 	mAllocationCount++;
@@ -246,10 +185,9 @@ void FrameAllocator::MarkFrame()
 	B3D_ASSERT(mOwnerThread == ThreadId() && "FrameAllocator accessed from different thread than owner");
 #endif
 
-	// Allocate space for a frame marker (pointer to previous frame marker)
-	// This creates a linked list of frame markers stored within the allocator's own memory
-	void** framePointer = (void**)Allocate(sizeof(void*));
-	*framePointer = mLastFrame;
+	// Store the previous marker without padding so Clear() rewinds to the exact byte where the frame began.
+	u8* framePointer = Allocate(sizeof(mLastFrame));
+	std::memcpy(framePointer, &mLastFrame, sizeof(mLastFrame));
 	mLastFrame = framePointer;
 
 	// Increment frame depth to track nesting level
@@ -279,7 +217,8 @@ void FrameAllocator::Clear()
 		// Save the frame pointer and follow linked list BEFORE calling Free,
 		// because Free fills memory with 0xDD pattern in debug builds
 		u8* framePointer = (u8*)mLastFrame;
-		void* previousFrame = *(void**)mLastFrame;
+		void* previousFrame;
+		std::memcpy(&previousFrame, framePointer, sizeof(previousFrame));
 
 		// Free the frame marker allocation (this will fill memory with freed pattern)
 		Free((u8*)mLastFrame);
@@ -539,14 +478,14 @@ B3D_EXPORT FrameAllocator& GetFrameAllocator()
 	}
 }
 
-B3D_EXPORT u8* B3DFrameAllocate(u32 byteCount)
+B3D_EXPORT u8* B3DFrameAllocate(size_t byteCount)
 {
 	return GetFrameAllocator().Allocate(byteCount);
 }
 
-B3D_EXPORT u8* B3DFrameAllocateAligned(u32 count, u32 align)
+B3D_EXPORT u8* B3DFrameAllocateAligned(size_t byteCount, size_t alignment)
 {
-	return GetFrameAllocator().AllocateAligned(count, align);
+	return GetFrameAllocator().AllocateAligned(byteCount, alignment);
 }
 
 B3D_EXPORT void B3DFrameFree(void* data)
