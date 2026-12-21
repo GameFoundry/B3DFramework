@@ -49,6 +49,22 @@ namespace
 		return true;
 	}
 
+	bool CanRelocate(GpuAllocationOwner owner, GpuDefragmentationStatistics& statistics)
+	{
+		if(const render::Texture* texture = owner.GetTexture())
+		{
+			const TextureProperties& properties = texture->GetProperties();
+			const TextureUsageFlags excludedUsage = TextureUsageFlag::StoreOnCPUWithGPUAccess | TextureUsageFlag::RenderTarget | TextureUsageFlag::DepthStencil;
+			return properties.SampleCount <= 1 && !properties.Usage.IsSetAny(excludedUsage) && CanRelocate(*texture, statistics);
+		}
+
+		const render::GpuBuffer& buffer = *owner.GetBuffer();
+		const GpuBufferInformation& information = buffer.GetInformation();
+		const bool isStaging = information.Type == GpuBufferType::StagingRead || information.Type == GpuBufferType::StagingWrite;
+
+		return information.Memory == GpuBufferMemory::Device && !isStaging && CanRelocate(buffer, statistics);
+	}
+
 	/** Move of a texture or a buffer into the memory of a target created there. */
 	struct Relocation
 	{
@@ -82,22 +98,6 @@ void GpuMemoryDefragmenter::Run()
 	if(allocators.Empty())
 		return;
 
-	const auto fnIsMovable = [this](GpuAllocationOwner owner)
-	{
-		if(const render::Texture* texture = owner.GetTexture())
-		{
-			const TextureProperties& properties = texture->GetProperties();
-			const TextureUsageFlags excludedUsage = TextureUsageFlag::StoreOnCPUWithGPUAccess | TextureUsageFlag::RenderTarget | TextureUsageFlag::DepthStencil;
-			return properties.SampleCount <= 1 && !properties.Usage.IsSetAny(excludedUsage) && CanRelocate(*texture, mStatistics);
-		}
-
-		const render::GpuBuffer& buffer = *owner.GetBuffer();
-		const GpuBufferInformation& information = buffer.GetInformation();
-		const bool isStaging = information.Type == GpuBufferType::StagingRead || information.Type == GpuBufferType::StagingWrite;
-
-		return information.Memory == GpuBufferMemory::Device && !isStaging && CanRelocate(buffer, mStatistics);
-	};
-
 	// Plan with each allocator in turn until the budget runs out, starting with a different one every pass
 	const u64 maximumByteCount = gGpuDefragmentationBytesPerFrame;
 	const u32 maximumMoveCount = gGpuDefragmentationMovesPerFrame;
@@ -116,7 +116,7 @@ void GpuMemoryDefragmenter::Run()
 		budget.MaximumMoveCount = maximumMoveCount != 0 ? maximumMoveCount - (u32)moves.Size() : 0;
 
 		const u32 firstMoveIndex = (u32)moves.Size();
-		allocator.PlanDefragmentation(budget, fnIsMovable, moves);
+		allocator.PlanDefragmentation(budget, [this](GpuAllocationOwner owner) { return CanRelocate(owner, mStatistics); }, moves);
 
 		for(u32 moveIndex = firstMoveIndex; moveIndex < (u32)moves.Size(); moveIndex++)
 			plannedByteCount += moves[moveIndex].Source.Size;
