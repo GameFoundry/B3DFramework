@@ -254,6 +254,7 @@ UtilityTestSuite::UtilityTestSuite()
 {
 	B3D_ADD_TEST(UtilityTestSuite::TestFixedFrameTime);
 	B3D_ADD_TEST(UtilityTestSuite::TestAutomaticStackAllocator);
+	B3D_ADD_TEST(UtilityTestSuite::TestAlignedFrameAllocations);
 	B3D_ADD_TEST(UtilityTestSuite::TestFiberFrameAllocator);
 	B3D_ADD_TEST(UtilityTestSuite::TestEnsure);
 	B3D_ADD_TEST(UtilityTestSuite::TestOctree);
@@ -284,6 +285,30 @@ UtilityTestSuite::UtilityTestSuite()
 	B3D_ADD_TEST(UtilityTestSuite::TestTlsfAllocator)
 	B3D_ADD_TEST(UtilityTestSuite::TestRangeAllocator)
 	B3D_ADD_TEST(UtilityTestSuite::TestEvent)
+}
+
+void UtilityTestSuite::TestAlignedFrameAllocations()
+{
+	// Exercise alignment within a block and on a new block, including the 256-byte alignment used by ray tracing scratch data.
+	FrameAllocator allocator(1024);
+#if B3D_DEBUG
+	allocator.SetCheckFrequency(1);
+#endif
+
+	u8* const prefix = allocator.Allocate(4);
+	u8* const aligned = allocator.AllocateAligned(64, 256);
+	u8* const large = allocator.AllocateAligned(2048, 256);
+	B3D_TEST_ASSERT(reinterpret_cast<uintptr_t>(aligned) % 256 == 0)
+	B3D_TEST_ASSERT(reinterpret_cast<uintptr_t>(large) % 256 == 0)
+
+#if B3D_DEBUG
+	B3D_TEST_ASSERT(allocator.CheckMemory())
+#endif
+
+	allocator.Free(large);
+	allocator.Free(aligned);
+	allocator.Free(prefix);
+	allocator.Clear();
 }
 
 void UtilityTestSuite::TestFiberFrameAllocator()

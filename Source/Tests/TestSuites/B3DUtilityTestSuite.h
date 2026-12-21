@@ -14,6 +14,7 @@ namespace b3d
 	private:
 		void TestFixedFrameTime();
 		void TestAutomaticStackAllocator();
+		void TestAlignedFrameAllocations();
 		void TestFiberFrameAllocator();
 		void TestEnsure();
 		void TestBitfield();
