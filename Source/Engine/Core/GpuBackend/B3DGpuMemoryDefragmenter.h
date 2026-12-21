@@ -23,6 +23,9 @@ namespace b3d
 		u64 MoveCount = 0; /**< Number of textures and buffers moved since the device was created. */
 		u64 MovedByteCount = 0; /**< Number of bytes moved since the device was created. */
 		u32 LastPassMoveCount = 0; /**< Number of textures and buffers moved by the last pass. */
+		u32 LastPassLockedCount = 0; /**< Candidates skipped during planning because of a relocation lock. */
+		u32 LastPassUnsubmittedCount = 0; /**< Candidates skipped during planning because a command buffer still holds an unsubmitted reference. */
+		u32 LastPassCancelledCount = 0; /**< Planned moves abandoned before the copy could be queued. */
 		u64 LastPassMovedByteCount = 0; /**< Number of bytes moved by the last pass. */
 	};
 
@@ -32,12 +35,10 @@ namespace b3d
 	 * into a texture or buffer created at the reserved memory, and exchanges their native resources (see render::Texture::Relocate()
 	 * and render::GpuBuffer::Relocate()). Moved resources keep their proxies and bindless indices. Enabled by gpu.Defragmentation.
 	 *
-	 * Only moves resources at rest that are not render targets, depth-stencil targets or frame graph resources, and that no recorded but
-	 * unsubmitted command buffer references. Other textures move, except those the CPU accesses (TextureUsageFlag::StoreOnCPUWithGPUAccess).
-	 * Buffers move only in GpuBufferMemory::Device memory, including those the device maps. The copies are queued on GpuTransferQueue, after
-	 * the transfers queued to the moved resources, and run at the latest at the end of the frame. CPU writes through
-	 * render::GpuBuffer::Map() made before a copy executes are lost. GpuBufferUtility::Write() and TextureUtility::Write() stage their
-	 * writes behind the copy.
+	 * Moves resources at rest once all command buffers referencing them have been queued for submission. They may still be executing.
+	 * Render targets, depth-stencil targets, frame graph resources and CPU-accessible textures stay in place. Only non-staging buffers in
+	 * GpuBufferMemory::Device can move. Use GpuBufferUtility::Write() or TextureUtility::Write() to order writes after a pending copy.
+	 * A direct CPU write through a mapping can be overwritten by the copy.
 	 */
 	class B3D_EXPORT GpuMemoryDefragmenter
 	{
@@ -46,8 +47,8 @@ namespace b3d
 
 		/**
 		 * Plans and queues moves within the per-frame budget, if gpu.Defragmentation is enabled. Must run before the device applies the
-		 * frame's pending bindless changes, so the next frame's work sees the moved resources. Called by the renderer at the end of each
-		 * frame. Render thread only.
+		 * frame's pending bindless changes. Finish recording and queuing work that accesses movable resources before running the pass.
+		 * Hold a GpuRelocationLock for any such access that spans the pass. Render thread only.
 		 */
 		void Run();
 

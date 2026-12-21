@@ -592,6 +592,10 @@ bool GpuTransferQueue::TryQueueRelocation(ProxyType& resource, ProxyType& oldRes
 	if(!B3D_ENSURE(oldResource != nullptr && oldResourceHolder.GetGpuResource() != nullptr))
 		return false;
 
+	// A command buffer submitted after the copy could still write to the old allocation.
+	if(oldResource->HasUnsubmittedReferences())
+		return false;
+
 	resource.Relocate(oldResourceHolder);
 
 	const TransferResourceInformation information = GetTransferResourceInformation(resource, GQT_GRAPHICS);
@@ -687,10 +691,8 @@ bool GpuTransferQueue::TryDropTransferListForRecreate(IGpuResource* resource, Dr
 			return false;
 	}
 
-	// BoundCount > UseCount means a command buffer that uses the old native resource was recorded, but not yet submitted. That command buffer
-	// tracks the old native resource, and takes the uploads queued to it when it is submitted. Recreating the resource would drop those
-	// uploads, so the command buffer wouldn't see them.
-	if(resource->GetBoundCount() > resource->GetUseCount())
+	// A recorded command buffer may still need the uploads queued to the old native resource when it is submitted.
+	if(resource->HasUnsubmittedReferences())
 		return false;
 
 	// The uploads would only write the old native resource, which nothing reads any more

@@ -47,6 +47,9 @@ namespace b3d
 		 */
 		void TestCpuWrittenBufferRelocation();
 
+		/** Checks that relocation preserves writes and reads queued for submission, and skips unsubmitted work. */
+		void TestRelocationDuringSubmission();
+
 		/** Verifies that a relocation and locks acquired on other threads exclude each other. */
 		void TestRelocationLocks();
 

@@ -135,9 +135,10 @@ namespace b3d
 		 * Moves @p resource to new memory. @p oldResourceHolder is a buffer of the same description created at the new memory. The two
 		 * exchange native resources, so @p resource gets the new memory and @p oldResourceHolder the old one. The queue keeps the old native
 		 * resource until the queued copy of its contents into the new memory has been recorded. The copy runs after the transfers queued to
-		 * the old native resource. No recorded command buffer may use the old native resource. Render thread only.
+		 * the old native resource. The caller must serialize the move with command recording and submission
+		 * for this resource. Previously queued GPU work may still be executing. Render thread only.
 		 *
-		 * Returns false without exchanging resources if either has a relocation lock.
+		 * Returns false without exchanging resources if either has a relocation lock or the source has unsubmitted references.
 		 */
 		bool TryQueueRelocation(const TShared<render::GpuBuffer>& resource, const TShared<render::GpuBuffer>& oldResourceHolder);
 

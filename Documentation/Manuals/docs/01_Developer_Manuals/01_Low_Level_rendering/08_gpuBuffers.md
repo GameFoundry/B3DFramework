@@ -423,8 +423,8 @@ Allocators key their deferred-free queue on a monotonic completion marker expose
 
 A pass works in three steps:
  - Every persistent allocator plans moves with @b3d::IGpuAllocator::PlanDefragmentation. The TLSF allocator walks heaps from the highest index down, and allocations in each heap from the highest offset down. It reserves a destination for each movable allocation, either at a lower offset in the same heap or in a lower-index heap, with the alignment of the original allocation. Allocations larger than what remains of the byte budget are skipped.
- - For each planned move, the defragmenter creates a matching texture or buffer at the destination and passes both resources to @b3d::GpuTransferQueue::TryQueueRelocation. If either resource has acquired a relocation lock since planning, the defragmenter skips the move and releases the unused target.
- - The moved texture or buffer exchanges its native resource with the one at the destination, and the transfer queue queues a copy of the old contents into the new native resource, after the transfers already queued to the resource. Transfers queued later run after the copy. The allocation owner moves to the destination, and the old native resource is destroyed once the copy has executed, which frees the source.
+ - The defragmenter skips resources with a relocation lock or an unsubmitted command buffer reference during planning. A submitted command buffer can still be using the old allocation when the move is planned. For each planned move, the defragmenter creates a matching texture or buffer at the destination. @b3d::GpuTransferQueue::TryQueueRelocation checks again before exchanging the resources. If the move is no longer safe, the defragmenter releases the unused target.
+ - The moved texture or buffer exchanges its native resource with the one at the destination, and the transfer queue queues a copy of the old contents into the new native resource, after the transfers already queued to the resource. Transfers queued later run after the copy. The allocation owner moves to the destination, and the old allocation stays alive until the copy and all other uses of it have finished.
 
 The texture or buffer objects stay the same, so references to them stay valid, and programs bound afterwards use the new native resource. The copies run at the latest at the end of the frame. Bindless resources keep their indices: their slots are updated to the new native resource at the end of the frame, for the next frame's work.
 
@@ -439,7 +439,7 @@ void* mappedMemory = buffer->GetMappedMemory();
 
 Keep the lock until the last use of the address. You can move it to another thread and release it there. Destruction or an explicit call to @b3d::GpuRelocationLock::Release releases one lock. The resource can move again once all locks are released.
 
-Only resources at rest in GPU-only memory move. Render targets, depth-stencil targets, multisampled textures, CPU-visible resources, staging buffers, frame graph resources and resources with a fixed location never move. A move is cancelled, by freeing its destination, if a command buffer that was not submitted yet references the resource, since its commands would run after the copy.
+Only resources at rest can move. Render targets, depth-stencil targets, multisampled and CPU-accessible textures, staging buffers, frame graph resources and resources with a fixed location stay in place. Buffers in **GpuBufferMemory::Device** can move even if the device maps them. Use @b3d::render::GpuBufferUtility::Write for updates so that a pending relocation copy cannot overwrite a direct CPU write.
 
 ~~~~~~~~~~~~~{.cpp}
 const GpuDefragmentationStatistics& statistics = device->GetMemoryDefragmenter().GetStatistics();

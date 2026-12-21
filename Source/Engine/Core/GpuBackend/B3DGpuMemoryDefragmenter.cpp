@@ -23,39 +23,30 @@ using namespace b3d::render;
 
 namespace
 {
-	/**
-	 * Returns true if the texture or buffer that owns an allocation may move. Only reads state of the proxy, as it is called with
-	 * the allocator locked.
-	 */
-	bool IsMovable(GpuAllocationOwner owner)
+	template<class ProxyType>
+	bool CanRelocate(const ProxyType& owner, GpuDefragmentationStatistics& statistics)
 	{
-		if(const render::Texture* texture = owner.GetTexture())
-		{
-			const TextureProperties& properties = texture->GetProperties();
-			const TextureUsageFlags excludedUsage = TextureUsageFlag::StoreOnCPUWithGPUAccess | TextureUsageFlag::RenderTarget | TextureUsageFlag::DepthStencil;
+		if(!owner.IsInitialized() || owner.HasFixedLocation() || owner.GetFrameGraphResourceIndex() != ~0u)
+			return false;
 
-			return texture->IsInitialized() && !texture->HasFixedLocation() && !texture->IsRelocationLocked() && texture->GetFrameGraphResourceIndex() == ~0u &&
-				!properties.Usage.IsSetAny(excludedUsage) && properties.SampleCount <= 1 && texture->GetGpuResource() != nullptr;
+		if(owner.IsRelocationLocked())
+		{
+			statistics.LastPassLockedCount++;
+			return false;
 		}
 
-		// Buffers in mapped memory stay in place: the GPU copies a moved buffer's contents later, which would overwrite CPU writes made
-		// through the mapping before the copy.
-		// TODO - Device buffers the device maps move anyway, with the same hazard. Revisit with virtual memory (Promptling task-TALZ5ylL).
-		const render::GpuBuffer* buffer = owner.GetBuffer();
-		const GpuBufferInformation& information = buffer->GetInformation();
-		const bool isStaging = information.Type == GpuBufferType::StagingRead || information.Type == GpuBufferType::StagingWrite;
+		const IGpuResource* resource = owner.GetGpuResource();
+		if(resource == nullptr)
+			return false;
 
-		return buffer->IsInitialized() && !buffer->HasFixedLocation() && !buffer->IsRelocationLocked() && buffer->GetFrameGraphResourceIndex() == ~0u &&
-			information.Memory == GpuBufferMemory::Device && !isStaging && buffer->GetGpuResource() != nullptr;
-	}
+		// Planning holds the allocator lock. Native resources release their lifetime lock before freeing memory.
+		if(resource->HasUnsubmittedReferences())
+		{
+			statistics.LastPassUnsubmittedCount++;
+			return false;
+		}
 
-	/** Returns the native resource of the texture or buffer that owns an allocation. */
-	IGpuResource* GetGpuResource(GpuAllocationOwner owner)
-	{
-		if(const render::Texture* texture = owner.GetTexture())
-			return texture->GetGpuResource();
-
-		return owner.GetBuffer()->GetGpuResource();
+		return true;
 	}
 
 	/** Move of a texture or a buffer into the memory of a target created there. */
@@ -79,6 +70,9 @@ void GpuMemoryDefragmenter::Run()
 
 	mStatistics.LastPassMoveCount = 0;
 	mStatistics.LastPassMovedByteCount = 0;
+	mStatistics.LastPassLockedCount = 0;
+	mStatistics.LastPassUnsubmittedCount = 0;
+	mStatistics.LastPassCancelledCount = 0;
 
 	if(!gGpuDefragmentation)
 		return;
@@ -87,6 +81,22 @@ void GpuMemoryDefragmenter::Run()
 	mDevice.GetMemoryManager().GetPersistentAllocators(allocators);
 	if(allocators.Empty())
 		return;
+
+	const auto fnIsMovable = [this](GpuAllocationOwner owner)
+	{
+		if(const render::Texture* texture = owner.GetTexture())
+		{
+			const TextureProperties& properties = texture->GetProperties();
+			const TextureUsageFlags excludedUsage = TextureUsageFlag::StoreOnCPUWithGPUAccess | TextureUsageFlag::RenderTarget | TextureUsageFlag::DepthStencil;
+			return properties.SampleCount <= 1 && !properties.Usage.IsSetAny(excludedUsage) && CanRelocate(*texture, mStatistics);
+		}
+
+		const render::GpuBuffer& buffer = *owner.GetBuffer();
+		const GpuBufferInformation& information = buffer.GetInformation();
+		const bool isStaging = information.Type == GpuBufferType::StagingRead || information.Type == GpuBufferType::StagingWrite;
+
+		return information.Memory == GpuBufferMemory::Device && !isStaging && CanRelocate(buffer, mStatistics);
+	};
 
 	// Plan with each allocator in turn until the budget runs out, starting with a different one every pass
 	const u64 maximumByteCount = gGpuDefragmentationBytesPerFrame;
@@ -106,7 +116,7 @@ void GpuMemoryDefragmenter::Run()
 		budget.MaximumMoveCount = maximumMoveCount != 0 ? maximumMoveCount - (u32)moves.Size() : 0;
 
 		const u32 firstMoveIndex = (u32)moves.Size();
-		allocator.PlanDefragmentation(budget, IsMovable, moves);
+		allocator.PlanDefragmentation(budget, fnIsMovable, moves);
 
 		for(u32 moveIndex = firstMoveIndex; moveIndex < (u32)moves.Size(); moveIndex++)
 			plannedByteCount += moves[moveIndex].Source.Size;
@@ -119,39 +129,34 @@ void GpuMemoryDefragmenter::Run()
 
 	mFirstAllocatorIndex = (mFirstAllocatorIndex + 1) % allocatorCount;
 
-	// Create a target at the destination of each move. Moves whose native resource is referenced by a command buffer that was not
-	// submitted yet are cancelled: the copy would be ordered before that command buffer, so writes it records would be lost.
 	TArray<Relocation> relocations;
 	for(GpuAllocationMove& move : moves)
 	{
 		Relocation relocation;
 		relocation.Size = move.Source.Size;
 
-		const IGpuResource* const resource = GetGpuResource(move.Owner);
-		if(!resource->IsBound())
+		if(render::Texture* texture = move.Owner.GetTexture())
 		{
-			if(render::Texture* texture = move.Owner.GetTexture())
-			{
-				TextureCreateInformation createInformation(texture->GetProperties());
-				createInformation.Name = texture->GetName();
-				createInformation.Usage.Unset(TextureUsageFlag::Bindless);
+			TextureCreateInformation createInformation(texture->GetProperties());
+			createInformation.Name = texture->GetName();
+			createInformation.Usage.Unset(TextureUsageFlag::Bindless);
 
-				relocation.SourceTexture = std::static_pointer_cast<render::Texture>(texture->GetShared());
-				relocation.TargetTexture = mDevice.CreateTexture(createInformation, move.Destination);
-			}
-			else
-			{
-				render::GpuBuffer* buffer = move.Owner.GetBuffer();
-				GpuBufferCreateInformation createInformation(buffer->GetInformation());
-				createInformation.Flags.Unset(GpuBufferFlag::Bindless);
+			relocation.SourceTexture = std::static_pointer_cast<render::Texture>(texture->GetShared());
+			relocation.TargetTexture = mDevice.CreateTexture(createInformation, move.Destination);
+		}
+		else
+		{
+			render::GpuBuffer* buffer = move.Owner.GetBuffer();
+			GpuBufferCreateInformation createInformation(buffer->GetInformation());
+			createInformation.Flags.Unset(GpuBufferFlag::Bindless);
 
-				relocation.SourceBuffer = std::static_pointer_cast<render::GpuBuffer>(buffer->GetShared());
-				relocation.TargetBuffer = mDevice.CreateGpuBuffer(createInformation, move.Destination);
-			}
+			relocation.SourceBuffer = std::static_pointer_cast<render::GpuBuffer>(buffer->GetShared());
+			relocation.TargetBuffer = mDevice.CreateGpuBuffer(createInformation, move.Destination);
 		}
 
 		if(relocation.TargetTexture == nullptr && relocation.TargetBuffer == nullptr)
 		{
+			mStatistics.LastPassCancelledCount++;
 			move.Destination.Allocator->Free(move.Destination);
 			continue;
 		}
@@ -171,9 +176,12 @@ void GpuMemoryDefragmenter::Run()
 			? transferQueue.TryQueueRelocation(relocation.SourceTexture, relocation.TargetTexture)
 			: transferQueue.TryQueueRelocation(relocation.SourceBuffer, relocation.TargetBuffer);
 
-		// If a lock prevented the move, the unused target still owns the destination allocation.
+		// The unused target still owns the destination allocation.
 		if(!moved)
+		{
+			mStatistics.LastPassCancelledCount++;
 			continue;
+		}
 
 		mStatistics.LastPassMoveCount++;
 		mStatistics.LastPassMovedByteCount += relocation.Size;
