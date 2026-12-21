@@ -220,7 +220,7 @@ namespace b3d
 			mFragmentArgumentTable.Table = [metalDevice newArgumentTableWithDescriptor:argumentTableDescriptor error:&error];
 			mComputeArgumentTable.Table = [metalDevice newArgumentTableWithDescriptor:argumentTableDescriptor error:&error];
 
-			if (!HasNativeObjects())
+			if (mCommandBuffer == nil || mCommandAllocator == nil || mVertexArgumentTable.Table == nil || mFragmentArgumentTable.Table == nil || mComputeArgumentTable.Table == nil)
 			{
 				B3D_LOG(Fatal, LogRenderBackend, "Failed to create the native objects of a Metal command buffer: {0}",
 					error ? String([[error localizedDescription] UTF8String]) : String("No error details were provided."));
@@ -2582,7 +2582,8 @@ namespace b3d
 		void MetalGpuCommandBuffer::ClearRecordingState()
 		{
 			ReleaseTrackedResources();
-			if (!HasNativeObjects())
+
+			if (mCommandBuffer == nil || mCommandAllocator == nil || mVertexArgumentTable.Table == nil || mFragmentArgumentTable.Table == nil || mComputeArgumentTable.Table == nil)
 				NotifyRecordingFailed();
 
 			// Listener closures may hold the last references to transient resources, which must be released before

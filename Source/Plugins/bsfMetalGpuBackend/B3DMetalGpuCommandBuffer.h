@@ -198,13 +198,6 @@ namespace b3d
 			/** Closes active encoders and releases the recording's resources and callbacks without changing the command buffer state. */
 			void ClearRecordingState();
 
-			/** Returns true if the command buffer, allocator and argument tables are available for recording. */
-			bool HasNativeObjects() const
-			{
-				return mCommandBuffer != nil && mCommandAllocator != nil && mVertexArgumentTable.Table != nil
-					&& mFragmentArgumentTable.Table != nil && mComputeArgumentTable.Table != nil;
-			}
-
 			/** Returns true if the command buffer is currently recording (with or without an open render pass). */
 			bool IsRecording() const { return mState == GpuCommandBufferState::Recording || mState == GpuCommandBufferState::RecordingRenderPass; }
 
