@@ -220,11 +220,11 @@ namespace b3d
 			mFragmentArgumentTable.Table = [metalDevice newArgumentTableWithDescriptor:argumentTableDescriptor error:&error];
 			mComputeArgumentTable.Table = [metalDevice newArgumentTableWithDescriptor:argumentTableDescriptor error:&error];
 
-			if (mCommandBuffer == nil || mCommandAllocator == nil || mVertexArgumentTable.Table == nil || mFragmentArgumentTable.Table == nil || mComputeArgumentTable.Table == nil)
+			if (!HasNativeObjects())
 			{
 				B3D_LOG(Fatal, LogRenderBackend, "Failed to create the native objects of a Metal command buffer: {0}",
 					error ? String([[error localizedDescription] UTF8String]) : String("No error details were provided."));
-				mRecordingFailed = true;
+				NotifyRecordingFailed();
 			}
 		}
 
@@ -241,7 +241,7 @@ namespace b3d
 
 		bool MetalGpuCommandBuffer::BeginNativeCommandBuffer()
 		{
-			if (mRecordingFailed)
+			if (HasRecordingFailed())
 				return false;
 
 			if (mIsNativeRecording)
@@ -293,7 +293,7 @@ namespace b3d
 			if (mComputeEncoder == nil)
 			{
 				B3D_LOG(Fatal, LogRenderBackend, "Failed to open a Metal compute encoder.");
-				mRecordingFailed = true;
+				NotifyRecordingFailed();
 				return nil;
 			}
 
@@ -375,7 +375,7 @@ namespace b3d
 		{
 			EnsureValidThread();
 
-			if (event == nil || mRecordingFailed)
+			if (event == nil || HasRecordingFailed())
 				return false;
 
 			PendingEventSignal signal;
@@ -931,7 +931,7 @@ namespace b3d
 			if (!BindParameterSets(true))
 				return false;
 
-			if (mRecordingFailed)
+			if (HasRecordingFailed())
 				return false;
 
 			BindDynamicUniformBuffers(true);
@@ -1073,7 +1073,7 @@ namespace b3d
 			if (!BindParameterSets(false))
 				return;
 
-			if (mRecordingFailed)
+			if (HasRecordingFailed())
 				return;
 
 			if (metalPipeline != mCurrentComputePipeline)
@@ -1212,7 +1212,7 @@ namespace b3d
 
 			mRenderPassPipelineKey.ReadOnlyMask = (u32)attachmentReadOnlyMask;
 
-			if (mRecordingFailed)
+			if (HasRecordingFailed())
 				return;
 
 			// Otherwise the acquired drawable stays held until the next present and starves the drawable pool
@@ -1511,7 +1511,7 @@ namespace b3d
 				if (build.Inputs.InstanceBuffer != nullptr)
 					mResourceTracker.TrackBufferUsage(static_cast<MetalGpuBuffer&>(*build.Inputs.InstanceBuffer).GetMetalResource(), GpuAccessFlag::Read);
 
-				if (mRecordingFailed)
+				if (HasRecordingFailed())
 					return false;
 
 				// Builds of one call must use separate scratch ranges, so each range is only as large as its build needs
@@ -1552,7 +1552,7 @@ namespace b3d
 				mResourceTracker.TrackResourceUsage(static_cast<MetalGpuAccelerationStructure&>(*copy.Destination).GetMetalResource(), GpuAccessFlag::Write);
 			}
 
-			if (mRecordingFailed)
+			if (HasRecordingFailed())
 				return false;
 
 			for (const GpuAccelerationStructureCopy& copy : copies)
@@ -1595,7 +1595,7 @@ namespace b3d
 			for (const TShared<GpuAccelerationStructure>& structure : structures)
 				mResourceTracker.TrackResourceUsage(static_cast<MetalGpuAccelerationStructure&>(*structure).GetMetalResource(), GpuAccessFlag::Read);
 
-			if (mRecordingFailed)
+			if (HasRecordingFailed())
 				return false;
 
 			for (u32 queryIndex = 0; queryIndex < (u32)queries.size(); queryIndex++)
@@ -1644,7 +1644,7 @@ namespace b3d
 				mResourceTracker.TrackBufferUsage(&destinationResource, GpuAccessFlag::Write, range.DestinationOffset);
 			}
 
-			if (mRecordingFailed)
+			if (HasRecordingFailed())
 				return;
 
 			for (const GpuBufferCopyRange& range : ranges)
@@ -1695,7 +1695,7 @@ namespace b3d
 			mResourceTracker.TrackBufferUsage(&sourceResource, GpuAccessFlag::Read, information.BufferOffset);
 			mResourceTracker.TrackImageUsage(&destinationResource, destinationRange, GpuAccessFlag::Write);
 
-			if (mRecordingFailed)
+			if (HasRecordingFailed())
 				return;
 
 			[encoder copyFromBuffer:sourceBuffer
@@ -1745,7 +1745,7 @@ namespace b3d
 			mResourceTracker.TrackImageUsage(&sourceResource, sourceRange, GpuAccessFlag::Read);
 			mResourceTracker.TrackBufferUsage(&destinationResource, GpuAccessFlag::Write, information.BufferOffset);
 
-			if (mRecordingFailed)
+			if (HasRecordingFailed())
 				return;
 
 			[encoder copyFromTexture:sourceTexture
@@ -1791,7 +1791,7 @@ namespace b3d
 			mResourceTracker.TrackImageUsage(&sourceResource, sourceRange, GpuAccessFlag::Read);
 			mResourceTracker.TrackImageUsage(&destinationResource, destinationRange, GpuAccessFlag::Write);
 
-			if (mRecordingFailed)
+			if (HasRecordingFailed())
 				return;
 
 			const u32 depth = information.Type == TEX_TYPE_3D ? information.Depth : 1;
@@ -1844,7 +1844,7 @@ namespace b3d
 			if (destinationResource != nullptr)
 				mResourceTracker.TrackBufferUsage(destinationResource, GpuAccessFlag::Write, 0);
 
-			if (mRecordingFailed)
+			if (HasRecordingFailed())
 				return;
 
 			const u32 rowPitchBytes = layout->Pitch.RowPitch * PixelUtility::GetBlockSize(layout->Format);
@@ -1863,7 +1863,7 @@ namespace b3d
 
 		bool MetalGpuCommandBuffer::CopyTexture(const TShared<Texture>& source, const TShared<Texture>& destination, const TextureCopyInformation& copyInformation)
 		{
-			if (!GpuCommandBuffer::CopyTexture(source, destination, copyInformation) || mRecordingFailed)
+			if (!GpuCommandBuffer::CopyTexture(source, destination, copyInformation) || HasRecordingFailed())
 				return false;
 
 			auto sourceTexture = std::static_pointer_cast<MetalTexture>(source);
@@ -1966,7 +1966,7 @@ namespace b3d
 			mResourceTracker.TrackImageUsage(sourceResource, sourceRange, GpuAccessFlag::Read);
 			mResourceTracker.TrackImageUsage(destinationResource, destinationRange, GpuAccessFlag::Write);
 
-			if (mRecordingFailed)
+			if (HasRecordingFailed())
 				return false;
 
 			if (resolveMultisample)
@@ -2260,7 +2260,7 @@ namespace b3d
 		{
 			// Barriers recorded last order the work of command buffers submitted later on the same queue, which a producer
 			// barrier makes wait for this one
-			if (!mPendingBarrier.IsEmpty() && !mRecordingFailed)
+			if (!mPendingBarrier.IsEmpty() && !HasRecordingFailed())
 			{
 				CloseEncoder();
 				if (BeginNativeCommandBuffer())
@@ -2323,7 +2323,7 @@ namespace b3d
 			// records a barrier.
 			enum class BarrierCase { Full, SplitRelease, SplitAcquire, TransferRelease, TransferAcquire };
 
-			if (mRecordingFailed)
+			if (HasRecordingFailed())
 				return false;
 
 			const bool transfersQueue = split != nullptr && split->IsQueueTransfer();
@@ -2440,7 +2440,7 @@ namespace b3d
 			// mUsedQueryPools may be touched here. mQueueSyncMask is already folded into @p syncMask.
 			AssertIfNotSubmitThread();
 
-			if (mRecordingFailed)
+			if (HasRecordingFailed())
 			{
 				mQueueSyncMask = GpuQueueMask();
 				for (const TShared<MetalGpuQueryPool>& pool : mUsedQueryPools)
@@ -2569,13 +2569,6 @@ namespace b3d
 
 			mQueryPoolsQueuedForSubmission = !mUsedQueryPools.Empty();
 
-			mSubmittedQueueId = queueId;
-			if (!mRecordingFailed)
-			{
-				mResourceTracker.NotifyUsed(queueId);
-				mResourcesSubmitted = true;
-			}
-
 			// Clears everything the submit thread must not touch. mUsedQueryPools stays, ExecuteSubmitOnSubmitThread() needs it.
 			mBoundGraphicsPipeline = nullptr;
 			mBoundComputePipeline = nullptr;
@@ -2588,19 +2581,9 @@ namespace b3d
 
 		void MetalGpuCommandBuffer::ClearRecordingState()
 		{
-			// Same as VulkanGpuCommandBuffer::ClearRecordingState(). Resources of a buffer that was never queued, or whose recording
-			// failed, were never marked used, so they are only unbound.
-			if (mResourcesSubmitted)
-				mResourceTracker.NotifyDone(mSubmittedQueueId);
-			else
-				mResourceTracker.NotifyUnbound();
-
-			ClearBarrierState(mResourcesSubmitted);
-
-			mResourceTracker.Clear();
-			mResourcesSubmitted = false;
-
-			mQueueSyncMask = GpuQueueMask();
+			ReleaseTrackedResources();
+			if (!HasNativeObjects())
+				NotifyRecordingFailed();
 
 			// Listener closures may hold the last references to transient resources, which must be released before
 			// their allocators are reclaimed
@@ -2624,7 +2607,6 @@ namespace b3d
 			for (UploadChunk& chunk : mUploadChunks)
 				chunk.Cursor = 0;
 
-			mRecordingFailed = mCommandBuffer == nil || mCommandAllocator == nil;
 			mUploadChunkIndex = 0;
 			mRetainedObjects.clear();
 			mDrawables.clear();

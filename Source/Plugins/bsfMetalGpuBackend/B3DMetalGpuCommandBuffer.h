@@ -152,7 +152,6 @@ namespace b3d
 			void EndLabel() override;
 			void InsertLabel(const StringView& name) override;
 			void End() override;
-			void ClearRecordingState() override;
 			void Destroy() override;
 
 			/** @} */
@@ -195,6 +194,16 @@ namespace b3d
 			};
 
 			void SetState(GpuCommandBufferState state) { mState = state; }
+
+			/** Closes active encoders and releases the recording's resources and callbacks without changing the command buffer state. */
+			void ClearRecordingState();
+
+			/** Returns true if the command buffer, allocator and argument tables are available for recording. */
+			bool HasNativeObjects() const
+			{
+				return mCommandBuffer != nil && mCommandAllocator != nil && mVertexArgumentTable.Table != nil
+					&& mFragmentArgumentTable.Table != nil && mComputeArgumentTable.Table != nil;
+			}
 
 			/** Returns true if the command buffer is currently recording (with or without an open render pass). */
 			bool IsRecording() const { return mState == GpuCommandBufferState::Recording || mState == GpuCommandBufferState::RecordingRenderPass; }
@@ -404,15 +413,6 @@ namespace b3d
 
 			/** Set once mUsedQueryPools were notified of the pending submission, so a failure is reported as a failed submission. */
 			bool mQueryPoolsQueuedForSubmission = false;
-
-			/** Queue the command buffer was last queued for submission on, used to route the tracker's completion notification. */
-			GpuQueueId mSubmittedQueueId;
-
-			/** True after resource tracking has been promoted from bound to in use, when the buffer was queued for submission. */
-			bool mResourcesSubmitted = false;
-
-			/** Prevents further encoding or native submission after an unrecoverable recording failure. */
-			bool mRecordingFailed = false;
 		};
 
 		/** @} */

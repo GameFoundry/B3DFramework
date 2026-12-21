@@ -99,7 +99,7 @@ namespace b3d
 		void NullGpuDevice::ExecuteSubmit(GpuQueue& queue, const TShared<GpuCommandBuffer>& commandBuffer, const GpuQueueFenceValues& queueWaits,
 			TArrayView<const GpuTimelineFenceAndValue> waitFences, TArrayView<const GpuTimelineFenceAndValue> signalFences)
 		{
-			static_cast<NullGpuCommandBuffer&>(*commandBuffer).Execute(queue.GetId());
+			static_cast<NullGpuCommandBuffer&>(*commandBuffer).Execute();
 		}
 
 		void NullGpuDevice::InitializeCapabilities()

@@ -1545,9 +1545,6 @@ void VulkanGpuCommandBuffer::NotifyWillQueueForSubmit(GpuQueueId queueId, GpuQue
 {
 	GpuCommandBuffer::NotifyWillQueueForSubmit(queueId, syncMask);
 
-	mSubmittedQueueId = queueId;
-	mResourceTracker.NotifyUsed(queueId);
-
 	// Clear everything not allowed on the submit thread
 	mGraphicsPipeline = nullptr;
 	mComputePipeline = nullptr;
@@ -1569,24 +1566,15 @@ void VulkanGpuCommandBuffer::Destroy()
 
 void VulkanGpuCommandBuffer::ClearRecordingState()
 {
-	const bool wasSubmitted = mState == GpuCommandBufferState::Executing || mState == GpuCommandBufferState::Done;
-
-	if(wasSubmitted)
-		mResourceTracker.NotifyDone(mSubmittedQueueId);
-	else
-		mResourceTracker.NotifyUnbound();
+	ReleaseTrackedResources();
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
 	mOpenQueries.clear();
 #endif
 
-	mResourceTracker.Clear();
 	mBindlessHeap = nullptr;
-	mQueueSyncMask = GpuQueueMask();
 	mPushConstants.Clear();
 	mDirtyPushConstants = PipelineBindPointFlag::None;
-
-	ClearBarrierState(wasSubmitted);
 
 	OnDidComplete.Clear();
 	OnDestroyed.Clear();

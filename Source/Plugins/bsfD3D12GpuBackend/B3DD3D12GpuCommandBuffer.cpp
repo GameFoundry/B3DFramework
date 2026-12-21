@@ -1520,9 +1520,6 @@ void D3D12GpuCommandBuffer::NotifyWillQueueForSubmit(GpuQueueId queueId, GpuQueu
 
 	EnsureValidThread();
 
-	mSubmittedQueueId = queueId;
-	mResourceTracker.NotifyUsed(queueId);
-
 	// Clear everything not allowed on the submit thread.
 	mGraphicsPipeline = nullptr;
 	mComputePipeline = nullptr;
@@ -1536,17 +1533,8 @@ void D3D12GpuCommandBuffer::Reset()
 {
 	EnsureValidThread();
 
-	const bool wasSubmitted = mState == GpuCommandBufferState::Executing || mState == GpuCommandBufferState::Done;
-	if(wasSubmitted)
-		mResourceTracker.NotifyDone(mSubmittedQueueId);
-	else
-		mResourceTracker.NotifyUnbound();
-
-	mResourceTracker.Clear();
+	ReleaseTrackedResources();
 	mResourceHeap = nullptr;
-	mQueueSyncMask = GpuQueueMask();
-
-	ClearBarrierState(wasSubmitted);
 
 	OnDidComplete.Clear();
 	OnDestroyed.Clear();

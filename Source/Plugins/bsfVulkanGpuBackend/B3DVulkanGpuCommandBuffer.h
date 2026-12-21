@@ -209,7 +209,6 @@ namespace b3d
 			/** Notifies the command buffer that the pool it was allocated from has been reset. */
 			void NotifyParentPoolReset();
 
-			void ClearRecordingState() override;
 			void Destroy() override;
 
 			/************************************************************************/
@@ -342,6 +341,9 @@ namespace b3d
 			/** Returns the pool the command buffer was allocated from. */
 			VulkanGpuCommandBufferPool& GetPool() const { return mPool; }
 
+			/** Releases the recording's resources and callbacks without resetting the Vulkan command buffer or changing its state. */
+			void ClearRecordingState();
+
 			/** Makes the command buffer ready to start recording commands. */
 			void Begin();
 
@@ -445,8 +447,6 @@ namespace b3d
 			RenderSurfaceMask mRenderPassDiscardClearMask = RT_NONE;
 			RenderTargetClearValues mRenderPassDiscardClearValues;
 #endif
-
-			GpuQueueId mSubmittedQueueId;
 
 			TShared<VulkanGpuGraphicsPipelineState> mGraphicsPipeline;
 			TShared<VulkanGpuComputePipelineState> mComputePipeline;

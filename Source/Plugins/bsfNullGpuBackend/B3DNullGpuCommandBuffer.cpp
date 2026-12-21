@@ -23,20 +23,13 @@ namespace b3d
 			mState = GpuCommandBufferState::RecordingDone;
 		}
 
-		void NullGpuCommandBuffer::NotifyWillQueueForSubmit(GpuQueueId queueId, GpuQueueMask syncMask)
-		{
-			GpuCommandBuffer::NotifyWillQueueForSubmit(queueId, syncMask);
-			mResourceTracker.NotifyUsed(queueId);
-		}
-
-		void NullGpuCommandBuffer::Execute(GpuQueueId queueId)
+		void NullGpuCommandBuffer::Execute()
 		{
 			for(const BufferCopy& copy : mBufferCopies)
 				memcpy(copy.Destination, copy.Source, copy.Size);
 
 			mBufferCopies.Clear();
-			mResourceTracker.NotifyDone(queueId);
-			mResourceTracker.Clear();
+			ReleaseTrackedResources();
 
 			NotifyExecutionCompleted();
 			OnDidComplete.Clear();

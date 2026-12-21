@@ -1142,6 +1142,24 @@ namespace b3d
 			friend class GpuSubmitThread;
 			friend class b3d::GpuTransferQueue;
 
+			/** Layout that barriers leave image subresources in once the command buffer executes. */
+			struct ImageLayout
+			{
+				IGpuImageResource* Image = nullptr;
+				GpuTextureSubresourceRange Range;
+				u32 Layout = 0; /**< Native layout, see GpuImageSubresource::NativeLayout. */
+			};
+
+			/** Split barrier half recorded by the command buffer. Keeps the split barrier alive until the command buffer is reset. */
+			struct RecordedSplitBarrier
+			{
+				TShared<GpuSplitBarrier> SplitBarrier;
+#if B3D_BUILD_TYPE_DEVELOPMENT
+				GpuBarrierPhase Phase = GpuBarrierPhase::Release;
+				bool IsReleasedByRecording = false; /**< For an acquire, true if the same recording released it earlier. */
+#endif
+			};
+
 			GpuCommandBuffer(GpuDevice& gpuDevice, const GpuCommandBufferPool& pool, GpuQueueType queueType, const GpuCommandBufferCreateInformation& createInformation);
 
 			/**
@@ -1163,22 +1181,14 @@ namespace b3d
 			 */
 			virtual bool RecordBarriers(const GpuResourceBarriers& barriers) = 0;
 
-			/**
-			 * Checks a copy between @p buffer and one subresource of @p texture, with the data at @p bufferOffset of @p buffer laid out as
-			 * Texture::GetStagingBufferPitchForSubresource() returns, and describes it in @p outInformation. Logs the reason if the copy is
-			 * invalid.
-			 *
-			 * @return	True if the copy is valid.
-			 */
-			static bool TryGetBufferTextureCopyInformation(const GpuBuffer& buffer, const Texture& texture, u32 bufferOffset, u32 mipLevel, u32 arrayLayer, GpuImageCopyInformation& outInformation);
+			/** Marks the current recording as unusable. Its resources stay bound until ReleaseTrackedResources(). */
+			void NotifyRecordingFailed() { mRecordingFailed = true; }
 
-			/**
-			 * Releases the split barriers recorded since the last reset, and forgets the state validated in development builds. Backends
-			 * call it whenever they clear the recording state.
-			 *
-			 * @param	wasSubmitted	True if the recording was submitted. Otherwise the release halves it recorded never execute.
-			 */
-			void ClearBarrierState(bool wasSubmitted);
+			/** Returns true if the backend cannot submit the current recording. */
+			bool HasRecordingFailed() const { return mRecordingFailed; }
+
+			/** Releases a completed or discarded recording's resources and barriers and clears its failure status. */
+			void ReleaseTrackedResources();
 
 			/**
 			 * Remembers that a barrier leaves @p range of @p image in @p nativeLayout once the command buffer executes. Backends call
@@ -1194,32 +1204,12 @@ namespace b3d
 			 */
 			void PublishImageLayouts();
 
-			/** Layout that barriers leave image subresources in once the command buffer executes. */
-			struct ImageLayout
-			{
-				IGpuImageResource* Image = nullptr;
-				GpuTextureSubresourceRange Range;
-				u32 Layout = 0; /**< Native layout, see GpuImageSubresource::NativeLayout. */
-			};
-
-			/** Split barrier half recorded by the command buffer. Keeps the split barrier alive until the command buffer is reset. */
-			struct RecordedSplitBarrier
-			{
-				TShared<GpuSplitBarrier> SplitBarrier;
-#if B3D_BUILD_TYPE_DEVELOPMENT
-				GpuBarrierPhase Phase = GpuBarrierPhase::Release;
-				bool IsReleasedByRecording = false; /**< For an acquire, true if the same recording released it earlier. */
-#endif
-			};
-
 			/**
-			 * Called on the owning thread just before the command buffer is queued for submission on the submit thread, in submission
-			 * order. Backends mark the resources the command buffer tracks as used on @p queueId, release any state the submit thread
-			 * must not touch, and call the base implementation, which marks the command buffer as executing and validates split barriers
-			 * in development builds.
+			 * Marks the command buffer as executing on @p queueId, in a submission that waits for the queues in @p syncMask.
+			 * Tracked resources count as used by the GPU until the recording is released. If the recording failed, they only stay bound.
 			 *
-			 * @param	queueId		Queue the command buffer is submitted on.
-			 * @param	syncMask	Queues the submission waits for.
+			 * Call on the owning thread in submission order, before handing the command buffer to the submit thread.
+			 * Overrides must call the base implementation and release any state the submit thread must not touch.
 			 */
 			virtual void NotifyWillQueueForSubmit(GpuQueueId queueId, GpuQueueMask syncMask);
 
@@ -1231,18 +1221,6 @@ namespace b3d
 
 			/** @copydoc GetResourceTracker() */
 			const GpuResourceTracker& GetResourceTracker() const { return mResourceTracker; }
-
-			/**
-			 * Performs internal cleanup of command buffer state without resetting the underlying API command buffer.
-			 * This is called by the owning pool during pool-level reset, which resets all command buffers together.
-			 * Can also be called internally by individual command buffer Reset() implementations.
-			 *
-			 * Cleanup includes:
-			 * - Resource tracker notifications and clearing
-			 * - Queue sync mask reset
-			 * - Event clearing (OnDidComplete, OnDestroyed)
-			 */
-			virtual void ClearRecordingState() {}
 
 			/** Destroys command buffer. Command buffer must not be used after this is called. */
 			virtual void Destroy() { mIsDestroyed = true; }
@@ -1267,6 +1245,15 @@ namespace b3d
 			 */
 			bool CanRecordAccelerationStructureCommands(const char* operationName) const;
 	
+			/**
+			 * Checks a copy between @p buffer and one subresource of @p texture, with the data at @p bufferOffset of @p buffer laid out as
+			 * Texture::GetStagingBufferPitchForSubresource() returns, and describes it in @p outInformation. Logs the reason if the copy is
+			 * invalid.
+			 *
+			 * @return	True if the copy is valid.
+			 */
+			static bool TryGetBufferTextureCopyInformation(const GpuBuffer& buffer, const Texture& texture, u32 bufferOffset, u32 mipLevel, u32 arrayLayer, GpuImageCopyInformation& outInformation);
+
 #if B3D_BUILD_TYPE_DEVELOPMENT
 			GpuDrawAccessValidator mDrawAccessValidator;
 #endif
@@ -1294,6 +1281,9 @@ namespace b3d
 
 			WeakSPtr<GpuCommandBuffer> mSelf;
 
+		private:
+			bool mRecordingFailed = false;
+			TOptional<GpuQueueId> mSubmittedQueueId; /**< Queue using the tracked resources. Empty for discarded and failed recordings. */
 		};
 
 		/** @} */

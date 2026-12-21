@@ -155,13 +155,8 @@ GpuCommandBuffer::GpuCommandBuffer(GpuDevice& gpuDevice, const GpuCommandBufferP
 
 GpuCommandBuffer::~GpuCommandBuffer()
 {
-	// A discarded recording can reach destruction without ever being reset by its pool.
-	const bool wasSubmitted = mState == GpuCommandBufferState::Executing || mState == GpuCommandBufferState::Done;
-	if(!wasSubmitted && mState != GpuCommandBufferState::Ready)
-		mResourceTracker.NotifyUnbound();
-
+	ReleaseTrackedResources();
 	OnDestroyed(mState == GpuCommandBufferState::Executing);
-	ClearBarrierState(wasSubmitted);
 }
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
@@ -406,9 +401,16 @@ void GpuCommandBuffer::SetPushConstants(u32 /*offsetInBytes*/, u32 sizeInBytes, 
 	B3D_LOG(Error, LogRenderBackend, "Push constants are unsupported by this GPU backend.");
 }
 
-void GpuCommandBuffer::NotifyWillQueueForSubmit([[maybe_unused]] GpuQueueId queueId, [[maybe_unused]] GpuQueueMask syncMask)
+void GpuCommandBuffer::NotifyWillQueueForSubmit(GpuQueueId queueId, [[maybe_unused]] GpuQueueMask syncMask)
 {
+	B3D_ASSERT(!mSubmittedQueueId);
 	mState = GpuCommandBufferState::Executing;
+
+	if(mRecordingFailed)
+		return;
+
+	mResourceTracker.NotifyUsed(queueId);
+	mSubmittedQueueId = queueId;
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
 	// The submit thread executes submissions in the order they are queued, so this sees the releases in GPU submission order
@@ -598,14 +600,22 @@ void GpuCommandBuffer::IssueBarriers(const GpuResourceBarriers& barriers)
 }
 
 
-void GpuCommandBuffer::ClearBarrierState([[maybe_unused]] bool wasSubmitted)
+void GpuCommandBuffer::ReleaseTrackedResources()
 {
+	if(mSubmittedQueueId)
+		mResourceTracker.NotifyDone(*mSubmittedQueueId);
+	else
+		mResourceTracker.NotifyUnbound();
+
+	mResourceTracker.Clear();
+	mQueueSyncMask = GpuQueueMask();
+
 #if B3D_BUILD_TYPE_DEVELOPMENT
 	using ReleaseSubmission = GpuSplitBarrier::ReleaseSubmission;
 
 	for(const RecordedSplitBarrier& recorded : mSplitBarriers)
 	{
-		if(recorded.Phase == GpuBarrierPhase::Release && !wasSubmitted)
+		if(recorded.Phase == GpuBarrierPhase::Release && !mSubmittedQueueId)
 			recorded.SplitBarrier->mReleaseSubmission = ReleaseSubmission::Discarded;
 	}
 
@@ -614,6 +624,8 @@ void GpuCommandBuffer::ClearBarrierState([[maybe_unused]] bool wasSubmitted)
 
 	mSplitBarriers.Clear();
 	mImageLayouts.Clear();
+	mSubmittedQueueId.reset();
+	mRecordingFailed = false;
 }
 
 void GpuCommandBuffer::AddImageLayout(IGpuImageResource& image, const GpuTextureSubresourceRange& range, u32 nativeLayout)

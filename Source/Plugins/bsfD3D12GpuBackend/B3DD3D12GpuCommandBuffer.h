@@ -250,9 +250,6 @@ namespace b3d
 
 			D3D12BindlessHeap* mResourceHeap = nullptr; /**< Shader-visible CBV/SRV/UAV heap bound since the first pipeline was bound. Null before. */
 
-			/** Queue the command buffer was submitted on; identifies the queue for NotifyDone. */
-			GpuQueueId mSubmittedQueueId;
-
 			// Render state
 			D3D12Framebuffer* mFramebuffer = nullptr;
 			RenderSurfaceMask mRenderTargetReadOnlyMask = RT_NONE;

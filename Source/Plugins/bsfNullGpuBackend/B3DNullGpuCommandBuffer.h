@@ -44,7 +44,6 @@ namespace b3d
 			void EndLabel() override {}
 			void InsertLabel(const StringView& name) override {}
 			void End() override;
-			void NotifyWillQueueForSubmit(GpuQueueId queueId, GpuQueueMask syncMask) override;
 
 			using GpuCommandBuffer::CopyBufferToBuffer;
 			using GpuCommandBuffer::CopyBufferToTexture;
@@ -62,8 +61,8 @@ namespace b3d
 			/** Returns the identifier of this command buffer within its pool. */
 			u32 GetId() const { return mId; }
 
-			/** Executes recorded copies and completes the submission on @p queueId. */
-			void Execute(GpuQueueId queueId);
+			/** Executes recorded copies and completes the submission. */
+			void Execute();
 
 		private:
 			friend class NullGpuCommandBufferPool;
