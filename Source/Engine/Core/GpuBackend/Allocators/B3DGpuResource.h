@@ -443,7 +443,17 @@ namespace b3d
 		bool IsBound() const
 		{
 			Lock lock(mMutex);
-			return mBountCount > 0;
+			return mBoundCount > 0;
+		}
+
+		/**
+		 * Returns true if a command buffer references this resource without a corresponding queued GPU use.
+		 * Includes references kept only for lifetime tracking until the command buffer releases them.
+		 */
+		bool HasUnsubmittedReferences() const
+		{
+			Lock lock(mMutex);
+			return mBoundCount > mUsedCount;
 		}
 
 		/** Checks if the resource has been queued for destruction (i.e. Destroy() was called). */
@@ -460,7 +470,7 @@ namespace b3d
 		virtual u32 GetBoundCount() const
 		{
 			Lock lock(mMutex);
-			return mBountCount;
+			return mBoundCount;
 		}
 
 		/** Number of command buffers referencing this resource that are queued for submission or executing on the GPU. */
@@ -562,7 +572,7 @@ namespace b3d
 		u32 mUsedCount = 0;
 
 		/** Aggregate command-buffer binding count. Updated only by IGpuResource under mMutex. */
-		u32 mBountCount = 0;
+		u32 mBoundCount = 0;
 
 		/** Number of pins, see NotifyPinned(). Updated only by IGpuResource under mMutex. */
 		u32 mPinCount = 0;

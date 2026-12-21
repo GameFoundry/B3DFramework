@@ -68,7 +68,7 @@ namespace b3d
 	{
 		Lock lock(mMutex);
 		B3D_ASSERT((!mDestroyRequested || mPinCount > 0) && "Binding a destroyed resource that no pin keeps alive.");
-		mBountCount++;
+		mBoundCount++;
 	}
 
 	void IGpuResource::NotifyUsed(GpuQueueId queueId, GpuAccessFlags useFlags)
@@ -108,10 +108,10 @@ namespace b3d
 		{
 			Lock lock(mMutex);
 			B3D_ASSERT(mUsedCount > 0);
-			B3D_ASSERT(mBountCount > 0);
+			B3D_ASSERT(mBoundCount > 0);
 
 			mUsedCount--;
-			mBountCount--;
+			mBoundCount--;
 
 			if(useFlags.IsSet(GpuAccessFlag::Read))
 			{
@@ -127,7 +127,7 @@ namespace b3d
 
 			OnNotifyDone(queueId, useFlags);
 
-			destroyImmediately = mBountCount == 0 && mPinCount == 0 && mDestroyRequested;
+			destroyImmediately = mBoundCount == 0 && mPinCount == 0 && mDestroyRequested;
 		}
 
 		// Safe to check outside of mutex — once queued for destruction, mDestroyRequested cannot be cleared.
@@ -157,11 +157,11 @@ namespace b3d
 		bool destroyImmediately;
 		{
 			Lock lock(mMutex);
-			B3D_ASSERT(mBountCount > 0);
+			B3D_ASSERT(mBoundCount > 0);
 
-			mBountCount--;
+			mBoundCount--;
 
-			destroyImmediately = mBountCount == 0 && mPinCount == 0 && mDestroyRequested;
+			destroyImmediately = mBoundCount == 0 && mPinCount == 0 && mDestroyRequested;
 		}
 
 		if(destroyImmediately)
@@ -184,7 +184,7 @@ namespace b3d
 
 			mPinCount--;
 
-			destroyImmediately = mBountCount == 0 && mPinCount == 0 && mDestroyRequested;
+			destroyImmediately = mBoundCount == 0 && mPinCount == 0 && mDestroyRequested;
 		}
 
 		if(destroyImmediately)
@@ -238,7 +238,7 @@ namespace b3d
 			B3D_ASSERT(!mDestroyRequested && "IGpuResource::Destroy() called more than once.");
 
 			mDestroyRequested = true;
-			destroy = mBountCount == 0 && mPinCount == 0;
+			destroy = mBoundCount == 0 && mPinCount == 0;
 		}
 
 		if(destroy)
@@ -489,7 +489,7 @@ namespace b3d
 	{
 		Lock lock(mMutex);
 		if(mSuballocationStates.Empty())
-			return mBountCount > 0; // Fall back to whole-buffer tracking
+			return mBoundCount > 0; // Fall back to whole-buffer tracking
 
 		B3D_ASSERT(suballocationIndex < mSuballocationStates.Size());
 		return mSuballocationStates[suballocationIndex].BoundCount > 0;
@@ -517,7 +517,7 @@ namespace b3d
 	{
 		Lock lock(mMutex);
 		if(mSuballocationStates.Empty())
-			return mBountCount > 0; // Fall back to whole-buffer tracking
+			return mBoundCount > 0; // Fall back to whole-buffer tracking
 
 		const u32 firstSuballoc = GetSuballocationIndexForOffset(offset);
 		const u32 lastSuballoc = GetSuballocationIndexForOffset(offset + size - 1);

@@ -252,8 +252,6 @@ VulkanGpuCommandBuffer::~VulkanGpuCommandBuffer()
 		// Resources have been marked as used, make sure to notify them we're done with them
 		Reset();
 	}
-	else if(mState != GpuCommandBufferState::Ready)
-		mResourceTracker.NotifyUnbound();
 
 	vkDestroyFence(device, mFence, gVulkanAllocator);
 	B3DFree(mDescriptorSetsTemp);

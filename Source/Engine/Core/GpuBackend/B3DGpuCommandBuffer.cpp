@@ -155,9 +155,13 @@ GpuCommandBuffer::GpuCommandBuffer(GpuDevice& gpuDevice, const GpuCommandBufferP
 
 GpuCommandBuffer::~GpuCommandBuffer()
 {
-	OnDestroyed(mState == GpuCommandBufferState::Executing);
+	// A discarded recording can reach destruction without ever being reset by its pool.
+	const bool wasSubmitted = mState == GpuCommandBufferState::Executing || mState == GpuCommandBufferState::Done;
+	if(!wasSubmitted && mState != GpuCommandBufferState::Ready)
+		mResourceTracker.NotifyUnbound();
 
-	ClearBarrierState(mState == GpuCommandBufferState::Executing || mState == GpuCommandBufferState::Done);
+	OnDestroyed(mState == GpuCommandBufferState::Executing);
+	ClearBarrierState(wasSubmitted);
 }
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
