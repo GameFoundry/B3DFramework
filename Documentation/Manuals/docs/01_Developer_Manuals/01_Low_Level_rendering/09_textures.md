@@ -103,7 +103,7 @@ TShared<render::Texture> texture = ...; // Must be StoreOnCPUWithGPUAccess
 } // Automatically flushes when scope exits
 ~~~~~~~~~~~~~
 
-You can also access the raw persistently-mapped memory pointer via @b3d::render::Texture::GetMappedMemory, which returns `nullptr` if the texture is not mappable.
+Use @b3d::render::Texture::IsMappable to check if a texture can be mapped. The texture keeps its memory while the mapped scope is open, so close the scope as soon as you are done with it.
 
 ## Flushing and invalidation
 

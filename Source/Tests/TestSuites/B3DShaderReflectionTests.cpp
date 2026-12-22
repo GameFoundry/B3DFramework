@@ -17,6 +17,7 @@
 #include "Utility/B3DUtility.h"
 #include "GpuBackend/B3DGpuDevice.h"
 #include "GpuBackend/B3DGpuDeviceCapabilities.h"
+#include "GpuBackend/B3DGpuTransferQueue.h"
 #include "B3DApplication.h"
 
 using namespace b3d;
@@ -107,6 +108,63 @@ shader MaterialAdapterCompilationTest
 		B3D_TEST_ASSERT(compilation.GetReturnValue())
 		B3D_TEST_ASSERT(material->CreateParameterAdapter() != nullptr)
 	}, "Test explicit material variation compilation", true);
+}
+
+void CoreTestSuite::TestMaterialParameterAdapterQueuedUpload()
+{
+	const TShared<IShaderCompiler> compiler = ShaderCompilers::Instance().GetCompiler("bsl");
+	B3D_TEST_ASSERT(compiler != nullptr)
+	if(compiler == nullptr)
+		return;
+
+	const String source = R"(
+shader MaterialAdapterQueuedUploadTest
+{
+	code
+	{
+		cbuffer Parameters { float Value; };
+		RWStructuredBuffer<float> Output;
+		[numthreads(1, 1, 1)]
+		void csmain() { Output[0] = Value; }
+	};
+};
+)";
+	TShared<Shader> shader;
+	const String language = ShaderCompilers::Instance().DetectActiveShadingLanguage();
+	const ShaderCompilerResult result = compiler->Compile("MaterialAdapterQueuedUploadTest", source, {}, { language }, true, shader);
+	B3D_TEST_ASSERT_MSG(result.ErrorMessage.empty(), result.ErrorMessage)
+	B3D_TEST_ASSERT(shader != nullptr)
+	if(shader == nullptr)
+		return;
+
+	GetRenderThread().PostCommand([this, renderShader = B3DGetRenderProxy(shader)]()
+	{
+		const TShared<render::Material> material = render::Material::Create(renderShader);
+		material->GetVariation(0)->Compile().BlockUntilComplete();
+
+		const TShared<render::MaterialParameterAdapter> adapter = material->CreateParameterAdapter();
+		B3D_TEST_ASSERT(adapter != nullptr)
+		if(adapter == nullptr)
+			return;
+
+		const TShared<GpuDevice>& device = GetApplication().GetPrimaryGpuDevice();
+		const TShared<render::GpuBuffer> buffer = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateUniform(16, GpuBufferMemory::Device));
+		adapter->SetUniformBuffer("Parameters", buffer);
+
+		// Queue an older update, as if the buffer was still in use at the time
+		GpuTransferQueue& transferQueue = device->GetTransferQueue();
+		GpuStagingBuffer staging = transferQueue.CreateStagingWriteBuffer(buffer->GetTotalSize());
+		staging.GetBuffer()->ZeroOut(0, buffer->GetTotalSize());
+		transferQueue.QueueUpload(std::move(staging), buffer, 0, buffer->GetTotalSize());
+
+		const float expected = 0.75f;
+		material->SetFloat("Value", expected);
+		adapter->Update(material);
+
+		float value = 0.0f;
+		render::GpuBufferUtility::Read(buffer, 0, sizeof(value), &value);
+		B3D_TEST_ASSERT(value == expected)
+	}, "CoreTestSuite::TestMaterialParameterAdapterQueuedUpload", true);
 }
 
 void CoreTestSuite::TestShaderReflectionCompilation()

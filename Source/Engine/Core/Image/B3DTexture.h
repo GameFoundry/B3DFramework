@@ -325,6 +325,8 @@ namespace b3d
 	/**
 	 * RAII wrapper returned by Texture::Map operation. Contains PixelData with mapped memory buffer.
 	 * Automatically flushes on destruction for write operations. Move-only semantics.
+	 * The render thread variant prevents the texture from moving to other memory and from having its native resource replaced
+	 * while the scope is active (see GpuRelocationLock).
 	 * Templated to support both main thread and render thread variants.
 	 */
 	template <bool IsRenderProxy>
@@ -337,10 +339,13 @@ namespace b3d
 
 		TGpuTextureMappedScope(PixelData pixelData, TShared<TextureType> texture, GpuTextureSubresource subresource, GpuMapOptions options)
 			: mPixelData(std::move(pixelData)), mTexture(std::move(texture)), mSubresource(subresource), mOptions(options)
-		{}
+		{
+			if constexpr(IsRenderProxy)
+				mRelocationLock = mTexture->LockRelocation();
+		}
 
 		TGpuTextureMappedScope(TGpuTextureMappedScope&& other) noexcept
-			: mPixelData(std::move(other.mPixelData)), mTexture(std::move(other.mTexture)), mSubresource(other.mSubresource), mOptions(other.mOptions)
+			: mPixelData(std::move(other.mPixelData)), mTexture(std::move(other.mTexture)), mSubresource(other.mSubresource), mOptions(other.mOptions), mRelocationLock(std::move(other.mRelocationLock))
 		{
 			other.mTexture = nullptr;
 		}
@@ -354,6 +359,7 @@ namespace b3d
 				mTexture = std::move(other.mTexture);
 				mSubresource = other.mSubresource;
 				mOptions = other.mOptions;
+				mRelocationLock = std::move(other.mRelocationLock);
 				other.mTexture = nullptr;
 			}
 			return *this;
@@ -380,6 +386,8 @@ namespace b3d
 				mTexture = nullptr;
 				mPixelData.SetExternalBuffer(nullptr);
 			}
+
+			mRelocationLock.Release();
 		}
 
 		/** Returns the PixelData containing the mapped memory buffer. */
@@ -401,6 +409,7 @@ namespace b3d
 		TShared<TextureType> mTexture;
 		GpuTextureSubresource mSubresource;
 		GpuMapOptions mOptions;
+		GpuRelocationLock mRelocationLock; /**< Keeps the memory in mPixelData valid. Always empty on the main thread. */
 	};
 
 	using GpuTextureMappedScope = TGpuTextureMappedScope<false>;
@@ -641,7 +650,7 @@ namespace b3d
 			 * @return				RAII scope containing PixelData with mapped memory.
 			 *
 			 * @note Only works for directly mappable textures (StoreOnCPUWithGPUAccess with LINEAR tiling).
-			 * @note Returns invalid scope if texture is not directly mappable.
+			 * @note Returns invalid scope if texture is not directly mappable, see IsMappable().
 			 */
 			virtual GpuTextureMappedScope Map(u32 mipLevel, u32 arrayLayer, GpuMapOptions options) = 0;
 
@@ -666,8 +675,8 @@ namespace b3d
 			 */
 			virtual void Invalidate(u32 mipLevel, u32 arrayLayer) {}
 
-			/** Returns a pointer to persistently mapped memory, or nullptr if not mappable. */
-			void* GetMappedMemory() const { return mMappedMemory; }
+			/** Returns true if Map() can give the CPU access to the texture's memory. */
+			bool IsMappable() const { return mMappedMemory != nullptr; }
 
 			/**
 			 * Returns which GPU queues are currently using the specified subresource.
@@ -892,7 +901,7 @@ namespace b3d
 			GpuBindlessResourceSlots mBindlessSlots;
 			String mName;
 			TextureProperties mProperties;
-			void* mMappedMemory = nullptr;
+			void* mMappedMemory = nullptr; /**< Persistently mapped memory, or null if the texture isn't mappable. */
 
 			/**
 			 * Allocation requested at creation, reused every time the native resource is (re)created. Either memory the native

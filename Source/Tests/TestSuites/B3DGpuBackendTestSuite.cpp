@@ -122,6 +122,7 @@ GpuBackendTestSuite::GpuBackendTestSuite()
 	B3D_ADD_TEST(GpuBackendTestSuite::TestBackgroundTextureRelocation)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestRelocationDuringSubmission)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestRelocationLocks)
+	B3D_ADD_TEST(GpuBackendTestSuite::TestMappedScopes)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestResourceChangeStamps)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestTransferQueue)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestQueueRetirement)
@@ -1995,7 +1996,7 @@ void GpuBackendTestSuite::TestBackgroundBufferRelocation()
 		gGpuDefragmentation.Set(true);
 
 		const bool isMappable = buffer->IsMappable();
-		B3D_TEST_ASSERT((buffer->TryAcquireWritableMemory() != nullptr) == isMappable)
+		B3D_TEST_ASSERT(!buffer->WillMapWait(GpuMapOption::Write))
 
 		const auto fnBeginCopy = [&](bool retry = true)
 		{
@@ -2016,7 +2017,8 @@ void GpuBackendTestSuite::TestBackgroundBufferRelocation()
 			B3D_TEST_ASSERT(!original->HasQueuedTransfers())
 			B3D_TEST_ASSERT(buffer->IsMappable() == isMappable)
 			B3D_TEST_ASSERT(buffer->IsBeingDefragmented())
-			B3D_TEST_ASSERT(buffer->TryAcquireWritableMemory() == nullptr)
+			B3D_TEST_ASSERT(buffer->WillMapWait(GpuMapOption::Write) == isMappable)
+			B3D_TEST_ASSERT(!buffer->WillMapWait(GpuMapOption::Read))
 			B3D_TEST_ASSERT(original->GetUseInfo(GpuAccessFlag::Read) != GpuQueueMask::kNone)
 		};
 
@@ -2038,7 +2040,7 @@ void GpuBackendTestSuite::TestBackgroundBufferRelocation()
 		B3D_TEST_ASSERT(discarded->IsBeingDefragmented())
 		const bool recreated = device->GetTransferQueue().TryRecreateNativeResource(*discarded);
 		B3D_TEST_ASSERT(recreated && !discarded->IsBeingDefragmented())
-		B3D_TEST_ASSERT((discarded->TryAcquireWritableMemory() != nullptr) == discarded->IsMappable())
+		B3D_TEST_ASSERT(!discarded->WillMapWait(GpuMapOption::Write))
 		const IGpuResource* replacementResource = discarded->GetGpuResource();
 
 		if(GpuSubmitThread::IsEnabled())
@@ -2088,13 +2090,23 @@ void GpuBackendTestSuite::TestBackgroundBufferRelocation()
 			firstWord = 44;
 			{
 				const render::GpuBufferMappedScope mapping = buffer->Map(GpuMapOption::Write);
-				B3D_TEST_ASSERT(buffer->TryAcquireWritableMemory() == mapping.GetMappedMemory())
+				B3D_TEST_ASSERT(!buffer->IsBeingDefragmented() && !buffer->WillMapWait(GpuMapOption::Write))
 				memcpy(mapping.GetMappedMemory(), &firstWord, sizeof(firstWord));
 			}
 
 			fnFinishCopy();
 			B3D_TEST_ASSERT(buffer->GetGpuResource() == original)
 			B3D_TEST_ASSERT(defragmenter.GetStatistics().LastPassCancelledCount > 0)
+
+			// A mapping that is still open at the end of the frame keeps the buffer in place, even if it only reads
+			fnBeginCopy();
+			{
+				const render::GpuBufferMappedScope mapping = buffer->Map(GpuMapOption::Read);
+				fnFinishCopy();
+				B3D_TEST_ASSERT(buffer->GetGpuResource() == original)
+				B3D_TEST_ASSERT(defragmenter.GetStatistics().LastPassCancelledCount > 0)
+				B3D_TEST_ASSERT(memcmp(mapping.GetMappedMemory(), &firstWord, sizeof(firstWord)) == 0)
+			}
 		}
 
 		// An asynchronous upload must stage its write even on devices where it could normally write directly.
@@ -2506,6 +2518,138 @@ void GpuBackendTestSuite::TestRelocationLocks()
 		queue.SubmitAllQueuedTransfers();
 		device->WaitUntilIdle();
 	}, "GpuBackendTestSuite::TestRelocationLocks", true);
+}
+
+void GpuBackendTestSuite::TestMappedScopes()
+{
+	GpuBackend& backend = GpuBackend::Instance();
+	if(backend.GetDeviceCount() == 0)
+		return;
+
+	const TShared<GpuDevice> device = backend.GetDevice(0);
+	GetRenderThread().PostCommand([this, &device]
+	{
+		GpuTransferQueue& transferQueue = device->GetTransferQueue();
+
+		// Textures report they are mappable only if mapping works
+		for(TextureUsageFlag usage : { TextureUsageFlag::Default, TextureUsageFlag::StoreOnCPUWithGPUAccess })
+		{
+			TextureCreateInformation textureInformation = TextureCreateInformation::Create2D(PF_RGBA8, 16, 16);
+			textureInformation.Usage = usage;
+
+			const TShared<render::Texture> texture = device->CreateTexture(textureInformation);
+			B3D_TEST_ASSERT(texture != nullptr)
+			if(texture == nullptr || !texture->IsMappable())
+				continue;
+
+			{
+				const render::GpuTextureMappedScope mapping = texture->Map(0, 0, GpuMapOption::Write);
+				B3D_TEST_ASSERT(mapping.IsValid())
+				B3D_TEST_ASSERT(texture->IsRelocationLocked())
+				B3D_TEST_ASSERT(!transferQueue.TryRecreateNativeResource(*texture))
+			}
+
+			B3D_TEST_ASSERT(!texture->IsRelocationLocked())
+			B3D_TEST_ASSERT(transferQueue.TryRecreateNativeResource(*texture))
+		}
+
+		static constexpr u32 kWordCount = 64 * 1024;
+		static constexpr u32 kSize = kWordCount * sizeof(u32);
+		const GpuBufferCreateInformation information = GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), kWordCount);
+
+		const TShared<render::GpuBuffer> buffer = device->CreateGpuBuffer(information);
+		B3D_TEST_ASSERT(buffer != nullptr)
+		if(buffer == nullptr || !buffer->IsMappable())
+			return;
+
+		// Creates a buffer that can receive the tested one, as the defragmenter does
+		const auto fnCreateTarget = [&device, &information]() -> TShared<render::GpuBuffer>
+		{
+			GpuMemoryManager& memoryManager = device->GetMemoryManager();
+			const GpuMemoryRequirements requirements = memoryManager.GetMemoryRequirements(information);
+
+			GpuAllocation allocation;
+			if(!memoryManager.GetPersistentAllocator(requirements.MemoryType).TryAllocate(requirements.Size, (u32)requirements.Alignment, allocation))
+				return nullptr;
+
+			return device->CreateGpuBuffer(information, allocation);
+		};
+
+		TArray<u32> words(kWordCount);
+		for(u32 wordIndex = 0; wordIndex < kWordCount; wordIndex++)
+			words[wordIndex] = 0xA0000000 + wordIndex;
+
+		const auto fnHasExpectedWords = [&buffer, &words]()
+		{
+			TArray<u32> readWords(kWordCount);
+			render::GpuBufferUtility::Read(buffer, 0, kSize, readWords.Data());
+
+			return memcmp(readWords.Data(), words.Data(), kSize) == 0;
+		};
+
+		// Neither a move nor a discard can replace the memory of an open mapping
+		const IGpuResource* const original = buffer->GetGpuResource();
+		TShared<render::GpuBuffer> target = fnCreateTarget();
+		B3D_TEST_ASSERT(target != nullptr)
+		if(target == nullptr)
+			return;
+
+		{
+			render::GpuBufferMappedScope mapping = buffer->Map(GpuMapOption::Write);
+			B3D_TEST_ASSERT(buffer->IsRelocationLocked())
+			B3D_TEST_ASSERT(!transferQueue.TryQueueRelocation(buffer, target))
+			B3D_TEST_ASSERT(!transferQueue.TryRecreateNativeResource(*buffer))
+			B3D_TEST_ASSERT(buffer->GetGpuResource() == original)
+
+			memcpy(mapping.GetMappedMemory(), words.Data(), kSize);
+
+			mapping.Unmap();
+			B3D_TEST_ASSERT(!buffer->IsRelocationLocked())
+		}
+
+		B3D_TEST_ASSERT(fnHasExpectedWords())
+
+		// The new memory has no contents until the queued copy runs, so reading it must wait
+		B3D_TEST_ASSERT(!buffer->WillMapWait(GpuMapOption::Read) && !buffer->WillMapWait(GpuMapOption::Write))
+		B3D_TEST_ASSERT(transferQueue.TryQueueRelocation(buffer, target))
+		B3D_TEST_ASSERT(buffer->GetGpuResource() != original)
+		B3D_TEST_ASSERT(buffer->WillMapWait(GpuMapOption::Read) && buffer->WillMapWait(GpuMapOption::Write))
+		{
+			const render::GpuBufferMappedScope mapping = buffer->Map(GpuMapOption::Read);
+			B3D_TEST_ASSERT(mapping.IsValid() && memcmp(mapping.GetMappedMemory(), words.Data(), kSize) == 0)
+		}
+
+		B3D_TEST_ASSERT(!buffer->WillMapWait(GpuMapOption::Read) && !buffer->WillMapWait(GpuMapOption::Write))
+
+		// The copy must not overwrite a write that follows it
+		target = fnCreateTarget();
+		B3D_TEST_ASSERT(target != nullptr && transferQueue.TryQueueRelocation(buffer, target))
+		{
+			words[1] = 0xB0000000;
+			const render::GpuBufferMappedScope mapping = buffer->Map(sizeof(u32), sizeof(u32), GpuMapOption::Write);
+			memcpy(mapping.GetMappedMemory(), &words[1], sizeof(u32));
+		}
+
+		transferQueue.SubmitAllQueuedTransfers();
+		B3D_TEST_ASSERT(fnHasExpectedWords())
+
+		// Simulate a copy that has left the transfer queue but hasn't finished writing the buffer. A write that doesn't touch memory the GPU
+		// uses must still be staged, as the copy covers the entire buffer.
+		device->WaitUntilIdle();
+		IGpuResource& resource = *buffer->GetGpuResource();
+		const GpuQueueId graphics(GQT_GRAPHICS, 0);
+		resource.NotifyBound();
+		resource.NotifyUsed(graphics, GpuAccessFlag::Write);
+		B3D_TEST_ASSERT(buffer->WillMapWait(GpuMapOption::Write | GpuMapOption::NoOverwrite))
+
+		words[2] = 0xC0000000;
+		render::GpuBufferUtility::Write(buffer, 2 * sizeof(u32), sizeof(u32), &words[2], render::GpuBufferWriteFlag::NoOverwrite);
+		B3D_TEST_ASSERT(resource.HasQueuedTransfers())
+		resource.NotifyDone(graphics, GpuAccessFlag::Write);
+
+		B3D_TEST_ASSERT(fnHasExpectedWords())
+		device->WaitUntilIdle();
+	}, "GpuBackendTestSuite::TestMappedScopes", true);
 }
 
 void GpuBackendTestSuite::TestResourceChangeStamps()

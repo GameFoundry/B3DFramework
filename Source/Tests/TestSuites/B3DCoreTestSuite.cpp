@@ -76,6 +76,7 @@ CoreTestSuite::CoreTestSuite()
 	B3D_ADD_TEST(CoreTestSuite::TestShaderRegistryCacheVersion)
 #if !B3D_PLATFORM_PS5
 	B3D_ADD_TEST(CoreTestSuite::TestMaterialParameterAdapterCompilation)
+	B3D_ADD_TEST(CoreTestSuite::TestMaterialParameterAdapterQueuedUpload)
 	B3D_ADD_TEST(CoreTestSuite::TestShaderReflectionCompilation)
 	B3D_ADD_TEST(CoreTestSuite::TestRayTracingShaderCompilation)
 	B3D_ADD_TEST(CoreTestSuite::TestShaderLanguageDefines)

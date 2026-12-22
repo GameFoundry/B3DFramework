@@ -70,11 +70,15 @@ struct GpuAsyncUploader::State
 			GetRenderThread().PostTask(SchedulerTask(std::move(fnCommand), "GPU upload"));
 	}
 
-	/** Releases the relocation locks and reports the result on the render thread. */
+	/** Releases the mappings and relocation locks, and reports the result on the render thread. */
 	void Publish(const TShared<Batch>& batch)
 	{
 		GetRenderThread().PostTask(SchedulerTask([this, batch]
 		{
+			// Uploads that never started are still mapped
+			for(Upload& upload : batch->Uploads)
+				upload.Mapping.Unmap();
+
 			batch->RelocationLocks.Clear();
 			batch->OnComplete(batch->Status);
 
@@ -127,11 +131,10 @@ struct GpuAsyncUploader::State
 				Post([this, batch, &upload, result = std::move(result)]
 				{
 					BytesInFlight -= upload.Source.ByteCount;
+					upload.Mapping.Unmap();
 
 					if(!result.IsSuccessful())
 						batch->Status = result;
-					else if(upload.MappedMemory)
-						upload.Buffer->Flush(upload.BufferOffset, upload.Source.ByteCount);
 
 					if(--batch->ActiveUploadCount == 0 && batch->NextUpload == batch->Uploads.Size())
 						Publish(batch);
@@ -141,7 +144,7 @@ struct GpuAsyncUploader::State
 			};
 
 			if(upload.Buffer)
-				Loader->LoadBuffer(upload.Source, *static_cast<IGpuBufferResource*>(upload.Resource), upload.BufferOffset, upload.MappedMemory, std::move(fnDoOnComplete));
+				Loader->LoadBuffer(upload.Source, *static_cast<IGpuBufferResource*>(upload.Resource), upload.BufferOffset, upload.Mapping.GetMappedMemory(), std::move(fnDoOnComplete));
 			else
 				Loader->LoadTexture(upload.Source, upload.Format, *static_cast<IGpuImageResource*>(upload.Resource), upload.SubresourceRange, upload.Copies, std::move(fnDoOnComplete));
 		}
@@ -310,15 +313,11 @@ void GpuAsyncUploader::QueueBatch(GpuAsyncUploadBatch&& batch, GpuUploadPriority
 			if(upload->Resource == nullptr)
 				return fnFail("The upload destination has no native resource.");
 
-			const bool hasQueuedTransfers = upload->Resource->HasQueuedTransfers();
-			if(upload->Buffer && !hasQueuedTransfers && !upload->Resource->HasQueuedPageMappingAdds())
-			{
-				void* memory = upload->Buffer->TryAcquireWritableMemory();
-				if(memory && upload->Resource->GetUseInfo(GpuAccessFlag::Write) == GpuQueueMask::kNone)
-					upload->MappedMemory = memory;
-			}
+			// Stage uploads that would otherwise have to wait for the GPU
+			if(upload->Buffer && !upload->Resource->HasQueuedPageMappingAdds() && !upload->Buffer->WillMapWait(GpuMapOption::Write))
+				upload->Mapping = upload->Buffer->Map(upload->BufferOffset, upload->Source.ByteCount, GpuMapOption::Write);
 
-			if(hasQueuedTransfers)
+			if(upload->Resource->HasQueuedTransfers())
 			{
 				GpuTransferQueue& transfers = mState->Device.GetTransferQueue();
 				if(upload->Buffer)
@@ -332,12 +331,14 @@ void GpuAsyncUploader::QueueBatch(GpuAsyncUploadBatch&& batch, GpuUploadPriority
 		}
 
 		upload->Resource = previous->Resource;
-		upload->MappedMemory = previous->MappedMemory;
 
 		if(upload->Buffer)
 		{
 			if(upload->BufferOffset < (u64)previous->BufferOffset + previous->Source.ByteCount)
 				return fnFail("Buffer uploads in the same batch overlap.");
+
+			if(previous->Mapping.IsValid())
+				upload->Mapping = upload->Buffer->Map(upload->BufferOffset, upload->Source.ByteCount, GpuMapOption::Write);
 		}
 		else
 		{

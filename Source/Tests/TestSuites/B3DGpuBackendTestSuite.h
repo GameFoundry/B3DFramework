@@ -60,6 +60,12 @@ namespace b3d
 		/** Verifies that a relocation and locks acquired on other threads exclude each other. */
 		void TestRelocationLocks();
 
+		/**
+		 * Verifies that an open mapping keeps a buffer's or texture's native resource in place, and that mapping a buffer that moved at frame end,
+		 * or writing it with GpuBufferWriteFlag::NoOverwrite, is ordered with the copy of its contents.
+		 */
+		void TestMappedScopes();
+
 		/** Checks that the change stamp of a buffer and of a texture changes when their native resource is recreated. */
 		void TestResourceChangeStamps();
 

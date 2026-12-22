@@ -650,7 +650,10 @@ void VulkanTexture::Initialize()
 	mUsesGeneralLayout = description.UsesGeneralLayout;
 
 	mImage = CreateImage();
-	mMappedMemory = mImage != nullptr ? mImage->GetMappedMemory() : nullptr;
+
+	// Device-local memory is also mapped on some devices, but the CPU can't access optimally tiled images through it
+	if(mImage != nullptr && mDirectlyMappable)
+		mMappedMemory = mImage->GetMappedMemory();
 
 	B3D_INCREMENT_RENDER_STATISTIC_CATEGORY(ResCreated, RenderStatObject_Texture);
 	Texture::Initialize();
@@ -773,7 +776,9 @@ void VulkanTexture::RecreateInternalTexture()
 	VulkanImage* const newImage = CreateImage();
 	mImage->Destroy();
 	mImage = newImage;
-	mMappedMemory = mImage->GetMappedMemory();
+
+	if(mDirectlyMappable)
+		mMappedMemory = mImage->GetMappedMemory();
 }
 
 void VulkanTexture::SwapInternalTexture(Texture& other)

@@ -50,6 +50,8 @@ namespace b3d
 #if !B3D_PLATFORM_PS5
 		/** Verifies adapter creation requires explicit variation compilation. */
 		void TestMaterialParameterAdapterCompilation();
+		/** Verifies that a parameter update isn't overwritten by an upload queued to its uniform buffer earlier. */
+		void TestMaterialParameterAdapterQueuedUpload();
 		/** Verifies BSL parameter merging and source metadata against compiled GPU programs. */
 		void TestShaderReflectionCompilation();
 		/** Verifies BSL ray tracing passes, inline tracing reflection and the error for passes mixing both kinds of entry points. */

@@ -963,8 +963,9 @@ void TMaterialParameterAdapter<IsRenderProxy>::Update(const MaterialType& materi
 
 	// Pre-processing: Determine which buffers can be written directly and which need a full update. A buffer can be mapped
 	// directly only if it has CPU-visible memory and no command buffer references it (bound or in-flight); writing to a
-	// buffer the GPU may still be reading is a hazard. Otherwise the parameters are written to a scratch block that
-	// replaces the whole suballocation, so every parameter in that buffer must be written, not just the dirty ones.
+	// buffer the GPU may still be reading is a hazard. An update still queued for upload would also overwrite a direct
+	// write. Otherwise the parameters are written to a scratch block that replaces the whole suballocation, so every
+	// parameter in that buffer must be written, not just the dirty ones.
 	TInlineArray<bool, 8> bufferNeedsFullUpdate;
 	if constexpr(IsRenderProxy)
 	{
@@ -979,7 +980,7 @@ void TMaterialParameterAdapter<IsRenderProxy>::Update(const MaterialType& materi
 			if(bufferNeedsFullUpdate[paramInfo.UniformBufferIndex])
 				continue;
 
-			const bool canMapDirectly = uniformBufferInfo.Buffer->IsMappable() && uniformBufferInfo.Buffer->GetBoundCount() == 0;
+			const bool canMapDirectly = uniformBufferInfo.Buffer->IsMappable() && !uniformBufferInfo.Buffer->WillMapWait(GpuMapOption::Write) && uniformBufferInfo.Buffer->GetBoundCount() == 0;
 			if(canMapDirectly)
 				continue;
 

@@ -394,7 +394,8 @@ namespace b3d
 
 	/**
 	 * RAII wrapper returned by GpuBuffer::Map operation. Allows you to access the mapped memory, and automatically flushes the memory on destruction, if needed.
-	 * Prevents the mapped buffer from being destructed while the scope is active. As a helper can also be constructed back into a TGpuBufferSuballocation referencing the mapped range.
+	 * Prevents the mapped buffer from being destructed while the scope is active. The render thread variant also prevents the buffer from moving to other memory and from having its
+	 * native resource replaced (see GpuRelocationLock). As a helper can also be constructed back into a TGpuBufferSuballocation referencing the mapped range.
 	 * Templated to support both main thread and render thread variants.
 	 */
 	template <bool IsRenderProxy>
@@ -406,12 +407,12 @@ namespace b3d
 
 		TGpuBufferMappedScope() = default;
 
-		TGpuBufferMappedScope(void* mappedMemory, GpuSuballocationType suballocation, u32 size, GpuMapOptions options)
-			: mMappedMemory(mappedMemory) , mSuballocation(std::move(suballocation)) , mSize(size) , mOptions(options)
+		TGpuBufferMappedScope(void* mappedMemory, GpuSuballocationType suballocation, u32 size, GpuMapOptions options, GpuRelocationLock relocationLock = GpuRelocationLock())
+			: mMappedMemory(mappedMemory) , mSuballocation(std::move(suballocation)) , mSize(size) , mOptions(options), mRelocationLock(std::move(relocationLock))
 		{}
 
 		TGpuBufferMappedScope(TGpuBufferMappedScope&& other) noexcept
-			: mMappedMemory(other.mMappedMemory), mSuballocation(std::move(other.mSuballocation)), mSize(other.mSize) , mOptions(other.mOptions)
+			: mMappedMemory(other.mMappedMemory), mSuballocation(std::move(other.mSuballocation)), mSize(other.mSize) , mOptions(other.mOptions), mRelocationLock(std::move(other.mRelocationLock))
 		{
 			other.mMappedMemory = nullptr;
 			other.mSuballocation = GpuSuballocationType();
@@ -426,6 +427,7 @@ namespace b3d
 				mSuballocation = std::move(other.mSuballocation);
 				mSize = other.mSize;
 				mOptions = other.mOptions;
+				mRelocationLock = std::move(other.mRelocationLock);
 				other.mSuballocation.Reset();
 			}
 			return *this;
@@ -453,6 +455,7 @@ namespace b3d
 		GpuSuballocationType mSuballocation;
 		u32 mSize = 0;
 		GpuMapOptions mOptions;
+		GpuRelocationLock mRelocationLock; /**< Keeps mMappedMemory valid. Always empty on the main thread. */
 	};
 
 	extern template class TGpuBufferSuballocation<false>;
@@ -593,6 +596,8 @@ namespace b3d
 
 			mMappedMemory = nullptr;
 		}
+
+		mRelocationLock.Release();
 	}
 }
 
@@ -628,9 +633,13 @@ namespace b3d::render
 		 * Maps the buffer and returns an RAII mapped region that automatically handles flush on destruction.
 		 *
 		 * Buffers in GpuBufferMemory::Mapped or GpuBufferMemory::MappedCached memory always map. Buffers in GpuBufferMemory::Device memory
-		 * map only if IsMappable() returns true. A write waits for a background defragmentation copy to finish reading this
-		 * buffer and cancels the move. You must synchronize access with other GPU work, including transfers queued by
-		 * frame-end relocations. Use GpuBufferUtility::Write() to order a write with those transfers.
+		 * map only if IsMappable() returns true.
+		 *
+		 * While the region is open the buffer can't move to other memory, and writes through GpuBufferUtility can't discard its contents.
+		 * Close the region as soon as you are done with it.
+		 *
+		 * Mapping a buffer in GpuBufferMemory::Device memory may wait for the GPU, see WillMapWait(). You must synchronize access with all
+		 * other GPU work, including transfers queued to buffers in other memory.
 		 *
 		 * CPU reads of write-combined memory (GpuBufferMemory::Device and GpuBufferMemory::Mapped on most devices) are slow.
 		 *
@@ -643,9 +652,13 @@ namespace b3d::render
 		 */
 		GpuBufferMappedScope Map(u32 offset, u32 size, GpuMapOptions options)
 		{
-			void* memory = options.IsSet(GpuMapOption::Write) ? AcquireWritableMemory() : mMappedMemory;
-			if(memory == nullptr)
+			if(!IsMappable())
 				return GpuBufferMappedScope();
+
+			// Acquired first, so the memory waited for is the memory that gets mapped
+			GpuRelocationLock relocationLock = LockRelocation();
+			if(WillMapWait(options))
+				WaitUntilMappable(options);
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
 			ValidateMap(offset, size, options);
@@ -655,7 +668,7 @@ namespace b3d::render
 				Invalidate(offset, size);
 
 			GpuBufferSuballocation suballocation(std::static_pointer_cast<GpuBuffer>(GetShared()), offset);
-			return GpuBufferMappedScope(static_cast<u8*>(memory) + offset, std::move(suballocation), size, options);
+			return GpuBufferMappedScope(static_cast<u8*>(mMappedMemory) + offset, std::move(suballocation), size, options, std::move(relocationLock));
 		}
 
 		/**
@@ -668,6 +681,15 @@ namespace b3d::render
 		{
 			return Map(0, mTotalSize, options);
 		}
+
+		/**
+		 * Returns true if Map() with @p options would wait for the GPU. Use GpuBufferUtility::Write() to write the buffer without waiting.
+		 *
+		 * Only buffers in GpuBufferMemory::Device memory wait. Any access waits for transfers queued to the buffer and for GPU work that
+		 * writes it. A write also waits for a background defragmentation copy to finish reading it, and cancels the move.
+		 * GpuMapOption::NoOverwrite doesn't prevent the wait, as the GPU may be writing the whole buffer.
+		 */
+		bool WillMapWait(GpuMapOptions options) const;
 
 		/**
 		 * Writes the data of the specified length into the buffer at the provided offset. @p source must contain at least @p length bytes.
@@ -725,16 +747,6 @@ namespace b3d::render
 		 * If the buffer doesn't have any suballocated buffers, this is equivalent to GetTotalSize().
 		 */
 		u32 GetSuballocationSize() const { return mSuballocationSize; }
-
-		/**
-		 * Returns the writable address or null if the buffer is not mappable. If defragmentation operation is in progress,
-		 * cancels the operation and waits until the GPU finishes reading the buffer. The caller must synchronize other
-		 * GPU work manually.
-		 */
-		void* AcquireWritableMemory();
-
-		/** Like AcquireWritableMemory(), but returns null immediately if a defragmentation operation is in progress. */
-		void* TryAcquireWritableMemory() { return IsBeingDefragmented() ? nullptr : mMappedMemory; }
 
 		/**
 		 * Flushes CPU writes to make them visible to the GPU.
@@ -913,7 +925,7 @@ namespace b3d::render
 		void NotifyDescriptorsChanged(GpuDescriptorChangeFlags flags, IGpuResource* previousNativeResource = nullptr);
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
-		/** Logs a warning if the offset we're trying to map is currently being used on GPU, or is bound to any command buffer. */
+		/** Logs a warning if the offset we're trying to map is currently being used on GPU, is bound to any command buffer, or has queued transfers. */
 		void ValidateMap(u32 offset, u32 size, GpuMapOptions options);
 
 		/**
@@ -959,6 +971,9 @@ namespace b3d::render
 		 * GpuMemoryDefragmenter.
 		 */
 		void Relocate(GpuBuffer& target);
+
+		/** Waits for the GPU work described in WillMapWait(). The caller must hold a relocation lock. */
+		void WaitUntilMappable(GpuMapOptions options);
 
 		/** Notified by the defragmentation system when background read starts. The batch keeps @p completion alive until the move ends. */
 		void NotifyDefragmentationStarted(const GpuTimelineFenceAndValue& completion) { mDefragmentation.store(&completion); }

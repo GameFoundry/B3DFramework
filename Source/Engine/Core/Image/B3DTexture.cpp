@@ -1205,8 +1205,7 @@ void TextureUtility::Write(const TShared<Texture>& texture, const PixelData& sou
 	const u32 subresourceBoundCount = texture->GetBoundCount(subresourceIndex);
 
 	// Try direct mapping if texture supports it
-	void* mappedMemory = texture->GetMappedMemory();
-	if(mappedMemory != nullptr && !hasQueuedTransfers && !hasQueuedPageMappingAdds)
+	if(texture->IsMappable() && !hasQueuedTransfers && !hasQueuedPageMappingAdds)
 	{
 		const bool isBound = subresourceBoundCount > 0;
 
@@ -1307,8 +1306,7 @@ void TextureUtility::Read(const TShared<Texture>& texture, PixelData& destinatio
 	const GpuQueueMask subresourceWriteUseMask = texture->GetUseMask(mipLevel, arrayLayer, GpuAccessFlag::Write);
 
 	// If memory is host visible try mapping it directly
-	void* mappedMemory = texture->GetMappedMemory();
-	if(mappedMemory != nullptr && !hasQueuedPageMappingAdds)
+	if(texture->IsMappable() && !hasQueuedPageMappingAdds)
 	{
 		// Note: Even if GPU isn't currently using the buffer, but the buffer supports GPU writes, we consider it as
 		// being used because the write could have completed yet still not visible, so we need to wait for any

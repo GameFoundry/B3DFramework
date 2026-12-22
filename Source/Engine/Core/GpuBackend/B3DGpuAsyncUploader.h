@@ -81,7 +81,7 @@ namespace b3d
 			TShared<render::GpuBuffer> Buffer;
 			TShared<render::Texture> Texture;
 
-			void* MappedMemory = nullptr;
+			render::GpuBufferMappedScope Mapping; /**< Destination range in Buffer, or empty if the upload is staged. */
 			u32 BufferOffset = 0;
 			GpuTextureSubresourceRange SubresourceRange;
 			PixelFormat Format = PF_UNKNOWN;

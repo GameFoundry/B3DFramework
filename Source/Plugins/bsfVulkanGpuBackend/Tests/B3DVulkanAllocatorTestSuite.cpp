@@ -2,6 +2,7 @@
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "B3DVulkanAllocatorTestSuite.h"
 #include "B3DVulkanGpuBackend.h"
+#include "B3DVulkanGpuBuffer.h"
 #include "B3DVulkanGpuDevice.h"
 #include "B3DVulkanHeapBackend.h"
 #include "GpuBackend/Allocators/B3DGpuTlsfAllocator.h"
@@ -487,6 +488,9 @@ void VulkanAllocatorTestSuite::TestGpuReadBufferPlacement()
 	{
 		B3D_TEST_ASSERT(stagingBuffer.GetBuffer() != nullptr)
 		if (stagingBuffer.GetBuffer() != nullptr)
-			B3D_TEST_ASSERT(stagingBuffer.GetBuffer()->IsMappable() && (uintptr_t)stagingBuffer.GetBuffer()->AcquireWritableMemory() % 4096 == 0)
+		{
+			const void* const mappedMemory = static_cast<const VulkanBuffer*>(stagingBuffer.GetBuffer()->GetGpuResource())->GetMappedMemory();
+			B3D_TEST_ASSERT(mappedMemory != nullptr && (uintptr_t)mappedMemory % 4096 == 0)
+		}
 	}
 }

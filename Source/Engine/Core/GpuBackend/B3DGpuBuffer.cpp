@@ -369,37 +369,54 @@ namespace b3d::render
 		}
 	}
 
-	void* GpuBuffer::AcquireWritableMemory()
+	bool GpuBuffer::WillMapWait(GpuMapOptions options) const
 	{
-		if(!IsMappable() || !IsBeingDefragmented())
-			return mMappedMemory;
+		// Staging buffers are always mapped, whatever memory they request
+		const bool isStaging = mInformation.Type == GpuBufferType::StagingRead || mInformation.Type == GpuBufferType::StagingWrite;
+		if(!IsMappable() || mInformation.Memory != GpuBufferMemory::Device || isStaging)
+			return false;
 
-		// Keep the fence alive without holding the relocation mutex while the GPU reads the buffer.
-		GpuTimelineFenceAndValue completion;
+		if(options.IsSet(GpuMapOption::Write) && IsBeingDefragmented())
+			return true;
+
+		// Transfers are dequeued only once their command buffer counts as a use, so check them in this order
+		const IGpuResource* const gpuResource = GetGpuResource();
+		return gpuResource != nullptr && (gpuResource->HasQueuedTransfers() || !gpuResource->GetUseInfo(GpuAccessFlag::Write).IsEmpty());
+	}
+
+	void GpuBuffer::WaitUntilMappable(GpuMapOptions options)
+	{
+		B3D_ASSERT(IsRelocationLocked());
+
+		if(options.IsSet(GpuMapOption::Write) && IsBeingDefragmented())
 		{
-			Lock lock = GetDevice().AcquireRelocationMutex();
-			const GpuTimelineFenceAndValue* pending = mDefragmentation.load();
-			if(!pending)
-				return mMappedMemory;
+			// Keep the fence alive without holding the relocation mutex while the GPU reads the buffer.
+			GpuTimelineFenceAndValue completion;
+			{
+				Lock lock = GetDevice().AcquireRelocationMutex();
+				if(const GpuTimelineFenceAndValue* pending = mDefragmentation.load())
+					completion = *pending;
+			}
 
-			completion = *pending;
-		}
-
-		completion.Fence->Wait(completion.Value);
+			if(completion.Fence != nullptr)
+			{
+				completion.Fence->Wait(completion.Value);
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
-		// Retire the completed read before ValidateMap() checks for conflicting GPU uses.
-		GpuDevice& device = GetDevice();
-		device.GetQueue(device.GetMemoryDefragmenter().GetCopyQueueType(), 0)->WaitUntilFence(completion.Fence, completion.Value);
+				// Retire the completed read before ValidateMap() checks for conflicting GPU uses.
+				GpuDevice& device = GetDevice();
+				device.GetQueue(device.GetMemoryDefragmenter().GetCopyQueueType(), 0)->WaitUntilFence(completion.Fence, completion.Value);
 #endif
 
-		// Keep uploads on the staging path until the read finishes. Only cancel the move we waited for.
-		Lock lock = GetDevice().AcquireRelocationMutex();
-		const GpuTimelineFenceAndValue* pending = mDefragmentation.load();
-		if(pending && pending->Value == completion.Value)
-			NotifyDefragmentationFinished();
+				// Keep uploads on the staging path until the read finishes. The relocation lock prevents another move from starting.
+				Lock lock = GetDevice().AcquireRelocationMutex();
+				NotifyDefragmentationFinished();
+			}
+		}
 
-		return mMappedMemory;
+		// The memory of a buffer that moved at frame end holds no contents until the queued copy runs
+		if(WillMapWait(options))
+			GetDevice().GetTransferQueue().WaitUntilHostReadable(std::static_pointer_cast<GpuBuffer>(GetShared()));
 	}
 
 	void GpuBuffer::Relocate(GpuBuffer& target)
@@ -460,7 +477,8 @@ namespace b3d::render
 		if(options.IsSet(GpuMapOption::Write))
 		{
 			// We currently don't track exact bound ranges for buffers that aren't suballocated, so we cannot warn in that case
-			const bool ignoreWarning = mInformation.SuballocationCount <= 1 && (offset != 0 || size != mTotalSize);
+			const bool isEntireBuffer = offset == 0 && size == mTotalSize;
+			const bool ignoreWarning = mInformation.SuballocationCount <= 1 && !isEntireBuffer;
 
 			if(!ignoreWarning)
 			{
@@ -468,6 +486,8 @@ namespace b3d::render
 					B3D_LOG(Warning, LogRenderBackend, "Writing to a buffer that is currently used on the GPU. This will result in undefined behaviour. Buffer: {0}", mName);
 				else if(!options.IsSet(GpuMapOption::NoOverwrite) && IsRangeBound(offset, size))
 					B3D_LOG(Warning, LogRenderBackend, "Writing to a buffer that is currently bound on a command buffer. Previous usages of the buffer will be affected. Buffer: {0}", mName);
+				else if(!options.IsSet(GpuMapOption::NoOverwrite) && isEntireBuffer && gpuResource != nullptr && gpuResource->HasQueuedTransfers()) // Their ranges aren't tracked, even with suballocations
+					B3D_LOG(Warning, LogRenderBackend, "Writing to a buffer that has queued transfers. Queued uploads will overwrite the write, and queued reads will see it. Buffer: {0}", mName);
 			}
 		}
 		else
@@ -610,7 +630,7 @@ namespace b3d::render
 
 		// A relocation reads the entire buffer, including regions the caller can otherwise write with NoOverwrite.
 		// Stage the write so the GPU orders it after that read without making the caller wait.
-		if(buffer->TryAcquireWritableMemory() != nullptr && !hasQueuedTransfers && !hasQueuedPageMappingAdds)
+		if(buffer->IsMappable() && !buffer->IsBeingDefragmented() && !hasQueuedTransfers && !hasQueuedPageMappingAdds)
 		{
 			const bool isBound = boundCount > 0;
 
@@ -624,7 +644,7 @@ namespace b3d::render
 			const bool shouldMapDirectly =
 				recreateInternalBuffer // A freshly recreated backing resource is unreferenced by the GPU, so mapping it is always safe (and required on backends where mappable memory cannot be a GPU copy destination - D3D12 upload heaps)
 				|| (!isBound && !supportsGPUWrites) // Buffer not bound and not being used, nor are there any pending GPU writes
-				|| flags.IsSet(GpuBufferWriteFlag::NoOverwrite); // If no-overwrite flag is set, user guarantees he won't touch the memory the GPU is using
+				|| (flags.IsSet(GpuBufferWriteFlag::NoOverwrite) && !buffer->WillMapWait(mapOptions)); // If no-overwrite flag is set, user guarantees he won't touch the memory the GPU is using. But the copy of a relocation writes the entire buffer.
 
 			if(shouldMapDirectly && (!recreateInternalBuffer || transferQueue.TryRecreateNativeResource(*buffer)))
 			{

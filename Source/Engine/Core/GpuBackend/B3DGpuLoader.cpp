@@ -131,7 +131,7 @@ struct GpuGenericLoader::State
 		TShared<MemoryDataStream> tail;
 
 		if(request.MappedMemory)
-			return Read(source, source.ByteCount, request.MappedMemory + request.BufferOffset, tail);
+			return Read(source, source.ByteCount, request.MappedMemory, tail);
 
 		const u32 copyCount = (u32)request.Copies.Size();
 		TOptional<u32> firstCopyToRepack;

@@ -54,12 +54,12 @@ parameterSet->SetStorageBuffer("Words", buffer);
 ~~~~~~~~~~~~~
 
 ## Memory types
-@b3d::GpuBufferMemory picks the memory a buffer is placed in. The device picks the native memory for each type on its hardware, so you never need to check for unified memory or Resizable BAR yourself. Whatever the memory, the CPU can write and read every buffer through @b3d::render::GpuBufferUtility, which accesses mapped memory directly and copies through staging buffers otherwise.
+@b3d::GpuBufferMemory picks the memory a buffer is placed in. The device picks the native memory for each type on its hardware. Whatever the memory, the CPU can write and read every buffer through @b3d::render::GpuBufferUtility, which accesses mapped memory directly and copies through staging buffers otherwise.
  - @b3d::GpuBufferMemory::Device - Memory the GPU accesses fastest, supporting every usage. The device maps it where that costs the GPU nothing (Resizable BAR, unified memory the GPU reads at full speed), unless shaders write the buffer. This is the default for every buffer except uniform buffers. Use it for vertex and index buffers, static data and data the GPU writes.
  - @b3d::GpuBufferMemory::Mapped - Mapped write-combined memory: GPU memory where the GPU reads it at full speed, otherwise system memory, which a discrete GPU reads over PCI Express. This is the default for uniform buffers. Main purpose of this type it to avoid a staging buffer copy. Use it for data that is written often (e.g. every frame) and read rarely by the GPU (one write by CPU, followed by one read on GPU is a perfect candidate for this memory type. As soon as GPU reads the memory more than once consider Device memory, especially for larger buffers).
  - @b3d::GpuBufferMemory::MappedCached - Mapped memory the CPU caches, so CPU reads are fast. On discrete GPUs this is system memory, which the GPU reaches over PCI Express, so use it for data the CPU reads rather than data shaders read heavily, such as readback buffers.
 
-| Memory | Discrete GPU | Discrete GPU with Resizable BAR | Unified memory, GPU reads mapped memory at full speed | Unified memory, GPU reads mapped memory slower (AMD) |
+| Memory | Discrete GPU | Discrete GPU with Resizable BAR | Unified memory, GPU reads mapped memory at full speed | Unified memory, GPU reads mapped memory slower |
 |---|---|---|---|---|
 | `Device` | GPU memory, unmapped | GPU memory, mapped | mapped | GPU memory, unmapped |
 | `Device` with `GpuWrite` | GPU memory, unmapped | GPU memory, unmapped | unmapped | GPU memory, unmapped |
@@ -71,14 +71,14 @@ Mapped GPU memory is limited: on integrated GPUs the part reserved for the GPU c
 The @b3d::GpuBufferFlag flags describe how the GPU uses a buffer, independently of its memory:
  - @b3d::GpuBufferFlag::None - Shaders only read the buffer. GPU copies can still write it.
  - @b3d::GpuBufferFlag::GpuWrite - Shaders write the buffer (see load-store buffers below). With `Mapped` or `MappedCached`, shaders write the mapped memory directly.
- - @b3d::GpuBufferFlag::Bindless - The buffer is accessed through the bindless heap. Valid for simple and structured storage buffers, and for vertex and index buffers.
+ - @b3d::GpuBufferFlag::Bindless - The buffer is accessed through the bindless heap. Valid for simple, structured storage, vertex and index buffers.
  - @b3d::GpuBufferFlag::AccelerationStructureInput - The buffer holds geometry or instances an acceleration structure is built from: the vertices or indices of a geometry, or the instances of a top level structure. Valid for vertex, index and structured storage buffers, on devices with @b3d::RSC_ACCELERATION_STRUCTURES. See the [ray tracing](../Low_Level_rendering/rayTracing) manual.
 
 Only `Device` buffers can be transient.
 
 Two device capabilities describe the memory, for diagnostics:
- - @b3d::RSC_UNIFIED_MEMORY - The GPU and the CPU share one memory, as on integrated GPUs, Apple Silicon and consoles. Parts of it can still differ in speed for the GPU: some integrated GPUs (AMD) read the part reserved for them faster than the rest of system memory, so the device keeps `Device` buffers unmapped there.
- - @b3d::RSC_RESIZABLE_BAR - The CPU can write all of a discrete GPU's memory, and the device uses that (on D3D12 it needs GPU upload heaps). The `gpu.ResizableBar` config variable turns it off.
+ - @b3d::RSC_UNIFIED_MEMORY - The GPU and the CPU share one memory, as on integrated GPUs, Apple Silicon and consoles. Parts of it can still differ in speed for the GPU: some integrated GPUs read the part reserved for them faster than the rest of system memory, so the device keeps `Device` buffers unmapped there.
+ - @b3d::RSC_RESIZABLE_BAR - The CPU can write all of a discrete GPU's memory, and the device uses that. The `gpu.ResizableBar` config variable turns it off.
 
 ## Mapping
 @b3d::render::GpuBuffer::Map always succeeds on `Mapped` and `MappedCached` buffers. On `Device` buffers it succeeds only where the device mapped the buffer, and otherwise returns an empty scope, so check it and fall back to @b3d::render::GpuBufferUtility:
@@ -112,10 +112,10 @@ By default a buffer allocates its memory from the device's persistent allocator.
 The device's @b3d::GpuMemoryManager, returned by @b3d::GpuDevice::GetMemoryManager, owns its memory. Call @b3d::GpuMemoryManager::GetMemoryRequirements first. The returned @b3d::GpuMemoryRequirements holds the memory type (a @b3d::GpuMemoryType), size and alignment the resource needs. Each GPU backend decides what a memory type stands for. A memory type for which @b3d::GpuMemoryType::IsSupported returns false means the device cannot create the resource. @b3d::GpuMemoryManager::GetPersistentAllocator returns the persistent allocator that serves a memory type.
 
 An allocation is in one of four states:
- - Pending - only the allocator is set. The resource allocates its memory from that allocator every time it creates its native resource. Create it with @b3d::GpuAllocation::CreatePending. The allocator must serve the resource's memory type.
- - Owned - both the heap and the allocator are set, as returned by a successful **TryAllocate**. The resource adopts the memory and frees it when it is destroyed.
- - Non-owning - only the heap is set. The resource binds to the memory but never frees it. The caller keeps the memory alive for the resource's lifetime and frees it afterwards.
- - Empty - neither is set. Creation fails with an error.
+ - Pending - The allocation marks the allocator in which we wish to allocate, but the memory has not been allocated yet. The resource allocates its memory from the allocated when required.Create it with @b3d::GpuAllocation::CreatePending. The allocator must serve the resource's memory type.
+ - Owned - Memory is allocated and owned by the resource. Returned by a successful **TryAllocate**. The resource adopts the memory and frees it when it is destroyed.
+ - Non-owning - Memory is allocated but the resource does not free the memory. The caller is responsible for freeing the memory.
+ - Empty - Empty state. Creation of a resource with this memory fails with an error.
 
 ~~~~~~~~~~~~~{.cpp}
 GpuBufferCreateInformation createInformation = GpuBufferCreateInformation::CreateStructuredStorage(sizeof(MyData), 32);
@@ -158,7 +158,7 @@ if(!pageMappingQueue.TryCommit(pageTable, GpuPageRange(0, usedPageCount)))
 pageMappingQueue.Flush();
 ~~~~~~~~~~~~~
 
-Until the mappings execute, the CPU cannot map the new pages, so @b3d::render::GpuBufferUtility::Write and @b3d::render::GpuBufferUtility::Read go through a staging buffer, after the mappings. @b3d::GpuPageMappingQueue::TryCommitImmediately instead maps the memory before it returns, so the CPU can write mapped pages right away. It returns false if the device doesn't support it (@b3d::GpuVirtualMemoryCapabilities::SupportsImmediateMapping), or if mappings of the buffer are queued, so fall back to `TryCommit`:
+Until the mappings execute, the CPU cannot map the new pages, so @b3d::render::GpuBufferUtility::Write and @b3d::render::GpuBufferUtility::Read go through a staging buffer, after the mappings. @b3d::GpuPageMappingQueue::TryCommitImmediately instead maps the memory before it returns, so the CPU can write mapped pages right away, but is only supported on a limited set of devices (@b3d::GpuVirtualMemoryCapabilities::SupportsImmediateMapping), immediate commits will also fail if prior commits are queued on the same resource.
 
 ~~~~~~~~~~~~~{.cpp}
 const GpuPageRange pages(0, usedPageCount);
@@ -209,7 +209,8 @@ Each suballocation may be larger than the requested size due to GPU alignment re
 
 A @b3d::render::GpuBufferSuballocation is a lightweight handle referencing a specific suballocation within a buffer. It provides the buffer pointer, the byte offset, and the suballocation size.
 
-To select a suballocation per draw, mark the BSL uniform-buffer declaration with `[dynamicOffset]`, or set `UsesDynamicOffset` on hand-built @b3d::GpuUniformBufferInformation entries. Unmarked shader buffers do not support dynamic offsets. Only marked buffers receive an index from @b3d::GpuPipelineParameterSetLayout::GetDynamicOffsetIndex, which is then passed to @b3d::render::GpuCommandBuffer::SetDynamicBufferOffset. Dynamic offsets are not supported on storage buffers or arrays of buffer resources; arrays of values inside a uniform buffer are allowed.
+To select a suballocation per draw, mark the BSL uniform-buffer declaration with `[dynamicOffset]`, or set `UsesDynamicOffset` on hand-built @b3d::GpuUniformBufferInformation entries. Dynamic offsets are not supported on storage buffers or 
+arrays of buffer resources; arrays of values inside a uniform buffer are allowed.
 
 # Reading and writing
 
@@ -243,11 +244,12 @@ The render-thread @b3d::render::GpuBuffer provides direct access to GPU memory. 
  - @b3d::render::GpuBuffer::ZeroOut - Clears a region of the buffer.
  - @b3d::render::GpuBuffer::Read - Reads directly from mapped GPU memory, which is slow unless the buffer is `MappedCached`. If the GPU wrote to the buffer, you must issue execution and memory barriers, then call @b3d::render::GpuBuffer::Invalidate before reading.
  - @b3d::render::GpuBuffer::IsMappable - Checks whether the buffer has CPU-visible memory without requesting access.
- - @b3d::render::GpuBuffer::AcquireWritableMemory - Returns a writable pointer or `nullptr` if the buffer isn't mappable. Waits for any background defragmentation copy to finish reading the buffer and cancels the move.
- - @b3d::render::GpuBuffer::TryAcquireWritableMemory - Returns `nullptr` immediately if a background copy is pending or the buffer isn't mappable. Leaves the move intact.
+ - @b3d::render::GpuBuffer::WillMapWait - Checks whether mapping the buffer would wait for the GPU. If it would, prefer using @b3d::render::GpuBufferUtility::Write to write via a staging buffer.
  - @b3d::render::GpuBuffer::Flush - Makes CPU writes visible to the GPU. Only needed for non-coherent memory.
  - @b3d::render::GpuBuffer::Invalidate - Makes GPU writes visible to the CPU. Only needed for non-coherent memory.
- - @b3d::render::GpuBuffer::Map - Maps a region and returns a @b3d::render::GpuBufferMappedScope that automatically invalidates on read mappings and flushes on write mappings when the scope exits. The scope is empty if the buffer isn't mapped.
+ - @b3d::render::GpuBuffer::Map - Maps a region and returns a @b3d::render::GpuBufferMappedScope that automatically invalidates on read mappings and flushes on write mappings when the scope exits. The scope is empty if the buffer isn't mapped. While the scope is open the buffer cannot be relocated, so close the scope as soon as you are done with it.
+
+Mapping a buffer in **GpuBufferMemory::Device** waits for transfers queued to it and for GPU work that writes it. A write also waits for a background defragmentation copy to finish reading the buffer, and cancels the move. You must synchronize with all other GPU work yourself, such as draws that read the buffer. 
 
 ~~~~~~~~~~~~~{.cpp}
 TShared<render::GpuBuffer> buffer = ...;
@@ -293,8 +295,8 @@ The @b3d::render::GpuBufferWriteFlag flags control behavior when writing to a bu
  - @b3d::render::GpuBufferWriteFlag::NoOverwrite - Allows writing while the GPU is using the buffer. The caller is responsible for not writing to regions the GPU is operating on.
 
 ## Asynchronous uploads
-
-When you load a mesh, the engine can read its vertices and indices from a file and upload them to GPU buffers while rendering continues. The resource system handles this for you when loading [streaming data](../../User_Manuals/Resources/resourcePackages#streaming-data). It makes the mesh available once the upload finishes.
+When loading data from disk you can use @b3d::GpuAsyncUploader to upload data directly from the file to a GPU buffer, without interrupting rendering (i.e. on a background transfer queue, if the device supports one). For meshes & textures this is done for you by the resource system when loading
+ [streaming data](../../User_Manuals/Resources/resourcePackages#streaming-data).
 
 If you're writing your own loader, you can use the same @b3d::GpuAsyncUploader. Group one or more buffer or [texture uploads](../Low_Level_rendering/textures#asynchronous-uploads) into a batch. Each upload specifies where to read the data from (a file or memory) and where to put it.
 
@@ -434,20 +436,20 @@ Resources move in one of two ways.
 
 Sampleable-only textures are the ones that aren't render targets, depth-stencil targets, storage textures or CPU-accessible. They only move in the background on devices with @b3d::RSC_CONCURRENT_SAMPLED_TEXTURE_COPIES, where a queue can copy from a texture while other queues sample it.
 
-A write to the original resource invalidates a background copy. Use @b3d::render::GpuBufferUtility::Write or @b3d::render::TextureUtility::Write to order the write with either kind of move. A direct write through @b3d::render::GpuBuffer::Map waits for background reads, but you must synchronize it with other GPU work, including copies queued at frame end. For read-only access use @b3d::GpuMapOption::Read.
+A write to the original resource invalidates a background copy. Use @b3d::render::GpuBufferUtility::Write or @b3d::render::TextureUtility::Write to order the write with either kind of move. @b3d::render::GpuBuffer::Map waits for the copies of both kinds of moves where it needs to. For read-only access use @b3d::GpuMapOption::Read, which doesn't cancel a background move unless the mapping is still open at the end of the frame.
 
 The texture or buffer object and its bindless indices stay the same. Bindless slots point to the replacement for the next frame. The old allocation stays alive until all uses of it have finished.
 
-If you need to keep a native handle or mapped address across frames, acquire a @b3d::GpuRelocationLock before reading it. Both @b3d::render::GpuBuffer::LockRelocation and @b3d::render::Texture::LockRelocation keep the resource alive and prevent defragmentation and discard writes from replacing its native resource.
+An open mapping keeps the buffer or texture in place, so its address stays valid. If you need to keep a native handle across frames, acquire a @b3d::GpuRelocationLock before reading it. Both @b3d::render::GpuBuffer::LockRelocation and @b3d::render::Texture::LockRelocation keep the resource alive and prevent defragmentation and discard writes from replacing its native resource.
 
 You can acquire a lock on any thread. Acquisition briefly takes the device's relocation mutex, so it can wait for a native resource exchange or replacement on the same device. The mutex is released before the call returns. A GPU copy may still be pending, and you remain responsible for synchronizing access to the resource. The lock does not prevent changes to virtual page mappings.
 
 ~~~~~~~~~~~~~{.cpp}
 GpuRelocationLock lock = buffer->LockRelocation();
-void* mappedMemory = buffer->AcquireWritableMemory();
+IGpuResource* nativeResource = buffer->GetGpuResource();
 ~~~~~~~~~~~~~
 
-Keep the lock until the last use of the address. You can move it to another thread and release it there. Destruction or an explicit call to @b3d::GpuRelocationLock::Release releases one lock. The resource can move again once all locks are released.
+Keep the lock until the last use of the native resource. You can move it to another thread and release it there. Destruction or an explicit call to @b3d::GpuRelocationLock::Release releases one lock. The resource can move again once all locks are released.
 
 Only resources at rest can move. Render targets, depth-stencil targets, multisampled and CPU-accessible textures, staging buffers, frame graph resources and resources with a fixed location stay in place. Buffers in **GpuBufferMemory::Device** can move even if the device maps them. Use @b3d::render::GpuBufferUtility::Write for updates so that a pending relocation copy cannot overwrite a direct CPU write.
 

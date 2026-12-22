@@ -84,8 +84,8 @@ namespace b3d
 
 	/**
 	 * Keeps a buffer or texture alive at its current allocation. Obtain one with render::GpuBuffer::LockRelocation() or
-	 * render::Texture::LockRelocation() before retaining a native handle or mapped address. The resource can move again
-	 * once the last lock is released. Access to the contents still requires the usual CPU and GPU synchronization.
+	 * render::Texture::LockRelocation() before retaining a native handle. This resource is prevented from moving
+	 * to other memory while the lock is held (e.g. due to defragmentation or explicit discard operation).
 	 *
 	 * A lock may be acquired, moved and released on any thread. Callers must still synchronize their use of the resource.
 	 */

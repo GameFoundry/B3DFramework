@@ -25,7 +25,7 @@ namespace b3d
 	public:
 		virtual ~IGpuLoader() = default;
 
-		/** Writes at @p destinationOffset bytes into @p destination. A non-null @p mappedMemory points to byte zero of the buffer. The caller must flush mapped writes after completion. */
+		/** Writes at @p destinationOffset bytes into @p destination. A non-null @p mappedMemory points to the first byte to write. The caller must flush mapped writes after completion. */
 		virtual void LoadBuffer(const GpuUploadSource& source, IGpuBufferResource& destination, u32 destinationOffset, void* mappedMemory, Function<void(Result)> fnDoOnComplete) = 0;
 
 		/**
