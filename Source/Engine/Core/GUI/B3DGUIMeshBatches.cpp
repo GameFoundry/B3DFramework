@@ -687,7 +687,8 @@ void GUIMeshBatches::RebuildMesh(Batch& batch)
 	if(batch.IndexCount == 0 || batch.VertexCount == 0)
 		return;
 
-	const TShared<VertexDescription> vertexDescription = batch.Material.MeshType == GUIMeshType::Triangle ? GetGUITriangleMeshDesc() : GetGUILineMeshDesc();
+	const bool isLine = batch.Material.MeshType == GUIMeshType::Line;
+	const TShared<VertexDescription> vertexDescription = isLine ? GetGUILineMeshDesc() : GetGUITriangleMeshDesc();
 	const TShared<MeshData> meshData = MeshData::Create(batch.VertexCount, batch.IndexCount, vertexDescription);
 	u8* positionData = meshData->GetElementData(VES_POSITION);
 	u8* uvData = vertexDescription->HasElement(VES_TEXCOORD) ? meshData->GetElementData(VES_TEXCOORD) : nullptr;
@@ -729,7 +730,7 @@ void GUIMeshBatches::RebuildMesh(Batch& batch)
 		vertexOffset += guiRenderElement.VertexCount;
 	}
 
-	batch.Mesh = Mesh::CreateShared(meshData, MeshFlag::Static | MeshFlag::UnorderedAccess, batch.Material.MeshType == GUIMeshType::Triangle ? DOT_TRIANGLE_LIST : DOT_LINE_LIST);
+	batch.Mesh = Mesh::CreateShared(meshData, MeshFlag::Static | MeshFlag::UnorderedAccess, isLine ? DOT_LINE_LIST : DOT_TRIANGLE_LIST);
 	batch.IsMeshDirty = false;
 }
 
@@ -925,6 +926,7 @@ GUIBatchRenderData GUIMeshBatches::GetRenderData(const Batch& batch)
 
 	GUIMeshRenderData meshRenderData;
 	meshRenderData.Mesh = B3DGetRenderProxy(batch.Mesh);
+	meshRenderData.MeshType = material.MeshType;
 	meshRenderData.Material = material.SpriteMaterial;
 	meshRenderData.MaterialInformation = material.SpriteMaterialInformation;
 	meshRenderData.GpuParametersIndex = 0;

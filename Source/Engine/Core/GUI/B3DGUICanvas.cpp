@@ -228,7 +228,7 @@ void GUICanvas::UpdateRenderElements()
 				element.ImageSprite->GetRenderElement(elementIndex, renderElement);
 
 				renderElement.Depth = element.Depth;
-				renderElement.Type = GUIMeshType::Triangle;
+				renderElement.Type = GUIMeshType::Quad;
 			}
 
 			break;
@@ -243,7 +243,7 @@ void GUICanvas::UpdateRenderElements()
 				element.TextSprite->GetRenderElement(elementIndex, renderElement);
 
 				renderElement.Depth = element.Depth;
-				renderElement.Type = GUIMeshType::Triangle;
+				renderElement.Type = GUIMeshType::Quad;
 			}
 			break;
 		case CanvasElementType::Line:
@@ -461,10 +461,20 @@ void GUICanvas::BuildTriangleElement(const CanvasElement& element, const Vector2
 		u8* verticesToClip = (u8*)&mVertexData[element.VertexStart];
 		u32 triangleCount = element.VertexCount / 3;
 
-		auto writeCallback = [&](Vector2* vertices, Vector2* uvs, u32 count)
+		auto writeCallback = [this, &element, scale, &offset](Vector2* vertices, Vector2* uvs, u32 count)
 		{
-			for(u32 vertexIndex = 0; vertexIndex < count; vertexIndex++)
-				mClippedVertices.push_back((vertices[vertexIndex] * scale) + offset);
+			// Canvas primitives accept either winding. The sprite material expects clockwise screen-space triangles.
+			for(u32 vertexIndex = 0; vertexIndex < count; vertexIndex += 3)
+			{
+				const Vector2& first = vertices[vertexIndex];
+				const Vector2& second = vertices[vertexIndex + 1];
+				const Vector2& third = vertices[vertexIndex + 2];
+				const bool clockwise = (second - first).Cross(third - first) >= 0.0f;
+
+				mClippedVertices.push_back(first * scale + offset);
+				mClippedVertices.push_back((clockwise ? second : third) * scale + offset);
+				mClippedVertices.push_back((clockwise ? third : second) * scale + offset);
+			}
 
 			element.ClippedVertexCount += count;
 		};

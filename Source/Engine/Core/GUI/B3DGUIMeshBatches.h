@@ -19,6 +19,7 @@ namespace b3d
 	struct GUIMeshRenderData
 	{
 		TShared<render::Mesh> Mesh;
+		GUIMeshType MeshType = GUIMeshType::Triangle;
 		SubMesh SubMesh;
 		SpriteMaterial* Material;
 		render::SpriteMaterialInfo MaterialInformation;

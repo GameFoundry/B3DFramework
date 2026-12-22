@@ -199,7 +199,7 @@ void SpriteMaterial::Render(render::GpuCommandBuffer& commandBuffer, const TShar
 	}
 }
 
-void SpriteMaterial::PopulateUniformBuffer(const render::GpuBufferMappedScope& uniforms, const Vector2I& viewportOffset, float inverseViewportWidth, float inverseViewportHeight, bool flipY, float animationTime, u32 clipRegionCount, const Matrix4& transform, const render::SpriteMaterialInfo& materialInformation)
+void SpriteMaterial::PopulateUniformBuffer(const render::GpuBufferMappedScope& uniforms, const Vector2I& viewportOffset, float inverseViewportWidth, float inverseViewportHeight, bool flipY, float animationTime, u32 clipRegionCount, const Matrix4& transform, GUIMeshType meshType, const render::SpriteMaterialInfo& materialInformation)
 {
 	const Color tint = gGuiUseLinearColorSpace ? materialInformation.Tint.GetLinear() : materialInformation.Tint;
 	render::gGUISpriteUniformBufferDefinition.gTint.Set(uniforms, tint);
@@ -209,6 +209,7 @@ void SpriteMaterial::PopulateUniformBuffer(const render::GpuBufferMappedScope& u
 	render::gGUISpriteUniformBufferDefinition.gViewportOffset.Set(uniforms, viewportOffset);
 	render::gGUISpriteUniformBufferDefinition.gViewportYFlip.Set(uniforms, flipY ? -1.0f : 1.0f);
 	render::gGUISpriteUniformBufferDefinition.gClipRegionCount.Set(uniforms, clipRegionCount);
+	render::gGUISpriteUniformBufferDefinition.gUseQuadClipping.Set(uniforms, meshType == GUIMeshType::Quad ? 1U : 0U);
 
 	Vector4 textCoverageParameters;
 	Vector2 textCoverageBlend;

@@ -172,7 +172,7 @@ namespace b3d
 		virtual void Render(render::GpuCommandBuffer& commandBuffer, const TShared<render::GpuParameterSet>& parameters, const TShared<render::MeshBase>& mesh, const SubMesh& subMesh, const TShared<render::GpuBuffer>& clipRegionBuffer, u32 clipRegionCount, const TShared<SpriteMaterialExtraInfo>& additionalData) const;
 
 		/** Writes the provided parameters into a uniform buffer created from GUISpriteUniformBufferDefinition. */
-		static void PopulateUniformBuffer(const render::GpuBufferMappedScope& uniforms, const Vector2I& viewportOffset, float inverseViewportWidth, float inverseViewportHeight, bool flipY, float animationTime, u32 clipRegionCount, const Matrix4& transform, const render::SpriteMaterialInfo& materialInformation);
+		static void PopulateUniformBuffer(const render::GpuBufferMappedScope& uniforms, const Vector2I& viewportOffset, float inverseViewportWidth, float inverseViewportHeight, bool flipY, float animationTime, u32 clipRegionCount, const Matrix4& transform, GUIMeshType meshType, const render::SpriteMaterialInfo& materialInformation);
 	protected:
 		/** Perform initialization of render-thread specific objects. */
 		virtual void Initialize();
@@ -205,6 +205,7 @@ namespace b3d
 			B3D_UNIFORM_BUFFER_MEMBER(Vector4, gUVSizeOffset)
 			B3D_UNIFORM_BUFFER_MEMBER(float, gViewportYFlip)
 			B3D_UNIFORM_BUFFER_MEMBER(u32, gClipRegionCount)
+			B3D_UNIFORM_BUFFER_MEMBER(u32, gUseQuadClipping)
 			B3D_UNIFORM_BUFFER_MEMBER(Vector4, gTextCoverageParams)
 			B3D_UNIFORM_BUFFER_MEMBER(Vector2, gTextCoverageBlend)
 		B3D_UNIFORM_BUFFER_END

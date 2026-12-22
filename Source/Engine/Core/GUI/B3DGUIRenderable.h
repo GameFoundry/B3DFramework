@@ -368,21 +368,21 @@ namespace b3d
 		 */
 		struct SpriteInfo
 		{
-			SpriteInfo(Sprite* sprite, u32 depth = 0, GUIMeshType meshType = GUIMeshType::Triangle)
+			SpriteInfo(Sprite* sprite, u32 depth = 0, GUIMeshType meshType = GUIMeshType::Quad)
 				: Sprite(sprite), Depth(depth), MeshType(meshType)
 			{}
 
-			SpriteInfo(Sprite* sprite, u32 depth, const Area2& bounds, GUIMeshType meshType = GUIMeshType::Triangle)
+			SpriteInfo(Sprite* sprite, u32 depth, const Area2& bounds, GUIMeshType meshType = GUIMeshType::Quad)
 				: Sprite(sprite), Depth(depth), MeshType(meshType), Offset(bounds.X, bounds.Y), ClipRectangle(bounds), UseNewFillBuffer(true)
 			{}
 
-			SpriteInfo(Sprite* sprite, u32 depth, const Vector2& offset, const Area2& clipRectangle, GUIMeshType meshType = GUIMeshType::Triangle)
+			SpriteInfo(Sprite* sprite, u32 depth, const Vector2& offset, const Area2& clipRectangle, GUIMeshType meshType = GUIMeshType::Quad)
 				: Sprite(sprite), Depth(depth), MeshType(meshType), Offset(offset.X, offset.Y), ClipRectangle(clipRectangle), UseNewFillBuffer(true)
 			{}
 
 			Sprite* Sprite;
 			u32 Depth = 0;
-			GUIMeshType MeshType = GUIMeshType::Triangle;
+			GUIMeshType MeshType = GUIMeshType::Quad;
 			Vector2 Offset = Vector2::kZero;
 			Area2 ClipRectangle;
 			bool UseNewFillBuffer = false;

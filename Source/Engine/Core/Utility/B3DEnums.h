@@ -50,10 +50,12 @@ namespace b3d
 	/** Types of GUI meshes that can be output by GUI elements. */
 	enum class GUIMeshType
 	{
-		/** Mesh containing a set of vertices as 2D position followed by 2D UV coordinates. */
+		/** Indexed triangles with a 2D position and texture coordinates per vertex. */
 		Triangle,
-		/** Mesh containing a set of vertices as 2D position followed by vertex indices. */
-		Line
+		/** Indexed lines with a 2D position per vertex. */
+		Line,
+		/** Axis-aligned sprite quads with four textured vertices ordered top left, top right, bottom left, bottom right. */
+		Quad
 	};
 
 	/** @} */

@@ -1344,7 +1344,7 @@ void GUIRenderer::Render(const Camera& camera, const RendererViewContext& viewCo
 							if (overlappingDirtyRegions.size() == kMaxClipRegionsPerDraw)
 							{
 								GpuBufferMappedScope uniforms = widget.UniformBufferPool.Allocate().Map();
-								SpriteMaterial::PopulateUniformBuffer(uniforms, viewportOffset, inverseRegionWidth, inverseRegionHeight, viewflipYFlip, mTime, (u32)overlappingDirtyRegions.size(), widget.WorldTransform, meshRenderData.MaterialInformation);
+								SpriteMaterial::PopulateUniformBuffer(uniforms, viewportOffset, inverseRegionWidth, inverseRegionHeight, viewflipYFlip, mTime, (u32)overlappingDirtyRegions.size(), widget.WorldTransform, meshRenderData.MeshType, meshRenderData.MaterialInformation);
 
 								meshesToRedraw.push_back({ &meshRenderData, std::move(uniforms), std::move(overlappingDirtyRegions) });
 								overlappingDirtyRegions = FrameVector<Area2I>();
@@ -1357,7 +1357,7 @@ void GUIRenderer::Render(const Camera& camera, const RendererViewContext& viewCo
 
 					// Note: We will unnecessarily do this update multiple times if the same mesh overlaps multiple dirty regions
 					GpuBufferMappedScope uniforms = widget.UniformBufferPool.Allocate().Map();
-					SpriteMaterial::PopulateUniformBuffer(uniforms, viewportOffset, inverseRegionWidth, inverseRegionHeight, viewflipYFlip, mTime, (u32)overlappingDirtyRegions.size(), widget.WorldTransform, meshRenderData.MaterialInformation);
+					SpriteMaterial::PopulateUniformBuffer(uniforms, viewportOffset, inverseRegionWidth, inverseRegionHeight, viewflipYFlip, mTime, (u32)overlappingDirtyRegions.size(), widget.WorldTransform, meshRenderData.MeshType, meshRenderData.MaterialInformation);
 
 					meshesToRedraw.push_back({ &meshRenderData, std::move(uniforms), std::move(overlappingDirtyRegions) });
 				}

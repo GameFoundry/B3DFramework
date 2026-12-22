@@ -52,6 +52,7 @@ mixin SpriteCommon
 			float4 gUVSizeOffset;
 			float gViewportYFlip;
 			int gClipRegionCount;
+			uint gUseQuadClipping;
 			float4 gTextCoverageParams; // x - contrast boost, y - 1/gamma, z - linear text luminance, w - linear assumed background luminance
 			float2 gTextCoverageBlend; // x - assumed background luminance, y - 1/(text - background luminance), or 0 to skip the blend inversion
 		}
@@ -167,6 +168,10 @@ mixin SpriteCommon
             float2 inUV;
 
 		    #if ENABLE_CLIPPING
+            // Canvas triangles and lines use their own vertices and the per-pixel dirty region test.
+            [branch]
+            if (gUseQuadClipping != 0)
+            {
                 const int quadIndex = vertexId / 4;
                 const int localVertexIndex = vertexId % 4;
 
@@ -194,13 +199,16 @@ mixin SpriteCommon
                     , quadUV, inUV
                     #endif
                 );
-		    #else
+            }
+            else
+		    #endif
+            {
                 Vertex vertex = gVertices[vertexId];
                 inPosition = vertex.Position;
                 #if ENABLE_UV
                     inUV = vertex.UV;
                 #endif
-		    #endif
+            }
 
 			const float4 worldSpacePosition = mul(gWorldTransform, float4(inPosition.xy, 0, 1));
 

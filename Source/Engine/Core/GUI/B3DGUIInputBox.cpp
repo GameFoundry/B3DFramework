@@ -183,7 +183,7 @@ void GUIInputBox::UpdateRenderElements()
 				sprite->GetRenderElement(elementIndex, renderElement);
 
 				renderElement.Depth = 2;
-				renderElement.Type = GUIMeshType::Triangle;
+				renderElement.Type = GUIMeshType::Quad;
 				renderElement.Offset = Vector2((float)selectionArea.X, (float)selectionArea.Y) + textOffset.To<float>();
 				renderElement.ClipRectangle = scaledContentBounds.To<float>();
 				renderElement.UseNewFillBuffer = true;

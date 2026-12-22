@@ -84,7 +84,7 @@ Called whenever the element's size or style changes. This is the method where yo
 Your GUI element can output multiple render elements. Each element corresponds to a mesh and a material to render the mesh with. For most GUI elements there will be only one element, but you will need multiple elements in case your GUI element uses multiple textures or materials.
 
 Each render element is of @b3d::GUIRenderElement type and it contains:
- - Information about the mesh. This includes number of mesh vertices and indices, as well as the mesh type (triangle or line).
+ - The vertex count, index count and mesh type (quad, triangle or line). Only elements with the same mesh type can share a batch.
  - Material used, as well as material specific data such as texture and tint. You can grab built-in materials used by the GUI system from @b3d::SpriteManager. We'll talk more about materials below.
  - Depth of the render element. You can overlay different render elements and this controls which element gets shown on top/bottom. Elements with higher depth are shown below elements with lower depth.
 
@@ -98,7 +98,7 @@ class GUITexture : public GUIRenderable
 		if(sprite)
 		{
 			GUIRenderElementHelper::SpriteInfo spriteInfo(sprite, 0); // depth 0
-			GUIRenderElementHelper::Populate(spriteInfo, mRenderElements);
+			GUIRenderElementHelper::Populate({ spriteInfo }, mRenderElements);
 		}
 	}
 	
@@ -120,7 +120,12 @@ This method allows you to provide the actual vertex and index data that will be 
 
 The method receives pointers to the index and vertex memory that must be populated by the function, offsets at which memory location should the function output its data at, offset to apply to vertex positions and external buffer sizes (used for overflow checking if needed).
 
-The vertices are always in a specific format depending on @b3d::GUIMeshType set on **GUIRenderElement**:
+Choose the @b3d::GUIMeshType that matches the vertices you write to the buffer. Set it on `GUIRenderElement::Type`. A render element defaults to `Triangle`, while `GUIRenderElementHelper::SpriteInfo` defaults to `Quad` for image and text sprites.
+
+**b3d::GUIMeshType::Quad**
+ - Each vertex contains a 2D position followed by 2D texture coordinates, the same format as `Triangle`.
+ - Write each axis-aligned rectangle as four consecutive vertices in top-left, top-right, bottom-left, bottom-right order. Use six indices to draw the two triangles.
+ - Quad clipping uses the opposite corners to reconstruct the rectangle. Choose `Triangle` for free-form geometry.
 
 **b3d::GUIMeshType::Triangle**
  - Each vertex contains a 2D position, followed by 2D texture coordinates
