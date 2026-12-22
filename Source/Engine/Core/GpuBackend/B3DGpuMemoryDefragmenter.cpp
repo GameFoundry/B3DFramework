@@ -1,11 +1,14 @@
 //************************************* B3D Framework - Copyright 2026 Marko Pintera *************************************//
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "GpuBackend/B3DGpuMemoryDefragmenter.h"
+#include "GpuBackend/B3DGpuBackendUtility.h"
 #include "GpuBackend/B3DGpuDevice.h"
+#include "GpuBackend/B3DGpuDeviceCapabilities.h"
 #include "GpuBackend/B3DGpuBuffer.h"
 #include "GpuBackend/B3DGpuTransferQueue.h"
 #include "GpuBackend/B3DGpuCommandBuffer.h"
 #include "GpuBackend/Allocators/B3DGpuResource.h"
+#include "Image/B3DPixelUtility.h"
 #include "Image/B3DTexture.h"
 #include "CoreObject/B3DRenderThread.h"
 
@@ -65,25 +68,17 @@ namespace
 
 		return information.Memory == GpuBufferMemory::Device && !isStaging && CanRelocate(buffer, statistics);
 	}
-
-	/** Move of a texture or a buffer into the memory of a target created there. */
-	struct Relocation
-	{
-		TShared<render::Texture> SourceTexture;
-		TShared<render::Texture> TargetTexture; /**< Texture created at the destination of the move, which receives the copy. */
-		TShared<render::GpuBuffer> SourceBuffer;
-		TShared<render::GpuBuffer> TargetBuffer; /**< Buffer created at the destination of the move, which receives the copy. */
-		u64 Size = 0;
-	};
 }
 
-/** Original buffer, its replacement and the version that the copy must still match at frame end. */
-struct GpuMemoryDefragmenter::BufferCopy
+/** Move of a texture or a buffer into the memory of a target created there. */
+struct GpuMemoryDefragmenter::Relocation
 {
-	TShared<render::GpuBuffer> Source;
-	TShared<render::GpuBuffer> Target;
-	GpuTransferQueue::RelocationVersion Version;
+	TShared<render::Texture> SourceTexture;
+	TShared<render::Texture> TargetTexture; /**< Texture created at the destination of the move, which receives the copy. */
+	TShared<render::GpuBuffer> SourceBuffer;
+	TShared<render::GpuBuffer> TargetBuffer; /**< Buffer created at the destination of the move, which receives the copy. */
 	u64 Size = 0;
+	GpuTransferQueue::RelocationVersion Version; /**< Version of the source that the copy of a background move must still match at frame end. */
 };
 
 GpuMemoryDefragmenter::GpuMemoryDefragmenter(GpuDevice& device)
@@ -92,6 +87,14 @@ GpuMemoryDefragmenter::GpuMemoryDefragmenter(GpuDevice& device)
 
 GpuMemoryDefragmenter::~GpuMemoryDefragmenter() = default;
 
+GpuQueueType GpuMemoryDefragmenter::GetCopyQueueType() const
+{
+	if(mDevice.GetQueueCount(GQT_TRANSFER) != 0)
+		return GQT_TRANSFER;
+
+	return mDevice.GetQueueCount(GQT_COMPUTE) != 0 ? GQT_COMPUTE : GQT_GRAPHICS;
+}
+
 void GpuMemoryDefragmenter::PlanMoves(Pass pass)
 {
 	mMoves.Clear();
@@ -99,8 +102,8 @@ void GpuMemoryDefragmenter::PlanMoves(Pass pass)
 	const u64 maximumByteCount = gGpuDefragmentationBytesPerFrame;
 	const u32 maximumMoveCount = gGpuDefragmentationMovesPerFrame;
 
-	const u32 pendingCount = mStatistics.PendingBufferCount;
-	u64 plannedByteCount = mStatistics.PendingBufferByteCount;
+	const u32 pendingCount = mStatistics.PendingMoveCount;
+	u64 plannedByteCount = mStatistics.PendingMoveByteCount;
 	if((maximumByteCount && plannedByteCount >= maximumByteCount) || (maximumMoveCount && pendingCount >= maximumMoveCount))
 		return;
 
@@ -109,27 +112,48 @@ void GpuMemoryDefragmenter::PlanMoves(Pass pass)
 	if(allocators.Empty())
 		return;
 
+	const bool supportsBackgroundTextureMoves = mDevice.GetCapabilities().HasCapability(RSC_CONCURRENT_SAMPLED_TEXTURE_COPIES);
 	const bool hasDeferredMoves = !mDeferredMoves.empty();
-	const auto fnCanRelocate = [this, pass, hasDeferredMoves](GpuAllocationOwner owner)
+	const auto fnCanRelocate = [this, pass, supportsBackgroundTextureMoves, hasDeferredMoves](GpuAllocationOwner owner)
 	{
-		const render::GpuBuffer* buffer = owner.GetBuffer();
-		const bool useTransferQueue = buffer && !buffer->GetInformation().Flags.IsSet(GpuBufferFlag::GpuWrite);
-		if(pass == Pass::TransferQueue && !useTransferQueue)
+		const render::RenderProxy* proxy = nullptr;
+		const IGpuResource* resource = nullptr;
+		bool movesInBackground = false;
+		if(const render::Texture* texture = owner.GetTexture())
+		{
+			proxy = texture;
+			resource = texture->GetGpuResource();
+
+			// Transfer queues can't copy depth formats on every backend. The first use of a native texture may also need a layout transition,
+			// which other queues wouldn't wait for, so leave textures without any writes to the graphics queue.
+			const TextureProperties& properties = texture->GetProperties();
+			movesInBackground = supportsBackgroundTextureMoves && GpuBackendUtility::IsSampleableOnly(properties.Usage) &&
+				!PixelUtility::IsDepth(properties.Format) && resource != nullptr && resource->GetWriteVersion() != 0;
+		}
+		else
+		{
+			const render::GpuBuffer* buffer = owner.GetBuffer();
+			proxy = buffer;
+			resource = buffer->GetGpuResource();
+			movesInBackground = !buffer->GetInformation().Flags.IsSet(GpuBufferFlag::GpuWrite);
+		}
+
+		if(pass == Pass::Background && !movesInBackground)
 			return false;
 
-		if(pass == Pass::TransferQueue && hasDeferredMoves && mDeferredMoves.count(buffer))
+		if(pass == Pass::Background && hasDeferredMoves && mDeferredMoves.count(proxy))
 			return false;
 
-		if(pass == Pass::GraphicsQueue && useTransferQueue)
+		if(pass == Pass::FrameEnd && movesInBackground)
 			return false;
 
 		if(!CanRelocate(owner, mStatistics))
 			return false;
 
-		return pass != Pass::TransferQueue || !buffer->GetGpuResource()->HasQueuedTransfers();
+		return pass != Pass::Background || !resource->HasQueuedTransfers();
 	};
 
-	// Rotate once per frame. The graphics pass uses the budget left by the transfer pass.
+	// Rotate once per frame. The frame-end pass uses the budget left by the background pass.
 	const u32 allocatorCount = (u32)allocators.Size();
 	for(u32 allocatorOffset = 0; allocatorOffset < allocatorCount; allocatorOffset++)
 	{
@@ -155,15 +179,48 @@ void GpuMemoryDefragmenter::PlanMoves(Pass pass)
 			break;
 	}
 
-	if(pass != Pass::GraphicsQueue)
+	if(pass != Pass::FrameEnd)
 		mFirstAllocatorIndex = (mFirstAllocatorIndex + 1) % allocatorCount;
+}
+
+bool GpuMemoryDefragmenter::TryCreateRelocation(GpuAllocationMove& move, Relocation& outRelocation)
+{
+	outRelocation.Size = move.Source.Size;
+
+	if(render::Texture* texture = move.Owner.GetTexture())
+	{
+		TextureCreateInformation createInformation(texture->GetProperties());
+		createInformation.Name = texture->GetName();
+		createInformation.Usage.Unset(TextureUsageFlag::Bindless);
+
+		outRelocation.SourceTexture = std::static_pointer_cast<render::Texture>(texture->GetShared());
+		outRelocation.TargetTexture = mDevice.CreateTexture(createInformation, move.Destination);
+	}
+	else
+	{
+		render::GpuBuffer* buffer = move.Owner.GetBuffer();
+		GpuBufferCreateInformation createInformation(buffer->GetInformation());
+		createInformation.Flags.Unset(GpuBufferFlag::Bindless);
+
+		outRelocation.SourceBuffer = std::static_pointer_cast<render::GpuBuffer>(buffer->GetShared());
+		outRelocation.TargetBuffer = mDevice.CreateGpuBuffer(createInformation, move.Destination);
+	}
+
+	if(outRelocation.TargetTexture == nullptr && outRelocation.TargetBuffer == nullptr)
+	{
+		mStatistics.LastPassCancelledCount++;
+		move.Destination.Allocator->Free(move.Destination);
+		return false;
+	}
+
+	return true;
 }
 
 void GpuMemoryDefragmenter::BeginFrame()
 {
 	ASSERT_IF_NOT_RENDER_THREAD
 
-	// Drop destroyed buffers before planning so a new buffer at the same address never inherits the delay.
+	// Drop destroyed resources before planning so a new one at the same address never inherits the delay.
 	if(!mDeferredMoves.empty())
 	{
 		const u64 frameIndex = mDevice.GetFrameIndex();
@@ -176,10 +233,11 @@ void GpuMemoryDefragmenter::BeginFrame()
 		}
 	}
 
-	if(!gGpuDefragmentation || !mDevice.GetQueueCount(GQT_TRANSFER))
+	const GpuQueueType copyQueueType = GetCopyQueueType();
+	if(!gGpuDefragmentation || copyQueueType == GQT_GRAPHICS)
 		return;
 
-	mFrameEndPass = Pass::GraphicsQueue;
+	mFrameEndPass = Pass::FrameEnd;
 	mStatistics.LastPassLockedCount = 0;
 	mStatistics.LastPassUnsubmittedCount = 0;
 	mStatistics.LastPassCancelledCount = 0;
@@ -187,16 +245,16 @@ void GpuMemoryDefragmenter::BeginFrame()
 	// Keep at most one batch in flight. Submitting a command buffer also submits every queued bindless transfer,
 	// so don't start a batch while there are any.
 	GpuTransferQueue& transferQueue = mDevice.GetTransferQueue();
-	if(!mPendingBufferCopies.Empty() || transferQueue.HasBindlessTransfers())
+	if(!mPendingRelocations.Empty() || transferQueue.HasBindlessTransfers())
 		return;
 
-	PlanMoves(Pass::TransferQueue);
+	PlanMoves(Pass::Background);
 	if(mMoves.Empty())
 		return;
 
 	if(!mCopyPool)
 	{
-		mCopyPool = mDevice.CreateGpuCommandBufferPool(GpuCommandBufferPoolCreateInformation::CreateForThisThread(GQT_TRANSFER));
+		mCopyPool = mDevice.CreateGpuCommandBufferPool(GpuCommandBufferPoolCreateInformation::CreateForThisThread(copyQueueType));
 		mCopyCompletion.Fence = mDevice.CreateTimelineFence();
 	}
 
@@ -204,75 +262,95 @@ void GpuMemoryDefragmenter::BeginFrame()
 
 	for(GpuAllocationMove& move : mMoves)
 	{
-		render::GpuBuffer& buffer = *move.Owner.GetBuffer();
-		GpuBufferCreateInformation createInformation(buffer.GetInformation());
-		createInformation.Flags.Unset(GpuBufferFlag::Bindless);
-
-		BufferCopy copy;
-		copy.Source = std::static_pointer_cast<render::GpuBuffer>(buffer.GetShared());
-		copy.Target = mDevice.CreateGpuBuffer(createInformation, move.Destination);
-		if(!copy.Target)
-		{
-			move.Destination.Allocator->Free(move.Destination);
-			mStatistics.LastPassCancelledCount++;
+		Relocation relocation;
+		if(!TryCreateRelocation(move, relocation))
 			continue;
-		}
 
-		if(!transferQueue.TryBeginRelocation(buffer, mCopyCompletion, copy.Version))
+		const bool isStarted = relocation.SourceTexture != nullptr
+			? transferQueue.TryBeginRelocation(*relocation.SourceTexture, relocation.Version)
+			: transferQueue.TryBeginRelocation(*relocation.SourceBuffer, mCopyCompletion, relocation.Version);
+
+		if(!isStarted)
 		{
 			mStatistics.LastPassCancelledCount++;
 			continue;
 		}
 
-		copy.Size = move.Source.Size;
-		mStatistics.PendingBufferByteCount += copy.Size;
-		mPendingBufferCopies.Add(std::move(copy));
+		mStatistics.PendingMoveByteCount += relocation.Size;
+		mPendingRelocations.Add(std::move(relocation));
 	}
 
-	if(mPendingBufferCopies.Empty())
+	if(mPendingRelocations.Empty())
 	{
 		// Keep the last submitted value for shutdown if all candidates were rejected.
 		mCopyCompletion.Value--;
 		return;
 	}
 
-	mStatistics.PendingBufferCount = (u32)mPendingBufferCopies.Size();
+	mStatistics.PendingMoveCount = (u32)mPendingRelocations.Size();
 
 	GpuSubmissionInformation submissionInformation;
-	submissionInformation.CommandBuffer = mCopyPool->FindOrCreate(GpuCommandBufferCreateInformation::Create("Buffer defragmentation"));
+	submissionInformation.CommandBuffer = mCopyPool->FindOrCreate(GpuCommandBufferCreateInformation::Create("Background defragmentation"));
 	submissionInformation.SyncMask = GpuQueueMask::kNone;
 	submissionInformation.SignalFences.Add(mCopyCompletion);
 
 	// The tracker orders the source read after earlier writes on other queues. Transfer barriers chain copies on this queue.
+	// Source textures keep their resting layout, since other queues may be sampling them. The barriers don't cover the shader stages of a
+	// compute queue: nothing uses a target before a later frame, whose first submission on each queue waits for all work of the earlier frames.
 	const GpuAccessState transferRead(GpuStageFlag::Transfer, GpuAccessFlag::Read);
 	const GpuAccessState transferWrite(GpuStageFlag::Transfer, GpuAccessFlag::Write);
-	TInlineArray<GpuBufferResourceBarrier, 16> barriers;
-	barriers.Reserve((u32)mPendingBufferCopies.Size() * 2);
+	const GpuAccessState textureTransferWrite(GpuStageFlag::Transfer, GpuAccessFlag::Write, GpuImageLayout::TransferDestination);
+	const GpuAccessState restingTextureTransferRead(GpuStageFlag::Transfer, GpuAccessFlag::Read, GpuImageLayout::ShaderReadOnly);
+	const GpuAccessState restingTextureTransferWrite(GpuStageFlag::Transfer, GpuAccessFlag::Write, GpuImageLayout::ShaderReadOnly);
+	const GpuTextureSubresourceRange allSubresources = GpuTextureSubresourceRange::AllSubresources();
 
-	for(const BufferCopy& copy : mPendingBufferCopies)
+	TInlineArray<GpuBufferResourceBarrier, 16> bufferBarriers;
+	TInlineArray<GpuImageResourceBarrier, 16> imageBarriers;
+	for(const Relocation& relocation : mPendingRelocations)
 	{
-		IGpuBufferResource& source = *copy.Source->GetGpuResource()->AsBuffer();
-		IGpuBufferResource& target = *copy.Target->GetGpuResource()->AsBuffer();
+		if(relocation.SourceTexture != nullptr)
+		{
+			IGpuImageResource& source = *relocation.SourceTexture->GetGpuResource()->AsImage();
+			IGpuImageResource& target = *relocation.TargetTexture->GetGpuResource()->AsImage();
 
-		barriers.Add(GpuBufferResourceBarrier(source, transferWrite, transferRead));
-		barriers.Add(GpuBufferResourceBarrier(target, GpuAccessState(), transferWrite));
+			// The source stage orders the discard after the transition that brings the new native texture to rest
+			imageBarriers.Add(GpuImageResourceBarrier(source, restingTextureTransferWrite, restingTextureTransferRead, allSubresources));
+			imageBarriers.Add(GpuImageResourceBarrier(target, transferRead, textureTransferWrite, allSubresources));
+		}
+		else
+		{
+			IGpuBufferResource& source = *relocation.SourceBuffer->GetGpuResource()->AsBuffer();
+			IGpuBufferResource& target = *relocation.TargetBuffer->GetGpuResource()->AsBuffer();
+
+			bufferBarriers.Add(GpuBufferResourceBarrier(source, transferWrite, transferRead));
+			bufferBarriers.Add(GpuBufferResourceBarrier(target, GpuAccessState(), transferWrite));
+		}
 	}
 
-	submissionInformation.CommandBuffer->IssueBarriers(GpuResourceBarriers(TArrayView<const GpuBufferResourceBarrier>(barriers.Data(), (u32)barriers.Size())));
-	barriers.Clear();
+	submissionInformation.CommandBuffer->IssueBarriers(GpuResourceBarriers(bufferBarriers, imageBarriers));
+	bufferBarriers.Clear();
+	imageBarriers.Clear();
 
-	for(const BufferCopy& copy : mPendingBufferCopies)
+	for(const Relocation& relocation : mPendingRelocations)
 	{
-		IGpuBufferResource& source = *copy.Source->GetGpuResource()->AsBuffer();
-		IGpuBufferResource& target = *copy.Target->GetGpuResource()->AsBuffer();
-		const GpuBufferCopyRange range(0, 0, copy.Source->GetTotalSize());
+		if(relocation.SourceTexture != nullptr)
+		{
+			const GpuTransferQueue::TransferResourceInformation target = GpuTransferQueue::GetTransferResourceInformation(*relocation.TargetTexture, copyQueueType);
 
-		submissionInformation.CommandBuffer->CopyBufferToBuffer(source, target, TArrayView<const GpuBufferCopyRange>(&range, 1));
-		barriers.Add(GpuBufferResourceBarrier(target, transferWrite, transferRead));
+			GpuTransferQueue::RecordRelocationCopy(*submissionInformation.CommandBuffer, *relocation.SourceTexture->GetGpuResource(), target, 0);
+			imageBarriers.Add(GpuImageResourceBarrier(*target.Resource->AsImage(), textureTransferWrite, restingTextureTransferRead, allSubresources));
+		}
+		else
+		{
+			const GpuTransferQueue::TransferResourceInformation target = GpuTransferQueue::GetTransferResourceInformation(*relocation.TargetBuffer, copyQueueType);
+
+			GpuTransferQueue::RecordRelocationCopy(*submissionInformation.CommandBuffer, *relocation.SourceBuffer->GetGpuResource(), target, relocation.SourceBuffer->GetTotalSize());
+			bufferBarriers.Add(GpuBufferResourceBarrier(*target.Resource->AsBuffer(), transferWrite, transferRead));
+		}
 	}
 
-	submissionInformation.CommandBuffer->IssueBarriers(GpuResourceBarriers(TArrayView<const GpuBufferResourceBarrier>(barriers.Data(), (u32)barriers.Size())));
-	mDevice.GetQueue(GQT_TRANSFER, 0)->SubmitCommandBuffer(submissionInformation);
+	submissionInformation.CommandBuffer->IssueBarriers(GpuResourceBarriers(bufferBarriers, imageBarriers));
+	mDevice.GetQueue(copyQueueType, 0)->SubmitCommandBuffer(submissionInformation);
 }
 
 void GpuMemoryDefragmenter::EndFrame()
@@ -289,29 +367,37 @@ void GpuMemoryDefragmenter::EndFrame()
 		mStatistics.LastPassCancelledCount = 0;
 	}
 
-	const bool hasPendingCopies = !mPendingBufferCopies.Empty();
-	if(!gGpuDefragmentation && !hasPendingCopies)
+	const bool hasPendingRelocations = !mPendingRelocations.Empty();
+	if(!gGpuDefragmentation && !hasPendingRelocations)
 		return;
 
-	// Charge pending copies to this frame's budget even when they finish now.
+	// Charge pending moves to this frame's budget even when their copies finish now.
 	if(gGpuDefragmentation)
-		PlanMoves(hasPendingCopies ? Pass::GraphicsQueue : pass);
+		PlanMoves(hasPendingRelocations ? Pass::FrameEnd : pass);
 	else
 		mMoves.Clear();
 
 	GpuTransferQueue& transferQueue = mDevice.GetTransferQueue();
 
 	// Apply completed background moves at the frame boundary. Leave unfinished copies for the next frame.
-	if(hasPendingCopies && mCopyCompletion.Fence->IsSignaled(mCopyCompletion.Value))
+	if(hasPendingRelocations && mCopyCompletion.Fence->IsSignaled(mCopyCompletion.Value))
 	{
-		for(const BufferCopy& copy : mPendingBufferCopies)
+		for(const Relocation& relocation : mPendingRelocations)
 		{
-			if(!transferQueue.TryRelocate(*copy.Source, *copy.Target, copy.Version))
+			const bool isMoved = relocation.SourceTexture != nullptr
+				? transferQueue.TryRelocate(*relocation.SourceTexture, *relocation.TargetTexture, relocation.Version)
+				: transferQueue.TryRelocate(*relocation.SourceBuffer, *relocation.TargetBuffer, relocation.Version);
+
+			if(!isMoved)
 			{
 				static constexpr u32 kRetryDelayFrames = 8;
 
-				DeferredMove& deferredMove = mDeferredMoves[copy.Source.get()];
-				deferredMove.Source = copy.Source;
+				TShared<render::RenderProxy> source = relocation.SourceBuffer;
+				if(relocation.SourceTexture != nullptr)
+					source = relocation.SourceTexture;
+
+				DeferredMove& deferredMove = mDeferredMoves[source.get()];
+				deferredMove.Source = source;
 				deferredMove.RetryFrame = mDevice.GetFrameIndex() + kRetryDelayFrames;
 
 				mStatistics.LastPassCancelledCount++;
@@ -319,47 +405,20 @@ void GpuMemoryDefragmenter::EndFrame()
 			}
 
 			mStatistics.LastPassMoveCount++;
-			mStatistics.LastPassMovedByteCount += copy.Size;
+			mStatistics.LastPassMovedByteCount += relocation.Size;
 		}
 
-		mPendingBufferCopies.Clear();
-		mStatistics.PendingBufferCount = 0;
-		mStatistics.PendingBufferByteCount = 0;
+		mPendingRelocations.Clear();
+		mStatistics.PendingMoveCount = 0;
+		mStatistics.PendingMoveByteCount = 0;
 	}
 
 	TArray<Relocation> relocations;
 	for(GpuAllocationMove& move : mMoves)
 	{
 		Relocation relocation;
-		relocation.Size = move.Source.Size;
-
-		if(render::Texture* texture = move.Owner.GetTexture())
-		{
-			TextureCreateInformation createInformation(texture->GetProperties());
-			createInformation.Name = texture->GetName();
-			createInformation.Usage.Unset(TextureUsageFlag::Bindless);
-
-			relocation.SourceTexture = std::static_pointer_cast<render::Texture>(texture->GetShared());
-			relocation.TargetTexture = mDevice.CreateTexture(createInformation, move.Destination);
-		}
-		else
-		{
-			render::GpuBuffer* buffer = move.Owner.GetBuffer();
-			GpuBufferCreateInformation createInformation(buffer->GetInformation());
-			createInformation.Flags.Unset(GpuBufferFlag::Bindless);
-
-			relocation.SourceBuffer = std::static_pointer_cast<render::GpuBuffer>(buffer->GetShared());
-			relocation.TargetBuffer = mDevice.CreateGpuBuffer(createInformation, move.Destination);
-		}
-
-		if(relocation.TargetTexture == nullptr && relocation.TargetBuffer == nullptr)
-		{
-			mStatistics.LastPassCancelledCount++;
-			move.Destination.Allocator->Free(move.Destination);
-			continue;
-		}
-
-		relocations.Add(relocation);
+		if(TryCreateRelocation(move, relocation))
+			relocations.Add(relocation);
 	}
 
 	// The transfer queue copies each owner's contents into its new native resource after the transfers queued to it, and the targets keep the
@@ -391,16 +450,19 @@ void GpuMemoryDefragmenter::ShutDown()
 
 	// The GPU may have signalled the fence before the submit thread retired the command buffer.
 	if(mCopyCompletion.Value != 0)
-		mDevice.GetQueue(GQT_TRANSFER, 0)->WaitUntilFence(mCopyCompletion.Fence, mCopyCompletion.Value);
+		mDevice.GetQueue(GetCopyQueueType(), 0)->WaitUntilFence(mCopyCompletion.Fence, mCopyCompletion.Value);
 
-	if(!mPendingBufferCopies.Empty())
+	if(!mPendingRelocations.Empty())
 	{
 		Lock lock = mDevice.AcquireRelocationMutex();
-		for(const BufferCopy& copy : mPendingBufferCopies)
-			copy.Source->NotifyDefragmentationFinished();
+		for(const Relocation& relocation : mPendingRelocations)
+		{
+			if(relocation.SourceBuffer != nullptr)
+				relocation.SourceBuffer->NotifyDefragmentationFinished();
+		}
 	}
 
-	mPendingBufferCopies.Clear();
+	mPendingRelocations.Clear();
 	mDeferredMoves.clear();
 	mCopyCompletion = GpuTimelineFenceAndValue();
 	mCopyPool = nullptr;

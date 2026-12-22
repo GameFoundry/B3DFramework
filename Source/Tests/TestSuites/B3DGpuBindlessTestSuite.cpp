@@ -1010,7 +1010,7 @@ void GpuBindlessTestSuite::TestRelocation()
 		for(u32 passIndex = 0; passIndex < 256; passIndex++)
 		{
 			device->BeginFrame();
-			if(defragmenter.GetStatistics().PendingBufferCount)
+			if(defragmenter.GetStatistics().PendingMoveCount)
 			{
 				B3D_TEST_ASSERT(!device->GetTransferQueue().HasBindlessTransfers())
 				device->WaitUntilIdle();

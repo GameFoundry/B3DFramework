@@ -48,6 +48,12 @@ namespace b3d
 		void TestCpuWrittenBufferRelocation();
 		void TestBackgroundBufferRelocation();
 
+		/**
+		 * Moves a sampleable-only texture in the background. Verifies that a relocation lock, a write or a new native resource discards the
+		 * copy, that reads on the graphics queue don't, and that the moved texture holds the contents of every subresource.
+		 */
+		void TestBackgroundTextureRelocation();
+
 		/** Checks that relocation preserves writes and reads queued for submission, and skips unsubmitted work. */
 		void TestRelocationDuringSubmission();
 

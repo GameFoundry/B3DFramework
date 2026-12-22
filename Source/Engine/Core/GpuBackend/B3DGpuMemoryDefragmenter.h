@@ -13,6 +13,7 @@ namespace b3d
 
 	namespace render
 	{
+		class GpuBuffer;
 		class GpuCommandBufferPool;
 	}
 
@@ -33,8 +34,8 @@ namespace b3d
 		u32 LastPassLockedCount = 0; /**< Candidates skipped during planning because of a relocation lock. */
 		u32 LastPassUnsubmittedCount = 0; /**< Candidates skipped during planning because a command buffer still holds an unsubmitted reference. */
 		u32 LastPassCancelledCount = 0; /**< Planned moves abandoned before publication. */
-		u32 PendingBufferCount = 0; /**< Copies awaiting publication at a frame boundary. */
-		u64 PendingBufferByteCount = 0; /**< Destination memory reserved by those copies. */
+		u32 PendingMoveCount = 0; /**< Background moves whose copies await publication at a frame boundary. */
+		u64 PendingMoveByteCount = 0; /**< Destination memory reserved by those moves. */
 	};
 
 	/**
@@ -46,7 +47,7 @@ namespace b3d
 	 * Moves resources at rest once all command buffers referencing them have been queued for submission. They may still be executing.
 	 * Render targets, depth-stencil targets, frame graph resources and CPU-accessible textures stay in place. Only non-staging buffers in
 	 * GpuBufferMemory::Device can move. Use GpuBufferUtility::Write() or TextureUtility::Write() to order writes with moves.
-	 * While a buffer is copied in the background, reads continue to use its original allocation. A write invalidates the copy.
+	 * While a texture or buffer is copied in the background, reads continue to use its original allocation. A write invalidates the copy.
 	 */
 	class B3D_EXPORT GpuMemoryDefragmenter
 	{
@@ -71,40 +72,54 @@ namespace b3d
 
 	private:
 		friend class GpuBackendManager;
+		friend class render::GpuBuffer;
 
 		/** Resources considered during a planning pass. */
 		enum class Pass
 		{
 			AllResources, /**< All movable resources when there is no background pass. */
-			TransferQueue, /**< Buffers without GpuBufferFlag::GpuWrite, copied while the frame renders. */
-			GraphicsQueue /**< Textures and GPU-writable buffers, moved at frame end. */
+			/**
+			 * Buffers without GpuBufferFlag::GpuWrite, and on devices with RSC_CONCURRENT_SAMPLED_TEXTURE_COPIES, sampleable-only textures. Copied
+			 * while the frame renders.
+			 */
+			Background,
+			FrameEnd /**< Remaining textures and buffers, copied on the graphics queue at frame end. */
 		};
 
-		struct BufferCopy;
+		struct Relocation;
 
-		/** A cancelled move yields the budget to other buffers until RetryFrame. */
+		/** A cancelled move yields the budget to other textures and buffers until RetryFrame. */
 		struct DeferredMove
 		{
-			WeakSPtr<render::GpuBuffer> Source;
+			WeakSPtr<render::RenderProxy> Source;
 			u64 RetryFrame = 0;
 		};
+
+		/**
+		 * Returns the type of the queue that copies background moves: the transfer queue, or the compute queue on devices without one. Returns
+		 * GQT_GRAPHICS if the device has neither, and then nothing moves in the background. Thread safe.
+		 */
+		GpuQueueType GetCopyQueueType() const;
 
 		/** Plans moves for @p pass within the frame's remaining budget. */
 		void PlanMoves(Pass pass);
 
-		/** Waits for background reads and releases the buffers and command pool on the render thread before device destruction. */
+		/** Creates the target of @p move. If that fails, frees the destination of @p move, counts it as cancelled and returns false. */
+		bool TryCreateRelocation(GpuAllocationMove& move, Relocation& outRelocation);
+
+		/** Waits for background reads and releases the resources and command pool on the render thread before device destruction. */
 		void ShutDown();
 
 		GpuDevice& mDevice;
 		TArray<GpuAllocationMove> mMoves; /**< Scratch storage shared by the two planning passes. */
-		Pass mFrameEndPass = Pass::AllResources; /**< Excludes buffers handled by the transfer queue when BeginFrame() ran a background pass. */
+		Pass mFrameEndPass = Pass::AllResources; /**< Excludes resources that move in the background when BeginFrame() ran a background pass. */
 		u32 mFirstAllocatorIndex = 0; /**< Rotate the first allocator so that each gets a turn with the full budget. */
 		GpuDefragmentationStatistics mStatistics;
 
 		TShared<render::GpuCommandBufferPool> mCopyPool; /**< Created on the first frame with background moves. */
-		GpuTimelineFenceAndValue mCopyCompletion; /**< Shared by all pending buffer copies. The next submission reuses it once they all finish. */
-		TArray<BufferCopy> mPendingBufferCopies;
-		UnorderedMap<const render::GpuBuffer*, DeferredMove> mDeferredMoves;
+		GpuTimelineFenceAndValue mCopyCompletion; /**< Shared by the copies of all pending relocations. The next submission reuses it once they all finish. */
+		TArray<Relocation> mPendingRelocations; /**< Background moves whose copies were submitted. */
+		UnorderedMap<const render::RenderProxy*, DeferredMove> mDeferredMoves; /**< Keyed by the texture or buffer that couldn't move. */
 	};
 
 	/** @} */

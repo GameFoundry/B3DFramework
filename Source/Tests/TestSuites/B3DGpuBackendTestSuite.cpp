@@ -119,6 +119,7 @@ GpuBackendTestSuite::GpuBackendTestSuite()
 	B3D_ADD_TEST(GpuBackendTestSuite::TestBufferMemory)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestCpuWrittenBufferRelocation)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestBackgroundBufferRelocation)
+	B3D_ADD_TEST(GpuBackendTestSuite::TestBackgroundTextureRelocation)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestRelocationDuringSubmission)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestRelocationLocks)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestResourceChangeStamps)
@@ -1966,7 +1967,7 @@ void GpuBackendTestSuite::TestBackgroundBufferRelocation()
 		return;
 
 	const TShared<GpuDevice> device = backend.GetDevice(0);
-	if(device->GetQueueCount(GQT_TRANSFER) == 0)
+	if(device->GetQueueCount(GQT_TRANSFER) == 0 && device->GetQueueCount(GQT_COMPUTE) == 0)
 		return;
 
 	GetRenderThread().PostCommand([this, &device]()
@@ -2010,7 +2011,7 @@ void GpuBackendTestSuite::TestBackgroundBufferRelocation()
 				device->BeginFrame();
 			}
 
-			B3D_TEST_ASSERT(defragmenter.GetStatistics().PendingBufferByteCount >= buffer->GetTotalSize())
+			B3D_TEST_ASSERT(defragmenter.GetStatistics().PendingMoveByteCount >= buffer->GetTotalSize())
 			B3D_TEST_ASSERT(buffer->GetGpuResource() == original)
 			B3D_TEST_ASSERT(!original->HasQueuedTransfers())
 			B3D_TEST_ASSERT(buffer->IsMappable() == isMappable)
@@ -2024,7 +2025,7 @@ void GpuBackendTestSuite::TestBackgroundBufferRelocation()
 			device->GetTransferQueue().SubmitAllQueuedTransfers();
 			device->WaitUntilIdle();
 			device->EndFrame();
-			B3D_TEST_ASSERT(defragmenter.GetStatistics().PendingBufferCount == 0)
+			B3D_TEST_ASSERT(defragmenter.GetStatistics().PendingMoveCount == 0)
 			device->ReleaseUnpinnedResources(true);
 		};
 
@@ -2042,10 +2043,10 @@ void GpuBackendTestSuite::TestBackgroundBufferRelocation()
 
 		if(GpuSubmitThread::IsEnabled())
 		{
-			const u64 pendingBytes = defragmenter.GetStatistics().PendingBufferByteCount;
+			const u64 pendingBytes = defragmenter.GetStatistics().PendingMoveByteCount;
 			defragmenter.EndFrame();
 			device->BeginFrame();
-			B3D_TEST_ASSERT(defragmenter.GetStatistics().PendingBufferByteCount == pendingBytes)
+			B3D_TEST_ASSERT(defragmenter.GetStatistics().PendingMoveByteCount == pendingBytes)
 			B3D_TEST_ASSERT(buffer->GetGpuResource() == original)
 		}
 
@@ -2139,6 +2140,169 @@ void GpuBackendTestSuite::TestBackgroundBufferRelocation()
 		render::GpuBufferUtility::Read(buffer, 0, sizeof(words), words);
 		B3D_TEST_ASSERT(memcmp(words, expected, sizeof(expected)) == 0)
 	}, "GpuBackendTestSuite::TestBackgroundBufferRelocation", true);
+}
+
+void GpuBackendTestSuite::TestBackgroundTextureRelocation()
+{
+	GpuBackend& backend = GpuBackend::Instance();
+	if(backend.GetDeviceCount() == 0)
+		return;
+
+	const TShared<GpuDevice> device = backend.GetDevice(0);
+	const bool hasCopyQueue = device->GetQueueCount(GQT_TRANSFER) != 0 || device->GetQueueCount(GQT_COMPUTE) != 0;
+	if(!hasCopyQueue || !device->GetCapabilities().HasCapability(RSC_CONCURRENT_SAMPLED_TEXTURE_COPIES))
+		return;
+
+	GetRenderThread().PostCommand([this, &device]()
+	{
+		GpuMemoryDefragmenter& defragmenter = device->GetMemoryDefragmenter();
+		const bool wasEnabled = gGpuDefragmentation.Get();
+		gGpuDefragmentation.Set(true);
+
+		const auto fnFinishCopy = [&]()
+		{
+			device->GetTransferQueue().SubmitAllQueuedTransfers();
+			device->WaitUntilIdle();
+			device->EndFrame();
+			B3D_TEST_ASSERT(defragmenter.GetStatistics().PendingMoveCount == 0)
+
+			device->WaitUntilIdle();
+			device->ReleaseUnpinnedResources(true);
+		};
+
+		// Move everything other tests left behind first, so that only the textures of this test can move
+		for(u32 passIndex = 0; passIndex < 256; passIndex++)
+		{
+			device->BeginFrame();
+			fnFinishCopy();
+
+			if(defragmenter.GetStatistics().LastPassMoveCount == 0)
+				break;
+		}
+
+		static constexpr u32 kSize = 512;
+		static constexpr u32 kMipLevelCount = 3;
+		static constexpr u32 kLayerCount = 2;
+		TextureCreateInformation information = TextureCreateInformation::Create2D(PF_RGBA8, kSize, kSize, TextureUsageFlag::StoreOnGPU);
+		information.MipMapCount = kMipLevelCount - 1;
+		information.ArraySliceCount = kLayerCount;
+
+		// Free space below the textures so that each cancelled move can be retried
+		TArray<TShared<render::Texture>> fillers;
+		for(u32 index = 0; index < 6; index++)
+			fillers.Add(device->CreateTexture(information));
+
+		const TShared<render::Texture> texture = device->CreateTexture(information);
+		TShared<render::Texture> recreatedTexture = device->CreateTexture(information);
+		TShared<render::Texture> unwrittenTexture = device->CreateTexture(information);
+
+		// Every subresource holds a different value
+		const auto fnWrite = [](const TShared<render::Texture>& destination, u32 mipLevel, u32 layer, u8 value)
+		{
+			const TShared<PixelData> pixels = PixelData::Create(kSize >> mipLevel, kSize >> mipLevel, 1, PF_RGBA8);
+			memset(pixels->GetData(), value, pixels->GetSize());
+			render::TextureUtility::Write(destination, *pixels, mipLevel, layer);
+		};
+
+		u8 values[kLayerCount][kMipLevelCount];
+		for(u32 layer = 0; layer < kLayerCount; layer++)
+		{
+			for(u32 mipLevel = 0; mipLevel < kMipLevelCount; mipLevel++)
+			{
+				values[layer][mipLevel] = (u8)(1 + layer * kMipLevelCount + mipLevel);
+				fnWrite(texture, mipLevel, layer, values[layer][mipLevel]);
+				fnWrite(recreatedTexture, mipLevel, layer, values[layer][mipLevel]);
+			}
+		}
+
+		device->GetTransferQueue().SubmitAllQueuedTransfers();
+		device->WaitUntilIdle();
+
+		fillers.Clear();
+		device->ReleaseUnpinnedResources(true);
+
+		const IGpuResource* const original = texture->GetGpuResource();
+		const auto fnBeginCopy = [&]()
+		{
+			// A cancelled move should yield the budget of the next frames, then become eligible again
+			device->BeginFrame();
+			for(u32 frame = 0; frame < 16 && defragmenter.GetStatistics().PendingMoveCount == 0; frame++)
+			{
+				device->EndFrame();
+				device->BeginFrame();
+			}
+
+			B3D_TEST_ASSERT(defragmenter.GetStatistics().PendingMoveCount > 0)
+			B3D_TEST_ASSERT(texture->GetGpuResource() == original)
+			B3D_TEST_ASSERT(!original->HasQueuedTransfers())
+		};
+
+		// Textures without contents only move at frame end. A new native resource and a relocation lock acquired after planning discard the copy.
+		fnBeginCopy();
+		B3D_TEST_ASSERT(defragmenter.GetStatistics().PendingMoveCount == 2)
+		B3D_TEST_ASSERT(!unwrittenTexture->GetGpuResource()->IsBound())
+		B3D_TEST_ASSERT(device->GetTransferQueue().TryRecreateNativeResource(*recreatedTexture))
+
+		const IGpuResource* const recreatedResource = recreatedTexture->GetGpuResource();
+		{
+			const GpuRelocationLock lock = texture->LockRelocation();
+			const GpuRelocationLock recreatedTextureLock = recreatedTexture->LockRelocation();
+			fnFinishCopy();
+		}
+
+		B3D_TEST_ASSERT(texture->GetGpuResource() == original)
+		B3D_TEST_ASSERT(recreatedTexture->GetGpuResource() == recreatedResource)
+		B3D_TEST_ASSERT(defragmenter.GetStatistics().LastPassCancelledCount == 2)
+
+		recreatedTexture = nullptr;
+		unwrittenTexture = nullptr;
+		device->ReleaseUnpinnedResources(true);
+
+		// A write to one subresource can finish before publication. The copy must still be discarded.
+		fnBeginCopy();
+		values[1][1] = 0xAB;
+		fnWrite(texture, 1, 1, values[1][1]);
+		fnFinishCopy();
+		B3D_TEST_ASSERT(texture->GetGpuResource() == original)
+		B3D_TEST_ASSERT(defragmenter.GetStatistics().LastPassCancelledCount > 0)
+
+		// Reads on the graphics queue shouldn't cancel the copy
+		const ImageSubresourcePitch pitch = texture->GetStagingBufferPitchForSubresource(0, 0);
+		const TShared<render::GpuBuffer> readback = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStagingRead(pitch.RowPitch * pitch.SliceHeight * sizeof(u32)));
+		const TShared<GpuWorkContext> context = GpuWorkContext::Create(*device);
+		const TShared<GpuCommandBufferPool> pool = GpuBarrierTestUtility::CreateCommandBufferPool(*device);
+
+		fnBeginCopy();
+		const TShared<GpuCommandBuffer> commands = pool->Create(GpuCommandBufferCreateInformation::Create("Read during texture relocation"));
+		GpuBackendUtility::CopyToStagingBuffer(*commands, texture, 0, 0, readback);
+		context->SubmitCommandBuffer(commands, GpuQueueMask::kNone);
+		fnFinishCopy();
+		gGpuDefragmentation.Set(wasEnabled);
+
+		B3D_TEST_ASSERT(texture->GetGpuResource() != original)
+		{
+			const render::GpuBufferMappedScope mapping = readback->Map(GpuMapOption::Read);
+			B3D_TEST_ASSERT(mapping.IsValid() && *(const u8*)mapping.GetMappedMemory() == values[0][0])
+		}
+
+		// The first and last pixels of every subresource moved with the texture, and it can still be written
+		values[0][2] = 0xCD;
+		fnWrite(texture, 2, 0, values[0][2]);
+		for(u32 layer = 0; layer < kLayerCount; layer++)
+		{
+			for(u32 mipLevel = 0; mipLevel < kMipLevelCount; mipLevel++)
+			{
+				const TShared<PixelData> pixels = PixelData::Create(kSize >> mipLevel, kSize >> mipLevel, 1, PF_RGBA8);
+				render::TextureUtility::Read(texture, *pixels, mipLevel, layer);
+
+				const u8* const data = pixels->GetData();
+				B3D_TEST_ASSERT_MSG(data[0] == values[layer][mipLevel] && data[pixels->GetSize() - 1] == values[layer][mipLevel],
+					StringUtility::Format("Mip level {0} of layer {1} differs after the move.", mipLevel, layer))
+			}
+		}
+
+		device->WaitUntilIdle();
+	}, "GpuBackendTestSuite::TestBackgroundTextureRelocation", true);
 }
 
 void GpuBackendTestSuite::TestRelocationDuringSubmission()

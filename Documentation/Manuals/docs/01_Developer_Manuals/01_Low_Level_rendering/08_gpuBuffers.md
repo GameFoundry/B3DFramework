@@ -429,10 +429,12 @@ Resources with a relocation lock or an unsubmitted command buffer reference stay
 
 Resources move in one of two ways.
 
- - **Background moves** use the transfer queue to copy buffers without @b3d::GpuBufferFlag::GpuWrite at the start of the frame. Rendering continues to read the original buffer. At frame end the device switches to the copy if it has finished and is still valid. Unfinished copies carry over to the next frame and count against its budget.
- - **Frame-end moves** cover textures, buffers with @b3d::GpuBufferFlag::GpuWrite and all buffers on devices without a transfer queue. @b3d::GpuTransferQueue::TryQueueRelocation exchanges the native resources and queues a copy after any earlier transfers. Later transfers run after the copy.
+ - **Background moves** use the transfer queue, or the compute queue on devices without one, to copy buffers without @b3d::GpuBufferFlag::GpuWrite, and sampleable-only textures, at the start of the frame. Rendering continues to read the original resource. At frame end the device switches to the copy if it has finished and is still valid. Unfinished copies carry over to the next frame and count against its budget.
+ - **Frame-end moves** cover all other resources, and every resource on devices with neither queue. @b3d::GpuTransferQueue::TryQueueRelocation exchanges the native resources and queues a copy after any earlier transfers. Later transfers run after the copy.
 
-A write to the original buffer invalidates a background copy. Use @b3d::render::GpuBufferUtility::Write to order the write with either kind of move. A direct write through @b3d::render::GpuBuffer::Map waits for background reads, but you must synchronize it with other GPU work, including copies queued at frame end. For read-only access use @b3d::GpuMapOption::Read.
+Sampleable-only textures are the ones that aren't render targets, depth-stencil targets, storage textures or CPU-accessible. They only move in the background on devices with @b3d::RSC_CONCURRENT_SAMPLED_TEXTURE_COPIES, where a queue can copy from a texture while other queues sample it.
+
+A write to the original resource invalidates a background copy. Use @b3d::render::GpuBufferUtility::Write or @b3d::render::TextureUtility::Write to order the write with either kind of move. A direct write through @b3d::render::GpuBuffer::Map waits for background reads, but you must synchronize it with other GPU work, including copies queued at frame end. For read-only access use @b3d::GpuMapOption::Read.
 
 The texture or buffer object and its bindless indices stay the same. Bindless slots point to the replacement for the next frame. The old allocation stays alive until all uses of it have finished.
 

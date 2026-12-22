@@ -569,14 +569,19 @@ bool GpuTransferQueue::TryBeginRelocation(render::GpuBuffer& source, const GpuTi
 	Lock queueLock(mMutex);
 	Lock relocationLock = mDevice.AcquireRelocationMutex();
 
-	const IGpuResource* resource = source.GetGpuResource();
-	if(source.IsRelocationLocked() || !resource || resource->HasQueuedTransfers() || resource->HasUnsubmittedReferences())
+	if(!TryGetRelocationVersion(source, outVersion))
 		return false;
 
-	outVersion.ChangeStamp = source.GetChangeStamp();
-	outVersion.WriteVersion = resource->GetWriteVersion();
 	source.NotifyDefragmentationStarted(completion);
 	return true;
+}
+
+bool GpuTransferQueue::TryBeginRelocation(render::Texture& source, RelocationVersion& outVersion)
+{
+	Lock queueLock(mMutex);
+	Lock relocationLock = mDevice.AcquireRelocationMutex();
+
+	return TryGetRelocationVersion(source, outVersion);
 }
 
 bool GpuTransferQueue::TryRelocate(render::GpuBuffer& source, render::GpuBuffer& target, const RelocationVersion& version)
@@ -585,15 +590,40 @@ bool GpuTransferQueue::TryRelocate(render::GpuBuffer& source, render::GpuBuffer&
 	Lock queueLock(mMutex);
 	Lock relocationLock = mDevice.AcquireRelocationMutex();
 
-	const IGpuResource* resource = source.GetGpuResource();
-	const bool canRelocate = source.IsBeingDefragmented() && !source.IsRelocationLocked() && source.GetChangeStamp() == version.ChangeStamp
-		&& resource && !resource->HasQueuedTransfers() && !resource->HasUnsubmittedReferences() && resource->GetWriteVersion() == version.WriteVersion;
+	RelocationVersion currentVersion;
+	const bool canRelocate = source.IsBeingDefragmented() && TryGetRelocationVersion(source, currentVersion) && currentVersion == version;
 
 	source.NotifyDefragmentationFinished();
 	if(canRelocate)
 		source.Relocate(target);
 
 	return canRelocate;
+}
+
+bool GpuTransferQueue::TryRelocate(render::Texture& source, render::Texture& target, const RelocationVersion& version)
+{
+	// An upload must either be visible here or capture the new native texture after the exchange.
+	Lock queueLock(mMutex);
+	Lock relocationLock = mDevice.AcquireRelocationMutex();
+
+	RelocationVersion currentVersion;
+	if(!TryGetRelocationVersion(source, currentVersion) || !(currentVersion == version))
+		return false;
+
+	source.Relocate(target);
+	return true;
+}
+
+template<class ProxyType>
+bool GpuTransferQueue::TryGetRelocationVersion(const ProxyType& source, RelocationVersion& outVersion)
+{
+	const IGpuResource* resource = source.GetGpuResource();
+	if(source.IsRelocationLocked() || !resource || resource->HasQueuedTransfers() || resource->HasUnsubmittedReferences())
+		return false;
+
+	outVersion.ChangeStamp = source.GetChangeStamp();
+	outVersion.WriteVersion = resource->GetWriteVersion();
+	return true;
 }
 
 bool GpuTransferQueue::TryQueueRelocation(const TShared<render::GpuBuffer>& resource, const TShared<render::GpuBuffer>& oldResourceHolder)
@@ -1085,31 +1115,36 @@ void GpuTransferQueue::RecordTransfer(GpuCommandBuffer& commandBuffer, const Tra
 		fnAddBarrier(destination, discardedRestingState, transferWrite, allSubresources);
 		fnIssueBarriers();
 
-		if(isImage)
-		{
-			// Each copy covers one mip level of every array layer
-			GpuImageCopyInformation mipInformation = information.ImageCopyInformation;
-			for(u32 mipLevel = 0; mipLevel < information.MipCount; mipLevel++)
-			{
-				mipInformation.MipLevel = mipLevel;
-				const GpuImageCopyInformation& baseInformation = information.ImageCopyInformation;
-				PixelUtility::GetSizeForMipLevel(baseInformation.Width, baseInformation.Height, baseInformation.Depth, mipLevel, mipInformation.Width,
-					mipInformation.Height, mipInformation.Depth);
-
-				commandBuffer.CopyTexture(static_cast<IGpuImageResource&>(source), static_cast<IGpuImageResource&>(destination), mipInformation);
-			}
-		}
-		else
-		{
-			const GpuBufferCopyRange range(0, 0, transfer.Length);
-			commandBuffer.CopyBufferToBuffer(static_cast<IGpuBufferResource&>(source), static_cast<IGpuBufferResource&>(destination),
-				TArrayView<const GpuBufferCopyRange>(&range, 1));
-		}
+		RecordRelocationCopy(commandBuffer, source, information, transfer.Length);
 
 		fnAddBarrier(destination, transferWrite, restingState, allSubresources);
 		fnIssueBarriers();
 		break;
 	}
+	}
+}
+
+void GpuTransferQueue::RecordRelocationCopy(GpuCommandBuffer& commandBuffer, IGpuResource& source, const TransferResourceInformation& destination, u32 length)
+{
+	if(destination.Type == TransferResourceType::Image)
+	{
+		// Each copy covers one mip level of every array layer
+		const GpuImageCopyInformation& baseInformation = destination.ImageCopyInformation;
+		GpuImageCopyInformation mipInformation = baseInformation;
+		for(u32 mipLevel = 0; mipLevel < destination.MipCount; mipLevel++)
+		{
+			mipInformation.MipLevel = mipLevel;
+			PixelUtility::GetSizeForMipLevel(baseInformation.Width, baseInformation.Height, baseInformation.Depth, mipLevel, mipInformation.Width,
+				mipInformation.Height, mipInformation.Depth);
+
+			commandBuffer.CopyTexture(static_cast<IGpuImageResource&>(source), static_cast<IGpuImageResource&>(*destination.Resource), mipInformation);
+		}
+	}
+	else
+	{
+		const GpuBufferCopyRange range(0, 0, length);
+		commandBuffer.CopyBufferToBuffer(static_cast<IGpuBufferResource&>(source), static_cast<IGpuBufferResource&>(*destination.Resource),
+			TArrayView<const GpuBufferCopyRange>(&range, 1));
 	}
 }
 

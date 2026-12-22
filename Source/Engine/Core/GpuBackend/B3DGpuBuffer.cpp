@@ -389,7 +389,8 @@ namespace b3d::render
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
 		// Retire the completed read before ValidateMap() checks for conflicting GPU uses.
-		GetDevice().GetQueue(GQT_TRANSFER, 0)->WaitUntilFence(completion.Fence, completion.Value);
+		GpuDevice& device = GetDevice();
+		device.GetQueue(device.GetMemoryDefragmenter().GetCopyQueueType(), 0)->WaitUntilFence(completion.Fence, completion.Value);
 #endif
 
 		// Keep uploads on the staging path until the read finishes. Only cancel the move we waited for.

@@ -222,11 +222,13 @@ namespace b3d
 		friend class GpuStagingBuffer;
 		friend class GpuMemoryDefragmenter;
 
-		/** Identifies the native buffer and its contents when a background copy starts. */
+		/** Identifies the native resource of a buffer or texture, and its contents, when a background copy starts. */
 		struct RelocationVersion
 		{
 			u32 ChangeStamp = 0;
 			u32 WriteVersion = 0;
+
+			bool operator==(const RelocationVersion& other) const { return ChangeStamp == other.ChangeStamp && WriteVersion == other.WriteVersion; }
 		};
 
 		/** Completion tracker of the staging allocators. Its markers are staging epochs. */
@@ -373,11 +375,27 @@ namespace b3d
 		bool TryBeginRelocation(render::GpuBuffer& source, const GpuTimelineFenceAndValue& completion, RelocationVersion& outVersion);
 
 		/**
+		 * Starts a background move of @p source, a texture the CPU can't map. Captures @p outVersion for TryRelocate().
+		 * Returns false if the texture is locked or has pending work that would invalidate the copy.
+		 */
+		bool TryBeginRelocation(render::Texture& source, RelocationVersion& outVersion);
+
+		/**
 		 * Exchanges the native buffers of @p source and its completed copy @p target. Returns false if @p source no longer
 		 * matches @p version, the move was cancelled, or a lock, queued transfer or unsubmitted reference prevents the move.
 		 * Ends the background move either way.
 		 */
 		bool TryRelocate(render::GpuBuffer& source, render::GpuBuffer& target, const RelocationVersion& version);
+
+		/** Texture equivalent of TryRelocate(render::GpuBuffer&, render::GpuBuffer&, const RelocationVersion&). */
+		bool TryRelocate(render::Texture& source, render::Texture& target, const RelocationVersion& version);
+
+		/**
+		 * Returns the current version of @p source in @p outVersion, or false if a lock, queued transfer or unsubmitted reference prevents it
+		 * from moving. Caller holds the mutex and the device's relocation mutex.
+		 */
+		template<class ProxyType>
+		static bool TryGetRelocationVersion(const ProxyType& source, RelocationVersion& outVersion);
 
 		/** Exchanges the native resources and queues the copy. @p length is the buffer size, or zero for a texture. */
 		template<class ProxyType>
@@ -436,6 +454,12 @@ namespace b3d
 		 * resources from their resting states and return them there.
 		 */
 		static void RecordTransfer(render::GpuCommandBuffer& commandBuffer, const TransferResourceInformation& information, const QueuedTransfer& transfer);
+
+		/**
+		 * Records a copy of the whole of @p source into the resource @p destination describes, without barriers. @p length is the size of a
+		 * buffer, and ignored for a texture, which copies every subresource.
+		 */
+		static void RecordRelocationCopy(render::GpuCommandBuffer& commandBuffer, IGpuResource& source, const TransferResourceInformation& destination, u32 length);
 
 		/** Captures the data the transfers to @p buffer need, for transfers recorded on a queue of @p queueType. */
 		static TransferResourceInformation GetTransferResourceInformation(const render::GpuBuffer& buffer, GpuQueueType queueType);

@@ -1297,6 +1297,9 @@ void VulkanGpuDevice::InitializeCapabilities()
 		}
 	}
 
+	if(mFeatures.SupportsUnifiedImageLayouts())
+		mCapabilities.SetCapability(RSC_CONCURRENT_SAMPLED_TEXTURE_COPIES);
+
 	if(mFeatures.SupportsBindlessResources())
 	{
 		mCapabilities.MaximumBindlessSamplerCount = std::min(descriptorIndexingProperties.maxPerStageDescriptorUpdateAfterBindSamplers,

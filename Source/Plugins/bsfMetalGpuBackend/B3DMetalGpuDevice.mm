@@ -266,6 +266,9 @@ namespace b3d
 			mCapabilities.SetCapability(RSC_RENDER_TARGET_LAYERS);
 			mCapabilities.SetCapability(RSC_MULTI_THREADED_CB);
 
+			// Metal has no layouts, and reads on several queues don't conflict
+			mCapabilities.SetCapability(RSC_CONCURRENT_SAMPLED_TEXTURE_COPIES);
+
 			// Apple Silicon memory is unified, which Initialize() requires
 			mCapabilities.SetCapability(RSC_UNIFIED_MEMORY);
 
