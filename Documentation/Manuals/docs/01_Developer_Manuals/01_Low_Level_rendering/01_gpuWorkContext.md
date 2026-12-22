@@ -27,7 +27,7 @@ GpuWorkContext& gpuContext = render::GetRenderer()->GetGpuContext();
 gpuContext.SubmitCommandBuffer(commandBuffer);
 ~~~~~~~~~~~~~
 
-You do not manage this context's lifetime. The renderer reclaims its scratch memory at each frame boundary, inside @b3d::render::Renderer::EndGpuFrame. It also borrows the renderer's frame completion tracker, so its memory reclamation is keyed on the frame index (see the [GPU buffers](../Low_Level_rendering/gpuBuffers) manual for how frame completion is tracked).
+You do not manage this context's lifetime. The renderer reclaims its scratch memory at each frame boundary, inside @b3d::render::Renderer::EndFrame. It also borrows the renderer's frame completion tracker, so its memory reclamation is keyed on the frame index (see [completion trackers](../Low_Level_rendering/gpuMemory#completion-trackers) for how frame completion is tracked).
 
 ## A custom worker context
 For one-off GPU work driven by a single thread or fiber — for example importing an asset off the render thread — create your own context with @b3d::GpuWorkContext::Create. A worker context owns its own completion tracker (a timeline fence), so it tracks and waits for its own GPU work independently of the renderer's frame loop:

@@ -40,13 +40,11 @@ TShared<render::GpuCommandBuffer> commandBuffer = ...;
 render::TextureUtility::Write(texture, pixelData, 0, 0, render::TextureWriteFlag::Normal, commandBuffer);
 ~~~~~~~~~~~~~
 
-**TextureUtility::Write()** automatically chooses the optimal path:
-- For directly mappable textures (StoreOnCPUWithGPUAccess with LINEAR tiling): Uses **Map()** + **BulkPixelConversion**
-- For non-mappable textures: Uses staging buffer + **CopyBufferToTexture**, recorded into the provided command buffer or, if none is provided, queued on the device's @b3d::GpuTransferQueue. A queued copy runs before the first submitted command buffer that uses the texture after the write, and at the latest at the end of the frame. See the [GPU buffers](../Low_Level_rendering/gpuBuffers) manual for how the transfer queue orders writes.
+If the CPU can access the memory of the texture, and the GPU isn't using it, **TextureUtility::Write()** writes the pixels directly. Otherwise it writes them to a staging buffer, and the GPU copies them to the texture. The copy is recorded into the command buffer you provide. If you don't provide one it goes through the device's [transfer queue](../Low_Level_rendering/gpuTransfers#transfer-queue), and runs before the next command buffer you submit that uses the texture, or at the latest at the end of the frame.
 
 The @b3d::render::TextureWriteFlag flags control behavior when writing to a texture that is in GPU use:
- - @b3d::render::TextureWriteFlag::Normal - Default. The write runs after the GPU work submitted before it. If a recorded command buffer that isn't submitted yet uses the subresource, that command buffer sees the written contents instead of the ones it was recorded after, and a warning is logged. Provide an explicit command buffer, or use `Discard`, to avoid that.
- - @b3d::render::TextureWriteFlag::Discard - Internally allocates new memory for the subresource, leaving old memory for the GPU to finish with. Anything not written by the caller is undefined.
+ - @b3d::render::TextureWriteFlag::Normal - Default. The write runs after the GPU work submitted before it. If you have recorded a command buffer that uses the texture, but haven't submitted it yet, see [writing to a resource that is already recorded](../Low_Level_rendering/gpuTransfers#writing-to-a-resource-that-is-already-recorded).
+ - @b3d::render::TextureWriteFlag::Discard - Use it when you don't need the previous contents of the texture. If the GPU is using the texture, the write can then go to newly allocated memory, while the GPU keeps using the old memory. This applies to the whole texture, so any mip levels and array layers you don't write are undefined as well. As with [buffers](../Low_Level_rendering/gpuBuffers#gpubufferutility), new memory is not guaranteed.
  - @b3d::render::TextureWriteFlag::NoOverwrite - Allows writing while the GPU is using the texture. The caller is responsible for not overlapping GPU regions and issuing appropriate barriers.
 
 ## Reading data
@@ -86,7 +84,9 @@ if (asyncOp.HasCompleted())
 
 ## Direct memory mapping
 
-For textures that support direct mapping (StoreOnCPUWithGPUAccess textures with LINEAR tiling), you can use @b3d::render::Texture::Map for direct CPU access. The **Map()** method takes a mip level, array layer, and @b3d::GpuMapOptions, and returns a @b3d::render::GpuTextureMappedScope RAII wrapper. Unlike **GpuBufferMappedScope** which provides a raw `void*`, the texture mapped scope contains a @b3d::PixelData with format, dimensions, and pitch information, enabling format-aware pixel access.
+Textures created with @b3d::TextureUsageFlag::StoreOnCPUWithGPUAccess can be accessed by the CPU directly, on devices that support it. Use @b3d::render::Texture::IsMappable to check if a texture can be mapped.
+
+@b3d::render::Texture::Map takes a mip level, array layer, and @b3d::GpuMapOptions, and returns a @b3d::render::GpuTextureMappedScope RAII wrapper. Unlike **GpuBufferMappedScope** which provides a raw `void*`, the texture mapped scope contains a @b3d::PixelData with format, dimensions, and pitch information, enabling format-aware pixel access.
 
 ~~~~~~~~~~~~~{.cpp}
 TShared<render::Texture> texture = ...; // Must be StoreOnCPUWithGPUAccess
@@ -103,7 +103,9 @@ TShared<render::Texture> texture = ...; // Must be StoreOnCPUWithGPUAccess
 } // Automatically flushes when scope exits
 ~~~~~~~~~~~~~
 
-Use @b3d::render::Texture::IsMappable to check if a texture can be mapped. The texture keeps its memory while the mapped scope is open, so close the scope as soon as you are done with it.
+The texture cannot be moved or given new memory while the scope is open, so close the scope as soon as you are done with it.
+
+Unlike when mapping a buffer, **Map()** doesn't wait for the GPU. You must make sure that the GPU isn't using the texture, and that no writes to it are still on the transfer queue.
 
 ## Flushing and invalidation
 
@@ -115,33 +117,15 @@ These are called automatically when using **GpuTextureMappedScope** — Flush on
 
 ## Asynchronous uploads
 
-The uploader accepts single-sample textures in device memory used only for sampling. It excludes render targets, depth-stencil textures, CPU-mapped textures and textures created with `AllowUnorderedAccessOnTheGPU`, even when no storage view is bound. For those textures, use [TextureUtility::Write](#writing-data).
+To load mip levels from a file or memory without interrupting rendering, use the @b3d::GpuAsyncUploader. It supports single-sample textures that are only used for sampling. For render targets, depth-stencil textures, load-store textures and textures that can be mapped use [TextureUtility::Write](#writing-data) instead.
 
-You can [queue an upload](../Low_Level_rendering/gpuBuffers#asynchronous-uploads) from a file or memory to idle mip levels. Keep those levels out of all recorded and in-flight work, including bindless reads, until the callback runs. Add one or more ranges of mip levels to the batch. For example, to fill levels 2 through 4 of face zero, store them consecutively in that order, without row or level padding.
-
-~~~~~~~~~~~~~{.cpp}
-TextureCreateInformation information = TextureCreateInformation::Create2D(PF_RGBA8, 1024, 1024);
-information.MipMapCount = 4;
-const TShared<render::Texture> texture = device.CreateTexture(information);
-const u32 byteCount = PixelUtility::GetMipLevelRangeMemorySize(1024, 1024, 1, PF_RGBA8, 2, 3);
-
-GpuAsyncUploadBatch batch;
-batch.AddTextureUpload(texture, 0, 2, 3, PF_RGBA8, GpuUploadSource(filePath, fileOffset, byteCount));
-
-device.GetAsyncUploader().QueueBatch(std::move(batch), GpuUploadPriority::Normal, [texture](Result result)
-{
-	if(result.IsSuccessful())
-	{
-		// Levels 2 through 4 are ready to sample.
-	}
-});
-~~~~~~~~~~~~~
-
-Pass the format stored in the file and the exact size of the packed levels. The loader converts between uncompressed formats. If either format is block-compressed, the stored format must match the texture's native format. The callback reports success once the uploaded levels are ready for sampling. You can upload levels 0 and 1 later in a second batch while continuing to sample levels 2 through 4. Bind a view with `TextureSurface(2, 3)` to restrict sampling and filtering to the three available levels. For a virtual texture, see [streaming mip levels in](#streaming-mip-levels-in).
+See [uploading textures](../Low_Level_rendering/gpuTransfers#uploading-textures) for an example. For a virtual texture, see also [streaming mip levels in](#streaming-mip-levels-in).
 
 ## Staging buffers
 
-@b3d::render::TextureUtility::CreateStagingPixelData returns a @b3d::PixelData without a buffer, laid out as a staging buffer holding one texture subresource: in the texture's supported format, with the pitch @b3d::render::Texture::GetStagingBufferPitchForSubresource returns. Its size is the size of that staging buffer. Create the staging buffer itself (a @b3d::render::GpuBuffer, not a staging texture) through the device's transfer queue, with @b3d::GpuTransferQueue::CreateStagingWriteBuffer for uploads or @b3d::GpuTransferQueue::CreateStagingReadBuffer for reads. Staging buffers are single-use: their memory is reclaimed in bulk once the copies are done. This is what **TextureUtility::Write** and **TextureUtility::Read** do internally, and it can also be used directly for explicit buffer-to-texture copies:
+**TextureUtility::Write()** and **TextureUtility::Read()** create staging buffers for you. You can also create one yourself, for example to write the pixels straight into it.
+
+The pixels in a staging buffer must be in the format and layout the GPU expects. Call @b3d::render::TextureUtility::CreateStagingPixelData to find out what that is. It returns a @b3d::PixelData that has the format, pitch and size of the staging buffer, but no pixels. Then create the buffer and queue the copy through the [transfer queue](../Low_Level_rendering/gpuTransfers#using-the-queue-directly):
 
 ~~~~~~~~~~~~~{.cpp}
 TShared<render::Texture> texture = ...;
