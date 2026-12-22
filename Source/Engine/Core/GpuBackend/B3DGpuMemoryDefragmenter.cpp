@@ -78,7 +78,7 @@ struct GpuMemoryDefragmenter::Relocation
 	TShared<render::GpuBuffer> SourceBuffer;
 	TShared<render::GpuBuffer> TargetBuffer; /**< Buffer created at the destination of the move, which receives the copy. */
 	u64 Size = 0;
-	GpuTransferQueue::RelocationVersion Version; /**< Version of the source that the copy of a background move must still match at frame end. */
+	GpuTransferQueue::RelocationVersion Version; /**< Version of the source when its background copy started. The move is cancelled if the source has another version at frame end. Unused by frame-end moves. */
 };
 
 GpuMemoryDefragmenter::GpuMemoryDefragmenter(GpuDevice& device)
@@ -124,11 +124,10 @@ void GpuMemoryDefragmenter::PlanMoves(Pass pass)
 			proxy = texture;
 			resource = texture->GetGpuResource();
 
-			// Transfer queues can't copy depth formats on every backend. The first use of a native texture may also need a layout transition,
-			// which other queues wouldn't wait for, so leave textures without any writes to the graphics queue.
+			// Transfer queues can't copy depth formats on every backend. A texture that was never written may still need a layout transition, which
+			// other queues wouldn't wait for. Both move at frame end instead.
 			const TextureProperties& properties = texture->GetProperties();
-			movesInBackground = supportsBackgroundTextureMoves && GpuBackendUtility::IsSampleableOnly(properties.Usage) &&
-				!PixelUtility::IsDepth(properties.Format) && resource != nullptr && resource->GetWriteVersion() != 0;
+			movesInBackground = supportsBackgroundTextureMoves && GpuBackendUtility::IsSampleableOnly(properties.Usage) && !PixelUtility::IsDepth(properties.Format) && resource != nullptr && resource->GetWriteVersion() != 0;
 		}
 		else
 		{
@@ -266,9 +265,11 @@ void GpuMemoryDefragmenter::BeginFrame()
 		if(!TryCreateRelocation(move, relocation))
 			continue;
 
-		const bool isStarted = relocation.SourceTexture != nullptr
-			? transferQueue.TryBeginRelocation(*relocation.SourceTexture, relocation.Version)
-			: transferQueue.TryBeginRelocation(*relocation.SourceBuffer, mCopyCompletion, relocation.Version);
+		bool isStarted;
+		if(relocation.SourceTexture != nullptr)
+			isStarted = transferQueue.TryBeginRelocation(*relocation.SourceTexture, relocation.Version);
+		else
+			isStarted = transferQueue.TryBeginRelocation(*relocation.SourceBuffer, mCopyCompletion, relocation.Version);
 
 		if(!isStarted)
 		{
@@ -306,6 +307,7 @@ void GpuMemoryDefragmenter::BeginFrame()
 
 	TInlineArray<GpuBufferResourceBarrier, 16> bufferBarriers;
 	TInlineArray<GpuImageResourceBarrier, 16> imageBarriers;
+
 	for(const Relocation& relocation : mPendingRelocations)
 	{
 		if(relocation.SourceTexture != nullptr)
@@ -335,21 +337,22 @@ void GpuMemoryDefragmenter::BeginFrame()
 	{
 		if(relocation.SourceTexture != nullptr)
 		{
-			const GpuTransferQueue::TransferResourceInformation target = GpuTransferQueue::GetTransferResourceInformation(*relocation.TargetTexture, copyQueueType);
+			const GpuTransferQueue::TransferResourceInformation targetInformation = GpuTransferQueue::GetTransferResourceInformation(*relocation.TargetTexture, copyQueueType);
 
-			GpuTransferQueue::RecordRelocationCopy(*submissionInformation.CommandBuffer, *relocation.SourceTexture->GetGpuResource(), target, 0);
-			imageBarriers.Add(GpuImageResourceBarrier(*target.Resource->AsImage(), textureTransferWrite, restingTextureTransferRead, allSubresources));
+			GpuTransferQueue::RecordRelocationCopy(*submissionInformation.CommandBuffer, *relocation.SourceTexture->GetGpuResource(), targetInformation);
+			imageBarriers.Add(GpuImageResourceBarrier(*targetInformation.Resource->AsImage(), textureTransferWrite, restingTextureTransferRead, allSubresources));
 		}
 		else
 		{
-			const GpuTransferQueue::TransferResourceInformation target = GpuTransferQueue::GetTransferResourceInformation(*relocation.TargetBuffer, copyQueueType);
+			const GpuTransferQueue::TransferResourceInformation targetInformation = GpuTransferQueue::GetTransferResourceInformation(*relocation.TargetBuffer, copyQueueType);
 
-			GpuTransferQueue::RecordRelocationCopy(*submissionInformation.CommandBuffer, *relocation.SourceBuffer->GetGpuResource(), target, relocation.SourceBuffer->GetTotalSize());
-			bufferBarriers.Add(GpuBufferResourceBarrier(*target.Resource->AsBuffer(), transferWrite, transferRead));
+			GpuTransferQueue::RecordRelocationCopy(*submissionInformation.CommandBuffer, *relocation.SourceBuffer->GetGpuResource(), targetInformation);
+			bufferBarriers.Add(GpuBufferResourceBarrier(*targetInformation.Resource->AsBuffer(), transferWrite, transferRead));
 		}
 	}
 
 	submissionInformation.CommandBuffer->IssueBarriers(GpuResourceBarriers(bufferBarriers, imageBarriers));
+
 	mDevice.GetQueue(copyQueueType, 0)->SubmitCommandBuffer(submissionInformation);
 }
 
@@ -384,9 +387,11 @@ void GpuMemoryDefragmenter::EndFrame()
 	{
 		for(const Relocation& relocation : mPendingRelocations)
 		{
-			const bool isMoved = relocation.SourceTexture != nullptr
-				? transferQueue.TryRelocate(*relocation.SourceTexture, *relocation.TargetTexture, relocation.Version)
-				: transferQueue.TryRelocate(*relocation.SourceBuffer, *relocation.TargetBuffer, relocation.Version);
+			bool isMoved;
+			if(relocation.SourceTexture != nullptr)
+				isMoved = transferQueue.TryRelocate(*relocation.SourceTexture, *relocation.TargetTexture, relocation.Version);
+			else
+				isMoved = transferQueue.TryRelocate(*relocation.SourceBuffer, *relocation.TargetBuffer, relocation.Version);
 
 			if(!isMoved)
 			{

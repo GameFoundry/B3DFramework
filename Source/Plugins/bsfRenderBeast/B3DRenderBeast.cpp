@@ -380,8 +380,9 @@ void RenderBeast::RenderAllOnRenderThread(FrameTimings timings, PerFrameData per
 			entry->GetUniformBufferPools().AdvanceFrame();
 		}
 
+		// Frame graphs end on the queue that presents, so there is no work on other queues to wait for
 		for(const TShared<RenderWindow>& window : mWindowsToPresent)
-			mDevice->PresentRenderWindow(window);
+			mDevice->PresentRenderWindow(window, GpuQueueMask::kNone);
 
 		mWindowsToPresent.clear();
 

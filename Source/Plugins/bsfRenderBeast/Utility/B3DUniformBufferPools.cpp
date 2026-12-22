@@ -378,7 +378,7 @@ void UniformBufferPools::Flush(const TShared<GpuCommandBuffer>& commandBuffer)
 	if (ownCommandBuffer != nullptr)
 	{
 		ownCommandBuffer->End();
-		GetRenderer()->GetGpuContext().SubmitCommandBuffer(ownCommandBuffer);
+		GetRenderer()->GetGpuContext().SubmitCommandBuffer(ownCommandBuffer, GpuQueueMask::kNone);
 	}
 }
 

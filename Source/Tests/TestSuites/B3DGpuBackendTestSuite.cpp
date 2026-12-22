@@ -2204,13 +2204,27 @@ void GpuBackendTestSuite::TestBackgroundTextureRelocation()
 			render::TextureUtility::Write(destination, *pixels, mipLevel, layer);
 		};
 
+		const auto fnUpload = [&device](const TShared<render::Texture>& destination, u32 mipLevel, u32 layer, u8 value)
+		{
+			const TShared<PixelData> pixels = PixelData::Create(kSize >> mipLevel, kSize >> mipLevel, 1, PF_RGBA8);
+			memset(pixels->GetData(), value, pixels->GetSize());
+
+			GpuAsyncUploadBatch batch;
+			batch.AddTextureUpload(destination, layer, mipLevel, 1, PF_RGBA8, GpuUploadSource(TShared<const void>(pixels, pixels->GetData()), pixels->GetSize()));
+
+			bool isUploaded = false;
+			device->GetAsyncUploader().QueueBatch(std::move(batch), GpuUploadPriority::Normal, [&isUploaded](Result result) { isUploaded = result.IsSuccessful(); });
+			device->GetAsyncUploader().WaitForAllBatches();
+			return isUploaded;
+		};
+
 		u8 values[kLayerCount][kMipLevelCount];
 		for(u32 layer = 0; layer < kLayerCount; layer++)
 		{
 			for(u32 mipLevel = 0; mipLevel < kMipLevelCount; mipLevel++)
 			{
 				values[layer][mipLevel] = (u8)(1 + layer * kMipLevelCount + mipLevel);
-				fnWrite(texture, mipLevel, layer, values[layer][mipLevel]);
+				B3D_TEST_ASSERT(fnUpload(texture, mipLevel, layer, values[layer][mipLevel]))
 				fnWrite(recreatedTexture, mipLevel, layer, values[layer][mipLevel]);
 			}
 		}
@@ -2262,6 +2276,15 @@ void GpuBackendTestSuite::TestBackgroundTextureRelocation()
 		fnBeginCopy();
 		values[1][1] = 0xAB;
 		fnWrite(texture, 1, 1, values[1][1]);
+		fnFinishCopy();
+		B3D_TEST_ASSERT(texture->GetGpuResource() == original)
+		B3D_TEST_ASSERT(defragmenter.GetStatistics().LastPassCancelledCount > 0)
+
+		// So must the copy that an async upload overlaps, although the upload also releases its relocation lock before publication
+		fnBeginCopy();
+		values[1][0] = 0xBC;
+		B3D_TEST_ASSERT(fnUpload(texture, 0, 1, values[1][0]))
+		B3D_TEST_ASSERT(!texture->IsRelocationLocked())
 		fnFinishCopy();
 		B3D_TEST_ASSERT(texture->GetGpuResource() == original)
 		B3D_TEST_ASSERT(defragmenter.GetStatistics().LastPassCancelledCount > 0)

@@ -211,6 +211,7 @@ GpuTransferQueue::TransferResourceInformation GpuTransferQueue::GetTransferResou
 	information.Type = TransferResourceType::Buffer;
 	information.RestingState = GpuBackendUtility::GetRestingState(buffer, queueType);
 	information.IsBindless = buffer.GetInformation().Flags.IsSet(GpuBufferFlag::Bindless);
+	information.BufferSize = buffer.GetTotalSize();
 
 	return information;
 }
@@ -607,7 +608,7 @@ bool GpuTransferQueue::TryRelocate(render::Texture& source, render::Texture& tar
 	Lock relocationLock = mDevice.AcquireRelocationMutex();
 
 	RelocationVersion currentVersion;
-	if(!TryGetRelocationVersion(source, currentVersion) || !(currentVersion == version))
+	if(!TryGetRelocationVersion(source, currentVersion) || currentVersion != version)
 		return false;
 
 	source.Relocate(target);
@@ -631,7 +632,7 @@ bool GpuTransferQueue::TryQueueRelocation(const TShared<render::GpuBuffer>& reso
 	if(!B3D_ENSURE(resource != nullptr && oldResourceHolder != nullptr))
 		return false;
 
-	return TryQueueRelocation(*resource, *oldResourceHolder, resource->GetTotalSize());
+	return TryQueueRelocation(*resource, *oldResourceHolder);
 }
 
 bool GpuTransferQueue::TryQueueRelocation(const TShared<render::Texture>& resource, const TShared<render::Texture>& oldResourceHolder)
@@ -639,11 +640,11 @@ bool GpuTransferQueue::TryQueueRelocation(const TShared<render::Texture>& resour
 	if(!B3D_ENSURE(resource != nullptr && oldResourceHolder != nullptr))
 		return false;
 
-	return TryQueueRelocation(*resource, *oldResourceHolder, 0);
+	return TryQueueRelocation(*resource, *oldResourceHolder);
 }
 
 template<class ProxyType>
-bool GpuTransferQueue::TryQueueRelocation(ProxyType& resource, ProxyType& oldResourceHolder, u32 length)
+bool GpuTransferQueue::TryQueueRelocation(ProxyType& resource, ProxyType& oldResourceHolder)
 {
 	if(!B3D_ENSURE(&resource != &oldResourceHolder && &resource.GetDevice() == &mDevice && &oldResourceHolder.GetDevice() == &mDevice))
 		return false;
@@ -667,11 +668,11 @@ bool GpuTransferQueue::TryQueueRelocation(ProxyType& resource, ProxyType& oldRes
 	resource.Relocate(oldResourceHolder);
 
 	const TransferResourceInformation information = GetTransferResourceInformation(resource, GQT_GRAPHICS);
-	AppendRelocation(*oldResource, information, length);
+	AppendRelocation(*oldResource, information);
 	return true;
 }
 
-void GpuTransferQueue::AppendRelocation(IGpuResource& oldResource, const TransferResourceInformation& information, u32 length)
+void GpuTransferQueue::AppendRelocation(IGpuResource& oldResource, const TransferResourceInformation& information)
 {
 	B3D_ASSERT(mTransferListsByResource.find(information.Resource) == mTransferListsByResource.end());
 
@@ -679,7 +680,6 @@ void GpuTransferQueue::AppendRelocation(IGpuResource& oldResource, const Transfe
 	relocation.Type = QueuedTransferType::Relocation;
 	relocation.Source = &oldResource;
 	relocation.Destination = information.Resource;
-	relocation.Length = length;
 
 	relocation.Source->NotifyPinned();
 	relocation.Destination->NotifyPinned();
@@ -1115,7 +1115,7 @@ void GpuTransferQueue::RecordTransfer(GpuCommandBuffer& commandBuffer, const Tra
 		fnAddBarrier(destination, discardedRestingState, transferWrite, allSubresources);
 		fnIssueBarriers();
 
-		RecordRelocationCopy(commandBuffer, source, information, transfer.Length);
+		RecordRelocationCopy(commandBuffer, source, information);
 
 		fnAddBarrier(destination, transferWrite, restingState, allSubresources);
 		fnIssueBarriers();
@@ -1124,27 +1124,25 @@ void GpuTransferQueue::RecordTransfer(GpuCommandBuffer& commandBuffer, const Tra
 	}
 }
 
-void GpuTransferQueue::RecordRelocationCopy(GpuCommandBuffer& commandBuffer, IGpuResource& source, const TransferResourceInformation& destination, u32 length)
+void GpuTransferQueue::RecordRelocationCopy(GpuCommandBuffer& commandBuffer, IGpuResource& source, const TransferResourceInformation& destinationInformation)
 {
-	if(destination.Type == TransferResourceType::Image)
+	if(destinationInformation.Type == TransferResourceType::Image)
 	{
 		// Each copy covers one mip level of every array layer
-		const GpuImageCopyInformation& baseInformation = destination.ImageCopyInformation;
+		const GpuImageCopyInformation& baseInformation = destinationInformation.ImageCopyInformation;
 		GpuImageCopyInformation mipInformation = baseInformation;
-		for(u32 mipLevel = 0; mipLevel < destination.MipCount; mipLevel++)
+		for(u32 mipLevel = 0; mipLevel < destinationInformation.MipCount; mipLevel++)
 		{
 			mipInformation.MipLevel = mipLevel;
-			PixelUtility::GetSizeForMipLevel(baseInformation.Width, baseInformation.Height, baseInformation.Depth, mipLevel, mipInformation.Width,
-				mipInformation.Height, mipInformation.Depth);
+			PixelUtility::GetSizeForMipLevel(baseInformation.Width, baseInformation.Height, baseInformation.Depth, mipLevel, mipInformation.Width, mipInformation.Height, mipInformation.Depth);
 
-			commandBuffer.CopyTexture(static_cast<IGpuImageResource&>(source), static_cast<IGpuImageResource&>(*destination.Resource), mipInformation);
+			commandBuffer.CopyTexture(static_cast<IGpuImageResource&>(source), static_cast<IGpuImageResource&>(*destinationInformation.Resource), mipInformation);
 		}
 	}
 	else
 	{
-		const GpuBufferCopyRange range(0, 0, length);
-		commandBuffer.CopyBufferToBuffer(static_cast<IGpuBufferResource&>(source), static_cast<IGpuBufferResource&>(*destination.Resource),
-			TArrayView<const GpuBufferCopyRange>(&range, 1));
+		const GpuBufferCopyRange range(0, 0, destinationInformation.BufferSize);
+		commandBuffer.CopyBufferToBuffer(static_cast<IGpuBufferResource&>(source), static_cast<IGpuBufferResource&>(*destinationInformation.Resource), TArrayView<const GpuBufferCopyRange>(&range, 1));
 	}
 }
 

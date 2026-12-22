@@ -79,8 +79,8 @@ namespace b3d
 		{
 			AllResources, /**< All movable resources when there is no background pass. */
 			/**
-			 * Buffers without GpuBufferFlag::GpuWrite, and on devices with RSC_CONCURRENT_SAMPLED_TEXTURE_COPIES, sampleable-only textures. Copied
-			 * while the frame renders.
+			 * Buffers without GpuBufferFlag::GpuWrite, and on devices with RSC_CONCURRENT_SAMPLED_TEXTURE_COPIES, sampleable-only textures that were
+			 * written and don't have a depth format. Copied while the frame renders.
 			 */
 			Background,
 			FrameEnd /**< Remaining textures and buffers, copied on the graphics queue at frame end. */
@@ -104,7 +104,10 @@ namespace b3d
 		/** Plans moves for @p pass within the frame's remaining budget. */
 		void PlanMoves(Pass pass);
 
-		/** Creates the target of @p move. If that fails, frees the destination of @p move, counts it as cancelled and returns false. */
+		/**
+		 * Creates a texture or buffer at the destination of @p move, which then owns that memory, and returns it with its source in
+		 * @p outRelocation. Returns false if creation fails. The destination is then freed and the move counts as cancelled.
+		 */
 		bool TryCreateRelocation(GpuAllocationMove& move, Relocation& outRelocation);
 
 		/** Waits for background reads and releases the resources and command pool on the render thread before device destruction. */

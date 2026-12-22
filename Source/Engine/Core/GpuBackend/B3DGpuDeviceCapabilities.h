@@ -88,8 +88,8 @@ namespace b3d
 		/** Creates textures with TextureUsageFlag::Virtual, whose memory is mapped by page. See GpuDeviceCapabilities::VirtualMemory for the limits. */
 		RSC_VIRTUAL_TEXTURES = BS_CAPS_VALUE(CAPS_CATEGORY_COMMON, 21),
 		/**
-		 * Any queue can copy from a sampleable-only texture (see GpuBackendUtility::IsSampleableOnly()) at rest while other queues sample it. The
-		 * texture stays at rest throughout, so the copy needs no layout transition.
+		 * Any queue can copy from a sampleable-only texture (see GpuBackendUtility::IsSampleableOnly()) at rest while other queues sample it, unless
+		 * the texture has a depth format. The texture stays at rest throughout, so the copy needs no layout transition.
 		 */
 		RSC_CONCURRENT_SAMPLED_TEXTURE_COPIES = BS_CAPS_VALUE(CAPS_CATEGORY_COMMON, 22),
 

@@ -456,12 +456,11 @@ namespace b3d
 			return mBoundCount > mUsedCount;
 		}
 
-		/** Returns a number that changes whenever a command buffer that writes the resource is queued for submission. Thread safe. */
-		u32 GetWriteVersion() const
-		{
-			Lock lock(mMutex);
-			return mWriteVersion;
-		}
+		/**
+		 * Returns a number that changes whenever a command buffer that writes the resource is queued for submission. Zero before the first
+		 * one. Thread safe.
+		 */
+		u32 GetWriteVersion() const { return mWriteVersion.load(); }
 
 		/** Checks if the resource has been queued for destruction (i.e. Destroy() was called). */
 		bool IsDestroyRequested() const
@@ -580,7 +579,7 @@ namespace b3d
 
 		/** Aggregate command-buffer binding count. Updated only by IGpuResource under mMutex. */
 		u32 mBoundCount = 0;
-		u32 mWriteVersion = 0; /**< See GetWriteVersion(). Guarded by mMutex. */
+		std::atomic<u32> mWriteVersion = 0; /**< See GetWriteVersion(). Updated only under mMutex. */
 
 		/** Number of pins, see NotifyPinned(). Updated only by IGpuResource under mMutex. */
 		u32 mPinCount = 0;

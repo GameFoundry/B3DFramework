@@ -78,7 +78,7 @@ void GpuDevice::EndFrame()
 {
 	ASSERT_IF_NOT_RENDER_THREAD
 
-	// Publish completed buffer copies and queue the remaining moves before applying bindless changes.
+	// Publish completed background moves and queue the remaining ones before applying bindless changes.
 	mMemoryDefragmenter.EndFrame();
 
 	// Before the frame boundary, so the next frame's work on every queue waits for heap patches through the frame fence

@@ -1512,16 +1512,15 @@ namespace b3d::render
 			}
 		}
 
-		// The first submission of each queue also waits for the work before the graph. Earlier graphs end on the graphics queue, so the first
-		// graphics submission waits for every queue except the compute queue this graph uses, whose own work comes after it. The first compute
-		// submission waits for the graphics queue, which follows the earlier graphs' work and the context's uploads (see GpuWorkContext).
+		// The submit thread already makes each submission wait for the other queues' accesses to the resources it tracks. It can't track the
+		// transient memory of earlier graphs, or what they write that this graph reads through the bindless heap. Earlier graphs end on the graphics
+		// queue, so the graphics queue already follows all of their work, and the first compute submission waits for it.
 		context.FirstGraphicsSubmissionIndex = drafts[GQT_GRAPHICS][0].SubmissionIndex;
 		context.LastSubmissionIndex = drafts[GQT_GRAPHICS].back().SubmissionIndex;
 		B3D_ASSERT(context.LastSubmissionIndex == (u32)mSubmissions.size() - 1);
 
-		mSubmissions[context.FirstGraphicsSubmissionIndex].SyncMask |= context.UsesComputeQueue ? GpuQueueMask::kAll & ~GpuQueueMask(GpuQueueId(GQT_COMPUTE, 0)) : GpuQueueMask::kAll;
 		if(!drafts[GQT_COMPUTE].empty())
-			mSubmissions[drafts[GQT_COMPUTE][0].SubmissionIndex].SyncMask |= GpuQueueMask(GpuQueueId(GQT_GRAPHICS, 0)) | GpuQueueMask(GpuQueueId(GQT_TRANSFER, 0));
+			mSubmissions[drafts[GQT_COMPUTE][0].SubmissionIndex].SyncMask |= GpuQueueMask(GpuQueueId(GQT_GRAPHICS, 0));
 
 		mStatistics.SubmissionCount = (u32)mSubmissions.size();
 	}

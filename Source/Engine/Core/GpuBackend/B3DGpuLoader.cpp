@@ -290,6 +290,8 @@ struct GpuGenericLoader::State
 				return std::less<IGpuBufferResource*>()(left->Buffer, right->Buffer);
 			});
 
+			// No other work uses the destinations, except for a background move, whose copy may still read them on this queue
+			const GpuAccessState transferRead(GpuStageFlag::Transfer, GpuAccessFlag::Read);
 			const GpuAccessState transferWrite(GpuStageFlag::Transfer, GpuAccessFlag::Write, GpuImageLayout::TransferDestination);
 			TInlineArray<GpuBufferResourceBarrier, 8> bufferBarriers;
 			TInlineArray<GpuImageResourceBarrier, 8> imageBarriers;
@@ -299,7 +301,7 @@ struct GpuGenericLoader::State
 				if(request->Buffer)
 				{
 					if(bufferBarriers.Empty() || bufferBarriers.Back().Object != request->Buffer)
-						bufferBarriers.Add(GpuBufferResourceBarrier(*request->Buffer, GpuAccessState(), transferWrite));
+						bufferBarriers.Add(GpuBufferResourceBarrier(*request->Buffer, transferRead, transferWrite));
 
 					continue;
 				}
@@ -312,7 +314,7 @@ struct GpuGenericLoader::State
 				// uploads discard and transition only the levels they overwrite.
 				const bool initializeImage = image.ConsumeRestingTransition() != GpuImageLayout::Undefined;
 				const GpuTextureSubresourceRange& range = initializeImage ? image.GetRange() : request->SubresourceRange;
-				imageBarriers.Add(GpuImageResourceBarrier(image, GpuAccessState(), transferWrite, range));
+				imageBarriers.Add(GpuImageResourceBarrier(image, transferRead, transferWrite, range));
 			}
 
 			commandBuffer.IssueBarriers(GpuResourceBarriers(bufferBarriers, imageBarriers));
