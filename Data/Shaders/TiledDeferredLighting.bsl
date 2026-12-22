@@ -171,12 +171,8 @@ shader TiledDeferredLighting
 			// This will yield a bias ranging from [-(tileScale - 1), tileScale - 1]. Every second bias is skipped as
 			// corresponds to a point in-between two tiles, overlapping existing frustums.
 			
-			float flipSign = 1.0f;
-			
-			// Adjust for OpenGL's upside down texture system
-			#if OPENGL
-				flipSign = -1;
-			#endif
+			// Tile rows increase in texture space. Orient the projection to match the clip-to-UV transform.
+			float flipSign = -sign(gClipToUVScaleOffset.y);
 			
 			float At = gMatProj[0].x * tileScale.x;
 			float Ctt = gMatProj[0].z * tileScale.x - tileBias.x;
