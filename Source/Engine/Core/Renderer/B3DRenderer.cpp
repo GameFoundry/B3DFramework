@@ -63,10 +63,6 @@ void Renderer::EndFrame()
 {
 	GpuWorkContext& gpuContext = GetGpuContext(); // Also ensures we are on the render thread.
 
-	// Queue this frame's defragmentation copies. The device applies pending bindless changes, including those of moved resources, and
-	// submits the queued transfers in EndFrame() below, so the copies execute within the frame being ended.
-	mDevice->GetMemoryDefragmenter().Run();
-
 	// Device frame-boundary work - signals end-of-frame to the submission thread and blocks until the
 	// previous frame's resources are safe to reuse.
 	mDevice->EndFrame();

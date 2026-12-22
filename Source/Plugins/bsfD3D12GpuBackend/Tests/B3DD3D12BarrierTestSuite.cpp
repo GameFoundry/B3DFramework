@@ -915,7 +915,7 @@ void D3D12BarrierTestSuite::TestCpuWrittenBufferPlacement()
 	if(buffer == nullptr)
 		return;
 
-	B3D_TEST_ASSERT(buffer->GetMappedMemory() != nullptr)
+	B3D_TEST_ASSERT(buffer->IsMappable())
 
 	ID3D12Resource* const resource = static_cast<D3D12GpuBuffer*>(buffer.get())->GetD3D12Resource();
 	B3D_TEST_ASSERT(resource != nullptr)
@@ -977,7 +977,7 @@ void D3D12BarrierTestSuite::TestGpuReadBufferPlacement()
 	D3D12_HEAP_PROPERTIES heapProperties = {};
 	if(fnGetHeapProperties(deviceBuffer, heapProperties))
 	{
-		B3D_TEST_ASSERT((deviceBuffer->GetMappedMemory() != nullptr) == hasFullSpeedMappableMemory)
+		B3D_TEST_ASSERT(deviceBuffer->IsMappable() == hasFullSpeedMappableMemory)
 		if(!hasFullSpeedMappableMemory)
 			B3D_TEST_ASSERT(fnIsMemoryOf(heapProperties, D3D12_HEAP_TYPE_DEFAULT))
 		else if(isUnified)
@@ -991,7 +991,7 @@ void D3D12BarrierTestSuite::TestGpuReadBufferPlacement()
 		GpuBufferFlag::GpuWrite));
 	if(fnGetHeapProperties(gpuWrittenBuffer, heapProperties))
 	{
-		B3D_TEST_ASSERT(gpuWrittenBuffer->GetMappedMemory() == nullptr)
+		B3D_TEST_ASSERT(!gpuWrittenBuffer->IsMappable())
 		B3D_TEST_ASSERT(fnIsMemoryOf(heapProperties, D3D12_HEAP_TYPE_DEFAULT))
 	}
 
@@ -1000,7 +1000,7 @@ void D3D12BarrierTestSuite::TestGpuReadBufferPlacement()
 		GpuBufferFlag::None, GpuBufferMemory::MappedCached));
 	if(fnGetHeapProperties(cachedBuffer, heapProperties))
 	{
-		B3D_TEST_ASSERT(cachedBuffer->GetMappedMemory() != nullptr)
+		B3D_TEST_ASSERT(cachedBuffer->IsMappable())
 		B3D_TEST_ASSERT(fnIsCustomHeap(heapProperties))
 	}
 
@@ -1008,7 +1008,7 @@ void D3D12BarrierTestSuite::TestGpuReadBufferPlacement()
 	const GpuStagingBuffer cachedStaging = device->GetTransferQueue().CreateStagingWriteBuffer(64, GpuBufferMemory::MappedCached);
 	if(fnGetHeapProperties(cachedStaging.GetBuffer(), heapProperties))
 	{
-		B3D_TEST_ASSERT(cachedStaging.GetBuffer()->GetMappedMemory() != nullptr)
+		B3D_TEST_ASSERT(cachedStaging.GetBuffer()->IsMappable())
 		B3D_TEST_ASSERT(fnIsCustomHeap(heapProperties) && heapProperties.CPUPageProperty == D3D12_CPU_PAGE_PROPERTY_WRITE_BACK)
 	}
 
@@ -1035,7 +1035,7 @@ void D3D12BarrierTestSuite::TestGpuReadBufferPlacement()
 		if(resource == nullptr)
 			continue;
 
-		B3D_TEST_ASSERT(mappedGpuWrittenBuffer->GetMappedMemory() != nullptr)
+		B3D_TEST_ASSERT(mappedGpuWrittenBuffer->IsMappable())
 		B3D_TEST_ASSERT((resource->GetDesc().Flags & D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS) != 0)
 	}
 }

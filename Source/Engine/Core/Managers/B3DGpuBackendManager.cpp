@@ -22,9 +22,14 @@ GpuBackendManager::~GpuBackendManager()
 			{
 				const TShared<GpuDevice> device = backend.GetDevice(deviceIndex);
 				if(device && device->IsInitialized() && device->HasSubmitThread())
+				{
 					device->GetAsyncUploader().WaitForAllBatches();
+
+					// The batch may hold the last reference to a proxy that must be destroyed on this thread.
+					device->GetMemoryDefragmenter().ShutDown();
+				}
 			}
-		}, "Drain GPU uploads before shutdown", true);
+		}, "Drain GPU uploads and defragmentation before shutdown", true);
 
 		GpuBackend::ShutDown();
 	}

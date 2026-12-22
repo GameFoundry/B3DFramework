@@ -369,6 +369,38 @@ namespace b3d::render
 		}
 	}
 
+	void* GpuBuffer::AcquireWritableMemory()
+	{
+		if(!IsMappable() || !IsBeingDefragmented())
+			return mMappedMemory;
+
+		// Keep the fence alive without holding the relocation mutex while the GPU reads the buffer.
+		GpuTimelineFenceAndValue completion;
+		{
+			Lock lock = GetDevice().AcquireRelocationMutex();
+			const GpuTimelineFenceAndValue* pending = mDefragmentation.load();
+			if(!pending)
+				return mMappedMemory;
+
+			completion = *pending;
+		}
+
+		completion.Fence->Wait(completion.Value);
+
+#if B3D_BUILD_TYPE_DEVELOPMENT
+		// Retire the completed read before ValidateMap() checks for conflicting GPU uses.
+		GetDevice().GetQueue(GQT_TRANSFER, 0)->WaitUntilFence(completion.Fence, completion.Value);
+#endif
+
+		// Keep uploads on the staging path until the read finishes. Only cancel the move we waited for.
+		Lock lock = GetDevice().AcquireRelocationMutex();
+		const GpuTimelineFenceAndValue* pending = mDefragmentation.load();
+		if(pending && pending->Value == completion.Value)
+			NotifyDefragmentationFinished();
+
+		return mMappedMemory;
+	}
+
 	void GpuBuffer::Relocate(GpuBuffer& target)
 	{
 		B3D_ASSERT(!HasFixedLocation() && target.HasFixedLocation());
@@ -390,6 +422,10 @@ namespace b3d::render
 	void GpuBuffer::NotifyDescriptorsChanged(GpuDescriptorChangeFlags flags, IGpuResource* previousNativeResource)
 	{
 		mChangeStamp++;
+
+		// A copy still in flight reads the old allocation. Writes to its replacement need not wait for it. Defragmenter checks the change stamp so it knows to ignore the operation.
+		if(flags.IsSet(GpuDescriptorChangeFlag::NativeResource))
+			NotifyDefragmentationFinished();
 
 		if(flags.IsSet(GpuDescriptorChangeFlag::ViewProperties))
 			mBindlessSlots.Refresh();
@@ -571,8 +607,9 @@ namespace b3d::render
 		const u32 useCount = buffer->GetUseCount();
 		const u32 boundCount = buffer->GetBoundCount();
 
-		void* mappedMemory = buffer->GetMappedMemory();
-		if(mappedMemory != nullptr && !hasQueuedTransfers && !hasQueuedPageMappingAdds)
+		// A relocation reads the entire buffer, including regions the caller can otherwise write with NoOverwrite.
+		// Stage the write so the GPU orders it after that read without making the caller wait.
+		if(buffer->TryAcquireWritableMemory() != nullptr && !hasQueuedTransfers && !hasQueuedPageMappingAdds)
 		{
 			const bool isBound = boundCount > 0;
 
@@ -609,7 +646,7 @@ namespace b3d::render
 			// The recreated backing resource is fresh - nothing on the GPU references it - so CPU-mappable
 			// buffers can be written directly. This is both cheaper than a staging round-trip and required on
 			// backends where CPU-visible memory is not a valid GPU copy destination (D3D12 upload heaps).
-			if(buffer->GetMappedMemory() != nullptr)
+			if(buffer->IsMappable())
 			{
 				GpuBufferMappedScope mapping = buffer->Map(offset, length, mapOptions);
 				memcpy(mapping.GetMappedMemory(), source, length);
@@ -668,8 +705,7 @@ namespace b3d::render
 		const bool hasQueuedPageMappingAdds = gpuResource != nullptr && gpuResource->HasQueuedPageMappingAdds();
 		const bool readsThroughStaging = (!isCached && capabilities.HasCapability(RSC_RESIZABLE_BAR)) || hasQueuedPageMappingAdds;
 
-		void* mappedMemory = readsThroughStaging ? nullptr : buffer->GetMappedMemory();
-		if(mappedMemory != nullptr)
+		if(!readsThroughStaging && buffer->IsMappable())
 		{
 			// Note: Even if GPU isn't currently using the buffer, but the buffer supports GPU writes, we consider it as
 			// being used because the write could have completed yet still not visible, so we need to wait for any

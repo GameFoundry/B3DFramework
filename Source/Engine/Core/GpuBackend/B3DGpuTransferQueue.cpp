@@ -563,6 +563,39 @@ void GpuTransferQueue::SubmitAndWait(u64 batch)
 	submitThread.WaitUntilFence(*mDevice.GetQueue(GQT_GRAPHICS, 0), mBatchFence, batch);
 }
 
+bool GpuTransferQueue::TryBeginRelocation(render::GpuBuffer& source, const GpuTimelineFenceAndValue& completion, RelocationVersion& outVersion)
+{
+	// A lock or upload may have arrived since planning. Register the read before allowing another lock.
+	Lock queueLock(mMutex);
+	Lock relocationLock = mDevice.AcquireRelocationMutex();
+
+	const IGpuResource* resource = source.GetGpuResource();
+	if(source.IsRelocationLocked() || !resource || resource->HasQueuedTransfers() || resource->HasUnsubmittedReferences())
+		return false;
+
+	outVersion.ChangeStamp = source.GetChangeStamp();
+	outVersion.WriteVersion = resource->GetWriteVersion();
+	source.NotifyDefragmentationStarted(completion);
+	return true;
+}
+
+bool GpuTransferQueue::TryRelocate(render::GpuBuffer& source, render::GpuBuffer& target, const RelocationVersion& version)
+{
+	// An upload must either be visible here or capture the new native buffer after the exchange.
+	Lock queueLock(mMutex);
+	Lock relocationLock = mDevice.AcquireRelocationMutex();
+
+	const IGpuResource* resource = source.GetGpuResource();
+	const bool canRelocate = source.IsBeingDefragmented() && !source.IsRelocationLocked() && source.GetChangeStamp() == version.ChangeStamp
+		&& resource && !resource->HasQueuedTransfers() && !resource->HasUnsubmittedReferences() && resource->GetWriteVersion() == version.WriteVersion;
+
+	source.NotifyDefragmentationFinished();
+	if(canRelocate)
+		source.Relocate(target);
+
+	return canRelocate;
+}
+
 bool GpuTransferQueue::TryQueueRelocation(const TShared<render::GpuBuffer>& resource, const TShared<render::GpuBuffer>& oldResourceHolder)
 {
 	if(!B3D_ENSURE(resource != nullptr && oldResourceHolder != nullptr))

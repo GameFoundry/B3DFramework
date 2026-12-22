@@ -621,11 +621,16 @@ namespace b3d::render
 		/** Returns the name of the buffer. Primarily used for debugging purposes. */
 		const String& GetName() const { return mName; }
 
+		/** Returns true if the buffer has CPU-visible memory. This does not synchronize access with the GPU. */
+		bool IsMappable() const { return mMappedMemory != nullptr; }
+
 		/**
 		 * Maps the buffer and returns an RAII mapped region that automatically handles flush on destruction.
 		 *
 		 * Buffers in GpuBufferMemory::Mapped or GpuBufferMemory::MappedCached memory always map. Buffers in GpuBufferMemory::Device memory
-		 * map only where the device mapped them, otherwise the returned region is empty (not valid).
+		 * map only if IsMappable() returns true. A write waits for a background defragmentation copy to finish reading this
+		 * buffer and cancels the move. You must synchronize access with other GPU work, including transfers queued by
+		 * frame-end relocations. Use GpuBufferUtility::Write() to order a write with those transfers.
 		 *
 		 * CPU reads of write-combined memory (GpuBufferMemory::Device and GpuBufferMemory::Mapped on most devices) are slow.
 		 *
@@ -638,7 +643,8 @@ namespace b3d::render
 		 */
 		GpuBufferMappedScope Map(u32 offset, u32 size, GpuMapOptions options)
 		{
-			if(GetMappedMemory() == nullptr)
+			void* memory = options.IsSet(GpuMapOption::Write) ? AcquireWritableMemory() : mMappedMemory;
+			if(memory == nullptr)
 				return GpuBufferMappedScope();
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
@@ -648,8 +654,8 @@ namespace b3d::render
 			if(options.IsSet(GpuMapOption::Read))
 				Invalidate(offset, size);
 
-			void* mappedMemory = static_cast<u8*>(GetMappedMemory()) + offset;
-			return GpuBufferMappedScope(mappedMemory, GpuBufferSuballocation(std::static_pointer_cast<GpuBuffer>(GetShared()), offset), size, options);
+			GpuBufferSuballocation suballocation(std::static_pointer_cast<GpuBuffer>(GetShared()), offset);
+			return GpuBufferMappedScope(static_cast<u8*>(memory) + offset, std::move(suballocation), size, options);
 		}
 
 		/**
@@ -668,7 +674,7 @@ namespace b3d::render
 		 *
 		 * The buffer must be mappable: 
 		 *  - Guaranteed mappable if memory is GpuBufferMemory::Mapped or GpuBufferMemory::MappedCached. Non-sequential writes of GpuBufferMemory::Mapped are likely slow and not recommended.
-		 *  - With GpuBufferMemory::Device you must check if GetMappedMemory() isn't null, as it depends on device capabilities.
+		 *  - With GpuBufferMemory::Device, check IsMappable() before writing.
 		 *
 		 * After all writes are finished make sure to call Flush() to make the writes visible to the GPU.
 		 */
@@ -680,7 +686,7 @@ namespace b3d::render
 		 *
 		 * The buffer must be mappable: 
 		 *  - Guaranteed mappable if memory is GpuBufferMemory::Mapped or GpuBufferMemory::MappedCached. Non-sequential writes of GpuBufferMemory::Mapped are likely slow and not recommended.
-		 *  - With GpuBufferMemory::Device you must check if GetMappedMemory() isn't null, as it depends on device capabilities.
+		 *  - With GpuBufferMemory::Device, check IsMappable() before writing.
 		 *
 		 * After all writes are finished make sure to call Flush() to make the writes visible to the GPU.
 		 */
@@ -691,7 +697,7 @@ namespace b3d::render
 		 *
 		 * The buffer must be mappable: 
 		 *  - Guaranteed mappable if memory is GpuBufferMemory::Mapped or GpuBufferMemory::MappedCached.  Non-sequential writes of GpuBufferMemory::Mapped are likely slow and not recommended.
-		 *  - With GpuBufferMemory::Device you must check if GetMappedMemory() isn't null, as it depends on device capabilities.
+		 *  - With GpuBufferMemory::Device, check IsMappable() before writing.
 		 *
 		 * After all writes are finished make sure to call Flush() to make the writes visible to the GPU.
 		 */
@@ -702,7 +708,7 @@ namespace b3d::render
 		 *
 		 * The buffer must be mappable: 
 		 *  - Guaranteed mappable if memory is GpuBufferMemory::Mapped or GpuBufferMemory::MappedCached. Reads of GpuBufferMemory::Mapped are likely very slow and not recommended.
-		 *  - With GpuBufferMemory::Device you must check if GetMappedMemory() isn't null, as it depends on device capabilities.
+		 *  - With GpuBufferMemory::Device, check IsMappable() before reading.
 		 *
 		 * If GPU wrote to this buffer you must ensure to issue an execution barrier which ensures all GPU units finish writing to the buffer, a GPU memory barrier that makes sure it flushes it caches into memory, and then finally call
 		 * Invalidate(), which forces CPU to fetch the data from the memory rather than its caches. All of this must be done before reading the data.
@@ -720,8 +726,15 @@ namespace b3d::render
 		 */
 		u32 GetSuballocationSize() const { return mSuballocationSize; }
 
-		/** Returns a pointer to persistently mapped memory, or nullptr if not mappable. */
-		void* GetMappedMemory() const { return mMappedMemory; }
+		/**
+		 * Returns the writable address or null if the buffer is not mappable. If defragmentation operation is in progress,
+		 * cancels the operation and waits until the GPU finishes reading the buffer. The caller must synchronize other
+		 * GPU work manually.
+		 */
+		void* AcquireWritableMemory();
+
+		/** Like AcquireWritableMemory(), but returns null immediately if a defragmentation operation is in progress. */
+		void* TryAcquireWritableMemory() { return IsBeingDefragmented() ? nullptr : mMappedMemory; }
 
 		/**
 		 * Flushes CPU writes to make them visible to the GPU.
@@ -780,6 +793,9 @@ namespace b3d::render
 		/** Returns true while at least one relocation lock is held. */
 		bool IsRelocationLocked() const { return mRelocationLockCount.load() != 0; }
 
+		/** Returns true while a background move is pending. A write through Map() may have to wait for the copy to finish. */
+		bool IsBeingDefragmented() const { return mDefragmentation.load() != nullptr; }
+
 		/**
 		 * Returns the index of the buffer's default view in the bindless resource heap, or kGpuBindlessInvalidIndex if the buffer wasn't
 		 * created with GpuBufferFlag::Bindless or isn't initialized. Structured buffers are viewed as structured, simple storage buffers
@@ -823,17 +839,6 @@ namespace b3d::render
 		 */
 		u32 GetChangeStamp() const { return mChangeStamp; }
 
-#if B3D_BUILD_TYPE_DEVELOPMENT
-		/**
-		 * Marks the buffer as unplaced: a transient resource allocator returned it without memory for its next use. Accessing a marked buffer
-		 * on the GPU is invalid. Development builds only.
-		 */
-		void SetUnplaced(bool unplaced) { mIsUnplaced.store(unplaced, std::memory_order_relaxed); }
-
-		/** Returns true if the buffer is marked with SetUnplaced(). Development builds only. */
-		bool IsUnplaced() const { return mIsUnplaced.load(std::memory_order_relaxed); }
-#endif
-
 		/**
 		 * Registers the buffer as resource @p resourceIndex of a frame graph, or unregisters it if @p resourceIndex is ~0u. The buffer is
 		 * a resource of at most one frame graph. See FrameGraph.
@@ -844,16 +849,21 @@ namespace b3d::render
 		u32 GetFrameGraphResourceIndex() const { return mFrameGraphResourceIndex; }
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
+		/**
+		 * Marks the buffer as unplaced: a transient resource allocator returned it without memory for its next use. Accessing a marked buffer
+		 * on the GPU is invalid. Development builds only.
+		 */
+		void SetUnplaced(bool unplaced) { mIsUnplaced.store(unplaced, std::memory_order_relaxed); }
+
+		/** Returns true if the buffer is marked with SetUnplaced(). Development builds only. */
+		bool IsUnplaced() const { return mIsUnplaced.load(std::memory_order_relaxed); }
+
 		/** Sets the id of the frame graph the buffer is a resource of, or zero if none, so graphs detect resources of other graphs. */
 		void SetFrameGraphId(u32 graphId) { mFrameGraphId = graphId; }
 
 		/** Returns the id set by SetFrameGraphId(). */
 		u32 GetFrameGraphId() const { return mFrameGraphId; }
-#endif
 
-		/** @} */
-
-#if B3D_BUILD_TYPE_DEVELOPMENT
 		/** Checks if any suballocation overlapping the given byte range is bound. */
 		virtual bool IsRangeBound(u32 offset, u32 size) const = 0;
 
@@ -861,9 +871,12 @@ namespace b3d::render
 		virtual bool IsRangeInUse(u32 offset, u32 size) const = 0;
 #endif
 
+		/** @} */
+
 	protected:
 		friend class b3d::GpuBuffer;
 		friend class b3d::GpuTransferQueue;
+		friend class b3d::GpuMemoryDefragmenter;
 		friend class GpuCommandBuffer;
 		friend struct GpuBufferUtility;
 
@@ -910,7 +923,6 @@ namespace b3d::render
 		bool ValidateCommitted(u32 offset, u32 length) const;
 #endif
 
-	protected:
 		GpuBufferInformation mInformation;
 		GpuDevice& mDevice;
 		String mName;
@@ -948,7 +960,14 @@ namespace b3d::render
 		 */
 		void Relocate(GpuBuffer& target);
 
+		/** Notified by the defragmentation system when background read starts. The batch keeps @p completion alive until the move ends. */
+		void NotifyDefragmentationStarted(const GpuTimelineFenceAndValue& completion) { mDefragmentation.store(&completion); }
+
+		/** Clears the pending background read whether the move succeeded or was cancelled. */
+		void NotifyDefragmentationFinished() { mDefragmentation.store(nullptr); }
+
 		std::atomic<u32> mRelocationLockCount{0};
+		std::atomic<const GpuTimelineFenceAndValue*> mDefragmentation{nullptr}; /**< Null unless a background move is pending. Dereference under the device's relocation mutex. */
 	};
 
 	/** Flags used to control the GPU buffer writes. */

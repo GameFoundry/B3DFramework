@@ -46,6 +46,7 @@ namespace b3d
 		 * through GpuBufferUtility right after the move isn't overwritten by the move's copy.
 		 */
 		void TestCpuWrittenBufferRelocation();
+		void TestBackgroundBufferRelocation();
 
 		/** Checks that relocation preserves writes and reads queued for submission, and skips unsubmitted work. */
 		void TestRelocationDuringSubmission();

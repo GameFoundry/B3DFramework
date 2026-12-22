@@ -998,7 +998,9 @@ void GpuBindlessTestSuite::TestRelocation()
 			const GpuRelocationLock bufferLock = structuredBuffer->LockRelocation();
 			const GpuRelocationLock textureLock = texture->LockRelocation();
 
-			defragmenter.Run();
+			device->BeginFrame();
+			device->WaitUntilIdle();
+			device->EndFrame();
 
 			B3D_TEST_ASSERT(structuredBuffer->GetGpuResource() == originalNativeResources[0])
 			B3D_TEST_ASSERT(texture->GetGpuResource() == originalNativeResources[2])
@@ -1007,9 +1009,14 @@ void GpuBindlessTestSuite::TestRelocation()
 		bool isMoved[kMovedCount] = {};
 		for(u32 passIndex = 0; passIndex < 256; passIndex++)
 		{
-			defragmenter.Run();
-			heaps.ApplyPendingChanges();
-			device->GetTransferQueue().SubmitAllQueuedTransfers();
+			device->BeginFrame();
+			if(defragmenter.GetStatistics().PendingBufferCount)
+			{
+				B3D_TEST_ASSERT(!device->GetTransferQueue().HasBindlessTransfers())
+				device->WaitUntilIdle();
+			}
+
+			device->EndFrame();
 			device->WaitUntilIdle();
 			heaps.ProcessAllReleases();
 			device->ReleaseUnpinnedResources(true);

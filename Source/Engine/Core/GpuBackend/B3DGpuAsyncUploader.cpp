@@ -311,10 +311,11 @@ void GpuAsyncUploader::QueueBatch(GpuAsyncUploadBatch&& batch, GpuUploadPriority
 				return fnFail("The upload destination has no native resource.");
 
 			const bool hasQueuedTransfers = upload->Resource->HasQueuedTransfers();
-			if(upload->Buffer && upload->Buffer->GetMappedMemory() && !hasQueuedTransfers && !upload->Resource->HasQueuedPageMappingAdds()
-				&& upload->Resource->GetUseInfo(GpuAccessFlag::Write) == GpuQueueMask::kNone)
+			if(upload->Buffer && !hasQueuedTransfers && !upload->Resource->HasQueuedPageMappingAdds())
 			{
-				upload->MappedMemory = upload->Buffer->GetMappedMemory();
+				void* memory = upload->Buffer->TryAcquireWritableMemory();
+				if(memory && upload->Resource->GetUseInfo(GpuAccessFlag::Write) == GpuQueueMask::kNone)
+					upload->MappedMemory = memory;
 			}
 
 			if(hasQueuedTransfers)

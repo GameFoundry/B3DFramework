@@ -827,11 +827,6 @@ void VulkanGpuDevice::ExecuteWaitUntilSubmission(GpuQueue& queue, u64 fenceValue
 	static_cast<VulkanGpuQueue&>(queue).ExecuteWaitUntilSubmission(fenceValue);
 }
 
-void VulkanGpuDevice::BeginFrame()
-{
-	ASSERT_IF_NOT_RENDER_THREAD
-}
-
 void VulkanGpuDevice::ConvertProjectionMatrix(const Matrix4& input, Matrix4& output)
 {
 	output = input;

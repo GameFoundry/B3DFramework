@@ -426,7 +426,7 @@ void VulkanAllocatorTestSuite::TestGpuReadBufferPlacement()
 	B3D_TEST_ASSERT(!hasFullSpeedMappableMemory || (deviceFlags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) != 0)
 
 	const TShared<render::GpuBuffer> deviceBuffer = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), 64));
-	B3D_TEST_ASSERT(deviceBuffer != nullptr && (deviceBuffer->GetMappedMemory() != nullptr) == ((deviceFlags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) != 0))
+	B3D_TEST_ASSERT(deviceBuffer != nullptr && deviceBuffer->IsMappable() == ((deviceFlags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) != 0))
 
 	// Mapped buffers in device memory fall back to unmapped GPU memory, and buffers in mapped memory to system memory, where the device
 	// has such memory
@@ -457,7 +457,7 @@ void VulkanAllocatorTestSuite::TestGpuReadBufferPlacement()
 
 	const TShared<render::GpuBuffer> cachedBuffer = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), 64,
 		GpuBufferFlag::None, GpuBufferMemory::MappedCached));
-	B3D_TEST_ASSERT(cachedBuffer != nullptr && cachedBuffer->GetMappedMemory() != nullptr)
+	B3D_TEST_ASSERT(cachedBuffer != nullptr && cachedBuffer->IsMappable())
 
 	bool hasCachedMemory = false;
 	for (u32 typeIndex = 0; typeIndex < memoryProperties.memoryTypeCount; typeIndex++)
@@ -487,6 +487,6 @@ void VulkanAllocatorTestSuite::TestGpuReadBufferPlacement()
 	{
 		B3D_TEST_ASSERT(stagingBuffer.GetBuffer() != nullptr)
 		if (stagingBuffer.GetBuffer() != nullptr)
-			B3D_TEST_ASSERT(stagingBuffer.GetBuffer()->GetMappedMemory() != nullptr && (uintptr_t)stagingBuffer.GetBuffer()->GetMappedMemory() % 4096 == 0)
+			B3D_TEST_ASSERT(stagingBuffer.GetBuffer()->IsMappable() && (uintptr_t)stagingBuffer.GetBuffer()->AcquireWritableMemory() % 4096 == 0)
 	}
 }

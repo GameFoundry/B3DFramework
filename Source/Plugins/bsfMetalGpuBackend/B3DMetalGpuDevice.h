@@ -138,7 +138,6 @@ namespace b3d
 			u32 GetQueueCount(GpuQueueType type) const override;
 			TShared<GpuQueue> GetQueue(GpuQueueType type, u32 index) const override;
 			void WaitUntilIdle() override;
-			void BeginFrame() override;
 
 			TShared<render::GpuCommandBufferPool> CreateGpuCommandBufferPool(const render::GpuCommandBufferPoolCreateInformation& createInformation) override;
 			TShared<GpuQueryPool> CreateQueryPool(const GpuQueryPoolCreateInformation& createInformation) override;

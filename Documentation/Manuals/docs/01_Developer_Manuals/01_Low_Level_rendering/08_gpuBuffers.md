@@ -242,7 +242,9 @@ The render-thread @b3d::render::GpuBuffer provides direct access to GPU memory. 
  - @b3d::render::GpuBuffer::WriteTyped - Writes with padding/alignment for GPU types.
  - @b3d::render::GpuBuffer::ZeroOut - Clears a region of the buffer.
  - @b3d::render::GpuBuffer::Read - Reads directly from mapped GPU memory, which is slow unless the buffer is `MappedCached`. If the GPU wrote to the buffer, you must issue execution and memory barriers, then call @b3d::render::GpuBuffer::Invalidate before reading.
- - @b3d::render::GpuBuffer::GetMappedMemory - Returns the raw persistently-mapped memory pointer, or `nullptr` if not mappable.
+ - @b3d::render::GpuBuffer::IsMappable - Checks whether the buffer has CPU-visible memory without requesting access.
+ - @b3d::render::GpuBuffer::AcquireWritableMemory - Returns a writable pointer or `nullptr` if the buffer isn't mappable. Waits for any background defragmentation copy to finish reading the buffer and cancels the move.
+ - @b3d::render::GpuBuffer::TryAcquireWritableMemory - Returns `nullptr` immediately if a background copy is pending or the buffer isn't mappable. Leaves the move intact.
  - @b3d::render::GpuBuffer::Flush - Makes CPU writes visible to the GPU. Only needed for non-coherent memory.
  - @b3d::render::GpuBuffer::Invalidate - Makes GPU writes visible to the CPU. Only needed for non-coherent memory.
  - @b3d::render::GpuBuffer::Map - Maps a region and returns a @b3d::render::GpuBufferMappedScope that automatically invalidates on read mappings and flushes on write mappings when the scope exits. The scope is empty if the buffer isn't mapped.
@@ -419,14 +421,20 @@ Each @b3d::TGpuTlsfAllocator instance is configured with one of two deferral mod
 Allocators key their deferred-free queue on a monotonic completion marker exposed through the @b3d::IGpuCompletionTracker interface. Render-thread work uses the renderer-owned @b3d::GpuFrameCompletionTracker (see @b3d::render::Renderer::GetFrameCompletionTracker), whose marker is the frame index currently being recorded; @b3d::IGpuCompletionTracker::IsMarkerComplete reports whether a given frame is no longer in flight on any queue. The frame index ticks once per @b3d::render::Renderer::EndGpuFrame after the per-backend "previous frame complete" wait returns, so observers see the new value only after the GPU has caught up. Frames are natural cross-queue sync points — once @c kMaximumFramesInFlight ticks pass since a frame, the GPU has drained every submission tagged with that frame's index regardless of which queue it ran on.
 
 ## Defragmentation
-@b3d::GpuMemoryDefragmenter moves textures and buffers within persistent GPU memory, so that free memory coalesces and heaps empty out. It is owned by the device (@b3d::GpuDevice::GetMemoryDefragmenter) and enabled with the `gpu.Defragmentation` config variable, off by default. The renderer runs a pass at the end of every frame, limited to `gpu.DefragmentationBytesPerFrame` bytes and `gpu.DefragmentationMovesPerFrame` moves.
+@b3d::GpuMemoryDefragmenter moves textures and buffers within persistent GPU memory, so that free memory coalesces and heaps empty out. It is owned by the device (@b3d::GpuDevice::GetMemoryDefragmenter) and enabled with the `gpu.Defragmentation` config variable, off by default. Each frame has a shared budget of `gpu.DefragmentationBytesPerFrame` bytes and `gpu.DefragmentationMovesPerFrame` moves.
 
-A pass works in three steps:
- - Every persistent allocator plans moves with @b3d::IGpuAllocator::PlanDefragmentation. The TLSF allocator walks heaps from the highest index down, and allocations in each heap from the highest offset down. It reserves a destination for each movable allocation, either at a lower offset in the same heap or in a lower-index heap, with the alignment of the original allocation. Allocations larger than what remains of the byte budget are skipped.
- - The defragmenter skips resources with a relocation lock or an unsubmitted command buffer reference during planning. A submitted command buffer can still be using the old allocation when the move is planned. For each planned move, the defragmenter creates a matching texture or buffer at the destination. @b3d::GpuTransferQueue::TryQueueRelocation checks again before exchanging the resources. If the move is no longer safe, the defragmenter releases the unused target.
- - The moved texture or buffer exchanges its native resource with the one at the destination, and the transfer queue queues a copy of the old contents into the new native resource, after the transfers already queued to the resource. Transfers queued later run after the copy. The allocation owner moves to the destination, and the old allocation stays alive until the copy and all other uses of it have finished.
+Each persistent allocator plans moves with @b3d::IGpuAllocator::PlanDefragmentation. The TLSF allocator walks heaps from the highest index down, and allocations in each heap from the highest offset down. It reserves a destination for each movable allocation, either at a lower offset in the same heap or in a lower-index heap, with the alignment of the original allocation. Allocations larger than what remains of the byte budget are skipped.
 
-The texture or buffer objects stay the same, so references to them stay valid, and programs bound afterwards use the new native resource. The copies run at the latest at the end of the frame. Bindless resources keep their indices: their slots are updated to the new native resource at the end of the frame, for the next frame's work.
+Resources with a relocation lock or an unsubmitted command buffer reference stay in place. A submitted command buffer can still be using the original allocation when a move starts.
+
+Resources move in one of two ways.
+
+ - **Background moves** use the transfer queue to copy buffers without @b3d::GpuBufferFlag::GpuWrite at the start of the frame. Rendering continues to read the original buffer. At frame end the device switches to the copy if it has finished and is still valid. Unfinished copies carry over to the next frame and count against its budget.
+ - **Frame-end moves** cover textures, buffers with @b3d::GpuBufferFlag::GpuWrite and all buffers on devices without a transfer queue. @b3d::GpuTransferQueue::TryQueueRelocation exchanges the native resources and queues a copy after any earlier transfers. Later transfers run after the copy.
+
+A write to the original buffer invalidates a background copy. Use @b3d::render::GpuBufferUtility::Write to order the write with either kind of move. A direct write through @b3d::render::GpuBuffer::Map waits for background reads, but you must synchronize it with other GPU work, including copies queued at frame end. For read-only access use @b3d::GpuMapOption::Read.
+
+The texture or buffer object and its bindless indices stay the same. Bindless slots point to the replacement for the next frame. The old allocation stays alive until all uses of it have finished.
 
 If you need to keep a native handle or mapped address across frames, acquire a @b3d::GpuRelocationLock before reading it. Both @b3d::render::GpuBuffer::LockRelocation and @b3d::render::Texture::LockRelocation keep the resource alive and prevent defragmentation and discard writes from replacing its native resource.
 
@@ -434,7 +442,7 @@ You can acquire a lock on any thread. Acquisition briefly takes the device's rel
 
 ~~~~~~~~~~~~~{.cpp}
 GpuRelocationLock lock = buffer->LockRelocation();
-void* mappedMemory = buffer->GetMappedMemory();
+void* mappedMemory = buffer->AcquireWritableMemory();
 ~~~~~~~~~~~~~
 
 Keep the lock until the last use of the address. You can move it to another thread and release it there. Destruction or an explicit call to @b3d::GpuRelocationLock::Release releases one lock. The resource can move again once all locks are released.

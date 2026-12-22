@@ -88,6 +88,7 @@ namespace b3d
 		{
 			B3D_ASSERT(mWriteUses[queueId.Id] < 255 && "Resource used in too many command buffers at once.");
 			mWriteUses[queueId.Id]++;
+			mWriteVersion++;
 		}
 
 		OnNotifyUsed(queueId, useFlags);

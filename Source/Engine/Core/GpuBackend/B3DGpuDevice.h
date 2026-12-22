@@ -166,13 +166,16 @@ namespace b3d
 			return *mPageMappingQueue;
 		}
 
-		/** Notifies the device the rendering for the current frame will start. See EndFrame(). Render thread only. */
-		virtual void BeginFrame() = 0;
+		/**
+		 * Starts a new frame. Call before recording the frame's GPU work and pair with EndFrame(). Render thread only.
+		 * Backend overrides must call the base implementation.
+		 */
+		virtual void BeginFrame();
 
 		/**
-		 * Notifies the device the rendering for the current frame has ended, see BeginFrame(). Queues the pending removals of virtual buffer
-		 * and texture pages whose frame has completed (see GpuPageMappingQueue), submits the uploads queued on the transfer queue, blocks until the previous frame's resources are safe to
-		 * reuse, then reclaims unused memory of every transient heap pool and page pool (see GpuMemoryManager::ReclaimUnusedMemory()), and advances the frame index. Render thread only.
+		 * Ends the frame started by BeginFrame(). Call once all command buffers for the frame are queued for submission.
+		 * May block until the GPU finishes the previous frame. Flushes virtual memory mappings, transfer operations and async uploads. 
+		 * Textures and buffers may move due to defragmentation unless protected by a GpuRelocationLock. Render thread only.
 		 */
 		void EndFrame();
 

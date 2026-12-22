@@ -112,11 +112,6 @@ namespace b3d
 			mMetalDevice = nil;
 		}
 
-		void MetalGpuDevice::BeginFrame()
-		{
-			ASSERT_IF_NOT_RENDER_THREAD
-		}
-
 		bool MetalGpuDevice::Initialize()
 		{
 			if (mIsInitialized)

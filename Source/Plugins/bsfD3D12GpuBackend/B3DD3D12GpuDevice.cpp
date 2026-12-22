@@ -654,11 +654,6 @@ void D3D12GpuDevice::ExecuteWaitUntilSubmission(GpuQueue& queue, u64 fenceValue)
 	static_cast<D3D12GpuQueue&>(queue).ExecuteWaitUntilSubmission(fenceValue);
 }
 
-void D3D12GpuDevice::BeginFrame()
-{
-	ASSERT_IF_NOT_RENDER_THREAD
-}
-
 namespace
 {
 	/** Returns a human-readable name for a DRED auto-breadcrumb operation. */

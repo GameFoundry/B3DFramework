@@ -979,7 +979,7 @@ void TMaterialParameterAdapter<IsRenderProxy>::Update(const MaterialType& materi
 			if(bufferNeedsFullUpdate[paramInfo.UniformBufferIndex])
 				continue;
 
-			const bool canMapDirectly = uniformBufferInfo.Buffer->GetMappedMemory() != nullptr && uniformBufferInfo.Buffer->GetBoundCount() == 0;
+			const bool canMapDirectly = uniformBufferInfo.Buffer->IsMappable() && uniformBufferInfo.Buffer->GetBoundCount() == 0;
 			if(canMapDirectly)
 				continue;
 
