@@ -33,12 +33,16 @@ namespace
 	}
 
 	/**
-	 * Returns true if images with @p usage stay in the general layout. Storage images are accessed in the general layout, and keeping
-	 * CPU-accessible images in it lets them be mapped without a transition.
+	 * Returns true if images with @p usage stay in the general layout on @p device. Storage images are accessed in the general layout, and
+	 * keeping CPU-accessible images in it lets them be mapped without a transition. Sampleable-only images stay in it where it is as fast as
+	 * the other layouts, so a queue can copy from them while other queues sample them.
 	 */
-	bool IsGeneralLayoutUsage(TextureUsageFlags usage)
+	bool IsGeneralLayoutUsage(const VulkanGpuDevice& device, TextureUsageFlags usage)
 	{
-		return usage.IsSet(TextureUsageFlag::AllowUnorderedAccessOnTheGPU) || usage.IsSet(TextureUsageFlag::StoreOnCPUWithGPUAccess);
+		if(usage.IsSetAny(TextureUsageFlag::AllowUnorderedAccessOnTheGPU | TextureUsageFlag::StoreOnCPUWithGPUAccess))
+			return true;
+
+		return device.GetFeatures().SupportsUnifiedImageLayouts() && GpuBackendUtility::IsSampleableOnly(usage);
 	}
 
 	/** Returns the Vulkan image view type of a texture view of @p viewType. */
@@ -177,7 +181,7 @@ namespace
 }
 
 VulkanImage::VulkanImage(VulkanResourceManager* owner, const VulkanImageCreateInformation& createInformation, VkImage image, VulkanAllocationResult allocation)
-	: TVulkanResource<IGpuImageResource>(owner, createInformation.CreateInfo.sharingMode == VK_SHARING_MODE_CONCURRENT, createInformation.DebugName, createInformation.FaceCount, createInformation.MipLevelCount, GetFullAspectFlags(createInformation.Usage, createInformation.Format)), mImage(image), mAllocation(allocation), mMappedMemory(allocation.MappedMemory), mUsage(createInformation.Usage), mUsesGeneralLayout(IsGeneralLayoutUsage(createInformation.Usage)), mOwnsImage(createInformation.OwnsImage), mIsShaderReadAllowed(createInformation.IsShaderReadAllowed), mDepthSliceCount(createInformation.DepthSliceCount), mTextureType(createInformation.Type)
+	: TVulkanResource<IGpuImageResource>(owner, createInformation.CreateInfo.sharingMode == VK_SHARING_MODE_CONCURRENT, createInformation.DebugName, createInformation.FaceCount, createInformation.MipLevelCount, GetFullAspectFlags(createInformation.Usage, createInformation.Format)), mImage(image), mAllocation(allocation), mMappedMemory(allocation.MappedMemory), mUsage(createInformation.Usage), mUsesGeneralLayout(IsGeneralLayoutUsage(owner->GetDevice(), createInformation.Usage)), mOwnsImage(createInformation.OwnsImage), mIsShaderReadAllowed(createInformation.IsShaderReadAllowed), mDepthSliceCount(createInformation.DepthSliceCount), mTextureType(createInformation.Type)
 {
 	mImageViewCI.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
 	mImageViewCI.pNext = nullptr;
@@ -569,7 +573,7 @@ void VulkanTexture::BuildVulkanDescription(const VulkanGpuDevice& device, const 
 		outDescription.SupportsGPUWrites = true;
 	}
 
-	outDescription.UsesGeneralLayout = IsGeneralLayoutUsage(usage);
+	outDescription.UsesGeneralLayout = IsGeneralLayoutUsage(device, usage);
 
 	VkImageTiling tiling = VK_IMAGE_TILING_OPTIMAL;
 	VkImageLayout layout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -728,7 +732,7 @@ VulkanImage* VulkanTexture::CreateImage()
 		vulkanImage->SetName(mName);
 
 	if (vulkanImage != nullptr && StartsAtRest())
-		vulkanImage->RequestRestingTransition(mUsesGeneralLayout ? GpuImageLayout::General : GpuImageLayout::ShaderReadOnly);
+		vulkanImage->RequestRestingTransition(vulkanImage->GetSampledLayout());
 
 	return vulkanImage;
 }

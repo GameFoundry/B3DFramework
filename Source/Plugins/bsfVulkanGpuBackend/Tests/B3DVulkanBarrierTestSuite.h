@@ -31,6 +31,12 @@ namespace b3d
 		/** A transfer write is visible to the next copy even when the image stays in the general layout. */
 		void TestTransferInGeneralLayout();
 
+		/**
+		 * Checks that sampleable-only textures, including bindless and virtual ones, stay in the general layout where the device supports unified
+		 * image layouts, and that a transfer queue then copies from one without a layout transition while the graphics queue reads it.
+		 */
+		void TestSampledTextureLayout();
+
 		/** Two dispatches reuse one storage-image binding and consume each other's writes. */
 		void TestRepeatedStorageImageDispatch();
 

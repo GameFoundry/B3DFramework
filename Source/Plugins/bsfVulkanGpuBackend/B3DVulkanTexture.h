@@ -80,6 +80,9 @@ namespace b3d
 			/** Returns true if the image stays in the general layout for all shader and transfer accesses, see VulkanTexture::UsesGeneralLayout(). */
 			bool UsesGeneralLayout() const { return mUsesGeneralLayout; }
 
+			/** Returns the layout shaders sample the image in, unless it is an attachment of the current render pass. */
+			GpuImageLayout GetSampledLayout() const { return mUsesGeneralLayout ? GpuImageLayout::General : GpuImageLayout::ShaderReadOnly; }
+
 			/** Returns the opaque bind offset of the mip tail of the first array layer, or of the shared mip tail. Zero for non-virtual images. */
 			VkDeviceSize GetMipTailOffset() const { return mMipTailOffset; }
 

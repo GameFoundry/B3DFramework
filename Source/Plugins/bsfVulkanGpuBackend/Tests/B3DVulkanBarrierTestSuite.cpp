@@ -19,6 +19,7 @@
 #include "GpuBackend/B3DGpuParameterSetPool.h"
 #include "GpuBackend/B3DGpuParameterSet.h"
 #include "GpuBackend/B3DGpuSubmitThread.h"
+#include "GpuBackend/B3DGpuTransferQueue.h"
 #include "GpuBackend/B3DGpuBackendUtility.h"
 #include "Utility/B3DGpuBarrierTestUtility.h"
 #include "Image/B3DTexture.h"
@@ -64,6 +65,7 @@ VulkanBarrierTestSuite::VulkanBarrierTestSuite()
 	B3D_ADD_TEST(VulkanBarrierTestSuite::TestSwapChainTransitions)
 	B3D_ADD_TEST(VulkanBarrierTestSuite::TestMultisampleResolve)
 	B3D_ADD_TEST(VulkanBarrierTestSuite::TestTransferInGeneralLayout)
+	B3D_ADD_TEST(VulkanBarrierTestSuite::TestSampledTextureLayout)
 	B3D_ADD_TEST(VulkanBarrierTestSuite::TestRepeatedStorageImageDispatch)
 	B3D_ADD_TEST(VulkanBarrierTestSuite::TestFrameFence)
 }
@@ -226,6 +228,79 @@ void VulkanBarrierTestSuite::TestTransferInGeneralLayout()
 		memset(expected, 0x5A, sizeof(expected));
 		B3D_TEST_ASSERT(mapping.IsValid() && memcmp(mapping.GetMappedMemory(), expected, sizeof(expected)) == 0)
 	}, "VulkanBarrierTestSuite::TestTransferInGeneralLayout", true);
+}
+
+void VulkanBarrierTestSuite::TestSampledTextureLayout()
+{
+	VulkanGpuDevice* const device = GetActiveVulkanDevice();
+	if(device == nullptr)
+		return;
+
+	GetRenderThread().PostCommand([this, device]()
+	{
+		const bool hasUnifiedLayouts = device->GetFeatures().SupportsUnifiedImageLayouts();
+		const GpuDeviceCapabilities& capabilities = device->GetCapabilities();
+
+		const auto fnUsesGeneralLayout = [device](TextureUsageFlags usage)
+		{
+			const TShared<render::Texture> texture = device->CreateTexture(TextureCreateInformation::Create2D(PF_RGBA8, 256, 256, usage));
+			return std::static_pointer_cast<VulkanTexture>(texture)->UsesGeneralLayout();
+		};
+
+		B3D_TEST_ASSERT(fnUsesGeneralLayout(TextureUsageFlag::StoreOnGPU) == hasUnifiedLayouts)
+
+		if(capabilities.HasCapability(RSC_BINDLESS_RESOURCES))
+			B3D_TEST_ASSERT(fnUsesGeneralLayout(TextureUsageFlag::StoreOnGPU | TextureUsageFlag::Bindless) == hasUnifiedLayouts)
+
+		if(capabilities.HasCapability(RSC_VIRTUAL_TEXTURES))
+			B3D_TEST_ASSERT(fnUsesGeneralLayout(TextureUsageFlag::StoreOnGPU | TextureUsageFlag::Virtual) == hasUnifiedLayouts)
+
+		// Attachments keep their own layouts
+		B3D_TEST_ASSERT(!fnUsesGeneralLayout(TextureUsageFlag::RenderTarget))
+		B3D_TEST_ASSERT(!fnUsesGeneralLayout(TextureUsageFlag::RenderTarget | TextureUsageFlag::AllowConcurrentQueueReads))
+
+		if(device->GetQueueCount(GQT_TRANSFER) == 0)
+			return;
+
+		static constexpr u32 kSize = 64;
+		const TShared<render::Texture> texture = device->CreateTexture(TextureCreateInformation::Create2D(PF_RGBA8, kSize, kSize, TextureUsageFlag::StoreOnGPU));
+
+		const TShared<PixelData> pixels = PixelData::Create(kSize, kSize, 1, PF_RGBA8);
+		memset(pixels->GetData(), 0x5A, pixels->GetSize());
+		render::TextureUtility::Write(texture, *pixels);
+		device->GetTransferQueue().SubmitAllQueuedTransfers();
+		device->WaitUntilIdle();
+
+		// Layout transitions count as writes, so the version shows if either copy recorded one
+		const u32 writeVersion = texture->GetGpuResource()->GetWriteVersion();
+
+		const ImageSubresourcePitch pitch = texture->GetStagingBufferPitchForSubresource(0, 0);
+		const u32 byteCount = pitch.RowPitch * pitch.SliceHeight * sizeof(u32);
+		const TShared<GpuWorkContext> context = GpuWorkContext::Create(*device);
+
+		const GpuQueueType queueTypes[] = { GQT_GRAPHICS, GQT_TRANSFER };
+		TShared<GpuCommandBufferPool> pools[2];
+		TShared<render::GpuBuffer> readbacks[2];
+		for(u32 queueIndex = 0; queueIndex < 2; queueIndex++)
+		{
+			pools[queueIndex] = GpuBarrierTestUtility::CreateCommandBufferPool(*device, queueTypes[queueIndex]);
+			readbacks[queueIndex] = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStagingRead(byteCount));
+
+			const TShared<GpuCommandBuffer> commands = pools[queueIndex]->Create(GpuCommandBufferCreateInformation::Create("Copy from sampled texture"));
+			GpuBackendUtility::CopyToStagingBuffer(*commands, texture, 0, 0, readbacks[queueIndex]);
+			context->SubmitCommandBuffer(commands, GpuQueueMask::kNone);
+		}
+
+		device->WaitUntilIdle();
+
+		B3D_TEST_ASSERT((texture->GetGpuResource()->GetWriteVersion() == writeVersion) == hasUnifiedLayouts)
+
+		for(const TShared<render::GpuBuffer>& readback : readbacks)
+		{
+			const render::GpuBufferMappedScope mapping = readback->Map(GpuMapOption::Read);
+			B3D_TEST_ASSERT(mapping.IsValid() && memcmp(mapping.GetMappedMemory(), pixels->GetData(), kSize * sizeof(u32)) == 0)
+		}
+	}, "VulkanBarrierTestSuite::TestSampledTextureLayout", true);
 }
 
 void VulkanBarrierTestSuite::TestRepeatedStorageImageDispatch()

@@ -228,7 +228,7 @@ void VulkanGpuParameterSet::Initialize()
 							imageInfos[arrayIndex].sampler = VK_NULL_HANDLE;
 
 						imageInfos[arrayIndex].imageView = imageResource->GetView(format, false).Handle;
-						imageInfos[arrayIndex].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+						imageInfos[arrayIndex].imageLayout = VulkanUtility::ToVkImageLayout(imageResource->GetSampledLayout());
 
 						mSampledImages[sequentialResourceIndex + arrayIndex] = imageResource->GetVulkanHandle();
 					}
@@ -736,13 +736,12 @@ bool VulkanGpuParameterSet::UpdateDescriptors(TArrayView<const GpuRenderPassAtta
 				range.AspectMask = GpuTextureAspectFlag::Depth;
 
 			// The change stamp doesn't cover the layout: an image that is an attachment of the render pass is read in the layout of the
-			// attachment, so the layout is resolved on every bind. A descriptor that references a dummy texture reads it as shader read only.
-			GpuImageLayout layout = GpuImageLayout::ShaderReadOnly;
+			// attachment, so the layout is resolved on every bind. Dummy textures are never attachments.
+			GpuImageLayout layout;
 			if(textureImage != nullptr && mSampledImages[sequentialResourceIndex] == textureImage->GetVulkanHandle())
-			{
-				const GpuImageLayout restingLayout = texture->UsesGeneralLayout() ? GpuImageLayout::General : GpuImageLayout::ShaderReadOnly;
-				layout = GpuBackendUtility::ResolveShaderImageLayout(attachments, textureImage, range, restingLayout);
-			}
+				layout = GpuBackendUtility::ResolveShaderImageLayout(attachments, textureImage, range, textureImage->GetSampledLayout());
+			else
+				layout = static_cast<VulkanTextureManager&>(TextureManager::Instance()).GetDummyTexture(objectType)->GetVulkanResource()->GetSampledLayout();
 
 			const VkImageLayout vkImageLayout = VulkanUtility::ToVkImageLayout(layout);
 			if(imageInfo.imageLayout != vkImageLayout)

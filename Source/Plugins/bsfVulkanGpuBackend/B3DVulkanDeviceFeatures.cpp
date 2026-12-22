@@ -28,6 +28,9 @@ VulkanDeviceFeatures::VulkanDeviceFeatures(VkPhysicalDevice physicalDevice)
 	bool supportsRayQueryExtension = false;
 	bool supportsRayTracingPipelineExtension = false;
 	bool supportsImageViewMinLodExtension = false;
+#ifdef VK_KHR_unified_image_layouts
+	bool supportsUnifiedImageLayoutsExtension = false;
+#endif
 
 	// Enumerate supported extensions
 	uint32_t availableExtensionCount = 0;
@@ -57,6 +60,10 @@ VulkanDeviceFeatures::VulkanDeviceFeatures(VkPhysicalDevice physicalDevice)
 					supportsRayTracingPipelineExtension = true;
 				else if(strcmp(entry.extensionName, VK_EXT_IMAGE_VIEW_MIN_LOD_EXTENSION_NAME) == 0)
 					supportsImageViewMinLodExtension = true;
+#ifdef VK_KHR_unified_image_layouts
+				else if(strcmp(entry.extensionName, VK_KHR_UNIFIED_IMAGE_LAYOUTS_EXTENSION_NAME) == 0)
+					supportsUnifiedImageLayoutsExtension = true;
+#endif
 #if B3D_PROFILING_ENABLED
 				else if(strcmp(entry.extensionName, VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME) == 0)
 					mSupportsCalibratedTimestampsEXT = true;
@@ -152,6 +159,16 @@ VulkanDeviceFeatures::VulkanDeviceFeatures(VkPhysicalDevice physicalDevice)
 		descriptorIndexingFeatureProbe.pNext = &imageViewMinLodFeatureProbe;
 	}
 
+#ifdef VK_KHR_unified_image_layouts
+	VkPhysicalDeviceUnifiedImageLayoutsFeaturesKHR unifiedImageLayoutsFeatureProbe = {};
+	unifiedImageLayoutsFeatureProbe.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_UNIFIED_IMAGE_LAYOUTS_FEATURES_KHR;
+	if(supportsUnifiedImageLayoutsExtension)
+	{
+		unifiedImageLayoutsFeatureProbe.pNext = descriptorIndexingFeatureProbe.pNext;
+		descriptorIndexingFeatureProbe.pNext = &unifiedImageLayoutsFeatureProbe;
+	}
+#endif
+
 	VkPhysicalDeviceFeatures2 features2 = {};
 	features2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
 	features2.pNext = &timelineFeatureProbe;
@@ -218,6 +235,12 @@ VulkanDeviceFeatures::VulkanDeviceFeatures(VkPhysicalDevice physicalDevice)
 	mSupportsImageViewMinLod = probesImageViewMinLod && imageViewMinLodFeatureProbe.minLod == VK_TRUE;
 	if(mSupportsImageViewMinLod)
 		mExtensions[mExtensionCount++] = VK_EXT_IMAGE_VIEW_MIN_LOD_EXTENSION_NAME;
+
+#ifdef VK_KHR_unified_image_layouts
+	mSupportsUnifiedImageLayouts = supportsUnifiedImageLayoutsExtension && unifiedImageLayoutsFeatureProbe.unifiedImageLayouts == VK_TRUE;
+	if(mSupportsUnifiedImageLayouts)
+		mExtensions[mExtensionCount++] = VK_KHR_UNIFIED_IMAGE_LAYOUTS_EXTENSION_NAME;
+#endif
 
 	// Build the enabled-feature pNext chain
 	mTimelineFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES;
@@ -320,6 +343,16 @@ VulkanDeviceFeatures::VulkanDeviceFeatures(VkPhysicalDevice physicalDevice)
 		mImageViewMinLodFeatures.minLod = VK_TRUE;
 		mEnabledFeatureChain = &mImageViewMinLodFeatures;
 	}
+
+#ifdef VK_KHR_unified_image_layouts
+	if(mSupportsUnifiedImageLayouts)
+	{
+		mUnifiedImageLayoutsFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_UNIFIED_IMAGE_LAYOUTS_FEATURES_KHR;
+		mUnifiedImageLayoutsFeatures.pNext = mEnabledFeatureChain;
+		mUnifiedImageLayoutsFeatures.unifiedImageLayouts = VK_TRUE;
+		mEnabledFeatureChain = &mUnifiedImageLayoutsFeatures;
+	}
+#endif
 }
 
 void VulkanDeviceFeatures::FillDeviceCreateInformation(VkDeviceCreateInfo& outCreateInformation) const

@@ -7,6 +7,7 @@
 #include "B3DVulkanGpuDevice.h"
 #include "B3DVulkanSamplerState.h"
 #include "B3DVulkanTexture.h"
+#include "B3DVulkanUtility.h"
 
 using namespace b3d;
 using namespace b3d::render;
@@ -80,7 +81,7 @@ void VulkanBindlessHeaps::WriteResourceDescriptor(u32 slotIndex, const GpuBindle
 
 		imageInfo.sampler = VK_NULL_HANDLE;
 		imageInfo.imageView = texture->GetSampledView(view.Texture.Surface).Handle;
-		imageInfo.imageLayout = texture->UsesGeneralLayout() ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+		imageInfo.imageLayout = VulkanUtility::ToVkImageLayout(texture->GetVulkanResource()->GetSampledLayout());
 
 		writeInfo.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
 		writeInfo.pImageInfo = &imageInfo;

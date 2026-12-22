@@ -60,6 +60,9 @@ namespace b3d
 			/** Returns true if the minLod feature of VK_EXT_image_view_min_lod is enabled. Virtual textures need it. */
 			bool SupportsImageViewMinLod() const { return mSupportsImageViewMinLod; }
 
+			/** Returns true if the unifiedImageLayouts feature is enabled, so accessing an image in the general layout is as fast as in any other layout. */
+			bool SupportsUnifiedImageLayouts() const { return mSupportsUnifiedImageLayouts; }
+
 #if B3D_BUILD_TYPE_DEVELOPMENT
 			/** Returns true if VK_KHR_pipeline_executable_properties is enabled, for the gpu.DumpPipelineStats occupancy dump. */
 			bool SupportsPipelineExecutableProperties() const { return mSupportsPipelineExecutableProperties; }
@@ -83,6 +86,7 @@ namespace b3d
 			bool mSupportsRayQuery = false;
 			bool mSupportsRayTracingPipeline = false;
 			bool mSupportsImageViewMinLod = false;
+			bool mSupportsUnifiedImageLayouts = false;
 #if B3D_PROFILING_ENABLED
 			bool mUseCalibratedTimestampsKHR = false;
 			bool mSupportsCalibratedTimestampsEXT = false;
@@ -110,6 +114,9 @@ namespace b3d
 			VkPhysicalDeviceRayQueryFeaturesKHR mRayQueryFeatures = {};
 			VkPhysicalDeviceRayTracingPipelineFeaturesKHR mRayTracingPipelineFeatures = {};
 			VkPhysicalDeviceImageViewMinLodFeaturesEXT mImageViewMinLodFeatures = {};
+#ifdef VK_KHR_unified_image_layouts
+			VkPhysicalDeviceUnifiedImageLayoutsFeaturesKHR mUnifiedImageLayoutsFeatures = {};
+#endif
 		};
 
 		/** @} */
