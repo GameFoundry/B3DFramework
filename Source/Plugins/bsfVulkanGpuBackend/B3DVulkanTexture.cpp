@@ -830,12 +830,11 @@ render::GpuTextureMappedScope VulkanTexture::Map(u32 mipLevel, u32 arrayLayer, G
 	const bool isReadRequired = options.IsSet(GpuMapOption::Read);
 	const bool isWriteRequired = options.IsSet(GpuMapOption::Write);
 
-	// Check GPU usage unless NoOverwrite is set
+	// Check GPU usage unless NoOverwrite is set. CPU writes conflict with any GPU access, CPU reads only with GPU writes.
 	if(!options.IsSet(GpuMapOption::NoOverwrite))
 	{
-		const GpuAccessFlags accessFlags = (isReadRequired ? GpuAccessFlag::Read : GpuAccessFlags()) |
-		                                   (isWriteRequired ? GpuAccessFlag::Write : GpuAccessFlags());
-		const GpuQueueMask useMask = mImage->GetSubresourceUseInfo(arrayLayer, mipLevel, accessFlags);
+		const GpuAccessFlags conflictingAccess = isWriteRequired ? GpuAccessFlag::Read | GpuAccessFlag::Write : GpuAccessFlags(GpuAccessFlag::Write);
+		const GpuQueueMask useMask = mImage->GetSubresourceUseInfo(arrayLayer, mipLevel, conflictingAccess);
 
 		if(!useMask.IsEmpty())
 		{

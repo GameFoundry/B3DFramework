@@ -105,7 +105,7 @@ TShared<render::Texture> texture = ...; // Must be StoreOnCPUWithGPUAccess
 
 The texture cannot be moved or given new memory while the scope is open, so close the scope as soon as you are done with it.
 
-Unlike when mapping a buffer, **Map()** doesn't wait for the GPU. You must make sure that the GPU isn't using the texture, and that no writes to it are still on the transfer queue.
+Mapping a texture never waits for the GPU, unlike mapping a buffer in **GpuBufferMemory::Device**. Before you map a texture for writing, make sure that the GPU isn't using it. Before you map it for reading, make sure that the GPU isn't writing it. If the GPU is still using the texture in such a way, **Map()** logs an error and returns an empty scope. It doesn't check for writes that are still on the transfer queue, so make sure there are none.
 
 ## Flushing and invalidation
 

@@ -961,10 +961,13 @@ namespace b3d
 			Normal = 0,
 
 			/**
-			 * If the image subresource is currently being used on the GPU the system will internally allocate new memory for the subresource
-			 * and write to the new memory. Old subresource will remain for whatever purpose it was used for until execution finishes,
-			 * at which point it will be freed. Caller must ensure to either fully write in the all the image subresources,
-			 * as anything not written by the caller will be undefined. Useful if you don't care about previous image contents.
+			 * Allows the write to discard the previous contents of the entire texture, including its other subresources. If the image
+			 * subresource is currently being used on the GPU the system may internally allocate new memory for the texture and write to the
+			 * new memory. Old memory will then remain for whatever purpose it was used for until execution finishes, at which point it will
+			 * be freed. Anything not written by the caller is undefined. Useful if you don't care about previous image contents.
+			 *
+			 * The write behaves the same as Normal if the memory can't be replaced, e.g. if the texture is bindless, has an open mapping, a
+			 * relocation lock, a fixed location or queued transfers, or if an explicit command buffer is provided.
 			 */
 			Discard = 1 << 0,
 
@@ -1045,8 +1048,8 @@ namespace b3d
 			 * Without an explicit command buffer, the staging copy is queued on the device's GpuTransferQueue. It then runs before the first
 			 * command buffer submitted after this call that uses the texture, and at the latest at the end of the frame. Command buffers
 			 * submitted before this call don't see it. Writing a subresource that a recorded command buffer which isn't submitted yet uses,
-			 * without an explicit command buffer, logs a warning unless the write may discard the texture contents: that command buffer would
-			 * see the write instead of the contents it was recorded after.
+			 * without an explicit command buffer, logs a warning unless the write gives the texture new memory (see TextureWriteFlag::Discard):
+			 * that command buffer would see the write instead of the contents it was recorded after.
 			 *
 			 * @param texture		Texture to write data to.
 			 * @param source		Pixel data to write. Must be compatible with texture format and dimensions.

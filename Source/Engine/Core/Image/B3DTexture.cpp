@@ -1317,7 +1317,8 @@ void TextureUtility::Read(const TShared<Texture>& texture, PixelData& destinatio
 		if(isUsedOnGPU)
 			transferQueue.WaitUntilHostReadable(texture, mipLevel, arrayLayer);
 
-		GpuTextureMappedScope mappedScope = texture->Map(mipLevel, arrayLayer, GpuMapOption::Read);
+		// Skip the usage check, as writes that finished on other queues can still be reported as in use after the wait
+		GpuTextureMappedScope mappedScope = texture->Map(mipLevel, arrayLayer, GpuMapOption::Read | GpuMapOption::NoOverwrite);
 		PixelUtility::BulkPixelConversion(mappedScope.GetPixelData(), destination);
 
 		return;
