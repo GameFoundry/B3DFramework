@@ -1382,7 +1382,6 @@ namespace b3d
 
 			const Transform& tfrm = light.GetWorldTransform();
 			Vector3 lightDir = -tfrm.GetRotation().ZAxis();
-			GpuBufferMappedScope shadowUniforms = gShadowUniformDefinition.AllocateTransient().Map();
 
 			ShadowInfo shadowInfo;
 			shadowInfo.LightId = lightIdx;
@@ -1473,6 +1472,8 @@ namespace b3d
 				shadowInfo.DepthFar = shadowInfo.DepthFade + shadowInfo.FadeRange;
 				shadowInfo.DepthBias = GetDepthBias(light, frustumBounds.Radius, shadowInfo.DepthRange, mapSize);
 
+				// Each queued shadow pass retains its cascade's projection and depth range until the graph executes.
+				GpuBufferMappedScope shadowUniforms = gShadowUniformDefinition.AllocateTransient().Map();
 				gShadowUniformDefinition.gDepthBias.Set(shadowUniforms, shadowInfo.DepthBias);
 				gShadowUniformDefinition.gInvDepthRange.Set(shadowUniforms, 1.0f / shadowInfo.DepthRange);
 				gShadowUniformDefinition.gMatViewProj.Set(shadowUniforms, shadowInfo.ShadowVpTransform);
