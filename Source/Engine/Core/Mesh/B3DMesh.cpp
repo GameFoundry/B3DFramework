@@ -42,6 +42,7 @@ const MeshCreateInformation MeshCreateInformation::kDefault = MeshCreateInformat
 Mesh::Mesh(const MeshCreateInformation& meshCreateInformation)
 	: MeshBase(meshCreateInformation.VertexCount, meshCreateInformation.IndexCount, meshCreateInformation.SubMeshes), mVertexDescription(meshCreateInformation.VertexDescription), mFlags(meshCreateInformation.Flags), mIndexType(meshCreateInformation.IndexType), mSkeleton(meshCreateInformation.Skeleton), mMorphShapes(meshCreateInformation.MorphShapes)
 {
+	SetName(meshCreateInformation.Name);
 }
 
 Mesh::Mesh()
@@ -157,6 +158,7 @@ void Mesh::UpdateBounds(const MeshData& meshData)
 TShared<render::RenderProxy> Mesh::CreateRenderProxy() const
 {
 	MeshCreateInformation meshCreateInformation;
+	meshCreateInformation.Name = GetName();
 	meshCreateInformation.VertexCount = mProperties.VertexCount;
 	meshCreateInformation.IndexCount = mProperties.IndexCount;
 	meshCreateInformation.VertexDescription = mVertexDescription;
@@ -531,7 +533,7 @@ TShared<MeshStreamingData> MeshStreamingData::CreateShared(TShared<MeshStreaming
 namespace b3d { namespace render
 {
 Mesh::Mesh(const MeshCreateInformation& meshCreateInformation, const Bounds& bounds)
-	: MeshBase(meshCreateInformation.VertexCount, meshCreateInformation.IndexCount, meshCreateInformation.SubMeshes), mVertexData(nullptr), mIndexBuffer(nullptr), mVertexDescription(meshCreateInformation.VertexDescription), mFlags(meshCreateInformation.Flags), mIndexType(meshCreateInformation.IndexType), mSkeleton(meshCreateInformation.Skeleton), mMorphShapes(meshCreateInformation.MorphShapes)
+	: MeshBase(meshCreateInformation.VertexCount, meshCreateInformation.IndexCount, meshCreateInformation.SubMeshes), mName(meshCreateInformation.Name), mVertexData(nullptr), mIndexBuffer(nullptr), mVertexDescription(meshCreateInformation.VertexDescription), mFlags(meshCreateInformation.Flags), mIndexType(meshCreateInformation.IndexType), mSkeleton(meshCreateInformation.Skeleton), mMorphShapes(meshCreateInformation.MorphShapes)
 {
 	mProperties.Bounds = bounds;
 }
@@ -585,7 +587,11 @@ void Mesh::Initialize()
 	indexBufferCreateInformation.Index.Type = mIndexType;
 	indexBufferCreateInformation.Index.Count = mProperties.IndexCount;
 
+	const String bufferNamePrefix = mName.empty() ? String("Unnamed mesh") : mName;
+
 	mIndexBuffer = gpuDevice->CreateGpuBuffer(indexBufferCreateInformation);
+	if(mIndexBuffer != nullptr)
+		mIndexBuffer->SetName(StringUtility::Format("{0} indices", bufferNamePrefix));
 
 	mVertexData = B3DMakeShared<VertexData>();
 	mVertexData->VertexCount = mProperties.VertexCount;
@@ -610,6 +616,8 @@ void Mesh::Initialize()
 		vertexBufferCreateInformation.Vertex.Count = mVertexData->VertexCount;
 
 		TShared<GpuBuffer> vertexBuffer = gpuDevice->CreateGpuBuffer(vertexBufferCreateInformation);
+		if(vertexBuffer != nullptr)
+			vertexBuffer->SetName(StringUtility::Format("{0} vertices {1}", bufferNamePrefix, streamIndex));
 
 		mVertexData->SetBuffer(streamIndex, vertexBuffer);
 	}

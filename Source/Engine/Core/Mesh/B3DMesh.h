@@ -29,6 +29,9 @@ namespace b3d
 	{
 		MeshCreateInformation() {}
 
+		/** Optional name of the mesh. Used primarily for easier debugging. */
+		String Name;
+
 		/** Number of vertices in the mesh. */
 		u32 VertexCount = 0;
 
@@ -383,6 +386,8 @@ namespace b3d
 
 			/** Creates empty buffers for morph shape data. Returns null if allocation fails. */
 			const TShared<MorphShapeBuffers>& CreateMorphShapeBuffers(u32 deltaCount);
+
+			String mName;
 
 			TShared<VertexData> mVertexData;
 			TShared<GpuBuffer> mIndexBuffer;

@@ -31,6 +31,8 @@ namespace b3d
 
 		void MetalBuffer::SetName(const StringView& name)
 		{
+			SetDebugName(name);
+
 			if (mBuffer == nullptr)
 				return;
 

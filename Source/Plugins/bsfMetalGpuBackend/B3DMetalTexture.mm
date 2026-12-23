@@ -91,6 +91,8 @@ namespace b3d
 
 		void MetalImage::SetName(const StringView& name)
 		{
+			SetDebugName(name);
+
 			if (mTexture == nullptr)
 				return;
 

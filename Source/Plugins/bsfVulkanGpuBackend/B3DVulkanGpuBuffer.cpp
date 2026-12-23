@@ -55,6 +55,8 @@ VulkanBuffer::~VulkanBuffer()
 
 void VulkanBuffer::SetName(const StringView& name)
 {
+	SetDebugName(name);
+
 	if(vkSetDebugUtilsObjectNameEXT == nullptr)
 		return;
 
@@ -371,9 +373,6 @@ VulkanBuffer* VulkanGpuBuffer::CreateBuffer(VulkanGpuDevice& device, u32 size, b
 void VulkanGpuBuffer::SetName(const StringView& name)
 {
 	GpuBuffer::SetName(name);
-
-	if(vkSetDebugUtilsObjectNameEXT == nullptr)
-		return;
 
 	if(mBuffer != nullptr)
 		mBuffer->SetName(name);
