@@ -2943,7 +2943,7 @@ void GpuBackendTestSuite::TestTransferQueue()
 			device->WaitUntilIdle();
 		}
 
-		// Command buffers don't track bindless buffers, so writes to them run before the next submitted command buffer
+		// A write to a bindless buffer stays queued until a command buffer uses the buffer or binds a bindless heap
 		if(device->GetBindlessHeaps() != nullptr)
 		{
 			const TShared<render::GpuBuffer> bindlessBuffer = fnCreateBuffer(GpuBufferMemory::Device, GpuBufferFlag::GpuWrite | GpuBufferFlag::Bindless);
@@ -2955,9 +2955,11 @@ void GpuBackendTestSuite::TestTransferQueue()
 				B3D_TEST_ASSERT(transferQueue.HasBindlessTransfers())
 
 				context->SubmitCommandBuffer(pool->Create(render::GpuCommandBufferCreateInformation::Create("Unrelated")));
-				device->WaitUntilIdle();
-				B3D_TEST_ASSERT(!fnHasQueuedTransfers(*bindlessBuffer) && !transferQueue.HasBindlessTransfers())
+				device->GetSubmitThread().WaitUntilIdle();
+				B3D_TEST_ASSERT(fnHasQueuedTransfers(*bindlessBuffer) && transferQueue.HasBindlessTransfers())
+
 				B3D_TEST_ASSERT(fnSubmitAndCompare(fnCreateReadback(bindlessBuffer, "Bindless write"), words))
+				B3D_TEST_ASSERT(!fnHasQueuedTransfers(*bindlessBuffer) && !transferQueue.HasBindlessTransfers())
 			}
 		}
 

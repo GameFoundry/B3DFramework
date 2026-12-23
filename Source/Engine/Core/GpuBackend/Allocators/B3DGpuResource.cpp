@@ -426,6 +426,26 @@ namespace b3d
 		return useCount + GetFullRangeSubresource()->GetUseCount();
 	}
 
+	bool IGpuImageResource::HasSubresourceBeenWritten(u32 face, u32 mipLevel) const
+	{
+		for(GpuTextureAspectFlag aspect : kGpuTextureAspects)
+		{
+			if(mFullRange.AspectMask.IsSet(aspect) && GetSubresource(face, mipLevel, aspect)->HasBeenWritten())
+				return true;
+		}
+
+		return GetFullRangeSubresource()->HasBeenWritten();
+	}
+
+	void IGpuImageResource::NotifySubresourceMappedForWrite(u32 face, u32 mipLevel)
+	{
+		for(GpuTextureAspectFlag aspect : kGpuTextureAspects)
+		{
+			if(mFullRange.AspectMask.IsSet(aspect))
+				GetSubresource(face, mipLevel, aspect)->NotifyMappedForWrite();
+		}
+	}
+
 #if B3D_BUILD_TYPE_DEVELOPMENT
 	void IGpuBufferResource::InitializeSuballocationTracking(u32 suballocationCount, u32 suballocationSize)
 	{

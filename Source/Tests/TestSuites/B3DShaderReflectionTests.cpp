@@ -182,11 +182,11 @@ shader ShaderReflectionTest
 	code
 	{
 		[dynamicOffset] cbuffer Parameters : register(c3, space2) { float Value = 0.25; };
-		cbuffer StaticParameters : register(c1, space2) { float Scale; };
+		cbuffer StaticParameters : register(c1, space2) { float Scale; uint Flag; uint2 Pair; uint3 Triple; uint4 Quad; };
 		[internal] [dynamicOffset] cbuffer InternalParameters : register(c0, space1) { float Bias; };
 		RWStructuredBuffer<float> Output;
 		[numthreads(8, 4, 2)]
-		void csmain(uint3 id : SV_DispatchThreadID) { Output[id.x] = Value * Scale + Bias; }
+		void csmain(uint3 id : SV_DispatchThreadID) { Output[id.x] = Value * Scale + Bias + float(Flag + Pair.y + Triple.z + Quad.w); }
 	};
 };
 )";
@@ -234,6 +234,15 @@ shader ShaderReflectionTest
 				B3D_TEST_ASSERT(program.Bytecode->ThreadGroupSize == expectedThreadGroupSize)
 			const auto& parameters = *program.ShaderReflection->Parameters;
 			B3D_TEST_ASSERT(parameters.GetUniformBuffers().size() == 3)
+			if(program.Language == "hlsl")
+			{
+				const Map<String, GpuUniformBufferMemberInformation>& members = program.Bytecode->ParameterDescription->UniformBufferMembers;
+				B3D_TEST_ASSERT(members.at("Flag").Type == GPDT_UINT1)
+				B3D_TEST_ASSERT(members.at("Pair").Type == GPDT_UINT2)
+				B3D_TEST_ASSERT(members.at("Triple").Type == GPDT_UINT3)
+				B3D_TEST_ASSERT(members.at("Quad").Type == GPDT_UINT4)
+			}
+
 			for(const auto& uniformBuffer : parameters.GetUniformBuffers())
 			{
 				const ShaderUniformBufferInformation& binding = uniformBuffer.second;

@@ -232,7 +232,7 @@ GpuTransferQueue::TransferResourceInformation GpuTransferQueue::GetTransferResou
 	return information;
 }
 
-void GpuTransferQueue::QueueUpload(GpuStagingBuffer&& source, const TShared<render::GpuBuffer>& destination, u32 destinationOffset, u32 length)
+void GpuTransferQueue::QueueUpload(GpuStagingBuffer&& source, const TShared<render::GpuBuffer>& destination, u32 destinationOffset, u32 length, GpuBufferWriteFlags flags)
 {
 	if(!B3D_ENSURE(source.mQueue == this && destination != nullptr) || !IsTransferRangeValid(*destination, destinationOffset, length, *source.mBuffer))
 		return;
@@ -243,6 +243,7 @@ void GpuTransferQueue::QueueUpload(GpuStagingBuffer&& source, const TShared<rend
 #endif
 
 	QueuedTransfer upload;
+	upload.IsNoOverwrite = flags.IsSet(GpuBufferWriteFlag::NoOverwrite);
 	upload.Offset = destinationOffset;
 	upload.Length = length;
 
@@ -271,12 +272,13 @@ void GpuTransferQueue::QueueUpload(GpuStagingBuffer&& source, const TShared<rend
 	source.mBuffer = nullptr;
 }
 
-void GpuTransferQueue::QueueUpload(GpuStagingBuffer&& source, const TShared<render::Texture>& destination, u32 mipLevel, u32 arrayLayer)
+void GpuTransferQueue::QueueUpload(GpuStagingBuffer&& source, const TShared<render::Texture>& destination, u32 mipLevel, u32 arrayLayer, TextureWriteFlags flags)
 {
 	if(!B3D_ENSURE(source.mQueue == this && destination != nullptr))
 		return;
 
 	QueuedTransfer upload;
+	upload.IsNoOverwrite = flags.IsSet(TextureWriteFlag::NoOverwrite);
 	if(!GpuCommandBuffer::TryGetBufferTextureCopyInformation(*source.mBuffer, *destination, 0, mipLevel, arrayLayer, upload.ImageCopy))
 		return;
 
@@ -785,7 +787,12 @@ void GpuTransferQueue::SubmitQueuedTransfers(IGpuResource* resource)
 	if(resource == nullptr || !resource->HasQueuedTransfers())
 		return;
 
-	const u64 batch = TakeQueuedTransfers(TArrayView<IGpuResource* const>(&resource, 1));
+	u64 batch;
+	{
+		Lock lock(mMutex);
+		batch = TakeTransferLists(TArrayView<IGpuResource* const>(&resource, 1));
+	}
+
 	if(batch != 0)
 		mDevice.GetSubmitThread().QueueTransferSubmit(batch);
 }
@@ -799,9 +806,27 @@ void GpuTransferQueue::SubmitAllQueuedTransfers()
 	EndEpoch();
 }
 
-u64 GpuTransferQueue::TakeQueuedTransfers(TArrayView<IGpuResource* const> resources)
+u64 GpuTransferQueue::TakeQueuedTransfers(const GpuResourceTracker& resourceTracker)
 {
+	const TArrayView<IGpuResource* const> trackedResources = resourceTracker.GetResourcesWithQueuedTransfers();
+	const bool takesBindlessTransfers = resourceTracker.UsesBindlessHeap() && HasBindlessTransfers();
+	if(trackedResources.IsEmpty() && !takesBindlessTransfers)
+		return 0;
+
 	Lock lock(mMutex);
+	if(!takesBindlessTransfers)
+		return TakeTransferLists(trackedResources);
+
+	TArray<IGpuResource*> resources;
+	for(IGpuResource* resource : trackedResources)
+		resources.Add(resource);
+
+	for(const auto& [resource, transferList] : mTransferListsByResource)
+	{
+		if(transferList.Information.IsBindless)
+			resources.Add(resource);
+	}
+
 	return TakeTransferLists(resources);
 }
 
@@ -825,28 +850,11 @@ u64 GpuTransferQueue::TakeTransferLists(TArrayView<IGpuResource* const> resource
 	for(IGpuResource* resource : resources)
 	{
 		const auto iterTransferList = mTransferListsByResource.find(resource);
-		if(iterTransferList == mTransferListsByResource.end() || iterTransferList->second.Information.IsBindless)
+		if(iterTransferList == mTransferListsByResource.end())
 			continue;
 
 		batch.TransferLists.Add(std::move(iterTransferList->second));
 		mTransferListsByResource.erase(iterTransferList);
-	}
-
-	// TODO - We must refactor upload queue so that it does not need to flush all bindless resources. We will likely have a separate async upload
-	// path for initial data uploads only, in which case we could just assert here that a bindless resource is not being transferred
-	if(mBindlessTransferListCount.load(std::memory_order_relaxed) > 0)
-	{
-		for(auto iterTransferList = mTransferListsByResource.begin(); iterTransferList != mTransferListsByResource.end();)
-		{
-			if(!iterTransferList->second.Information.IsBindless)
-			{
-				++iterTransferList;
-				continue;
-			}
-
-			batch.TransferLists.Add(std::move(iterTransferList->second));
-			iterTransferList = mTransferListsByResource.erase(iterTransferList);
-		}
 	}
 
 	// A batch taken earlier that isn't recorded yet may hold transfers to the resources, and must run first
@@ -886,8 +894,28 @@ GpuTransferQueue::RecordedTransfers GpuTransferQueue::RecordTakenTransfers(u64 l
 				}
 
 				const TransferResourceInformation& information = transferList.Information;
+				bool overwritesBindlessResource = false;
 				for(QueuedTransfer& transfer : transferList.Transfers)
 				{
+					// Command buffers don't track what they read through the bindless heap, so the resource's submission stamps can't tell which
+					// queues still use it. Waits for the latest work of every queue instead, unless nothing can be reading what an upload writes.
+					if(information.IsBindless)
+					{
+						bool mayBeInUse = !transfer.IsNoOverwrite;
+						if(transfer.Type == QueuedTransferType::Upload && mayBeInUse)
+						{
+							const IGpuResource& destination = *transfer.Destination;
+							mayBeInUse = information.Type == TransferResourceType::Image
+								? static_cast<const IGpuImageResource&>(destination).HasSubresourceBeenWritten(transfer.ImageCopy.ArrayLayer, transfer.ImageCopy.MipLevel)
+								: destination.HasBeenWritten();
+
+							overwritesBindlessResource |= mayBeInUse;
+						}
+
+						if(mayBeInUse)
+							recorded.CommandBuffer->AddQueueSyncMask(GpuQueueMask::kAll);
+					}
+
 					RecordTransfer(*recorded.CommandBuffer, information, transfer);
 
 					// The command buffer references the resources from now on, so their pins are released once it is queued for submission.
@@ -907,12 +935,16 @@ GpuTransferQueue::RecordedTransfers GpuTransferQueue::RecordTakenTransfers(u64 l
 				if(information.IsBindless)
 				{
 					mBindlessTransferListCount.fetch_sub(1, std::memory_order_relaxed);
-
-					// Command buffers don't track what they access through the bindless heap, so the resource's submission stamps can't
-					// tell which queues still use it. Waits for the latest work of every queue instead.
-					// TODO - Remove once bindless resources only get initial uploads, on their own path
-					recorded.CommandBuffer->AddQueueSyncMask(GpuQueueMask::kAll);
+					recorded.HasBindlessTransfers = true;
 				}
+
+#if B3D_BUILD_TYPE_DEVELOPMENT
+				if(overwritesBindlessResource)
+				{
+					B3D_LOG(Warning, LogRenderBackend, "Overwriting the bindless {0} '{1}'. Shaders may still be reading it, so the write waits for all earlier work on every GPU queue. Write a bindless resource only once, create a new one to replace its contents, or use NoOverwrite if no GPU work reads the written memory.",
+						information.Type == TransferResourceType::Image ? "texture" : "buffer", information.Resource->GetDebugName());
+				}
+#endif
 
 				recordedResources.Add(information.Resource);
 			}

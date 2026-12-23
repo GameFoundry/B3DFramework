@@ -2861,11 +2861,23 @@ void GpuRayTracingTestSuite::TestRayTracingGeometry()
 		otherScene.AddInstance(RayTracingGeometryInstance(geometry, Matrix4::kIdentity, 0));
 		fnBuildOtherScene("Other scene", otherScene, 1);
 
+		// Rewrites the mesh. Its buffers are bindless, so the write waits for the GPU and warns about it.
+		const auto fnRewriteMesh = [&]()
+		{
+			LoggingScope logs(*this);
+#if B3D_BUILD_TYPE_DEVELOPMENT
+			if(device->GetBindlessHeaps() != nullptr)
+				logs.ExpectWarning("Overwriting the bindless buffer");
+#endif
+
+			mesh->WriteData(*meshData);
+			device->GetTransferQueue().SubmitAllQueuedTransfers();
+			device->WaitUntilIdle();
+		};
+
 		// A write to the mesh rebuilds its bottom level structure, and the top level structure with it
-		mesh->WriteData(*meshData);
+		fnRewriteMesh();
 		B3D_TEST_ASSERT(!geometry->IsBuilt())
-		device->GetTransferQueue().SubmitAllQueuedTransfers();
-		device->WaitUntilIdle();
 		fnTrace("Rewritten", { ExpectedGeometryHit(Vector3(0.25f, 0.25f, 5.0f), interpolatedNormal, 0.25f, 0.25f, 0, 0),
 			ExpectedGeometryHit(Vector3(2.25f, 0.25f, 5.0f), interpolatedNormal, 0.625f, 0.625f, 3, 0), miss,
 			ExpectedGeometryHit(Vector3(0.25f, 0.25f, 5.0f), interpolatedNormal, 0.25f, 0.25f, 0, 2) }, 3);
@@ -2950,9 +2962,7 @@ void GpuRayTracingTestSuite::TestRayTracingGeometry()
 		fnBuildOtherScene("Other scene after compaction", otherScene, 1);
 
 		// A compacted structure is too small for a build, so a rebuild gets a structure of full size, and is compacted again later
-		mesh->WriteData(*meshData);
-		device->GetTransferQueue().SubmitAllQueuedTransfers();
-		device->WaitUntilIdle();
+		fnRewriteMesh();
 		fnTrace("Rewritten after compaction", defaultAttributeHits, 3);
 		B3D_TEST_ASSERT(geometry->GetAccelerationStructure()->GetSize() == buildSize)
 

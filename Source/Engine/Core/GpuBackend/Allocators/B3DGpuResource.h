@@ -403,6 +403,9 @@ namespace b3d
 		 */
 		void NotifyTransfersDequeued();
 
+		/** Notifies the resource that the CPU may write it through a mapping from now on. See HasBeenWritten(). */
+		void NotifyMappedForWrite() { mWasMappedForWrite = true; }
+
 		/**
 		 * Notifies the resource, a virtual buffer or texture, that the page mapping batch signalling @p fenceValue changes the memory mapped
 		 * to its pages. Submit thread only.
@@ -461,6 +464,14 @@ namespace b3d
 		 * one. Thread safe.
 		 */
 		u32 GetWriteVersion() const { return mWriteVersion.load(); }
+
+		/**
+		 * Returns true if the resource may have contents: a command buffer that writes it was queued for submission, or the CPU mapped it for
+		 * writing (see NotifyMappedForWrite()).
+		 *
+		 * @note Thread safe.
+		 */
+		bool HasBeenWritten() const { return mWriteVersion.load() != 0 || mWasMappedForWrite.load(); }
 
 		/** Checks if the resource has been queued for destruction (i.e. Destroy() was called). */
 		bool IsDestroyRequested() const
@@ -595,6 +606,9 @@ namespace b3d
 		void DestroyImmediately();
 
 		bool mDestroyRequested = false;
+
+		/** See NotifyMappedForWrite(). */
+		std::atomic<bool> mWasMappedForWrite = false;
 
 		/** Number of NotifyTransfersQueued() calls not matched by a NotifyTransfersDequeued() yet. See HasQueuedTransfers(). */
 		std::atomic<u32> mQueuedTransfersCount = 0;
@@ -788,6 +802,12 @@ namespace b3d
 
 		/** Returns the total in-flight use count across every aspect of the specified face and mip level. */
 		u32 GetSubresourceUseCount(u32 face, u32 mipLevel) const;
+
+		/** Same as HasBeenWritten(), for any aspect of the specified face and mip level. Thread safe. */
+		bool HasSubresourceBeenWritten(u32 face, u32 mipLevel) const;
+
+		/** Same as NotifyMappedForWrite(), for every aspect of the specified face and mip level. */
+		void NotifySubresourceMappedForWrite(u32 face, u32 mipLevel);
 
 		/**
 		 * Makes the next submission that uses the image bring every subresource of it from its native layout to @p layout, the backend's

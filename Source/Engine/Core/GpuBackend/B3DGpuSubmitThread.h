@@ -295,6 +295,9 @@ namespace b3d::render
 		/** Value of mPageMappingFence signalled by the latest batch that changes a resource with a bindless slot. Submit thread only. */
 		u64 mBindlessPageMappingFenceValue = 0;
 
+		/** Fence value of the latest submission on the first graphics queue with transfers to bindless resources. Submit thread only. */
+		u64 mBindlessTransferFenceValue = 0;
+
 		/** Highest value of mPageMappingFence each queue waited for. Later submissions on the queue are ordered after it. Submit thread only. */
 		GpuQueueFenceValues mQueuePageMappingWaits = {};
 	};

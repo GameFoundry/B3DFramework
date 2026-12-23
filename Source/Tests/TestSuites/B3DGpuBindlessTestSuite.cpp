@@ -22,9 +22,12 @@
 #include "GpuBackend/B3DGpuPipelineState.h"
 #include "GpuBackend/B3DGpuProgram.h"
 #include "GpuBackend/B3DGpuResourceManager.h"
+#include "GpuBackend/B3DGpuSubmitThread.h"
 #include "GpuBackend/B3DGpuWorkContext.h"
 #include "GpuBackend/B3DSamplerState.h"
+#include "Image/B3DPixelData.h"
 #include "Image/B3DTexture.h"
+#include "Threading/B3DSignalEvent.h"
 
 using namespace b3d;
 using namespace b3d::render;
@@ -154,6 +157,7 @@ GpuBindlessTestSuite::GpuBindlessTestSuite()
 	B3D_ADD_TEST(GpuBindlessTestSuite::TestHeapPool)
 	B3D_ADD_TEST(GpuBindlessTestSuite::TestResourceIndices)
 	B3D_ADD_TEST(GpuBindlessTestSuite::TestHeapAccess)
+	B3D_ADD_TEST(GpuBindlessTestSuite::TestUploadOrdering)
 	B3D_ADD_TEST(GpuBindlessTestSuite::TestRelocation)
 }
 
@@ -836,6 +840,249 @@ void GpuBindlessTestSuite::TestHeapAccess()
 	}, "GpuBindlessTestSuite::TestHeapAccess", true);
 }
 
+void GpuBindlessTestSuite::TestUploadOrdering()
+{
+	GpuBackend& backend = GpuBackend::Instance();
+	if(backend.GetDeviceCount() == 0)
+		return;
+
+	const TShared<GpuDevice> device = backend.GetDevice(0);
+	if(device->GetBindlessHeaps() == nullptr)
+		return;
+
+	const TShared<GpuComputePipelineState> pipeline = CreateTestBindlessHeapAccessPipeline(*device);
+	B3D_TEST_ASSERT(pipeline != nullptr)
+	if(pipeline == nullptr)
+		return;
+
+	GetRenderThread().PostCommand([this, &device, &pipeline]()
+	{
+		// Large enough that a copy on one queue still runs when a submission on another queue that doesn't wait for it starts
+		static constexpr u32 kWordCount = 4 * 1024 * 1024;
+		static constexpr u32 kSize = kWordCount * sizeof(u32);
+		static constexpr u32 kOutputCount = 7;
+		static constexpr u32 kPartialWordCount = 16;
+
+		GpuTransferQueue& transferQueue = device->GetTransferQueue();
+		GpuSubmitThread& submitThread = device->GetSubmitThread();
+		const TShared<GpuWorkContext> context = GpuWorkContext::Create(*device);
+		const TShared<GpuCommandBufferPool> graphicsPool = GpuBarrierTestUtility::CreateCommandBufferPool(*device, GQT_GRAPHICS);
+		const TShared<GpuCommandBufferPool> computePool = device->GetQueueCount(GQT_COMPUTE) > 0 ? GpuBarrierTestUtility::CreateCommandBufferPool(*device, GQT_COMPUTE) : nullptr;
+
+		const GpuAccessState computeRead(GpuStageFlag::ComputeShaderNonUniform, GpuAccessFlag::Read);
+		const GpuAccessState computeWrite(GpuStageFlag::ComputeShaderNonUniform, GpuAccessFlag::Write);
+		const GpuAccessState transferRead(GpuStageFlag::Transfer, GpuAccessFlag::Read);
+		const GpuAccessState transferWrite(GpuStageFlag::Transfer, GpuAccessFlag::Write);
+
+		const auto fnCreateBindlessBuffer = [&device](u32 wordCount)
+		{
+			return device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), wordCount, GpuBufferFlag::Bindless, GpuBufferMemory::Device));
+		};
+
+		// Queues an upload of @p firstValue onwards to the start of @p buffer, through staging memory even if the buffer is mappable
+		const auto fnQueueUpload = [&transferQueue](const TShared<render::GpuBuffer>& buffer, u32 firstValue, u32 wordCount, GpuBufferWriteFlags flags = GpuBufferWriteFlag::Normal)
+		{
+			GpuStagingBuffer staging = transferQueue.CreateStagingWriteBuffer(wordCount * sizeof(u32));
+			{
+				const render::GpuBufferMappedScope mapping = staging.GetBuffer()->Map(GpuMapOption::Write);
+				u32* words = static_cast<u32*>(mapping.GetMappedMemory());
+				for(u32 wordIndex = 0; wordIndex < wordCount; wordIndex++)
+					words[wordIndex] = firstValue + wordIndex;
+			}
+
+			transferQueue.QueueUpload(std::move(staging), buffer, 0, wordCount * sizeof(u32), flags);
+		};
+
+		// The program reads every kind of resource, so the kinds the test doesn't upload to get constant contents
+		const TShared<render::GpuBuffer> typedBuffer = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateSimpleStorage(BF_32X1U, 4, GpuBufferFlag::Bindless, GpuBufferMemory::Mapped));
+		const TShared<render::GpuBuffer> delaySource = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), kWordCount));
+		const TShared<render::GpuBuffer> delayDestination = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), kWordCount));
+
+		TextureCreateInformation textureInformation;
+		textureInformation.Name = "Bindless upload texture";
+		textureInformation.Width = 2;
+		textureInformation.Height = 1;
+		textureInformation.Format = PF_RGBA8;
+		textureInformation.Usage = TextureUsageFlag::Default | TextureUsageFlag::Bindless;
+
+		const TShared<render::Texture> texture = device->CreateTexture(textureInformation);
+		B3D_TEST_ASSERT(typedBuffer != nullptr && delaySource != nullptr && delayDestination != nullptr && texture != nullptr)
+		if(typedBuffer == nullptr || delaySource == nullptr || delayDestination == nullptr || texture == nullptr)
+			return;
+
+		const u32 typedElements[4] = { 200, 201, 202, 203 };
+		GpuBufferUtility::Write(typedBuffer, 0, sizeof(typedElements), typedElements);
+
+		// Command buffer that reads a buffer through the heap, without tracking it
+		struct HeapRead
+		{
+			TShared<GpuCommandBuffer> Commands;
+			TShared<render::GpuBuffer> Output;
+			TShared<render::GpuBuffer> Readback;
+		};
+
+		// The read starts only once a large copy completes, if @p isDelayed is true
+		const auto fnRecordHeapRead = [&](const TShared<render::GpuBuffer>& buffer, GpuQueueType queueType, bool isDelayed)
+		{
+			const TShared<GpuCommandBufferPool>& pool = queueType == GQT_COMPUTE ? computePool : graphicsPool;
+
+			HeapRead heapRead;
+			heapRead.Commands = pool->Create(GpuCommandBufferCreateInformation::Create("Bindless upload read"));
+			heapRead.Output = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), kOutputCount, GpuBufferFlag::GpuWrite));
+			heapRead.Readback = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStagingRead(kOutputCount * sizeof(u32)));
+
+			const TShared<render::GpuParameterSet> parameterSet = context->GetParameterSetPool().Create(pipeline->GetParameterLayout()->GetSet(0), 0);
+			parameterSet->SetStorageBuffer("Output", heapRead.Output);
+
+			if(isDelayed)
+			{
+				const GpuAccessState restingState = GpuBackendUtility::GetRestingState(*delaySource, queueType);
+				const GpuBufferBarrier delayBarriers[] = { GpuBufferBarrier(delaySource, restingState, transferRead), GpuBufferBarrier(delayDestination, restingState, transferWrite) };
+				heapRead.Commands->IssueBarriers(GpuBarriers(TArrayView<const GpuBufferBarrier>(delayBarriers, 2)));
+				heapRead.Commands->CopyBufferToBuffer(delaySource, delayDestination, 0, 0, kSize);
+
+				const GpuBufferBarrier restBarriers[] = { GpuBufferBarrier(delaySource, transferRead, restingState), GpuBufferBarrier(delayDestination, transferWrite, computeRead) };
+				heapRead.Commands->IssueBarriers(GpuBarriers(TArrayView<const GpuBufferBarrier>(restBarriers, 2)));
+			}
+
+			const u32 indices[] = { buffer->GetBindlessIndex(), typedBuffer->GetBindlessIndex(),
+				texture->GetBindlessIndex() | (GetGlobalSamplerIndex(GpuGlobalSamplerFilter::Point, GpuGlobalSamplerAddress::Clamp) << 16), buffer->GetOrCreateBindlessIndex(GpuBufferViewType::Raw) };
+
+			heapRead.Commands->IssueBarriers(GpuBufferBarrier(heapRead.Output, GpuAccessState(), computeWrite));
+			heapRead.Commands->SetGpuComputePipelineState(pipeline);
+			heapRead.Commands->SetGpuParameterSet(parameterSet);
+			heapRead.Commands->SetPushConstants(0, sizeof(indices), indices);
+			heapRead.Commands->DispatchCompute(1);
+
+			const GpuBufferBarrier copyBarriers[] = { GpuBufferBarrier(heapRead.Output, computeWrite, transferRead), GpuBufferBarrier(heapRead.Readback, GpuAccessState(), transferWrite) };
+			heapRead.Commands->IssueBarriers(GpuBarriers(TArrayView<const GpuBufferBarrier>(copyBarriers, 2)));
+			heapRead.Commands->CopyBufferToBuffer(heapRead.Output, heapRead.Readback, 0, 0, kOutputCount * sizeof(u32));
+			heapRead.Commands->IssueBarriers(GpuBarrierTestUtility::CreateReadbackBarrier(heapRead.Readback));
+
+			return heapRead;
+		};
+
+		// Waits for all work and checks that @p heapRead read a buffer that starts with @p firstValue, and the texture's second texel
+		const auto fnCheckHeapRead = [&](const char* name, const HeapRead& heapRead, u32 firstValue)
+		{
+			device->WaitUntilIdle();
+
+			const render::GpuBufferMappedScope mapping = heapRead.Readback->Map(GpuMapOption::Read);
+			B3D_TEST_ASSERT(mapping.IsValid())
+			if(!mapping.IsValid())
+				return;
+
+			const u32* actual = static_cast<const u32*>(mapping.GetMappedMemory());
+			B3D_TEST_ASSERT_MSG(actual[0] == firstValue + 1, StringUtility::Format("{0}: structured buffer read {1}, expected {2}.", name, actual[0], firstValue + 1))
+			B3D_TEST_ASSERT_MSG(actual[2] == 50, StringUtility::Format("{0}: texture read {1}, expected 50.", name, actual[2]))
+			B3D_TEST_ASSERT_MSG(actual[5] == firstValue + 2, StringUtility::Format("{0}: raw buffer read {1}, expected {2}.", name, actual[5], firstValue + 2))
+		};
+
+		// The first read below also takes the texture's upload
+		const TShared<PixelData> pixelData = PixelData::Create(2, 1, 1, PF_RGBA8);
+		pixelData->SetColorAt(Color(10 / 255.0f, 20 / 255.0f, 30 / 255.0f, 40 / 255.0f), 0, 0);
+		pixelData->SetColorAt(Color(50 / 255.0f, 60 / 255.0f, 70 / 255.0f, 80 / 255.0f), 1, 0);
+		TextureUtility::Write(texture, *pixelData);
+
+		// A command buffer that binds the heap waits for the uploads queued before it, whether it is the one that submits them or not. It is
+		// submitted without a sync mask, so nothing else orders it after them. The small upload runs after the large one, so a read that
+		// doesn't wait sees neither or only the large one.
+		TShared<render::GpuBuffer> buffer;
+		const GpuQueueType queueTypes[] = { GQT_GRAPHICS, GQT_COMPUTE };
+		for(GpuQueueType queueType : queueTypes)
+		{
+			if(device->GetQueueCount(queueType) == 0)
+				continue;
+
+			for(u32 caseIndex = 0; caseIndex < 2; caseIndex++)
+			{
+				const bool isSubmittedEarlier = caseIndex == 1;
+				const String name = StringUtility::Format("Upload submitted {0} a read on queue type {1}", isSubmittedEarlier ? "before" : "with", (u32)queueType);
+
+				buffer = fnCreateBindlessBuffer(kWordCount);
+				B3D_TEST_ASSERT(buffer != nullptr)
+				if(buffer == nullptr)
+					return;
+
+				const HeapRead heapRead = fnRecordHeapRead(buffer, queueType, false);
+				const u32 firstValue = 0xD0000000 + ((u32)queueType << 20) + (caseIndex << 16);
+				fnQueueUpload(buffer, 0xEE000000, kWordCount);
+				fnQueueUpload(buffer, firstValue, kPartialWordCount);
+
+				if(isSubmittedEarlier)
+				{
+					transferQueue.SubmitQueuedTransfers(*buffer);
+					while(transferQueue.HasBindlessTransfers())
+						std::this_thread::yield();
+				}
+
+				context->SubmitCommandBuffer(heapRead.Commands, GpuQueueMask::kNone);
+				fnCheckHeapRead(name.c_str(), heapRead, firstValue);
+			}
+		}
+
+		// An overwrite runs after the earlier reads through the heap, and logs a warning because it waits for every queue
+		const GpuQueueType overwrittenQueueType = device->GetQueueCount(GQT_COMPUTE) > 0 ? GQT_COMPUTE : GQT_GRAPHICS;
+		{
+			LoggingScope logs(*this);
+#if B3D_BUILD_TYPE_DEVELOPMENT
+			logs.ExpectWarning("Overwriting the bindless buffer");
+#endif
+
+			fnQueueUpload(buffer, 0xD1000000, kPartialWordCount, GpuBufferWriteFlag::NoOverwrite);
+			const HeapRead firstRead = fnRecordHeapRead(buffer, GQT_GRAPHICS, false);
+			context->SubmitCommandBuffer(firstRead.Commands, GpuQueueMask::kNone);
+			fnCheckHeapRead("Read after an upload with NoOverwrite", firstRead, 0xD1000000);
+
+			const HeapRead secondRead = fnRecordHeapRead(buffer, overwrittenQueueType, true);
+			const HeapRead thirdRead = fnRecordHeapRead(buffer, overwrittenQueueType, false);
+
+			// The submit thread holds the submissions until all of them are queued, so the GPU receives them back to back
+			SignalEvent submitThreadRelease;
+			submitThread.QueueWaitForEvent(submitThreadRelease);
+			context->SubmitCommandBuffer(secondRead.Commands, GpuQueueMask::kNone);
+			fnQueueUpload(buffer, 0xD2000000, kPartialWordCount);
+			context->SubmitCommandBuffer(thirdRead.Commands, GpuQueueMask::kNone);
+			submitThreadRelease.Signal();
+
+			fnCheckHeapRead("Read before an overwrite", secondRead, 0xD1000000);
+			fnCheckHeapRead("Read after an overwrite", thirdRead, 0xD2000000);
+		}
+
+		// Writing a mappable buffer in device memory a second time doesn't write memory that shaders may be reading
+		{
+			const TShared<render::GpuBuffer> rewrittenBuffer = fnCreateBindlessBuffer(kPartialWordCount);
+			B3D_TEST_ASSERT(rewrittenBuffer != nullptr)
+			if(rewrittenBuffer == nullptr)
+				return;
+
+			u32 words[kPartialWordCount];
+			for(u32 wordIndex = 0; wordIndex < kPartialWordCount; wordIndex++)
+				words[wordIndex] = 0xD3000000 + wordIndex;
+
+			GpuBufferUtility::Write(rewrittenBuffer, 0, sizeof(words), words);
+			B3D_TEST_ASSERT(rewrittenBuffer->GetGpuResource()->HasQueuedTransfers() != rewrittenBuffer->IsMappable())
+			transferQueue.SubmitQueuedTransfers(*rewrittenBuffer);
+			device->WaitUntilIdle();
+
+			LoggingScope logs(*this);
+#if B3D_BUILD_TYPE_DEVELOPMENT
+			logs.ExpectWarning("Overwriting the bindless buffer");
+#endif
+
+			for(u32 wordIndex = 0; wordIndex < kPartialWordCount; wordIndex++)
+				words[wordIndex] = 0xD4000000 + wordIndex;
+
+			GpuBufferUtility::Write(rewrittenBuffer, 0, sizeof(words), words);
+			B3D_TEST_ASSERT(rewrittenBuffer->GetGpuResource()->HasQueuedTransfers())
+
+			const HeapRead heapRead = fnRecordHeapRead(rewrittenBuffer, GQT_GRAPHICS, false);
+			context->SubmitCommandBuffer(heapRead.Commands, GpuQueueMask::kNone);
+			fnCheckHeapRead("Read of a buffer written twice", heapRead, 0xD4000000);
+		}
+	}, "GpuBindlessTestSuite::TestUploadOrdering", true);
+}
+
 void GpuBindlessTestSuite::TestRelocation()
 {
 	GpuBackend& backend = GpuBackend::Instance();
@@ -1011,10 +1258,7 @@ void GpuBindlessTestSuite::TestRelocation()
 		{
 			device->BeginFrame();
 			if(defragmenter.GetStatistics().PendingMoveCount)
-			{
-				B3D_TEST_ASSERT(!device->GetTransferQueue().HasBindlessTransfers())
 				device->WaitUntilIdle();
-			}
 
 			device->EndFrame();
 			device->WaitUntilIdle();

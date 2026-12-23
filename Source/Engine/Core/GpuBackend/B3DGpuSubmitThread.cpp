@@ -109,28 +109,14 @@ void GpuSubmitThread::QueueSubmit(const TShared<GpuCommandBuffer>& commandBuffer
 
 	// The transfers queued to the resources the command buffer uses, and to bindless resources it may use, are taken now, on the calling
 	// thread, so a transfer queued after this call can't join them. They are submitted before the command buffer.
-	GpuTransferQueue& transferQueue = mGpuDevice.GetTransferQueue();
-	const TArrayView<IGpuResource* const> transferResources = commandBuffer->GetResourceTracker().GetResourcesWithQueuedTransfers();
+	const u64 transferBatch = mGpuDevice.GetTransferQueue().TakeQueuedTransfers(commandBuffer->GetResourceTracker());
 
-	const bool takesBindlessTransfers = transferQueue.HasBindlessTransfers();
-	u64 transferBatch = 0;
-	if(!transferResources.IsEmpty() || takesBindlessTransfers)
-		transferBatch = transferQueue.TakeQueuedTransfers(transferResources);
-
-	auto fnCommand = [this, commandBuffer, &queue, syncMask, transferBatch, takesBindlessTransfers, signalFences = std::move(signalFences)]() mutable
+	auto fnCommand = [this, commandBuffer, &queue, syncMask, transferBatch, signalFences = std::move(signalFences)]()
 	{
 		// The batch is submitted now, or was by an earlier command, on the first graphics queue. Submit() makes the command buffer wait for
-		// the transfers to the resources it tracks.
+		// the transfers to the resources it uses.
 		if(transferBatch != 0)
-		{
 			SubmitTakenTransfers(transferBatch);
-
-			// The command buffer doesn't track what it reads through the bindless heap, so it waits for the transfers of bindless resources
-			// through the latest work of the first graphics queue instead
-			// TODO - Remove once bindless resources only get initial uploads, on their own path
-			if(takesBindlessTransfers)
-				syncMask |= GpuQueueMask(mGpuDevice.GetQueue(GQT_GRAPHICS, 0)->GetId());
-		}
 
 		Submit(queue, commandBuffer, syncMask, signalFences);
 	};
@@ -216,7 +202,13 @@ u64 GpuSubmitThread::Submit(GpuQueue& queue, const TShared<GpuCommandBuffer>& co
 	// Shaders may read any resource with a bindless slot through a bindless heap, so binding one counts as using all of them
 	u64 pageMappingWait = resourceWaits.PageMappingWait;
 	if(usesBindlessHeap)
+	{
 		pageMappingWait = std::max(pageMappingWait, mBindlessPageMappingFenceValue);
+
+		const u32 transferQueueIndex = mGpuDevice.GetQueue(GQT_GRAPHICS, 0)->GetId().Id;
+		if(transferQueueIndex != queueId.Id)
+			queueWaits[transferQueueIndex] = std::max(queueWaits[transferQueueIndex], mBindlessTransferFenceValue);
+	}
 
 	TInlineArray<GpuTimelineFenceAndValue, 1> waitFences;
 	if(pageMappingWait > mQueuePageMappingWaits[queueId.Id])
@@ -244,7 +236,9 @@ void GpuSubmitThread::SubmitTakenTransfers(u64 lastBatch)
 	if(recorded.CommandBuffer == nullptr)
 		return;
 
-	Submit(*mGpuDevice.GetQueue(GQT_GRAPHICS, 0), recorded.CommandBuffer, GpuQueueMask::kNone, TArrayView<const GpuTimelineFenceAndValue>(&recorded.SignalFence, 1));
+	const u64 fenceValue = Submit(*mGpuDevice.GetQueue(GQT_GRAPHICS, 0), recorded.CommandBuffer, GpuQueueMask::kNone, TArrayView<const GpuTimelineFenceAndValue>(&recorded.SignalFence, 1));
+	if(recorded.HasBindlessTransfers)
+		mBindlessTransferFenceValue = fenceValue;
 }
 
 void GpuSubmitThread::QueuePageMappings(GpuPageMappingBatch&& batch)

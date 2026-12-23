@@ -341,7 +341,13 @@ namespace b3d
 			: mPixelData(std::move(pixelData)), mTexture(std::move(texture)), mSubresource(subresource), mOptions(options)
 		{
 			if constexpr(IsRenderProxy)
+			{
 				mRelocationLock = mTexture->LockRelocation();
+
+				IGpuResource* const gpuResource = mTexture->GetGpuResource();
+				if(mOptions.IsSet(GpuMapOption::Write) && gpuResource != nullptr)
+					gpuResource->AsImage()->NotifySubresourceMappedForWrite(mSubresource.ArrayLayer, mSubresource.MipLevel);
+			}
 		}
 
 		TGpuTextureMappedScope(TGpuTextureMappedScope&& other) noexcept

@@ -101,6 +101,23 @@ A bindless resource must:
  - not be aliased or transient, so it can't come from the transient resource allocator or a frame graph,
  - stay at rest. Programs read it through the heap without barriers, so any pass that writes it must return it to its resting state, as frame graph passes do for imported resources.
 
+## Writing to bindless resources
+You can fill a new bindless resource at any time, with @b3d::render::GpuBufferUtility::Write or @b3d::render::TextureUtility::Write. A command buffer doesn't know which resources its programs read through the heap, so one that binds the heap counts as using all of them. Any data you write before submitting it is in place by the time its programs run.
+
+Writing to the same resource again is more expensive. Programs submitted earlier may still be reading the old contents, and there is no way to tell which ones. The write therefore waits for all work submitted earlier, on every GPU queue, and development builds log a warning. A buffer counts as written once any part of it was written, while each mip level and array layer of a texture is counted separately.
+
+To avoid the wait:
+ - Create a new resource with the new contents, and switch your programs to its index.
+ - Pass `NoOverwrite` when writing, if you know that no program is reading the part you write. For example, when you append data to the unused end of a buffer.
+
+~~~~~~~~~~~~~{.cpp}
+// First write, waits for nothing
+render::GpuBufferUtility::Write(buffer, 0, usedSize, data);
+
+// No program reads past usedSize yet, so there is nothing to wait for
+render::GpuBufferUtility::Write(buffer, usedSize, newDataSize, newData, render::GpuBufferWriteFlag::NoOverwrite);
+~~~~~~~~~~~~~
+
 Writes to bindless resources never discard their memory. Defragmentation may move them (see @b3d::GpuMemoryDefragmenter), and updates their slots to the moved memory at the end of the frame, so their indices stay valid.
 
 # Acceleration structures

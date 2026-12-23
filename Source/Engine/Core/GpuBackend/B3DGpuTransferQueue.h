@@ -57,16 +57,17 @@ namespace b3d
 	 * Transfers data between the CPU and buffers and textures through staging buffers, and copies the resources the memory defragmenter moves.
 	 *
 	 * Transfers to one resource run in the order they were queued. A queued transfer runs before the first submitted command buffer that
-	 * starts using the resource after the transfer is queued, and at the latest at the end of the frame (GpuDevice::EndFrame()). Command
-	 * buffers don't track bindless resources, so transfers to buffers created with GpuBufferFlag::Bindless and textures created with
-	 * TextureUsageFlag::Bindless run before the next submitted command buffer instead. An upload that fully covers an earlier queued upload
-	 * to the same resource replaces it, unless a read or a relocation was queued in between. Reads are submitted as soon as they are queued.
+	 * starts using the resource after the transfer is queued, and at the latest at the end of the frame (GpuDevice::EndFrame()). A command
+	 * buffer that binds a bindless resource heap counts as using every buffer created with GpuBufferFlag::Bindless and every texture created
+	 * with TextureUsageFlag::Bindless. An upload that fully covers an earlier queued upload to the same resource replaces it, unless a read
+	 * or a relocation was queued in between. Reads are submitted as soon as they are queued.
 	 *
 	 * A transfer writes and reads the native resource its resource had when the transfer was queued, even if the resource gets a new one
 	 * later. Submitting a command buffer takes the transfers it needs into a numbered batch at once, on the submitting thread, so a transfer
 	 * queued after the submission never joins them. Batches are recorded and submitted in the order they were taken, on the submit thread,
-	 * on the first graphics queue. A batch waits for the earlier work on other queues that accessed what it transfers, and for all earlier
-	 * work on every queue if it transfers to a bindless resource.
+	 * on the first graphics queue. A batch waits for the earlier work on other queues that accessed what it transfers. Reads through a
+	 * bindless heap aren't known, so a batch that overwrites, reads or relocates a bindless resource waits for all earlier work on every
+	 * queue. The first upload to a buffer or a texture subresource doesn't, as there is nothing to read before it.
 	 */
 	class B3D_EXPORT GpuTransferQueue
 	{
@@ -79,6 +80,9 @@ namespace b3d
 
 			/** Batch fence and the number of the last batch recorded, for the submission to signal. */
 			GpuTimelineFenceAndValue SignalFence;
+
+			/** True if any of the transfers are to bindless resources, which command buffers use without tracking them. */
+			bool HasBindlessTransfers = false;
 		};
 
 		explicit GpuTransferQueue(GpuDevice& device);
@@ -104,14 +108,32 @@ namespace b3d
 		 */
 		GpuStagingBuffer CreateStagingReadBuffer(u32 size);
 
-		/** Queues a copy of the first @p length bytes of @p source into @p destination at @p destinationOffset. Thread safe. */
-		void QueueUpload(GpuStagingBuffer&& source, const TShared<render::GpuBuffer>& destination, u32 destinationOffset, u32 length);
+		/**
+		 * Queues a copy of the first @p length bytes of @p source into @p destination at @p destinationOffset. Thread safe.
+		 *
+		 * @param source				Staging buffer to copy from.
+		 * @param destination			Buffer to copy into.
+		 * @param destinationOffset		Offset in @p destination to copy to, in bytes.
+		 * @param length				Number of bytes to copy.
+		 * @param flags					With GpuBufferWriteFlag::NoOverwrite, overwriting a bindless buffer doesn't wait for the GPU work that may be
+		 *								reading it. Other flags have no effect.
+		 */
+		void QueueUpload(GpuStagingBuffer&& source, const TShared<render::GpuBuffer>& destination, u32 destinationOffset, u32 length,
+			render::GpuBufferWriteFlags flags = render::GpuBufferWriteFlag::Normal);
 
 		/**
 		 * Queues a copy of @p source, laid out as returned by render::Texture::GetStagingBufferPitchForSubresource(), into one subresource.
 		 * The copy discards the previous contents of the subresource. Thread safe.
+		 *
+		 * @param source			Staging buffer to copy from.
+		 * @param destination		Texture to copy into.
+		 * @param mipLevel			Mip level to copy into.
+		 * @param arrayLayer		Array layer or cubemap face to copy into.
+		 * @param flags				With TextureWriteFlag::NoOverwrite, overwriting a bindless texture doesn't wait for the GPU work that may be
+		 *							reading it. Other flags have no effect.
 		 */
-		void QueueUpload(GpuStagingBuffer&& source, const TShared<render::Texture>& destination, u32 mipLevel, u32 arrayLayer);
+		void QueueUpload(GpuStagingBuffer&& source, const TShared<render::Texture>& destination, u32 mipLevel, u32 arrayLayer,
+			render::TextureWriteFlags flags = render::TextureWriteFlag::Normal);
 
 		/**
 		 * Records the copy QueueUpload() would queue, together with its barriers, into @p commandBuffer instead. The destination must be at rest.
@@ -193,11 +215,11 @@ namespace b3d
 		void WaitUntilHostReadable(const TShared<render::Texture>& source, u32 mipLevel, u32 arrayLayer);
 
 		/**
-		 * Takes the transfers queued to @p resources, and those to bindless resources, into a new batch, and returns its number. If there are
-		 * none, returns the number of the last batch that isn't recorded yet, since it may hold transfers to @p resources, or 0 if every batch
-		 * is recorded. Thread safe.
+		 * Takes the transfers queued to the resources that the command buffer of @p resourceTracker uses into a new batch, and returns the
+		 * number of the batch to submit before the command buffer. That is an earlier batch if the transfers were already taken into one
+		 * that isn't recorded yet. Returns 0 if there is nothing to submit. Thread safe.
 		 */
-		u64 TakeQueuedTransfers(TArrayView<IGpuResource* const> resources);
+		u64 TakeQueuedTransfers(const render::GpuResourceTracker& resourceTracker);
 
 		/** Same as TakeQueuedTransfers(), but takes every queued transfer. Thread safe. */
 		u64 TakeAllQueuedTransfers();
@@ -267,7 +289,7 @@ namespace b3d
 			IGpuResource* Resource = nullptr; /**< Pinned while its transfer list exists. */
 			TransferResourceType Type = TransferResourceType::Buffer;
 			render::GpuAccessState RestingState; /**< Resting state on the queue type the transfers are recorded for. */
-			bool IsBindless = false; /**< True if command buffers don't track the resource, see HasBindlessTransfers(). */
+			bool IsBindless = false; /**< True if command buffers may use the resource without tracking it, see HasBindlessTransfers(). */
 
 			// Buffers only
 			u32 BufferSize = 0; /**< Size in bytes, for relocations. */
@@ -306,6 +328,7 @@ namespace b3d
 			IGpuResource* Destination = nullptr; /**< Resource the transfer writes. A staging buffer for CopyToStaging, null for MakeHostReadable. */
 
 			u64 Epoch = 0; /**< Staging epoch of an upload's source. */
+			bool IsNoOverwrite = false; /**< True if the caller of an upload guarantees that no GPU work uses the memory it writes. */
 			u32 Offset = 0; /**< Byte offset in the buffer the transfer list is for. */
 			u32 Length = 0; /**< Bytes copied to or from that buffer. Unused by relocations, which copy all of it. */
 
@@ -424,8 +447,9 @@ namespace b3d
 		TransferList& FindOrAddTransferList(const TransferResourceInformation& information);
 
 		/**
-		 * Takes the transfer lists of @p resources, and of bindless resources, into a new batch. Returns the batch number, or the one
-		 * TakeQueuedTransfers() returns if there was nothing to take. Caller holds the mutex.
+		 * Takes the transfer lists of @p resources into a new batch. Returns the batch number. If there was nothing to take, returns the number
+		 * of the last batch that isn't recorded yet, since it may hold transfers to @p resources, or 0 if every batch is recorded. Caller holds
+		 * the mutex.
 		 */
 		u64 TakeTransferLists(TArrayView<IGpuResource* const> resources);
 

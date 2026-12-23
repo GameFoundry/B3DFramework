@@ -241,10 +241,9 @@ void GpuMemoryDefragmenter::BeginFrame()
 	mStatistics.LastPassUnsubmittedCount = 0;
 	mStatistics.LastPassCancelledCount = 0;
 
-	// Keep at most one batch in flight. Submitting a command buffer also submits every queued bindless transfer,
-	// so don't start a batch while there are any.
+	// Keep at most one batch in flight
 	GpuTransferQueue& transferQueue = mDevice.GetTransferQueue();
-	if(!mPendingRelocations.Empty() || transferQueue.HasBindlessTransfers())
+	if(!mPendingRelocations.Empty())
 		return;
 
 	PlanMoves(Pass::Background);

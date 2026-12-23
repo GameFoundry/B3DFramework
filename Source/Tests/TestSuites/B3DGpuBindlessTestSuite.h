@@ -47,6 +47,13 @@ namespace b3d
 		void TestHeapAccess();
 
 		/**
+		 * Uploads to bindless resources through GpuTransferQueue, and verifies that compute programs that read them through the heap on the
+		 * graphics and the compute queue see the uploads queued before them and none queued after them. Also verifies that only uploads
+		 * which overwrite earlier contents without NoOverwrite log a warning. Runs on devices that support bindless resources.
+		 */
+		void TestUploadOrdering();
+
+		/**
 		 * Moves bindless buffers and a bindless texture in GPU memory with GpuMemoryDefragmenter, and verifies that they keep their indices
 		 * and contents, read both through the heaps and directly. Also verifies that buffers the CPU writes often and render targets stay in
 		 * place. Runs on devices that support bindless resources.

@@ -1193,7 +1193,7 @@ void TextureUtility::Write(const TShared<Texture>& texture, const PixelData& sou
 	GpuTransferQueue& transferQueue = texture->GetDevice().GetTransferQueue();
 
 	// Uploads queued earlier would overwrite a direct write once they run. Read before the counts, see GpuBufferUtility::Write().
-	const IGpuResource* const gpuResource = texture->GetGpuResource();
+	IGpuResource* const gpuResource = texture->GetGpuResource();
 	const bool hasQueuedTransfers = gpuResource != nullptr && gpuResource->HasQueuedTransfers();
 
 	// Pages committed since mappings of a virtual texture were queued may have no memory yet
@@ -1203,6 +1203,11 @@ void TextureUtility::Write(const TShared<Texture>& texture, const PixelData& sou
 	const u32 subresourceIndex = textureProperties.MapToSubresourceIndex(arrayLayer, mipLevel);
 	const u32 subresourceUseCount = texture->GetUseCount(subresourceIndex);
 	const u32 subresourceBoundCount = texture->GetBoundCount(subresourceIndex);
+
+	// We don't track bindless heap reads, so we must assume if the resource was written at least once, it is being used by the GPU. 
+	// This is a conservative assumption, but it is safe. Most bindless resources are expected to be written just once.
+	const bool mayHaveBindlessReads = textureProperties.Usage.IsSet(TextureUsageFlag::Bindless) && gpuResource != nullptr
+		&& gpuResource->AsImage()->HasSubresourceBeenWritten(arrayLayer, mipLevel);
 
 	// Try direct mapping if texture supports it
 	if(texture->IsMappable() && !hasQueuedTransfers && !hasQueuedPageMappingAdds)
@@ -1218,7 +1223,7 @@ void TextureUtility::Write(const TShared<Texture>& texture, const PixelData& sou
 		// Even if the texture is directly mappable we might wish to avoid mapping it directly in these situations:
 		const bool shouldMapDirectly =
 			recreateImage // A freshly recreated backing resource is unreferenced by the GPU, so mapping it is always safe
-			|| (!isBound && !supportsGPUWrites) // Image not bound and not being used, nor are there any pending GPU writes
+			|| (!isBound && !supportsGPUWrites && !mayHaveBindlessReads) // Image not bound and not being used, nor are there any pending GPU writes
 			|| noOverwrite; // If no-overwrite flag is set, user guarantees he won't touch the memory the GPU is using
 
 		if(shouldMapDirectly && (!recreateImage || transferQueue.TryRecreateNativeResource(*texture)))
@@ -1262,7 +1267,7 @@ void TextureUtility::Write(const TShared<Texture>& texture, const PixelData& sou
 	// The submission of the copy waits for the earlier uses of the subresource on other queues, as it tracks the subresource as written
 	if(commandBuffer == nullptr)
 	{
-		transferQueue.QueueUpload(std::move(stagingBuffer), texture, mipLevel, arrayLayer);
+		transferQueue.QueueUpload(std::move(stagingBuffer), texture, mipLevel, arrayLayer, flags);
 		return;
 	}
 
