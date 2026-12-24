@@ -84,6 +84,13 @@ namespace b3d
 		/** Verifies mixed batches, partial updates, failed reads and retries without rendering a frame. */
 		void TestAsyncUploads();
 
+		/**
+		 * Verifies the contents of many concurrent texture uploads from one file, including levels that need another row pitch or format, and
+		 * uploads that need more staging memory than the loader keeps. Also verifies that a missing file fails only the batch that reads it,
+		 * and that a file is closed once the last upload from it completes.
+		 */
+		void TestAsyncFileUploads();
+
 		/** Verifies that high-priority uploads get the next available space in the upload budget. */
 		void TestAsyncUploadPriority();
 

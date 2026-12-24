@@ -678,18 +678,6 @@ u32 Scheduler::BindToCurrentThread()
 	return workerId;
 }
 
-void Scheduler::ProcessTasksOnCurrentThread()
-{
-	const TShared<SchedulerThread>& thread = SchedulerThread::Get();
-	if (!B3D_ENSURE(thread != nullptr))
-	{
-		B3D_LOG(Error, LogGeneric, "ProcessTasks() called on a thread not bound to any scheduler");
-		return;
-	}
-
-	thread->RunUntilIdle();
-}
-
 void Scheduler::UnbindFromCurrentThread()
 {
 	B3D_ASSERT(Get() != nullptr && "No scheduler bound to this thread.");

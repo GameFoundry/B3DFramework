@@ -448,8 +448,8 @@ namespace b3d
 	 * Allows the caller to post tasks which will then be executed on one of the threads managed by the scheduler.
 	 * The scheduler can create internal worker threads to process tasks, or you can bind existing threads (created externally).
 	 *
-	 * External threads need to be bound/unbound to the scheduler via BindToCurrentThread/UnbindFromCurrentThread, and you need to
-	 * call ProcessTasksOnCurrentThread() regularly for them to actually process queued tasks.
+	 * External threads need to be bound/unbound to the scheduler via BindToCurrentThread/UnbindFromCurrentThread. They only
+	 * process queued tasks while they wait on a Signal or a similar object that yields, and when they unbind.
 	 *
 	 * All executing tasks are allowed to yield mid-execution, at which point a new task will start executing on the thread. The suspended
 	 * task can be resumed from the point it yielded as the scheduler will preserve its context in a fiber.
@@ -471,13 +471,6 @@ namespace b3d
 		 * @return Worker ID assigned to this thread, or ~0u if binding failed (max threads reached or already bound).
 		 */
 		B3D_EXPORT u32 BindToCurrentThread();
-
-		/**
-		 * Processes all pending tasks on the current bound thread and returns.
-		 * Must be called from a thread that has called BindToCurrentThread().
-		 * Typically called in a loop from your own thread (e.g., game loop).
-		 */
-		B3D_EXPORT void ProcessTasksOnCurrentThread();
 
 		/** Unbinds the scheduler currently bound on the calling thread. This will wait until all operations complete before returning. */
 		B3D_EXPORT static void UnbindFromCurrentThread();

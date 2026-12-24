@@ -127,6 +127,7 @@ GpuBackendTestSuite::GpuBackendTestSuite()
 	B3D_ADD_TEST(GpuBackendTestSuite::TestTransferQueue)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestQueueRetirement)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestAsyncUploads)
+	B3D_ADD_TEST(GpuBackendTestSuite::TestAsyncFileUploads)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestAsyncUploadPriority)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestCrossQueueTransfers)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestTransientResourceAllocator)
@@ -3429,6 +3430,137 @@ void GpuBackendTestSuite::TestAsyncUploads()
 			}
 		}
 	}, "GpuBackendTestSuite::TestAsyncUploads", true);
+
+	B3D_TEST_ASSERT(FileSystem::Remove(path))
+}
+
+void GpuBackendTestSuite::TestAsyncFileUploads()
+{
+	GpuBackend& backend = GpuBackend::Instance();
+	if(backend.GetDeviceCount() == 0)
+		return;
+
+	// One texture alone needs more staging memory than the loader keeps
+	static constexpr u32 kLargeWidth = 4096;
+	static constexpr u32 kLargeHeight = 4160;
+	static constexpr u32 kIntegerCount = kLargeWidth * kLargeHeight + 4096;
+	static constexpr u32 kFloatCount = 16 * 16 * 3;
+	static constexpr u32 kFloatOffset = kIntegerCount * sizeof(u32);
+
+	const TShared<GpuDevice> device = backend.GetDevice(0);
+	const Path path = FileSystem::GetTemporaryFolderPath() + ("b3d-upload-" + UUIDGenerator::GenerateRandom().ToString());
+
+	const TShared<MemoryDataStream> bytes = B3DMakeShared<MemoryDataStream>((kIntegerCount + kFloatCount) * sizeof(u32));
+	for(u32 index = 0; index < kIntegerCount; ++index)
+		reinterpret_cast<u32*>(bytes->Data())[index] = index * 2654435761u;
+
+	for(u32 index = 0; index < kFloatCount; ++index)
+		reinterpret_cast<float*>(bytes->Data() + kFloatOffset)[index] = index * 0.25f - 7.0f;
+
+	{
+		const TShared<DataStream> file = FileSystem::CreateAndOpenFile(path);
+
+		B3D_TEST_ASSERT(file != nullptr)
+		if(!file)
+			return;
+
+		file->Write(bytes->Data(), bytes->Size());
+	}
+
+	LoggingScope logScope(*this);
+	logScope.ExpectWarning("File doesn't exist");
+	logScope.IgnoreError("unsupported Vulkan image format"); // Not every device supports PF_RGB32F
+
+	GetRenderThread().PostCommand([this, device, bytes, path]
+	{
+		struct ExpectedTexture
+		{
+			TShared<render::Texture> Texture;
+			u32 FileOffset;
+		};
+
+		GpuAsyncUploader& uploader = device->GetAsyncUploader();
+		TArray<ExpectedTexture> textures;
+		GpuAsyncUploadBatch batch;
+
+		const auto fnAdd = [&device, &path, &textures, &batch](u32 width, u32 height, u32 fileOffset)
+		{
+			const TShared<render::Texture> texture = device->CreateTexture(TextureCreateInformation::Create2D(PF_RGBA8, width, height));
+
+			batch.AddTextureUpload(texture, 0, 0, 1, PF_RGBA8, GpuUploadSource(path, fileOffset, width * height * 4));
+			textures.Add({ texture, fileOffset });
+		};
+
+		// Small uploads, some of which start within a sector of the file
+		for(u32 textureIndex = 0; textureIndex < 256; ++textureIndex)
+			fnAdd(64, 64, textureIndex * 16384 + (textureIndex % 4) * 12);
+
+		// Rows that some backends pad to nearly twice their size. Their staging memory then exceeds what the loader keeps.
+		for(u32 textureIndex = 0; textureIndex < 72; ++textureIndex)
+			fnAdd(33, 4000, textureIndex * 528);
+
+		fnAdd(kLargeWidth, kLargeHeight, 4096);
+
+		// Texels whose size isn't a power of two, or that are converted on devices without support for the format
+		const TShared<render::Texture> floatTexture = device->CreateTexture(TextureCreateInformation::Create2D(PF_RGB32F, 16, 16));
+		batch.AddTextureUpload(floatTexture, 0, 0, 1, PF_RGB32F, GpuUploadSource(path, kFloatOffset, kFloatCount * sizeof(float)));
+
+		bool completed = false;
+		uploader.QueueBatch(std::move(batch), GpuUploadPriority::Normal, [&completed](Result result) { completed = result.IsSuccessful(); });
+
+		const auto fnCreateSmallTexture = [&device] { return device->CreateTexture(TextureCreateInformation::Create2D(PF_RGBA8, 16, 16)); };
+
+		GpuAsyncUploadBatch missing;
+		missing.AddTextureUpload(fnCreateSmallTexture(), 0, 0, 1, PF_RGBA8, GpuUploadSource(path, 0, 1024));
+		missing.AddTextureUpload(fnCreateSmallTexture(), 0, 0, 1, PF_RGBA8, GpuUploadSource(Path("b3d-missing-upload"), 0, 1024));
+
+		bool missingRejected = false;
+		uploader.QueueBatch(std::move(missing), GpuUploadPriority::Normal, [&missingRejected](Result result) { missingRejected = !result.IsSuccessful(); });
+
+		uploader.WaitForAllBatches();
+		B3D_TEST_ASSERT(completed)
+		B3D_TEST_ASSERT(missingRejected)
+
+		// A writer needs exclusive access, so it can only open the file once the loader has closed it. Destroy each uploader right away.
+		for(u32 iteration = 0; iteration < 16; ++iteration)
+		{
+			GpuAsyncUploader temporaryUploader(*device, B3DMakeUnique<GpuGenericLoader>(*device));
+
+			GpuAsyncUploadBatch smallBatch;
+			for(u32 textureIndex = 0; textureIndex < 4; ++textureIndex)
+				smallBatch.AddTextureUpload(fnCreateSmallTexture(), 0, 0, 1, PF_RGBA8, GpuUploadSource(path, textureIndex * 4096, 1024));
+
+			bool isFileClosed = false;
+			temporaryUploader.QueueBatch(std::move(smallBatch), GpuUploadPriority::Normal, [&path, &isFileClosed](Result result)
+			{
+				isFileClosed = result.IsSuccessful() && FileSystem::OpenFile(path, FileAccessFlag::Read | FileAccessFlag::Write) != nullptr;
+			});
+
+			temporaryUploader.WaitForAllBatches();
+			B3D_TEST_ASSERT(isFileClosed)
+		}
+
+		// Null discards texture copies
+		if(StringView(GpuBackend::Instance().GetBackendName()) == "bsfNullGpuBackend")
+			return;
+
+		u32 mismatchCount = 0;
+		for(const ExpectedTexture& expected : textures)
+		{
+			const TextureProperties& properties = expected.Texture->GetProperties();
+			const TShared<PixelData> pixels = PixelData::Create(properties.Width, properties.Height, 1, PF_RGBA8);
+			render::TextureUtility::Read(expected.Texture, *pixels);
+
+			if(memcmp(pixels->GetData(), bytes->Data() + expected.FileOffset, pixels->GetSize()) != 0)
+				mismatchCount++;
+		}
+
+		B3D_TEST_ASSERT(mismatchCount == 0)
+
+		const TShared<PixelData> floatPixels = PixelData::Create(16, 16, 1, PF_RGB32F);
+		render::TextureUtility::Read(floatTexture, *floatPixels);
+		B3D_TEST_ASSERT(memcmp(floatPixels->GetData(), bytes->Data() + kFloatOffset, floatPixels->GetSize()) == 0)
+	}, "GpuBackendTestSuite::TestAsyncFileUploads", true);
 
 	B3D_TEST_ASSERT(FileSystem::Remove(path))
 }

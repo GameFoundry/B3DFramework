@@ -79,6 +79,7 @@ FileSystemTestSuite::FileSystemTestSuite()
 	B3D_ADD_TEST(FileSystemTestSuite::TestUnbufferedReads);
 	B3D_ADD_TEST(FileSystemTestSuite::TestUnbufferedFileSharing);
 	B3D_ADD_TEST(FileSystemTestSuite::TestReadAfterDescriptorEviction);
+	B3D_ADD_TEST(FileSystemTestSuite::TestPathCaseInsensitivity);
 	B3D_ADD_TEST(FileSystemTestSuite::TestExistsYesFile);
 	B3D_ADD_TEST(FileSystemTestSuite::TestExistsYesDir);
 	B3D_ADD_TEST(FileSystemTestSuite::TestExistsNo);
@@ -658,6 +659,30 @@ void FileSystemTestSuite::TestReadAfterDescriptorEviction()
 			B3D_TEST_ASSERT(content == expectedContent);
 		}
 	}
+}
+
+void FileSystemTestSuite::TestPathCaseInsensitivity()
+{
+	const std::hash<Path> hash;
+
+	const Path path("Data/Textures/Image.PNG");
+	const Path differentCase("dATA/textures/iMAGE.png");
+	B3D_TEST_ASSERT(path == differentCase)
+	B3D_TEST_ASSERT(hash(path) == hash(differentCase))
+	B3D_TEST_ASSERT(!path.Equals(differentCase, true))
+	B3D_TEST_ASSERT(path.Equals(path, true))
+	B3D_TEST_ASSERT(path != Path("Data/Textures/Image.PNH"))
+	B3D_TEST_ASSERT(path != Path("Data/Textures/[mage.PNG"))
+
+	// The names contain C and S with a caron, in upper and lower case
+	const Path nonAscii("Data/\xC4\x8C" "AROBNA/\xC5\xA0uma.png");
+	const Path nonAsciiDifferentCase("data/\xC4\x8D" "arobna/\xC5\xA1UMA.PNG");
+	B3D_TEST_ASSERT(nonAscii == nonAscii)
+	B3D_TEST_ASSERT(nonAscii != Path("Data/Carobna/Suma.png"))
+#if B3D_PLATFORM_WIN32
+	B3D_TEST_ASSERT(nonAscii == nonAsciiDifferentCase)
+#endif
+	B3D_TEST_ASSERT(nonAscii != nonAsciiDifferentCase || hash(nonAscii) == hash(nonAsciiDifferentCase))
 }
 
 void FileSystemTestSuite::TestExistsYesFile()

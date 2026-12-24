@@ -9,9 +9,12 @@
 #include "GpuBackend/B3DGpuPageMappingQueue.h"
 #include "GpuBackend/B3DGpuSubmitThread.h"
 #include "GpuBackend/B3DGpuTransferQueue.h"
+#include "Allocators/B3DRangeAllocator.h"
 #include "Image/B3DPixelUtility.h"
 #include "Math/B3DMath.h"
 #include "Threading/B3DScheduler.h"
+#include "Threading/B3DWaitGroup.h"
+#include "Utility/B3DBitwise.h"
 #include <numeric>
 
 using namespace b3d;
@@ -19,11 +22,23 @@ using namespace b3d::render;
 
 struct GpuGenericLoader::State
 {
+	/** An open file and the number of requests that read it. */
+	struct OpenFile
+	{
+		TShared<DataStream> Stream;
+		u32 RequestCount = 0;
+	};
+
+	using OpenFileMap = UnorderedMap<Path, OpenFile>;
+
 	/** Keeps the write and its staging allocation together until the copy completes. */
 	struct Request
 	{
 		Request(const GpuUploadSource& source, Function<void(Result)> fnDoOnComplete)
 			: Source(source), OnComplete(std::move(fnDoOnComplete)) { }
+
+		/** Returns the buffer the GPU copies from, starting at StagingOffset. */
+		const TShared<render::GpuBuffer>& GetStagingBuffer(const State& state) const { return StagingBlockCount ? state.SharedStaging : OwnStaging.GetBuffer(); }
 
 		const GpuUploadSource& Source;
 		Function<void(Result)> OnComplete;
@@ -37,8 +52,22 @@ struct GpuGenericLoader::State
 		PixelFormat Format = PF_UNKNOWN;
 		TInlineArray<GpuImageCopyInformation, 4> Copies;
 
-		GpuStagingBuffer Staging;
+		GpuStagingBuffer OwnStaging; /**< Empty if the request uses a range of the shared staging buffer. */
+		u32 StagingOffset = 0;
+		u32 StagingBlockCount = 0; /**< Number of blocks used in the shared staging buffer. */
+
+		render::GpuBufferMappedScope StagingMapping;
+		u8* Destination = nullptr; /**< Mapped destination or staging memory. */
+		u32 DirectByteCount = 0; /**< Number of bytes at the start of the source whose layout matches the destination. */
+		TOptional<u32> FirstCopyToRepack;
+
+		OpenFileMap::value_type* File = nullptr; /**< Entry in OpenFiles, while the request is being read. */
+		TAsyncOp<TShared<MemoryDataStream>> DirectRead{AsyncOpEmpty{}};
+		TAsyncOp<TShared<MemoryDataStream>> TailRead{AsyncOpEmpty{}};
 	};
+
+	static constexpr u32 kStagingBlockSize = 4096; /**< Alignment that unbuffered reads need to write to the destination directly. */
+	static constexpr u32 kStagingBlockCount = 64 * 1024 * 1024 / kStagingBlockSize; /**< 64 MiB, the default limit of gpu.AsyncUploadInFlightMb. */
 
 	explicit State(GpuDevice& device)
 		: Device(device)
@@ -46,60 +75,165 @@ struct GpuGenericLoader::State
 		CopyQueueType = device.GetQueueCount(GQT_TRANSFER) ? GQT_TRANSFER : device.GetQueueCount(GQT_COMPUTE) ? GQT_COMPUTE : GQT_GRAPHICS;
 	}
 
-	/** Writes the first @p directSize bytes to @p outDestination. For file reads, returns the remaining bytes in @p outTail. */
-	bool Read(const GpuUploadSource& source, u32 directSize, u8* outDestination, TShared<MemoryDataStream>& outTail)
+	~State()
 	{
-		if(source.Memory)
+		// Tasks can still be running after they have completed their last request
+		ActiveTasks.Wait();
+	}
+
+	/** Runs @p fnTask on the task scheduler. The loader isn't destroyed before the task finishes. */
+	void PostTask(Function<void()> fnTask, const char* name)
+	{
+		ActiveTasks.Increment();
+		GetApplication().GetTaskScheduler().Post(SchedulerTask([this, fnTask = std::move(fnTask)]
 		{
-			if(directSize)
-				memcpy(outDestination, source.Memory.get(), directSize);
+			fnTask();
+			ActiveTasks.NotifyDone();
+		}, name));
+	}
 
-			return true;
-		}
+	/** Assigns the open file that @p request reads, opening it if no other request uses it. Returns false if it can't be opened. */
+	bool AcquireFile(Request& request)
+	{
+		Lock lock(FileMutex);
 
-		TShared<DataStream> stream;
+		const auto [iterFile, isNew] = OpenFiles.try_emplace(request.Source.FilePath);
+		if(isNew)
 		{
-			Lock lock(StreamMutex);
-
-			TShared<DataStream>& entry = Streams[source.FilePath];
-			if(!entry)
-				entry = FileSystem::OpenFile(source.FilePath, FileAccessFlag::Read | FileAccessFlag::Async | FileAccessFlag::Unbuffered);
-
-			stream = entry;
-			if(!stream)
+			iterFile->second.Stream = FileSystem::OpenFile(request.Source.FilePath, FileAccessFlag::Read | FileAccessFlag::Async | FileAccessFlag::Unbuffered);
+			if(!iterFile->second.Stream)
 			{
-				Streams.erase(source.FilePath);
+				OpenFiles.erase(iterFile);
 				return false;
 			}
 		}
 
-		// Issue both reads before yielding. The stream supplies aligned storage for any levels that must be repacked.
+		request.File = &*iterFile;
+		request.File->second.RequestCount++;
+		return true;
+	}
+
+	/** Releases the file of @p request, and closes it if no other request uses it. */
+	void ReleaseFile(Request& request)
+	{
+		Lock lock(FileMutex);
+
+		OpenFileMap::value_type* const file = std::exchange(request.File, nullptr);
+		if(--file->second.RequestCount == 0)
+			OpenFiles.erase(OpenFiles.find(file->first));
+	}
+
+	/** Gives the request staging memory of @p byteCount bytes and maps it. Returns false if there is no memory. Release it with ReleaseStaging() in either case. */
+	bool AllocateStaging(Request& request, u32 byteCount)
+	{
+		// Vulkan requires copy offsets that are a multiple of the texel size. Block offsets in the shared buffer only are if that size is a
+		// power of two, unlike in formats such as 12-byte RGB.
+		bool canShare = !request.Source.Memory;
+		for(const GpuImageCopyInformation& copy : request.Copies)
+			canShare &= Bitwise::IsPow2(PixelUtility::GetBlockSize(copy.Format));
+
+		if(canShare)
+		{
+			Lock lock(StagingMutex);
+
+			if(!SharedStaging)
+			{
+				GpuBufferCreateInformation information = GpuBufferCreateInformation::CreateStagingWrite(kStagingBlockSize * kStagingBlockCount);
+				information.Memory = GpuBufferMemory::MappedCached;
+
+				// Without memory for it, each upload gets a buffer of its own
+				const TShared<render::GpuBuffer> buffer = Device.CreateGpuBuffer(information);
+				if(buffer && buffer->GetGpuResource())
+					SharedStaging = buffer;
+			}
+
+			const u32 blockCount = Math::DivideAndRoundUp(byteCount, kStagingBlockSize);
+			const u32 firstBlock = SharedStaging ? StagingBlocks.Allocate(blockCount) : RangeAllocator::kInvalidIndex;
+			if(firstBlock != RangeAllocator::kInvalidIndex)
+			{
+				request.StagingOffset = firstBlock * kStagingBlockSize;
+				request.StagingBlockCount = blockCount;
+			}
+		}
+
+		if(request.StagingBlockCount == 0)
+		{
+			// Windows spends more CPU time on unbuffered file reads into write-combined memory
+			const GpuBufferMemory memory = request.Source.Memory ? GpuBufferMemory::Mapped : GpuBufferMemory::MappedCached;
+
+			request.OwnStaging = Device.GetTransferQueue().CreateStagingWriteBuffer(byteCount, memory);
+			if(!request.OwnStaging.GetBuffer())
+				return false;
+		}
+
+		request.StagingMapping = request.GetStagingBuffer(*this)->Map(request.StagingOffset, byteCount, GpuMapOption::Write);
+		request.Destination = static_cast<u8*>(request.StagingMapping.GetMappedMemory());
+		return request.StagingMapping.IsValid();
+	}
+
+	/** Releases the staging memory of a request whose copy has completed, or that has failed. */
+	void ReleaseStaging(Request& request)
+	{
+		// Drops the reference to the buffer as well, since the request can outlive the device's staging memory
+		request.StagingMapping = render::GpuBufferMappedScope();
+		request.OwnStaging = GpuStagingBuffer();
+
+		if(request.StagingBlockCount)
+		{
+			Lock lock(StagingMutex);
+			StagingBlocks.Free(request.StagingOffset / kStagingBlockSize, request.StagingBlockCount);
+			request.StagingBlockCount = 0;
+		}
+	}
+
+	/** Starts reading the source of @p request from its file. Returns false if the file can't be opened. Otherwise FinishRead() must be called. */
+	bool StartRead(Request& request)
+	{
+		const GpuUploadSource& source = request.Source;
+
+		if(!AcquireFile(request))
+			return false;
+
+		DataStream& stream = *request.File->second.Stream;
+
+		// The stream supplies aligned storage for any levels that must be repacked
+		const u32 directSize = request.DirectByteCount;
 		const u32 tailSize = source.ByteCount - directSize;
-		TAsyncOp<TShared<MemoryDataStream>> directRead(AsyncOpEmpty{});
-		TAsyncOp<TShared<MemoryDataStream>> tailRead(AsyncOpEmpty{});
 
 		if(directSize)
-			directRead = stream->ReadAsync(source.FileOffset, directSize, DataRange(outDestination, directSize));
+			request.DirectRead = stream.ReadAsync(source.FileOffset, directSize, DataRange(request.Destination, directSize));
 
 		if(tailSize)
-			tailRead = stream->ReadAsync(source.FileOffset + directSize, tailSize);
+			request.TailRead = stream.ReadAsync(source.FileOffset + directSize, tailSize);
 
+		return true;
+	}
+
+	/**
+	 * Waits for the reads started by StartRead() and releases the file. Returns false if any bytes couldn't be read.
+	 * @p outTail receives the bytes to repack, if there are any.
+	 */
+	bool FinishRead(Request& request, TShared<MemoryDataStream>& outTail)
+	{
+		const GpuUploadSource& source = request.Source;
+		const u32 directSize = request.DirectByteCount;
+		const u32 tailSize = source.ByteCount - directSize;
 		bool success = true;
 
 		if(directSize)
 		{
-			directRead.BlockUntilComplete(false);
-			TShared<MemoryDataStream> bytes = directRead.GetReturnValue();
+			request.DirectRead.BlockUntilComplete(false);
+			TShared<MemoryDataStream> bytes = request.DirectRead.GetReturnValue();
 
 			if(!bytes)
 			{
 				// Some systems cannot lock device-local pages for unbuffered I/O.
-				directRead = stream->ReadAsync(source.FileOffset, directSize);
-				directRead.BlockUntilComplete(false);
-				bytes = directRead.GetReturnValue();
+				request.DirectRead = request.File->second.Stream->ReadAsync(source.FileOffset, directSize);
+				request.DirectRead.BlockUntilComplete(false);
+				bytes = request.DirectRead.GetReturnValue();
 
 				if(bytes && bytes->Size() == directSize)
-					memcpy(outDestination, bytes->Data(), directSize);
+					memcpy(request.Destination, bytes->Data(), directSize);
 			}
 
 			success = bytes && bytes->Size() == directSize;
@@ -107,35 +241,37 @@ struct GpuGenericLoader::State
 
 		if(tailSize)
 		{
-			tailRead.BlockUntilComplete(false);
-			outTail = tailRead.GetReturnValue();
+			request.TailRead.BlockUntilComplete(false);
+			outTail = request.TailRead.GetReturnValue();
 			success = success && outTail && outTail->Size() == tailSize;
 		}
 
-		{
-			Lock lock(StreamMutex);
-			stream.reset();
+		// The request lives until its GPU copy completes, so don't let it keep the memory that was read to
+		request.DirectRead = TAsyncOp<TShared<MemoryDataStream>>(AsyncOpEmpty{});
+		request.TailRead = TAsyncOp<TShared<MemoryDataStream>>(AsyncOpEmpty{});
 
-			const auto iterStream = Streams.find(source.FilePath);
-			if(iterStream->second.use_count() == 1)
-				Streams.erase(iterStream);
-		}
-
+		// The file must be closed by the time the last request that uses it completes, so that the caller can replace or remove it
+		ReleaseFile(request);
 		return success;
 	}
 
-	/** Fills the device mapping or the staging buffer. Unmaps staging before handing the request to the copy queue. */
+	/**
+	 * Assigns the mapped memory to write the source of @p request to, and finds the first level that must be repacked. Allocates staging
+	 * memory if the destination isn't mapped. Returns false if the upload is too large or there is no staging memory. Release the memory
+	 * with ReleaseStaging() in either case.
+	 */
 	bool Prepare(Request& request)
 	{
 		const GpuUploadSource& source = request.Source;
-		TShared<MemoryDataStream> tail;
+		request.DirectByteCount = source.ByteCount;
 
 		if(request.MappedMemory)
-			return Read(source, source.ByteCount, request.MappedMemory, tail);
+		{
+			request.Destination = request.MappedMemory;
+			return true;
+		}
 
 		const u32 copyCount = (u32)request.Copies.Size();
-		TOptional<u32> firstCopyToRepack;
-		u32 directReadByteCount = source.ByteCount;
 		u64 previousMipEnd = 0;
 
 		for(u32 copyIndex = 0; copyIndex < copyCount; ++copyIndex)
@@ -159,7 +295,7 @@ struct GpuGenericLoader::State
 			copy.BufferOffset = (u32)mipOffset;
 
 			// The first incompatible mip ends the contiguous read. All later mips share the same packed tail.
-			if(!firstCopyToRepack)
+			if(!request.FirstCopyToRepack)
 			{
 				u32 packedRowPitch, packedSlicePitch;
 				PixelUtility::GetPitch(copy.Width, copy.Height, copy.Depth, request.Format, packedRowPitch, packedSlicePitch);
@@ -170,38 +306,21 @@ struct GpuGenericLoader::State
 
 				if(needsAlignmentPadding || needsPitchAdjustment || needsFormatConversion)
 				{
-					firstCopyToRepack = copyIndex;
-					directReadByteCount = (u32)previousMipEnd;
+					request.FirstCopyToRepack = copyIndex;
+					request.DirectByteCount = (u32)previousMipEnd;
 				}
 			}
 
 			previousMipEnd = mipEnd;
 		}
 
-		const u32 stagingByteCount = request.Buffer ? source.ByteCount : (u32)previousMipEnd;
+		return AllocateStaging(request, request.Buffer ? source.ByteCount : (u32)previousMipEnd);
+	}
 
-		// Windows spends more CPU time on unbuffered file reads into write-combined memory
-		const GpuBufferMemory stagingMemory = source.Memory ? GpuBufferMemory::Mapped : GpuBufferMemory::MappedCached;
-
-		request.Staging = Device.GetTransferQueue().CreateStagingWriteBuffer(stagingByteCount, stagingMemory);
-		if(!request.Staging.GetBuffer())
-			return false;
-
-		render::GpuBufferMappedScope mapping = request.Staging.GetBuffer()->Map(GpuMapOption::Write);
-		if(!mapping.IsValid())
-			return false;
-
-		u8* destination = static_cast<u8*>(mapping.GetMappedMemory());
-
-		if(!Read(source, directReadByteCount, destination, tail))
-			return false;
-
-		if(!firstCopyToRepack)
-			return true;
-
-		const u8* packedBytes = tail ? tail->Data() : static_cast<const u8*>(source.Memory.get()) + directReadByteCount;
-
-		for(u32 copyIndex = *firstCopyToRepack; copyIndex < copyCount; ++copyIndex)
+	/** Writes the levels starting at Request::FirstCopyToRepack to staging memory, in the layout the GPU copy needs. */
+	void Repack(Request& request, const u8* packedBytes)
+	{
+		for(u32 copyIndex = *request.FirstCopyToRepack; copyIndex < (u32)request.Copies.Size(); ++copyIndex)
 		{
 			const GpuImageCopyInformation& copy = request.Copies[copyIndex];
 
@@ -215,35 +334,123 @@ struct GpuGenericLoader::State
 			PixelData output(copy.Width, copy.Height, copy.Depth, copy.Format);
 			output.SetRowPitch(stagingRowPitch);
 			output.SetSlicePitch(stagingSlicePitch);
-			output.SetExternalBuffer(destination + copy.BufferOffset);
+			output.SetExternalBuffer(request.Destination + copy.BufferOffset);
 
 			// TODO - This needs to be a GPU operation
 			PixelUtility::BulkPixelConversion(packed, output);
 		}
-
-		return true;
 	}
 
-	/** Reads independently of other requests and groups finished reads for submission. */
-	void Schedule(const TShared<Request>& request)
+	/** Completes the request if it failed or its destination is mapped. Otherwise adds it to the next group of copies. */
+	void FinishWrite(const TShared<Request>& request, bool success)
 	{
-		GetApplication().GetTaskScheduler().Post(SchedulerTask([this, request]
+		if(!success || request->MappedMemory)
 		{
-			const bool success = Prepare(*request);
+			ReleaseStaging(*request);
+			request->OnComplete(success ? Result::Success() : Result::Fail("Could not read or stage the GPU upload."));
+		}
+		else
+		{
+			request->StagingMapping.Unmap();
 
-			if(!success || request->MappedMemory)
+			Lock lock(CopyMutex);
+			PendingCopies.push_back(request);
+		}
+	}
+
+	/** Submits the copies that are ready. */
+	void SubmitPendingCopies()
+	{
+		Lock lock(CopyMutex);
+		SubmitReady();
+	}
+
+	/** Writes a request whose source is in memory. */
+	void WriteFromMemory(const TShared<Request>& request)
+	{
+		const u8* const bytes = static_cast<const u8*>(request->Source.Memory.get());
+
+		const bool success = Prepare(*request);
+		if(success)
+		{
+			memcpy(request->Destination, bytes, request->DirectByteCount);
+
+			if(request->FirstCopyToRepack)
+				Repack(*request, bytes + request->DirectByteCount);
+		}
+
+		FinishWrite(request, success);
+		SubmitPendingCopies();
+	}
+
+	/** Starts the reads of every request that is waiting for one, then waits for them. */
+	void ReadPending()
+	{
+		Vector<TShared<Request>> requests;
+		{
+			Lock lock(ReadMutex);
+			requests.swap(PendingReads);
+			IsReadTaskPosted = false; // Requests from here on are read by another task, without waiting for this one
+		}
+
+		for(TShared<Request>& request : requests)
+		{
+			if(!Prepare(*request) || !StartRead(*request))
 			{
-				request->Staging = GpuStagingBuffer();
-				request->OnComplete(success ? Result::Success() : Result::Fail("Could not read or stage the GPU upload."));
+				FinishWrite(request, false);
+				request = nullptr;
+			}
+		}
+
+		for(u32 requestIndex = 0; requestIndex < (u32)requests.size(); requestIndex++)
+		{
+			const TShared<Request> request = std::move(requests[requestIndex]);
+			if(!request)
+				continue;
+
+			// Submit the finished ones before waiting
+			const TAsyncOp<TShared<MemoryDataStream>>& firstRead = request->DirectByteCount ? request->DirectRead : request->TailRead;
+			if(!firstRead.HasCompleted())
+				SubmitPendingCopies();
+
+			TShared<MemoryDataStream> tail;
+			const bool success = FinishRead(*request, tail);
+
+			if(success && request->FirstCopyToRepack)
+			{
+				// Takes a while, so don't hold up the other requests
+				PostTask([this, request, tail]
+				{
+					Repack(*request, tail->Data());
+					FinishWrite(request, true);
+					SubmitPendingCopies();
+				}, "Repack GPU upload");
 			}
 			else
-			{
-				Lock lock(CopyMutex);
+				FinishWrite(request, success);
+		}
 
-				PendingCopies.push_back(request);
-				SubmitReady();
+		SubmitPendingCopies();
+	}
+
+	/** Queues the request for reading or writing on the task scheduler. Requests that read files share a task with others that are waiting. */
+	void Schedule(const TShared<Request>& request)
+	{
+		if(request->Source.Memory)
+			PostTask([this, request] { WriteFromMemory(request); }, "Write GPU upload");
+		else
+		{
+			bool isTaskRequired;
+			{
+				Lock lock(ReadMutex);
+
+				PendingReads.push_back(request);
+				isTaskRequired = !std::exchange(IsReadTaskPosted, true);
 			}
-		}, "Read GPU upload"));
+
+			if(isTaskRequired)
+				PostTask([this] { ReadPending(); }, "Read GPU uploads");
+		}
 	}
 
 	/** Submit mappings once for the whole group, and only if a destination still needs them. */
@@ -321,18 +528,21 @@ struct GpuGenericLoader::State
 
 			for(const TShared<Request>& request : *group)
 			{
-				IGpuBufferResource& staging = static_cast<IGpuBufferResource&>(*request->Staging.GetBuffer()->GetGpuResource());
+				IGpuBufferResource& staging = static_cast<IGpuBufferResource&>(*request->GetStagingBuffer(*this)->GetGpuResource());
 
 				if(request->Buffer)
 				{
-					const GpuBufferCopyRange range(0, request->BufferOffset, request->Source.ByteCount);
+					const GpuBufferCopyRange range(request->StagingOffset, request->BufferOffset, request->Source.ByteCount);
 
 					commandBuffer.CopyBufferToBuffer(staging, *request->Buffer, TArrayView<const GpuBufferCopyRange>(&range, 1));
 				}
 				else
 				{
-					for(const GpuImageCopyInformation& copy : request->Copies)
+					for(GpuImageCopyInformation copy : request->Copies)
+					{
+						copy.BufferOffset += request->StagingOffset;
 						commandBuffer.CopyBufferToTexture(staging, *request->Image, copy);
+					}
 				}
 			}
 
@@ -377,7 +587,7 @@ struct GpuGenericLoader::State
 
 			for(const TShared<Request>& request : *group)
 			{
-				request->Staging = GpuStagingBuffer();
+				ReleaseStaging(*request);
 				request->OnComplete(Result::Success());
 			}
 		};
@@ -392,8 +602,18 @@ struct GpuGenericLoader::State
 	Mutex CopyMutex;
 	Vector<TShared<Request>> PendingCopies;
 
-	Mutex StreamMutex;
-	UnorderedMap<Path, TShared<DataStream>> Streams;
+	Mutex ReadMutex;
+	Vector<TShared<Request>> PendingReads; /**< Requests that the next read task starts. */
+	bool IsReadTaskPosted = false; /**< True while a read task is posted that hasn't taken PendingReads yet. */
+
+	Mutex FileMutex;
+	OpenFileMap OpenFiles;
+
+	Mutex StagingMutex;
+	TShared<render::GpuBuffer> SharedStaging; /**< Staging memory of file reads. Created by the first one that needs it, and kept. */
+	RangeAllocator StagingBlocks{kStagingBlockCount};
+
+	WaitGroup ActiveTasks;
 };
 
 GpuGenericLoader::GpuGenericLoader(GpuDevice& device)

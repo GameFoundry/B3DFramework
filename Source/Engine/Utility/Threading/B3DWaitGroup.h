@@ -20,7 +20,7 @@ namespace b3d
 		/** Increments the operation count. */
 		inline void Increment(u32 count = 1);
 
-		/** Blocks the caller until the operation count reaches 0. */
+		/** Blocks the caller until the operation count reaches 0. The group can be destroyed as soon as this returns. */
 		inline void Wait();
 
 	private:
@@ -42,7 +42,7 @@ namespace b3d
 
 		if(newCount == 0)
 		{
-			lock.unlock();
+			// Must be done with the lock held, as a waiting caller is allowed to destroy the group as soon as it can acquire the lock
 			mSignal.NotifyAll();
 
 			return true;

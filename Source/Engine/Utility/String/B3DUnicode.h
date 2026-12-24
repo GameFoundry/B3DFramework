@@ -89,7 +89,7 @@ namespace b3d
 		/** Counts the number of characters in the provided UTF-8 input string. */
 		static u32 Count(const String& input);
 
-		/** Converts the provided UTF8 encoded string to lowercase. */
+		/** Converts the provided UTF8 encoded string to lowercase. ASCII letters are converted the same way regardless of the user's locale. */
 		static String ToLower(const String& input);
 
 		/** Converts the provided UTF8 encoded string to uppercase. */

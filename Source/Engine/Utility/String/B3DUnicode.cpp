@@ -474,7 +474,22 @@ u32 UTF8::CharByteCount(const String& input, u32 characterIndex)
 
 String UTF8::ToLower(const String& input)
 {
-	return PlatformUtility::ConvertCaseUtF8(input, false);
+	String output = input;
+
+	bool isAscii = true;
+	for(char& character : output)
+	{
+		isAscii &= (u8)character < 0x80;
+
+		if(character >= 'A' && character <= 'Z')
+			character += 'a' - 'A';
+	}
+
+	// Other characters require a call to the OS, which is much slower
+	if(!isAscii)
+		return PlatformUtility::ConvertCaseUtF8(output, false);
+
+	return output;
 }
 
 String UTF8::ToUpper(const String& input)

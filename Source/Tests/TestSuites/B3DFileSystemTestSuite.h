@@ -34,6 +34,8 @@ namespace b3d
 		void TestUnbufferedFileSharing();
 		/** Verifies readers of many distinct files still read the right content after opening more files than descriptors allow. */
 		void TestReadAfterDescriptorEviction();
+		/** Verifies paths that differ only in case are equal and have the same hash, unless compared as case sensitive. */
+		void TestPathCaseInsensitivity();
 
 		void TestExistsYesFile();
 		void TestExistsYesDir();
