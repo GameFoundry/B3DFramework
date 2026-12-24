@@ -73,10 +73,10 @@ namespace
 			break;
 
 		case D3D_SVT_UINT:
-			if (typeDesc.Columns == 1 && typeDesc.Rows == 1) return GPDT_INT1; // No separate uint types
-			if (typeDesc.Columns == 2 && typeDesc.Rows == 1) return GPDT_INT2;
-			if (typeDesc.Columns == 3 && typeDesc.Rows == 1) return GPDT_INT3;
-			if (typeDesc.Columns == 4 && typeDesc.Rows == 1) return GPDT_INT4;
+			if (typeDesc.Columns == 1 && typeDesc.Rows == 1) return GPDT_UINT1;
+			if (typeDesc.Columns == 2 && typeDesc.Rows == 1) return GPDT_UINT2;
+			if (typeDesc.Columns == 3 && typeDesc.Rows == 1) return GPDT_UINT3;
+			if (typeDesc.Columns == 4 && typeDesc.Rows == 1) return GPDT_UINT4;
 			break;
 
 		case D3D_SVT_BOOL:

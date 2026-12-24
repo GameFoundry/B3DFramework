@@ -173,7 +173,8 @@ namespace b3d
 		virtual void BeginFrame();
 
 		/**
-		 * Ends the frame started by BeginFrame(). Call once all command buffers for the frame are queued for submission.
+		 * Ends the frame started by BeginFrame(). Call once all command buffers for the frame are queued for submission, including those
+		 * other threads recorded in the frame if they access the bindless heaps (see GpuBindlessHeaps).
 		 * May block until the GPU finishes the previous frame. Flushes virtual memory mappings, transfer operations and async uploads. 
 		 * Textures and buffers may move due to defragmentation unless protected by a GpuRelocationLock. Render thread only.
 		 */

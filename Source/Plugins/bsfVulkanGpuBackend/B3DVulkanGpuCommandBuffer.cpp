@@ -286,8 +286,6 @@ void VulkanGpuCommandBuffer::End()
 	if(mIsDebugLabelOpen)
 		EndLabel();
 
-	B3D_ENSURE_LOG(mBindlessHeap == nullptr || mBindlessHeap->IsCurrent(), "Command buffer '{0}' accessed the bindless heaps and was recorded across the end of a frame. Bindless slots allocated or written after the frame ended may not be valid in it.", mName);
-
 	VkResult result = vkEndCommandBuffer(mCommandBufferHandle);
 	B3D_ASSERT(result == VK_SUCCESS);
 
@@ -1544,6 +1542,8 @@ VulkanGpuCommandBufferSubmitInformation VulkanGpuCommandBuffer::PrepareForSubmit
 void VulkanGpuCommandBuffer::NotifyWillQueueForSubmit(GpuQueueId queueId, GpuQueueMask syncMask)
 {
 	GpuCommandBuffer::NotifyWillQueueForSubmit(queueId, syncMask);
+
+	B3D_ENSURE_LOG(mBindlessHeap == nullptr || mBindlessHeap->IsCurrent(), "Command buffer '{0}' accesses the bindless heaps, and was submitted in a later frame than it was recorded in. Its shaders may read freed or overwritten memory, or bindless slots that aren't valid. Submit it before the frame it was recorded in ends.", mName);
 
 	// Clear everything not allowed on the submit thread
 	mGraphicsPipeline = nullptr;

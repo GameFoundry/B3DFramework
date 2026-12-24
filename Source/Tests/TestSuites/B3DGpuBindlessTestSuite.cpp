@@ -615,13 +615,14 @@ void GpuBindlessTestSuite::TestHeapAccess()
 
 	// Shaders are resources, which are created outside of the render thread
 	const TShared<GpuComputePipelineState> pipeline = CreateTestBindlessHeapAccessPipeline(*device);
-	B3D_TEST_ASSERT(pipeline != nullptr)
-	if(pipeline == nullptr)
+	const TShared<GpuComputePipelineState> heaplessPipeline = CreateTestIndexedWritePipeline(*device);
+	B3D_TEST_ASSERT(pipeline != nullptr && heaplessPipeline != nullptr)
+	if(pipeline == nullptr || heaplessPipeline == nullptr)
 		return;
 
 	B3D_TEST_ASSERT(pipeline->GetParameterLayout()->GetProgramFeatures() == kGpuProgramBindlessFeatures)
 
-	GetRenderThread().PostCommand([this, &device, &pipeline]()
+	GetRenderThread().PostCommand([this, &device, &pipeline, &heaplessPipeline]()
 	{
 		const GpuBufferFlags inputFlags = GpuBufferFlag::Bindless;
 		TShared<render::GpuBuffer> structuredBuffer = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), 4, inputFlags, GpuBufferMemory::Mapped));
@@ -703,8 +704,8 @@ void GpuBindlessTestSuite::TestHeapAccess()
 		const TShared<GpuCommandBufferPool> pool = GpuBarrierTestUtility::CreateCommandBufferPool(*device);
 		const char* names[kOutputCount] = { "structured buffer", "typed buffer", "texture load", "cached sampler", "global sampler", "raw buffer", "raw buffer wide load" };
 
-		// Runs the shader on the slots of indices and checks what it reads through each of them
-		auto fnDispatch = [&](const char* name, const TShared<GpuCommandBuffer>& commands, const u32 (&expected)[kOutputCount])
+		// Records a dispatch of the shader on the slots of indices
+		auto fnRecord = [&](const TShared<GpuCommandBuffer>& commands)
 		{
 			commands->IssueBarriers(GpuBufferBarrier(output, GpuAccessState(), computeWrite));
 			commands->SetGpuComputePipelineState(pipeline);
@@ -716,6 +717,11 @@ void GpuBindlessTestSuite::TestHeapAccess()
 			commands->IssueBarriers(GpuBarriers(TArrayView<const GpuBufferBarrier>(copyBarriers, 2)));
 			commands->CopyBufferToBuffer(output, readback, 0, 0, kOutputCount * sizeof(u32));
 			commands->IssueBarriers(GpuBufferBarrier(readback, transferWrite, hostRead));
+		};
+
+		// Submits commands recorded by fnRecord, and checks what the shader read through each slot
+		auto fnSubmit = [&](const char* name, const TShared<GpuCommandBuffer>& commands, const u32 (&expected)[kOutputCount])
+		{
 			context->SubmitCommandBuffer(commands);
 			device->WaitUntilIdle();
 
@@ -730,6 +736,12 @@ void GpuBindlessTestSuite::TestHeapAccess()
 				B3D_TEST_ASSERT_MSG(actual[outputIndex] == expected[outputIndex], StringUtility::Format("Read through the {0} {1}: {2}, expected {3}.",
 					name, names[outputIndex], actual[outputIndex], expected[outputIndex]))
 			}
+		};
+
+		auto fnDispatch = [&](const char* name, const TShared<GpuCommandBuffer>& commands, const u32 (&expected)[kOutputCount])
+		{
+			fnRecord(commands);
+			fnSubmit(name, commands, expected);
 		};
 
 		TShared<GpuCommandBuffer> commands = pool->Create(GpuCommandBufferCreateInformation::Create("Bindless heap access"));
@@ -772,11 +784,58 @@ void GpuBindlessTestSuite::TestHeapAccess()
 		heaps.UpdateResourceSlot(updatedSlot, GpuBindlessResourceView(*updatedBuffer, GpuBufferViewType::Typed, BF_UNKNOWN), &updatedSlotOwner, nullptr);
 		fnDispatch("pending update", pool->Create(GpuCommandBufferCreateInformation::Create("Bindless pending update access")), expected);
 
+		// Recorded before the update is applied, and submitted after
+		const TShared<GpuCommandBuffer> lateCommands = pool->Create(GpuCommandBufferCreateInformation::Create("Bindless late submission"));
+		fnRecord(lateCommands);
+
+		GpuResourceTracker heapTracker;
+		const GpuBindlessHeap* const lateHeap = heaps.GetAndTrackResourceHeap(heapTracker);
+
+		const TShared<render::GpuBuffer> biasBuffer = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateUniform(sizeof(u32), GpuBufferMemory::Mapped));
+		B3D_TEST_ASSERT(biasBuffer != nullptr)
+		if(biasBuffer == nullptr)
+			return;
+
+		const u32 bias = 0;
+		GpuBufferUtility::Write(biasBuffer, 0, sizeof(bias), &bias);
+
+		const TShared<render::GpuParameterSet> heaplessParameterSet = context->GetParameterSetPool().Create(heaplessPipeline->GetParameterLayout()->GetSet(0), 0);
+		heaplessParameterSet->SetStorageBuffer("OutputBuffer", output);
+		heaplessParameterSet->SetUniformBuffer("Parameters", biasBuffer);
+
+		const u32 heaplessOutputIndex = 0;
+		const TShared<GpuCommandBuffer> lateHeaplessCommands = pool->Create(GpuCommandBufferCreateInformation::Create("Late submission without the bindless heap"));
+		lateHeaplessCommands->IssueBarriers(GpuBufferBarrier(output, GpuAccessState(), computeWrite));
+		lateHeaplessCommands->SetGpuComputePipelineState(heaplessPipeline);
+		lateHeaplessCommands->SetGpuParameterSet(heaplessParameterSet);
+		lateHeaplessCommands->SetPushConstants(0, sizeof(heaplessOutputIndex), &heaplessOutputIndex);
+		lateHeaplessCommands->DispatchCompute(1);
+
 		heaps.ApplyPendingChanges();
 
 		u32 expectedUpdated[kOutputCount];
 		std::copy(std::begin(expected), std::end(expected), std::begin(expectedUpdated));
 		expectedUpdated[0] = 301;
+
+		// Backends that patch the heap instead of switching it let late work read the new view. The command buffer that doesn't read the
+		// heap logs nothing.
+		{
+			LoggingScope logs(*this);
+			if(!lateHeap->IsCurrent())
+			{
+				logs.ExpectError("Command buffer 'Bindless late submission' accesses the bindless heaps, and was submitted in a later frame");
+				fnSubmit("late", lateCommands, expected);
+			}
+			else
+				fnSubmit("late", lateCommands, expectedUpdated);
+
+			heapTracker.NotifyUnbound();
+			heapTracker.Clear();
+
+			context->SubmitCommandBuffer(lateHeaplessCommands);
+			device->WaitUntilIdle();
+		}
+
 		fnDispatch("updated", pool->Create(GpuCommandBufferCreateInformation::Create("Bindless updated slot access")), expectedUpdated);
 
 		// Fill the resource heap past its growth headroom. Every slot keeps its view in the grown heap.

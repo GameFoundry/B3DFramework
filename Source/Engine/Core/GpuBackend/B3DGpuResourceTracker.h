@@ -113,9 +113,6 @@ namespace b3d
 			 */
 			void TrackResourceUsage(IGpuResource* resource, GpuAccessFlags access);
 
-			 * Lets the tracker know that shaders of the command buffer read bindless resources through @p heap, which may be any of them. Keeps
-			 * the heap alive until the command buffer is done.
-			/** Returns true if shaders of the command buffer read bindless resources, see TrackBindlessHeapUsage(). */
 #if B3D_BUILD_TYPE_DEVELOPMENT
 			/** Marks the suballocation at @p offset as bound. The buffer's use must already be tracked. */
 			void TrackBufferSuballocation(IGpuBufferResource* buffer, u32 offset);

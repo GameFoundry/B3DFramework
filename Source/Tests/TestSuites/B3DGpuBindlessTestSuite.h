@@ -41,8 +41,8 @@ namespace b3d
 		/**
 		 * Dispatches a compute program that reads a structured and a typed buffer and a texture through ResourceDescriptorHeap, sampled
 		 * with a cached and a global sampler through SamplerDescriptorHeap, and verifies the values it writes. Also verifies that an updated
-		 * slot reads its new view once the update is applied, and that every slot keeps its view when the resource heap grows. Runs on
-		 * devices that support bindless resources.
+		 * slot reads its new view once the update is applied, that every slot keeps its view when the resource heap grows, and that only
+		 * command buffers that read the heap log an error when submitted after it switched. Runs on devices that support bindless resources.
 		 */
 		void TestHeapAccess();
 

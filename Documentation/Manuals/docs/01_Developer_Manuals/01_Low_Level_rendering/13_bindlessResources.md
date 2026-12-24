@@ -92,9 +92,13 @@ ByteAddressBuffer rawBuffer = ResourceDescriptorHeap[RawBufferIndex];
 uint4 words = rawBuffer.Load4(byteOffset);
 ~~~~~~~~~~~~~
 
-Indices are valid until the resource is destroyed. The slots are reused once the GPU finishes the frame in which the resource was destroyed, so work recorded before the destruction can still read them. Index 0 is never allocated in either heap. It is @b3d::kGpuBindlessInvalidIndex, which the getters return when the resource has no slot.
+Indices are valid until the resource is destroyed. The slots are reused once the GPU finishes the frame in which the resource was destroyed, so work submitted in that frame can still read them. Index 0 is never allocated in either heap. It is @b3d::kGpuBindlessInvalidIndex, which the getters return when the resource has no slot.
 
-A command buffer that accesses the heaps must finish recording in the frame it started recording in. At the end of a frame the device may switch to a new native heap, and indices allocated afterwards are only valid in work recorded afterwards. @b3d::render::GpuCommandBuffer::End logs an error for a command buffer recorded across the end of a frame in which the heap switched.
+A command buffer that accesses the heaps must be submitted in the frame it started recording in, before @b3d::GpuDevice::EndFrame is called:
+ - At the end of a frame the device may switch to a new native heap, and indices allocated afterwards are only valid in work recorded afterwards.
+ - Memory released in a frame is freed once the GPU finishes that frame. Mip levels that are no longer resident can be overwritten in the next frame. A command buffer submitted later could read either.
+
+This also applies to command buffers recorded on other threads. Make sure those threads are done submitting before the render thread ends the frame. Submitting a command buffer logs an error if the heap switched since it was recorded. Other late submissions aren't detected.
 
 A bindless resource must:
  - be a texture, a simple or structured storage buffer, or a vertex or index buffer, with no suballocations,

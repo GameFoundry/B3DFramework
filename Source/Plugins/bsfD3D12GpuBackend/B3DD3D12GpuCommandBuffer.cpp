@@ -300,8 +300,6 @@ void D3D12GpuCommandBuffer::End()
 	if (mState == GpuCommandBufferState::RecordingRenderPass)
 		EndRenderPass();
 
-	B3D_ENSURE_LOG(mResourceHeap == nullptr || mResourceHeap->IsCurrent(), "Command buffer '{0}' accessed the bindless heaps and was recorded across the end of a frame. Bindless slots allocated or written after the frame ended may not be valid in it.", mName);
-
 	// Copy the results of every query written during this recording into its pool's readback buffer. The pools are
 	// notified so their results become readable once this command buffer completes on the GPU.
 	for (const auto& usedQueryPool : mUsedQueryPools)
@@ -1244,7 +1242,7 @@ bool D3D12GpuCommandBuffer::BindGraphicsPipeline()
 void D3D12GpuCommandBuffer::FinishComputePipelineBind(D3D12Resource& pipeline, D3D12RootSignature& rootSignature, const TShared<GpuPipelineParameterLayout>& parameterLayout)
 {
 	mResourceTracker.TrackResourceUsage(&pipeline, GpuAccessFlag::Read);
-	BindDescriptorHeaps(*parameterLayout);
+	BindDescriptorHeaps();
 
 	if(&rootSignature != mLastBoundComputeRootSignature)
 	{
@@ -1519,6 +1517,9 @@ void D3D12GpuCommandBuffer::NotifyWillQueueForSubmit(GpuQueueId queueId, GpuQueu
 	GpuCommandBuffer::NotifyWillQueueForSubmit(queueId, syncMask);
 
 	EnsureValidThread();
+
+	// Every pipeline binds the heap for its descriptor tables, which stay valid in later frames
+	B3D_ENSURE_LOG(mResourceHeap == nullptr || !ReadsBindlessResources() || mResourceHeap->IsCurrent(), "Command buffer '{0}' accesses the bindless heaps, and was submitted in a later frame than it was recorded in. Its shaders may read freed or overwritten memory, or bindless slots that aren't valid. Submit it before the frame it was recorded in ends.", mName);
 
 	// Clear everything not allowed on the submit thread.
 	mGraphicsPipeline = nullptr;

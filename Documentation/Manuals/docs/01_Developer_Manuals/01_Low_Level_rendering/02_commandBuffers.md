@@ -93,6 +93,8 @@ gpuContext.SubmitCommandBuffer(commandBuffer);
 
 You must externally synchronize access to **GpuCommandBuffer** when passing it between threads, as it is not thread safe.
 
+A command buffer whose shaders read bindless resources must be submitted in the frame it was recorded in, no matter which thread recorded it. See [bindless resources](../Low_Level_rendering/bindlessResources).
+
 ## Waiting for a submission
 
 To wait for a submission and its command buffer cleanup, supply a timeline fence in **GpuSubmissionInformation::SignalFences** and call @b3d::GpuQueue::WaitUntilFence on the submitting queue. The wait covers the first submission that signals at least the requested value and all earlier work on that queue. For example, if two submissions signal 3 and 8, waiting for 2 completes the first submission's callbacks. A subsequent wait for 3 returns without waiting for 8.

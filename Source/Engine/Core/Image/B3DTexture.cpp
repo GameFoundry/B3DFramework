@@ -846,8 +846,15 @@ void Texture::SetResidentMipLevel(u32 mipLevel)
 	if(mipLevel == mResidentMipLevel)
 		return;
 
+	mFinestSampledMipLevel = std::min(GetFinestSampledMipLevel(), mipLevel);
+	mFinestSampledMipLevelFrameIndex = GetDevice().GetFrameIndex();
 	mResidentMipLevel = mipLevel;
 	NotifyDescriptorsChanged(GpuDescriptorChangeFlag::ViewProperties);
+}
+
+u32 Texture::GetFinestSampledMipLevel() const
+{
+	return mFinestSampledMipLevelFrameIndex == GetDevice().GetFrameIndex() ? mFinestSampledMipLevel : mResidentMipLevel;
 }
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
@@ -932,6 +939,7 @@ void Texture::Initialize()
 				const GpuPageTableFlags pageTableFlags = mProperties.Usage.IsSet(TextureUsageFlag::Bindless) ? GpuPageTableFlag::Bindless : GpuPageTableFlag::None;
 				mPageTable = B3DMakeUnique<GpuPageTable>(device.GetPageMappingQueue(), *GetGpuResource(), layout->GetPageCount(), *pagePool, pageTableFlags);
 				mResidentMipLevel = mProperties.MipMapCount;
+				mFinestSampledMipLevel = mResidentMipLevel;
 			}
 		}
 	}
@@ -1266,6 +1274,10 @@ void TextureUtility::Write(const TShared<Texture>& texture, const PixelData& sou
 	// The submission of the copy waits for the earlier uses of the subresource on other queues, as it tracks the subresource as written
 	if(commandBuffer == nullptr)
 	{
+		// No work samples mip levels that aren't resident, so overwriting one doesn't need to wait
+		if(mipLevel < texture->GetFinestSampledMipLevel())
+			flags |= TextureWriteFlag::NoOverwrite;
+
 		transferQueue.QueueUpload(std::move(stagingBuffer), texture, mipLevel, arrayLayer, flags);
 		return;
 	}

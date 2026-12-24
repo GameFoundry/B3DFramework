@@ -190,13 +190,15 @@ namespace b3d
 	 * bindless resources.
 	 *
 	 * A released slot, and the native resource pinned with it, stay alive until the frame of the release completes on the GPU, so work
-	 * recorded before the release can still read it.
+	 * submitted in that frame can still read it.
 	 *
 	 * The resource heap grows at the end of a frame once fewer than gpu.BindlessResourceGrowthHeadroom of its slots are free, up to
 	 * its maximum capacity.
 	 *
-	 * A command buffer that accesses the heaps must finish recording in the frame it started recording in. The end of a frame may
-	 * switch the native resource heap that work recorded afterwards uses, and slots allocated or written afterwards are only valid in it.
+	 * A command buffer that accesses the heaps, recorded on any thread, must be submitted in the frame it started recording in, before
+	 * GpuDevice::EndFrame() is called. The end of a frame may switch the native resource heap that work recorded afterwards uses, and slots
+	 * allocated or written afterwards are only valid in it. Later frames may also reuse slots, free resources and overwrite mip levels that
+	 * the command buffer still reads. Submitting it later logs an error if the native resource heap switched since it was recorded.
 	 *
 	 * Each backend that supports bindless resources implements the native heaps in a subclass.
 	 *
@@ -259,8 +261,7 @@ namespace b3d
 
 		/**
 		 * Returns the current native resource heap, and tracks it with @p resourceTracker, which keeps it alive and unchanged while the
-		 * command buffer owning the tracker is recording or executing. Call it for programs that read the bindless heaps, since the
-		 * command buffer counts as using every bindless resource from then on (see render::GpuResourceTracker::TrackBindlessHeapUsage()).
+		 * command buffer owning the tracker is recording or executing.
 		 */
 		GpuBindlessHeap* GetAndTrackResourceHeap(render::GpuResourceTracker& resourceTracker);
 

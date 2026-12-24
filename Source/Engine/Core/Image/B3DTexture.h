@@ -728,6 +728,14 @@ namespace b3d
 			void SetResidentMipLevel(u32 mipLevel);
 
 			/**
+			 * Returns the finest mip level that work of the current frame may sample. Same as GetResidentMipLevel(), except in a frame in which
+			 * SetResidentMipLevel() stopped sampling finer mip levels, since work of that frame may still sample those.
+			 *
+			 * @note Render thread only.
+			 */
+			u32 GetFinestSampledMipLevel() const;
+
+			/**
 			 * Returns true if the texture is fixed to the memory it was created at. Such a texture never recreates its native resource or
 			 * moves to other memory.
 			 */
@@ -937,6 +945,8 @@ namespace b3d
 			u32 mFrameGraphResourceIndex = ~0u; /**< See SetFrameGraphResourceIndex(). */
 			TUnique<GpuPageTable> mPageTable; /**< See GetPageTable(). */
 			u32 mResidentMipLevel = 0; /**< See SetResidentMipLevel(). */
+			u32 mFinestSampledMipLevel = 0; /**< Finest level sampled in frame mFinestSampledMipLevelFrameIndex. See GetFinestSampledMipLevel(). */
+			u64 mFinestSampledMipLevelFrameIndex = 0; /**< Frame of the last SetResidentMipLevel() call that changed the level. */
 			u32 mChangeStamp = 1; /**< See GetChangeStamp(). */
 
 #if B3D_BUILD_TYPE_DEVELOPMENT

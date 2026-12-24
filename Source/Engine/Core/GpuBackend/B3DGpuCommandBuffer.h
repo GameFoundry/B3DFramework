@@ -1050,7 +1050,7 @@ namespace b3d
 
 			/**
 			 * Ends command recording on the command buffer and makes it ready for submission. A command buffer that accesses the bindless
-			 * heaps must end in the frame it began recording in, see GpuBindlessHeaps.
+			 * heaps must be submitted in the frame it began recording in, see GpuBindlessHeaps.
 			 */
 			virtual void End() = 0;
 
