@@ -630,9 +630,10 @@ namespace b3d::render
 
 		// We don't track bindless heap reads, so we must assume if the resource was written at least once, it is being used by the GPU.
 		// This is a conservative assumption, but it is safe. Most bindless resources are expected to be written just once.
-		//  Memory other than GpuBufferMemory::Device can't be the destination of a GPU copy on any backend, so it's still written directly.
-		const bool mayHaveBindlessReads = gpuBufferInformation.Flags.IsSet(GpuBufferFlag::Bindless) && gpuBufferInformation.Memory == GpuBufferMemory::Device
-			&& gpuResource != nullptr && gpuResource->HasBeenWritten();
+		const bool mayHaveUntrackedReads = gpuBufferInformation.Flags.IsSet(GpuBufferFlag::Bindless) && gpuResource != nullptr && gpuResource->HasBeenWritten();
+
+		// Memory other than GpuBufferMemory::Device can't be the destination of a GPU copy on every backend, so it's still written directly.
+		const bool requiresStagingForUntrackedReads = mayHaveUntrackedReads && gpuBufferInformation.Memory == GpuBufferMemory::Device;
 
 		// A relocation reads the entire buffer, including regions the caller can otherwise write with NoOverwrite.
 		// Stage the write so the GPU orders it after that read without making the caller wait.
@@ -649,11 +650,16 @@ namespace b3d::render
 			// Even if the buffer is directly mappable we might wish to avoid mapping it directly in these situations:
 			const bool shouldMapDirectly =
 				recreateInternalBuffer // A freshly recreated backing resource is unreferenced by the GPU, so mapping it is always safe (and required on backends where mappable memory cannot be a GPU copy destination - D3D12 upload heaps)
-				|| (!isBound && !supportsGPUWrites && !mayHaveBindlessReads) // Buffer not bound and not being used, nor are there any pending GPU writes
+				|| (!isBound && !supportsGPUWrites && !requiresStagingForUntrackedReads) // Buffer isn't bound, has no pending GPU writes, and no reads through the bindless heap to wait for
 				|| (flags.IsSet(GpuBufferWriteFlag::NoOverwrite) && !buffer->WillMapWait(mapOptions)); // If no-overwrite flag is set, user guarantees he won't touch the memory the GPU is using. But the copy of a relocation writes the entire buffer.
 
 			if(shouldMapDirectly && (!recreateInternalBuffer || transferQueue.TryRecreateNativeResource(*buffer)))
 			{
+#if B3D_BUILD_TYPE_DEVELOPMENT
+				if(mayHaveUntrackedReads && !flags.IsSet(GpuBufferWriteFlag::NoOverwrite))
+					B3D_LOG(Warning, LogRenderBackend, "Overwriting the bindless buffer '{0}' in mapped memory. Shaders may be reading it while it's written, as the write doesn't wait for the GPU. Write a mapped bindless buffer only once, create a new one to replace its contents, or use NoOverwrite if no GPU work reads the written memory.", buffer->GetName());
+#endif
+
 				GpuBufferMappedScope mapping = buffer->Map(offset, length, mapOptions);
 				memcpy(mapping.GetMappedMemory(), source, length);
 

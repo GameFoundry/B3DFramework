@@ -52,7 +52,8 @@ namespace b3d
 		/**
 		 * Verifies that sampling a virtual 2D or 3D texture never goes below its resident mip level: through a parameter set right after the level
 		 * changes, through a bindless slot once the frame ends, at explicit levels of detail, and through a view whose first mip level is
-		 * finer than the resident one. Also samples after lowering the level and decommitting the finer mip level in the same frame.
+		 * finer than the resident one. Also samples after lowering the level and decommitting the finer mip level in the same frame, and
+		 * verifies that rewriting a mip level only logs a warning while shaders may still sample it.
 		 */
 		void TestVirtualTextureResidentMipLevel();
 

@@ -851,11 +851,12 @@ void GpuBindlessTestSuite::TestUploadOrdering()
 		return;
 
 	const TShared<GpuComputePipelineState> pipeline = CreateTestBindlessHeapAccessPipeline(*device);
-	B3D_TEST_ASSERT(pipeline != nullptr)
-	if(pipeline == nullptr)
+	const TShared<GpuComputePipelineState> heaplessPipeline = CreateTestIndexedWritePipeline(*device);
+	B3D_TEST_ASSERT(pipeline != nullptr && heaplessPipeline != nullptr)
+	if(pipeline == nullptr || heaplessPipeline == nullptr)
 		return;
 
-	GetRenderThread().PostCommand([this, &device, &pipeline]()
+	GetRenderThread().PostCommand([this, &device, &pipeline, &heaplessPipeline]()
 	{
 		// Large enough that a copy on one queue still runs when a submission on another queue that doesn't wait for it starts
 		static constexpr u32 kWordCount = 4 * 1024 * 1024;
@@ -910,6 +911,7 @@ void GpuBindlessTestSuite::TestUploadOrdering()
 		if(typedBuffer == nullptr || delaySource == nullptr || delayDestination == nullptr || texture == nullptr)
 			return;
 
+		typedBuffer->SetName("Bindless mapped buffer");
 		const u32 typedElements[4] = { 200, 201, 202, 203 };
 		GpuBufferUtility::Write(typedBuffer, 0, sizeof(typedElements), typedElements);
 
@@ -1021,6 +1023,41 @@ void GpuBindlessTestSuite::TestUploadOrdering()
 			}
 		}
 
+		// A command buffer whose shaders don't read the heap leaves the uploads queued
+		{
+			const u32 bias = 0;
+			const u32 outputIndex = 0;
+			const TShared<render::GpuBuffer> biasBuffer = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateUniform(sizeof(u32), GpuBufferMemory::Mapped));
+			const TShared<render::GpuBuffer> output = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(sizeof(u32), 1, GpuBufferFlag::GpuWrite));
+			const TShared<render::GpuBuffer> queuedBuffer = fnCreateBindlessBuffer(kPartialWordCount);
+			B3D_TEST_ASSERT(biasBuffer != nullptr && output != nullptr && queuedBuffer != nullptr)
+			if(biasBuffer == nullptr || output == nullptr || queuedBuffer == nullptr)
+				return;
+
+			GpuBufferUtility::Write(biasBuffer, 0, sizeof(bias), &bias);
+
+			const TShared<render::GpuParameterSet> parameterSet = context->GetParameterSetPool().Create(heaplessPipeline->GetParameterLayout()->GetSet(0), 0);
+			parameterSet->SetStorageBuffer("OutputBuffer", output);
+			parameterSet->SetUniformBuffer("Parameters", biasBuffer);
+
+			const TShared<GpuCommandBuffer> commands = graphicsPool->Create(GpuCommandBufferCreateInformation::Create("Dispatch without the bindless heap"));
+			commands->IssueBarriers(GpuBufferBarrier(output, GpuAccessState(), computeWrite));
+			commands->SetGpuComputePipelineState(heaplessPipeline);
+			commands->SetGpuParameterSet(parameterSet);
+			commands->SetPushConstants(0, sizeof(outputIndex), &outputIndex);
+			commands->DispatchCompute(1);
+
+			fnQueueUpload(queuedBuffer, 0xD5000000, kPartialWordCount);
+			context->SubmitCommandBuffer(commands);
+			device->WaitUntilIdle();
+			B3D_TEST_ASSERT(queuedBuffer->GetGpuResource()->HasQueuedTransfers())
+
+			const HeapRead heapRead = fnRecordHeapRead(queuedBuffer, GQT_GRAPHICS, false);
+			context->SubmitCommandBuffer(heapRead.Commands, GpuQueueMask::kNone);
+			fnCheckHeapRead("Read of an upload that another command buffer left queued", heapRead, 0xD5000000);
+			B3D_TEST_ASSERT(!queuedBuffer->GetGpuResource()->HasQueuedTransfers())
+		}
+
 		// An overwrite runs after the earlier reads through the heap, and logs a warning because it waits for every queue
 		const GpuQueueType overwrittenQueueType = device->GetQueueCount(GQT_COMPUTE) > 0 ? GQT_COMPUTE : GQT_GRAPHICS;
 		{
@@ -1079,6 +1116,20 @@ void GpuBindlessTestSuite::TestUploadOrdering()
 			const HeapRead heapRead = fnRecordHeapRead(rewrittenBuffer, GQT_GRAPHICS, false);
 			context->SubmitCommandBuffer(heapRead.Commands, GpuQueueMask::kNone);
 			fnCheckHeapRead("Read of a buffer written twice", heapRead, 0xD4000000);
+		}
+
+		// Buffers in mapped memory are written directly every time, so overwriting one only logs a warning
+		GpuBufferUtility::Write(typedBuffer, 0, sizeof(typedElements), typedElements, GpuBufferWriteFlag::NoOverwrite);
+		B3D_TEST_ASSERT(!typedBuffer->GetGpuResource()->HasQueuedTransfers())
+
+		{
+			LoggingScope logs(*this);
+#if B3D_BUILD_TYPE_DEVELOPMENT
+			logs.ExpectWarning("Overwriting the bindless buffer 'Bindless mapped buffer' in mapped memory.");
+#endif
+
+			GpuBufferUtility::Write(typedBuffer, 0, sizeof(typedElements), typedElements);
+			B3D_TEST_ASSERT(!typedBuffer->GetGpuResource()->HasQueuedTransfers())
 		}
 	}, "GpuBindlessTestSuite::TestUploadOrdering", true);
 }

@@ -2554,6 +2554,7 @@ void GpuRayTracingTestSuite::TestRayTracingGeometry()
 		const TShared<MeshData> meshData = RendererMeshData::Convert(fnCreateMeshData(floatDescription, IT_32BIT));
 
 		MeshCreateInformation meshInformation;
+		meshInformation.Name = "Ray traced mesh";
 		meshInformation.SubMeshes = { SubMesh(0, 3, DOT_TRIANGLE_LIST), SubMesh(0, 2, DOT_LINE_LIST), SubMesh(3, 3, DOT_TRIANGLE_LIST) };
 		B3D_TEST_ASSERT(meshInformation.Flags.IsSet(MeshFlag::SupportsRayTracing))
 
@@ -2789,11 +2790,14 @@ void GpuRayTracingTestSuite::TestRayTracingGeometry()
 
 			FrameGraphComputePass pass;
 			pass.AddParameterSet(parameterSet);
-			pipelineGraph.AddComputePass("Trace through the pipeline", std::move(pass), [parameterSet, &table](FrameGraphPassContext& passContext)
+			pipelineGraph.AddComputePass("Trace through the pipeline", std::move(pass), [this, parameterSet, &table](FrameGraphPassContext& passContext)
 			{
 				render::GpuCommandBuffer& commands = passContext.GetCommandBuffer();
 				commands.SetGpuParameterSet(parameterSet);
 				commands.DispatchRays(table, 0, kRayCount, 1);
+
+				// The hit programs read the mesh buffers through the bindless heap
+				B3D_TEST_ASSERT(commands.ReadsBindlessResources())
 			});
 
 			FrameGraphCopyPass copyPass;
@@ -2867,7 +2871,11 @@ void GpuRayTracingTestSuite::TestRayTracingGeometry()
 			LoggingScope logs(*this);
 #if B3D_BUILD_TYPE_DEVELOPMENT
 			if(device->GetBindlessHeaps() != nullptr)
-				logs.ExpectWarning("Overwriting the bindless buffer");
+			{
+				logs.ExpectWarning("Overwriting the bindless buffer 'Ray traced mesh indices'.");
+				for(u32 streamIndex = 0; streamIndex < 3; streamIndex++)
+					logs.ExpectWarning(StringUtility::Format("Overwriting the bindless buffer 'Ray traced mesh vertices {0}'.", streamIndex));
+			}
 #endif
 
 			mesh->WriteData(*meshData);

@@ -102,11 +102,13 @@ A bindless resource must:
  - stay at rest. Programs read it through the heap without barriers, so any pass that writes it must return it to its resting state, as frame graph passes do for imported resources.
 
 ## Writing to bindless resources
-You can fill a new bindless resource at any time, with @b3d::render::GpuBufferUtility::Write or @b3d::render::TextureUtility::Write. A command buffer doesn't know which resources its programs read through the heap, so one that binds the heap counts as using all of them. Any data you write before submitting it is in place by the time its programs run.
+You can fill a new bindless resource at any time, with @b3d::render::GpuBufferUtility::Write or @b3d::render::TextureUtility::Write. A command buffer doesn't know which resources its programs read through the heap, so one with programs that read it counts as using all of them. Any data you write before submitting it is in place by the time its programs run.
 
-Writing to the same resource again is more expensive. Programs submitted earlier may still be reading the old contents, and there is no way to tell which ones. The write therefore waits for all work submitted earlier, on every GPU queue, and development builds log a warning. A buffer counts as written once any part of it was written, while each mip level and array layer of a texture is counted separately.
+Writing to the same resource again is more expensive. Programs submitted earlier may still be reading the old contents, and there is no way to tell which ones. The call returns right away, but the GPU performs the write only after all work submitted earlier has finished, on every queue. This can leave the GPU idle, so development builds log a warning. A buffer counts as written once any part of it was written, while each mip level and array layer of a texture is counted separately. Writing a mip level of a virtual texture that shaders don't sample waits for nothing, even if the level was written before (see [streaming mip levels out](../Low_Level_rendering/textures#streaming-mip-levels-out)).
 
-To avoid the wait:
+Buffers in @b3d::GpuBufferMemory::Mapped or @b3d::GpuBufferMemory::MappedCached memory don't wait. The CPU writes them right away, so a program that is still reading the buffer may see a mix of old and new contents. Development builds log a warning for these too.
+
+To avoid the wait and the warning:
  - Create a new resource with the new contents, and switch your programs to its index.
  - Pass `NoOverwrite` when writing, if you know that no program is reading the part you write. For example, when you append data to the unused end of a buffer.
 

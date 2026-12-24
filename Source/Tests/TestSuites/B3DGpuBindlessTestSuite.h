@@ -48,8 +48,9 @@ namespace b3d
 
 		/**
 		 * Uploads to bindless resources through GpuTransferQueue, and verifies that compute programs that read them through the heap on the
-		 * graphics and the compute queue see the uploads queued before them and none queued after them. Also verifies that only uploads
-		 * which overwrite earlier contents without NoOverwrite log a warning. Runs on devices that support bindless resources.
+		 * graphics and the compute queue see the uploads queued before them and none queued after them, while command buffers that don't
+		 * read the heap leave the uploads queued. Also verifies that only writes which overwrite earlier contents without NoOverwrite log a
+		 * warning. Runs on devices that support bindless resources.
 		 */
 		void TestUploadOrdering();
 

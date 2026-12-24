@@ -6,6 +6,7 @@
 #include "GpuBackend/B3DGpuAccelerationStructure.h"
 #include "GpuBackend/B3DGpuParameterSet.h"
 #include "GpuBackend/B3DGpuPipelineParameterLayout.h"
+#include "GpuBackend/B3DGpuPipelineState.h"
 #include "GpuBackend/B3DGpuDeviceCapabilities.h"
 #include "GpuBackend/B3DGpuBarrierValidator.h"
 #include "GpuBackend/B3DGpuShaderBindingTable.h"
@@ -179,16 +180,22 @@ void GpuCommandBuffer::SetGpuParameterSet([[maybe_unused]] const TShared<GpuPara
 #endif
 }
 
-void GpuCommandBuffer::SetGpuGraphicsPipelineState([[maybe_unused]] const TShared<GpuGraphicsPipelineState>& pipelineState)
+void GpuCommandBuffer::SetGpuGraphicsPipelineState(const TShared<GpuGraphicsPipelineState>& pipelineState)
 {
+	if(pipelineState != nullptr)
+		mReadsBindlessResources |= pipelineState->GetParameterLayout()->GetProgramFeatures().IsSet(GpuProgramFeatureFlag::ResourceDescriptorHeap);
+
 #if B3D_BUILD_TYPE_DEVELOPMENT
 	if(mBarrierValidator != nullptr)
 		mBarrierValidator->SetGraphicsPipeline(pipelineState);
 #endif
 }
 
-void GpuCommandBuffer::SetGpuComputePipelineState([[maybe_unused]] const TShared<GpuComputePipelineState>& pipelineState)
+void GpuCommandBuffer::SetGpuComputePipelineState(const TShared<GpuComputePipelineState>& pipelineState)
 {
+	if(pipelineState != nullptr)
+		mReadsBindlessResources |= pipelineState->GetParameterLayout()->GetProgramFeatures().IsSet(GpuProgramFeatureFlag::ResourceDescriptorHeap);
+
 #if B3D_BUILD_TYPE_DEVELOPMENT
 	if(mBarrierValidator != nullptr)
 		mBarrierValidator->SetComputePipeline(pipelineState);
@@ -609,6 +616,7 @@ void GpuCommandBuffer::ReleaseTrackedResources()
 
 	mResourceTracker.Clear();
 	mQueueSyncMask = GpuQueueMask();
+	mReadsBindlessResources = false;
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
 	using ReleaseSubmission = GpuSplitBarrier::ReleaseSubmission;
@@ -1380,6 +1388,7 @@ bool GpuCommandBuffer::DispatchRays(const TShared<GpuShaderBindingTable>& table,
 		mBarrierValidator->ValidateDispatchRays(*table->GetPipeline());
 #endif
 
+	mReadsBindlessResources |= table->GetPipeline()->GetParameterLayout()->GetProgramFeatures().IsSet(GpuProgramFeatureFlag::ResourceDescriptorHeap);
 	return true;
 }
 }}

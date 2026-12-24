@@ -1068,6 +1068,12 @@ namespace b3d
 			GpuQueueMask GetQueueSyncMask() const { return mQueueSyncMask; }
 
 			/**
+			 * Returns true if shaders of the pipelines used so far read resources through the bindless resource heap. Which resources they
+			 * read isn't known, so the command buffer counts as reading every bindless resource.
+			 */
+			bool ReadsBindlessResources() const { return mReadsBindlessResources; }
+
+			/**
 			 * Begins profiling commands under @p profilingScopeName. Returns null when profiling is disabled or the device
 			 * lacks timestamp queries. Pair with EndProfiling() even if no profiler is returned.
 			 */
@@ -1266,6 +1272,7 @@ namespace b3d
 			GpuQueueMask mQueueSyncMask;
 			GpuResourceTracker mResourceTracker; /**< Tracks the resources the recorded commands use: their bound and use counts, render pass attachments and queued transfers. */
 			bool mIsDestroyed = false;
+			bool mReadsBindlessResources = false; /**< See ReadsBindlessResources(). */
 
 			TInlineArray<RecordedSplitBarrier, 4> mSplitBarriers;
 			TInlineArray<ImageLayout, 4> mImageLayouts;

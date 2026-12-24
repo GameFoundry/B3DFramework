@@ -29,7 +29,7 @@ gpuContext.SubmitCommandBuffer(commandBuffer);
 
 If no command buffer uses the resource, the transfer runs at the end of the frame. Transfers to the same resource always run in the order you made them.
 
-> Command buffers don't know which [bindless resources](../Low_Level_rendering/bindlessResources) they use. A command buffer that binds the bindless heap counts as using all of them, so transfers to such resources run before it. See [writing to bindless resources](../Low_Level_rendering/bindlessResources#writing-to-bindless-resources) for what to be aware of when you write to one more than once.
+> Command buffers don't know which [bindless resources](../Low_Level_rendering/bindlessResources) they use. A command buffer with programs that read the bindless heap counts as using all of them, so transfers to such resources run before it. See [writing to bindless resources](../Low_Level_rendering/bindlessResources#writing-to-bindless-resources) for what to be aware of when you write to one more than once.
 
 ## Writing to a resource that is already recorded
 Transfers are ordered by when a command buffer is submitted, not by when it is recorded. If you record a command buffer that uses a buffer, and write to the buffer before submitting, the command buffer will see the new data. This is usually not what you want, so development builds log a warning.

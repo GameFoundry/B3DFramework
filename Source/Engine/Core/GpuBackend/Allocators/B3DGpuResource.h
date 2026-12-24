@@ -404,7 +404,7 @@ namespace b3d
 		void NotifyTransfersDequeued();
 
 		/** Notifies the resource that the CPU may write it through a mapping from now on. See HasBeenWritten(). */
-		void NotifyMappedForWrite() { mWasMappedForWrite = true; }
+		virtual void NotifyMappedForWrite() { mWasMappedForWrite = true; }
 
 		/**
 		 * Notifies the resource, a virtual buffer or texture, that the page mapping batch signalling @p fenceValue changes the memory mapped
@@ -805,6 +805,8 @@ namespace b3d
 
 		/** Same as HasBeenWritten(), for any aspect of the specified face and mip level. Thread safe. */
 		bool HasSubresourceBeenWritten(u32 face, u32 mipLevel) const;
+
+		void NotifyMappedForWrite() override;
 
 		/** Same as NotifyMappedForWrite(), for every aspect of the specified face and mip level. */
 		void NotifySubresourceMappedForWrite(u32 face, u32 mipLevel);

@@ -109,7 +109,7 @@ void GpuSubmitThread::QueueSubmit(const TShared<GpuCommandBuffer>& commandBuffer
 
 	// The transfers queued to the resources the command buffer uses, and to bindless resources it may use, are taken now, on the calling
 	// thread, so a transfer queued after this call can't join them. They are submitted before the command buffer.
-	const u64 transferBatch = mGpuDevice.GetTransferQueue().TakeQueuedTransfers(commandBuffer->GetResourceTracker());
+	const u64 transferBatch = mGpuDevice.GetTransferQueue().TakeQueuedTransfers(*commandBuffer);
 
 	auto fnCommand = [this, commandBuffer, &queue, syncMask, transferBatch, signalFences = std::move(signalFences)]()
 	{
@@ -180,12 +180,11 @@ u64 GpuSubmitThread::Submit(GpuQueue& queue, const TShared<GpuCommandBuffer>& co
 
 	// Recorded before the submission, because the command buffer may complete, and release what it tracks, as soon as it is submitted
 	const u64 fenceValue = mBackend.GetNextSubmitFenceValue(queue);
-	GpuResourceTracker& resourceTracker = commandBuffer->GetResourceTracker();
-	const GpuSubmissionWaits resourceWaits = resourceTracker.NotifySubmitted(queueId, fenceValue);
+	const GpuSubmissionWaits resourceWaits = commandBuffer->GetResourceTracker().NotifySubmitted(queueId, fenceValue);
 
 	GpuQueueFenceValues queueWaits = resourceWaits.QueueWaits;
-	const bool usesBindlessHeap = resourceTracker.UsesBindlessHeap();
-	mGpuDevice.DoForEachQueue([this, &queueWaits, queueId, syncMask, usesBindlessHeap](GpuQueue& otherQueue)
+	const bool readsBindlessResources = commandBuffer->ReadsBindlessResources();
+	mGpuDevice.DoForEachQueue([this, &queueWaits, queueId, syncMask, readsBindlessResources](GpuQueue& otherQueue)
 	{
 		const u32 index = otherQueue.GetId().Id;
 		if(index == queueId.Id)
@@ -195,13 +194,13 @@ u64 GpuSubmitThread::Submit(GpuQueue& queue, const TShared<GpuCommandBuffer>& co
 		// tracker doesn't name the resource, but must not wait for unrelated work still in flight.
 		if(syncMask.IsSet(otherQueue.GetId()))
 			queueWaits[index] = mBackend.GetLastSubmittedFenceValue(otherQueue);
-		else if(usesBindlessHeap)
+		else if(readsBindlessResources)
 			queueWaits[index] = std::max(queueWaits[index], otherQueue.GetLastCompletedFenceValue());
 	});
 
-	// Shaders may read any resource with a bindless slot through a bindless heap, so binding one counts as using all of them
+	// Shaders that read bindless resources may read any of them, so the command buffer counts as using all of them
 	u64 pageMappingWait = resourceWaits.PageMappingWait;
-	if(usesBindlessHeap)
+	if(readsBindlessResources)
 	{
 		pageMappingWait = std::max(pageMappingWait, mBindlessPageMappingFenceValue);
 

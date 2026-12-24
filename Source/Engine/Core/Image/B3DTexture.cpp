@@ -1204,10 +1204,9 @@ void TextureUtility::Write(const TShared<Texture>& texture, const PixelData& sou
 	const u32 subresourceUseCount = texture->GetUseCount(subresourceIndex);
 	const u32 subresourceBoundCount = texture->GetBoundCount(subresourceIndex);
 
-	// We don't track bindless heap reads, so we must assume if the resource was written at least once, it is being used by the GPU. 
+	// We don't track bindless heap reads, so we must assume if the resource was written at least once, it is being used by the GPU.
 	// This is a conservative assumption, but it is safe. Most bindless resources are expected to be written just once.
-	const bool mayHaveBindlessReads = textureProperties.Usage.IsSet(TextureUsageFlag::Bindless) && gpuResource != nullptr
-		&& gpuResource->AsImage()->HasSubresourceBeenWritten(arrayLayer, mipLevel);
+	const bool mayHaveUntrackedReads = textureProperties.Usage.IsSet(TextureUsageFlag::Bindless) && gpuResource != nullptr && gpuResource->AsImage()->HasSubresourceBeenWritten(arrayLayer, mipLevel);
 
 	// Try direct mapping if texture supports it
 	if(texture->IsMappable() && !hasQueuedTransfers && !hasQueuedPageMappingAdds)
@@ -1223,7 +1222,7 @@ void TextureUtility::Write(const TShared<Texture>& texture, const PixelData& sou
 		// Even if the texture is directly mappable we might wish to avoid mapping it directly in these situations:
 		const bool shouldMapDirectly =
 			recreateImage // A freshly recreated backing resource is unreferenced by the GPU, so mapping it is always safe
-			|| (!isBound && !supportsGPUWrites && !mayHaveBindlessReads) // Image not bound and not being used, nor are there any pending GPU writes
+			|| (!isBound && !supportsGPUWrites && !mayHaveUntrackedReads) // Image isn't bound, has no pending GPU writes, and no reads through the bindless heap to wait for
 			|| noOverwrite; // If no-overwrite flag is set, user guarantees he won't touch the memory the GPU is using
 
 		if(shouldMapDirectly && (!recreateImage || transferQueue.TryRecreateNativeResource(*texture)))

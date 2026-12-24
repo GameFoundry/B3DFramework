@@ -58,8 +58,8 @@ namespace b3d
 	 *
 	 * Transfers to one resource run in the order they were queued. A queued transfer runs before the first submitted command buffer that
 	 * starts using the resource after the transfer is queued, and at the latest at the end of the frame (GpuDevice::EndFrame()). A command
-	 * buffer that binds a bindless resource heap counts as using every buffer created with GpuBufferFlag::Bindless and every texture created
-	 * with TextureUsageFlag::Bindless. An upload that fully covers an earlier queued upload to the same resource replaces it, unless a read
+	 * buffer whose shaders read the bindless resource heap counts as using every buffer created with GpuBufferFlag::Bindless and every texture
+	 * created with TextureUsageFlag::Bindless. An upload that fully covers an earlier queued upload to the same resource replaces it, unless a read
 	 * or a relocation was queued in between. Reads are submitted as soon as they are queued.
 	 *
 	 * A transfer writes and reads the native resource its resource had when the transfer was queued, even if the resource gets a new one
@@ -67,7 +67,8 @@ namespace b3d
 	 * queued after the submission never joins them. Batches are recorded and submitted in the order they were taken, on the submit thread,
 	 * on the first graphics queue. A batch waits for the earlier work on other queues that accessed what it transfers. Reads through a
 	 * bindless heap aren't known, so a batch that overwrites, reads or relocates a bindless resource waits for all earlier work on every
-	 * queue. The first upload to a buffer or a texture subresource doesn't, as there is nothing to read before it.
+	 * queue. The first upload to a buffer or a texture subresource doesn't wait, as there is nothing to read before it. Neither does an
+	 * upload queued with NoOverwrite.
 	 */
 	class B3D_EXPORT GpuTransferQueue
 	{
@@ -109,17 +110,16 @@ namespace b3d
 		GpuStagingBuffer CreateStagingReadBuffer(u32 size);
 
 		/**
-		 * Queues a copy of the first @p length bytes of @p source into @p destination at @p destinationOffset. Thread safe.
+		 * Queues a copy from a staging buffer into a buffer. Thread safe.
 		 *
-		 * @param source				Staging buffer to copy from.
+		 * @param source				Staging buffer to copy from, starting at its first byte.
 		 * @param destination			Buffer to copy into.
 		 * @param destinationOffset		Offset in @p destination to copy to, in bytes.
 		 * @param length				Number of bytes to copy.
-		 * @param flags					With GpuBufferWriteFlag::NoOverwrite, overwriting a bindless buffer doesn't wait for the GPU work that may be
-		 *								reading it. Other flags have no effect.
+		 * @param flags					Pass GpuBufferWriteFlag::NoOverwrite if no GPU work uses the written range. An upload to a bindless buffer then
+		 *								doesn't wait for earlier GPU work. Other flags have no effect.
 		 */
-		void QueueUpload(GpuStagingBuffer&& source, const TShared<render::GpuBuffer>& destination, u32 destinationOffset, u32 length,
-			render::GpuBufferWriteFlags flags = render::GpuBufferWriteFlag::Normal);
+		void QueueUpload(GpuStagingBuffer&& source, const TShared<render::GpuBuffer>& destination, u32 destinationOffset, u32 length, render::GpuBufferWriteFlags flags = render::GpuBufferWriteFlag::Normal);
 
 		/**
 		 * Queues a copy of @p source, laid out as returned by render::Texture::GetStagingBufferPitchForSubresource(), into one subresource.
@@ -129,11 +129,10 @@ namespace b3d
 		 * @param destination		Texture to copy into.
 		 * @param mipLevel			Mip level to copy into.
 		 * @param arrayLayer		Array layer or cubemap face to copy into.
-		 * @param flags				With TextureWriteFlag::NoOverwrite, overwriting a bindless texture doesn't wait for the GPU work that may be
-		 *							reading it. Other flags have no effect.
+		 * @param flags				Pass TextureWriteFlag::NoOverwrite if no GPU work uses the written subresource. An upload to a bindless texture
+		 *							then doesn't wait for earlier GPU work. Other flags have no effect.
 		 */
-		void QueueUpload(GpuStagingBuffer&& source, const TShared<render::Texture>& destination, u32 mipLevel, u32 arrayLayer,
-			render::TextureWriteFlags flags = render::TextureWriteFlag::Normal);
+		void QueueUpload(GpuStagingBuffer&& source, const TShared<render::Texture>& destination, u32 mipLevel, u32 arrayLayer, render::TextureWriteFlags flags = render::TextureWriteFlag::Normal);
 
 		/**
 		 * Records the copy QueueUpload() would queue, together with its barriers, into @p commandBuffer instead. The destination must be at rest.
@@ -215,11 +214,11 @@ namespace b3d
 		void WaitUntilHostReadable(const TShared<render::Texture>& source, u32 mipLevel, u32 arrayLayer);
 
 		/**
-		 * Takes the transfers queued to the resources that the command buffer of @p resourceTracker uses into a new batch, and returns the
-		 * number of the batch to submit before the command buffer. That is an earlier batch if the transfers were already taken into one
-		 * that isn't recorded yet. Returns 0 if there is nothing to submit. Thread safe.
+		 * Takes the transfers queued to the resources that @p commandBuffer uses into a new batch, and returns the number of the batch to
+		 * submit before the command buffer. That is an earlier batch if the transfers were already taken into one that isn't recorded yet.
+		 * Returns 0 if there is nothing to submit. Thread safe.
 		 */
-		u64 TakeQueuedTransfers(const render::GpuResourceTracker& resourceTracker);
+		u64 TakeQueuedTransfers(const render::GpuCommandBuffer& commandBuffer);
 
 		/** Same as TakeQueuedTransfers(), but takes every queued transfer. Thread safe. */
 		u64 TakeAllQueuedTransfers();

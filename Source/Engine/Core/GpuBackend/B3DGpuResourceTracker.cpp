@@ -173,12 +173,6 @@ void GpuResourceTracker::TrackResourceUsage(IGpuResource* resource, GpuAccessFla
 	useHandle.Flags |= access;
 }
 
-void GpuResourceTracker::TrackBindlessHeapUsage(IGpuResource* heap)
-{
-	TrackResourceUsage(heap, GpuAccessFlag::Read);
-	mUsesBindlessHeap = true;
-}
-
 void GpuResourceTracker::TrackSwapChainUsage(IGpuSwapChainResource* swapChain)
 {
 	auto insertResult = mSwapChains.insert(std::make_pair(swapChain, GpuResourceUseHandle()));
@@ -411,5 +405,4 @@ void GpuResourceTracker::Clear()
 	mResourcesWithQueuedTransfers.Clear();
 	mRenderPassAttachments.Clear();
 	mIsInRenderPass = false;
-	mUsesBindlessHeap = false;
 }

@@ -259,7 +259,8 @@ namespace b3d
 
 		/**
 		 * Returns the current native resource heap, and tracks it with @p resourceTracker, which keeps it alive and unchanged while the
-		 * command buffer owning the tracker is recording or executing.
+		 * command buffer owning the tracker is recording or executing. Call it for programs that read the bindless heaps, since the
+		 * command buffer counts as using every bindless resource from then on (see render::GpuResourceTracker::TrackBindlessHeapUsage()).
 		 */
 		GpuBindlessHeap* GetAndTrackResourceHeap(render::GpuResourceTracker& resourceTracker);
 

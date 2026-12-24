@@ -279,6 +279,8 @@ for(u32 arrayLayer = 0; arrayLayer < arrayLayerCount; arrayLayer++)
 	pageMappingQueue.Decommit(pageTable, layout.GetMipLevelPages(arrayLayer, mipLevel));
 ~~~~~~~~~~~~~
 
+You can stream the level in again later. If the texture is bindless, start in a later frame: a write in the frame that stopped sampling the level has to wait for the work that may still read it. See [writing to bindless resources](../Low_Level_rendering/bindlessResources#writing-to-bindless-resources).
+
 # Load-store textures
 
 A load-store texture lets a shader read and write individual texels by coordinate. For example, a compute shader can write its output to an HLSL `RWTexture2D` or a GLSL `image2D`. These textures are also called storage textures or unordered-access textures.

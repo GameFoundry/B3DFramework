@@ -7,6 +7,7 @@
 #include "GpuBackend/B3DGpuAccelerationStructure.h"
 #include "GpuBackend/B3DGpuCompletionTracker.h"
 #include "GpuBackend/B3DGpuDevice.h"
+#include "GpuBackend/B3DGpuResourceTracker.h"
 #include "GpuBackend/B3DSamplerState.h"
 #include "GpuBackend/Allocators/B3DGpuResource.h"
 #include "Image/B3DTexture.h"

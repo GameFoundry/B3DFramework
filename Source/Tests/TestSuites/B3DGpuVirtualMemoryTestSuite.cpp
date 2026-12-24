@@ -1253,6 +1253,32 @@ void GpuVirtualMemoryTestSuite::TestVirtualTextureResidentMipLevel()
 			heaps.ApplyPendingChanges();
 			fnCheckSamples("level 0", 0.0f, 10, 10, 10);
 
+			const auto fnRewriteMipLevel1 = [&](u32 value)
+			{
+				const u32 mipDepth = std::max(residentMipLevelCase.Depth >> 1, 1u);
+				const TShared<PixelData> pixelData = CreateTestPixelData(residentMipLevelCase.Size >> 1, residentMipLevelCase.Size >> 1, mipDepth, [value](u32, u32, u32) { return value; });
+				render::TextureUtility::Write(texture, *pixelData, 1, 0);
+				device->GetTransferQueue().SubmitAllQueuedTransfers();
+				device->WaitUntilIdle();
+			};
+
+			// Work of the frame that stops sampling a mip level may still read it, so a write to it waits for that work, and logs a warning
+			texture->SetResidentMipLevel(2);
+			{
+				LoggingScope logs(*this);
+#if B3D_BUILD_TYPE_DEVELOPMENT
+				logs.ExpectWarning(StringUtility::Format("Overwriting the bindless texture '{0}'.", createInformation.Name));
+#endif
+				fnRewriteMipLevel1(70);
+			}
+
+			// Nothing reads the mip level from the next frame on, so rewriting it before it's sampled again doesn't log one
+			CompleteFrames(*device);
+			fnRewriteMipLevel1(20);
+			texture->SetResidentMipLevel(0);
+			heaps.ApplyPendingChanges();
+			fnCheckSamples("rewritten level 1", 1.0f, 10, 20, 10);
+
 			// Work of the frame that decommits a mip level may still sample it, so lowering the level and decommitting in one frame is safe
 			texture->SetResidentMipLevel(1);
 			pageMappingQueue.Decommit(pageTable, layout.GetMipLevelPages(0, 0));

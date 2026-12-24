@@ -120,7 +120,8 @@ namespace b3d
 		 * Verifies the tracker binds every used resource and subresource once and accumulates their access, lets shaders read read-only
 		 * attachments of the render pass in the attachment's layout, and unbinds everything when cleared. Also verifies that a submission
 		 * records what it accesses, and waits for other queues' earlier writes to what it reads and earlier accesses to what it writes: per
-		 * subresource for partial image accesses, and for any part of the image for whole-image accesses.
+		 * subresource for partial image accesses, and for any part of the image for whole-image accesses. Also verifies which
+		 * subresources count as written after the CPU maps them for writing.
 		 */
 		void TestResourceUseTracking();
 

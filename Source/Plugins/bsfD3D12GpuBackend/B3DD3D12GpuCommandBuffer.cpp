@@ -1244,7 +1244,7 @@ bool D3D12GpuCommandBuffer::BindGraphicsPipeline()
 void D3D12GpuCommandBuffer::FinishComputePipelineBind(D3D12Resource& pipeline, D3D12RootSignature& rootSignature, const TShared<GpuPipelineParameterLayout>& parameterLayout)
 {
 	mResourceTracker.TrackResourceUsage(&pipeline, GpuAccessFlag::Read);
-	BindDescriptorHeaps();
+	BindDescriptorHeaps(*parameterLayout);
 
 	if(&rootSignature != mLastBoundComputeRootSignature)
 	{

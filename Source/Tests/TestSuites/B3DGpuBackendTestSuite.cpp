@@ -3833,6 +3833,19 @@ void GpuBackendTestSuite::TestResourceUseTracking()
 	B3D_TEST_ASSERT(image.GetSubresource(0, 1, GpuTextureAspectFlag::Color)->GetBoundCount() == 1)
 	B3D_TEST_ASSERT(image.GetSubresource(0, 0, GpuTextureAspectFlag::Color)->GetBoundCount() == 0)
 
+	// A write through a mapping counts for the image and the mip levels it covers
+	{
+		TrackedTestImage mappedImage(1, 2, GpuTextureAspectFlag::Color);
+		B3D_TEST_ASSERT(!mappedImage.HasBeenWritten() && !mappedImage.HasSubresourceBeenWritten(0, 1))
+
+		mappedImage.NotifySubresourceMappedForWrite(0, 1);
+		B3D_TEST_ASSERT(mappedImage.HasBeenWritten() && mappedImage.HasSubresourceBeenWritten(0, 1))
+		B3D_TEST_ASSERT(!mappedImage.HasSubresourceBeenWritten(0, 0))
+
+		mappedImage.NotifyMappedForWrite();
+		B3D_TEST_ASSERT(mappedImage.HasSubresourceBeenWritten(0, 0))
+	}
+
 	// Shaders read a read-only attachment of the render pass in the attachment's layout
 	TrackedTestImage attachmentImage(1, 1, GpuTextureAspectFlag::Color);
 	GpuRenderPassAttachmentUsage attachmentUsage;

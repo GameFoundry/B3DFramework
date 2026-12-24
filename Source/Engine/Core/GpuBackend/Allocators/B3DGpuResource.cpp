@@ -437,8 +437,16 @@ namespace b3d
 		return GetFullRangeSubresource()->HasBeenWritten();
 	}
 
+	void IGpuImageResource::NotifyMappedForWrite()
+	{
+		IGpuResource::NotifyMappedForWrite();
+		GetFullRangeSubresource()->NotifyMappedForWrite();
+	}
+
 	void IGpuImageResource::NotifySubresourceMappedForWrite(u32 face, u32 mipLevel)
 	{
+		IGpuResource::NotifyMappedForWrite();
+
 		for(GpuTextureAspectFlag aspect : kGpuTextureAspects)
 		{
 			if(mFullRange.AspectMask.IsSet(aspect))
