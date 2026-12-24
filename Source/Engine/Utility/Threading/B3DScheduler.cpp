@@ -346,32 +346,29 @@ bool SchedulerThread::TryLockForEnqueue()
 
 void SchedulerThread::Enqueue(Fiber* fiber)
 {
-	bool isNotifyRequired = false;
+	Lock lock(mMutex);
+
+	switch (fiber->mState)
 	{
-		Lock lock(mMutex);
-
-		switch (fiber->mState)
-		{
-		case Fiber::State::Running:
-		case Fiber::State::Queued:
-			return; // Task already queued or running
-		case Fiber::State::Waiting:
-			mWaitingFibers.Erase(fiber);
-			break;
-		case Fiber::State::Idle:
-		case Fiber::State::Yielded:
-			break;
-		}
-
-		isNotifyRequired = mTriggerNotifyOnAdd;
-		mReadyFibers.push_back(fiber);
-		B3D_ASSERT(!mWaitingFibers.Contains(fiber));
-
-		fiber->mState = Fiber::State::Queued;
-		mReadyOperationCount++;
+	case Fiber::State::Running:
+	case Fiber::State::Queued:
+		return; // Task already queued or running
+	case Fiber::State::Waiting:
+		mWaitingFibers.Erase(fiber);
+		break;
+	case Fiber::State::Idle:
+	case Fiber::State::Yielded:
+		break;
 	}
 
-	if (isNotifyRequired)
+	mReadyFibers.push_back(fiber);
+	B3D_ASSERT(!mWaitingFibers.Contains(fiber));
+
+	fiber->mState = Fiber::State::Queued;
+	mReadyOperationCount++;
+
+	// Notify with the lock held, as this thread can finish the fiber, unbind and get destroyed as soon as the lock is released
+	if (mTriggerNotifyOnAdd)
 		mAddedSignal.notify_one();
 }
 

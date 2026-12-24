@@ -114,11 +114,9 @@ void SingleConsumerQueue::PostCommand(Function<void()>&& callback, const char* d
 		{
 			function();
 
-			{
-				Lock lock(completionMutex);
-				isCompleted = true;
-			}
-
+			// Signal with the lock held, as the waiting caller destroys the signal as soon as it can acquire the lock
+			Lock lock(completionMutex);
+			isCompleted = true;
 			completionSignal.NotifyOne();
 		};
 
