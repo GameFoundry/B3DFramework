@@ -20,6 +20,8 @@ namespace b3d
 		void TestLogQueueIsolation();
 		void TestLogProducers();
 		void TestMemorySampling();
+		/** Verifies a scheduler runs every task posted to it while its tasks make blocking calls, and that none of them runs on the thread of a blocking call. */
+		void TestBlockingCallAsYieldable();
 		void TestAnimCurveIntegration();
 		void TestLookupTable();
 		void TestBinarySerialization();

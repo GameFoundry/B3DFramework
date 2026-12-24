@@ -22,6 +22,7 @@
 #include "Utility/B3DUtility.h"
 #include "Utility/B3DPersistentCache.h"
 #include "Utility/B3DScopeGuard.h"
+#include "Threading/B3DBlockingCall.h"
 #include "Utility/B3DUUID.h"
 #include "FileSystem/B3DFileSystem.h"
 #include "Serialization/B3DBinaryDelta.h"
@@ -55,6 +56,7 @@ CoreTestSuite::CoreTestSuite()
 	B3D_ADD_TEST(CoreTestSuite::TestLogQueueIsolation)
 	B3D_ADD_TEST(CoreTestSuite::TestLogProducers)
 	B3D_ADD_TEST(CoreTestSuite::TestMemorySampling)
+	B3D_ADD_TEST(CoreTestSuite::TestBlockingCallAsYieldable)
 	B3D_ADD_TEST(CoreTestSuite::TestAnimCurveIntegration)
 	B3D_ADD_TEST(CoreTestSuite::TestLookupTable)
 	B3D_ADD_TEST(CoreTestSuite::TestBinarySerialization)
@@ -982,6 +984,58 @@ void CoreTestSuite::TestLogProducers()
 	B3D_TEST_ASSERT(log.GetEntries().size() == 1024)
 	log.Clear();
 	B3D_TEST_ASSERT(!log.GetLastEntry(entry))
+}
+
+void CoreTestSuite::TestBlockingCallAsYieldable()
+{
+	static constexpr u32 kTaskCount = 100000;
+
+	std::atomic<u32> completedTaskCount{0};
+	std::atomic<u32> blockingCallCount{0};
+	std::atomic<bool> isStopRequested{false};
+	std::atomic<bool> isResultValid{true};
+	std::atomic<bool> isSchedulerBound{false};
+
+	SchedulerCreateInformation createInformation;
+	createInformation.InternalWorkerThreadCount = 2;
+	createInformation.AffinityPolicy = B3DMakeShared<AnyOfThreadAffinityPolicy>(ThreadCoreMask::CreateAnyThreadMask());
+	Scheduler scheduler(createInformation);
+
+	scheduler.Post(SchedulerTask([&blockingCallCount, &isStopRequested, &isResultValid, &isSchedulerBound]()
+	{
+		do
+		{
+			const u32 expectedResult = blockingCallCount + 1;
+			const u32 result = RunBlockingCallAsYieldable([&isSchedulerBound](u32 value)
+			{
+				if(Scheduler::Get() != nullptr)
+					isSchedulerBound = true;
+
+				return value + 1;
+			}, blockingCallCount.load());
+
+			if(result != expectedResult)
+				isResultValid = false;
+
+			blockingCallCount++;
+		} while(!isStopRequested);
+	}));
+
+	for(u32 taskIndex = 0; taskIndex < kTaskCount; taskIndex++)
+		scheduler.Post(SchedulerTask([&completedTaskCount]() { completedTaskCount++; }));
+
+	// Fail instead of waiting forever if a task gets lost
+	const auto timeout = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+	while(completedTaskCount < kTaskCount && std::chrono::steady_clock::now() < timeout)
+		std::this_thread::yield();
+
+	isStopRequested = true;
+	while(blockingCallCount == 0)
+		std::this_thread::yield();
+
+	B3D_TEST_ASSERT(completedTaskCount == kTaskCount)
+	B3D_TEST_ASSERT(isResultValid)
+	B3D_TEST_ASSERT(!isSchedulerBound)
 }
 
 void CoreTestSuite::TestMemorySampling()

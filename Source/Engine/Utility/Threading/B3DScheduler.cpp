@@ -226,6 +226,10 @@ void SchedulerThread::Stop()
 			Lock lock(mMutex);
 			mIsShutdownRequested = true;
 			RunUntilShutdown();
+
+			// Must be destroyed on the thread it was created from. Another thread can hold the last reference to this object.
+			mCurrentFiber = nullptr;
+			mMainFiber.reset();
 			Current = nullptr;
 			break;
 		}
@@ -328,7 +332,16 @@ void SchedulerThread::WaitWithoutLocking(const TimePoint* timeout)
 
 bool SchedulerThread::TryLockForEnqueue()
 {
-	return mMutex.try_lock();
+	if (!mMutex.try_lock())
+		return false;
+
+	if (mIsShutdownComplete)
+	{
+		mMutex.unlock();
+		return false;
+	}
+
+	return true;
 }
 
 void SchedulerThread::Enqueue(Fiber* fiber)
@@ -480,6 +493,9 @@ void SchedulerThread::RunUntilShutdown()
 		WaitForWork();
 		RunUntilIdle();
 	}
+
+	// The lock has been held since the loop last checked for tasks, so none could have been queued in between
+	mIsShutdownComplete = true;
 }
 
 void SchedulerThread::WaitForWork()
@@ -738,45 +754,31 @@ void Scheduler::Post(SchedulerTask&& task)
 		return;
 	}
 
-	Lock lock(mWorkerThreadsMutex);
-	const u32 workerCount = static_cast<u32>(mWorkerThreads.Size());
-
-	if (workerCount == 0)
-	{
-		B3D_ASSERT(false &&"No threads bound to the scheduler. Did you call Scheduler::BindToCurrentThread()?");
-		return;
-	}
-
-	lock.unlock();
-
-	// Try to enqueue to a worker thread
+	// Try to enqueue to a worker thread, until one that isn't busy or shutting down is found
 	while (true)
 	{
 		// Prioritize workers that have recently started spinning
-		u32 index = --mNextSpinningWorkerIndex % mSpinningWorkers.size();
+		const u32 index = --mNextSpinningWorkerIndex % mSpinningWorkers.size();
 		u32 workerId = mSpinningWorkers[index].exchange(~0u);
-		if (workerId == ~0u)
+
+		// Keep a reference, as the worker can unbind as soon as the lock is released
+		TShared<SchedulerThread> worker;
 		{
-			// If a spinning worker couldn't be found, round-robin the workers
-			workerId = mNextEnqueueIndex++ % workerCount;
-		}
-		else
-		{
-			// Ensure the worker ID is valid (spinning worker may have unbound)
+			Lock lock(mWorkerThreadsMutex);
+
+			const u32 workerCount = static_cast<u32>(mWorkerThreads.Size());
+			if (workerCount == 0)
+			{
+				B3D_ASSERT(false &&"No threads bound to the scheduler. Did you call Scheduler::BindToCurrentThread()?");
+				return;
+			}
+
+			// If a spinning worker couldn't be found, or it has unbound, round-robin the workers
 			if (workerId >= workerCount)
 				workerId = mNextEnqueueIndex++ % workerCount;
-		}
 
-		lock.lock();
-		if (workerId >= mWorkerThreads.Size())
-		{
-			// Worker was removed, try again
-			lock.unlock();
-			continue;
+			worker = mWorkerThreads[workerId];
 		}
-
-		const TShared<SchedulerThread>& worker = mWorkerThreads[workerId];
-		lock.unlock();
 
 		if (worker->TryLockForEnqueue())
 		{
@@ -788,26 +790,19 @@ void Scheduler::Post(SchedulerTask&& task)
 
 bool Scheduler::TryStealWork(SchedulerThread* thief, u32 random, SchedulerTask& outTask)
 {
-	Lock lock(mWorkerThreadsMutex);
-	const u32 workerCount = static_cast<u32>(mWorkerThreads.Size());
-
-	if (workerCount == 0)
-		return false;
-
-	const u32 targetIndex = random % workerCount;
-	if (targetIndex >= mWorkerThreads.Size())
-		return false;
-
-	auto thread = mWorkerThreads[targetIndex].get();
-	lock.unlock();
-
-	if (thread != thief)
+	// Keep a reference, as the thread can unbind as soon as the lock is released
+	TShared<SchedulerThread> thread;
 	{
-		if (thread->TryStealTask(outTask))
-			return true;
+		Lock lock(mWorkerThreadsMutex);
+
+		const u32 workerCount = static_cast<u32>(mWorkerThreads.Size());
+		if (workerCount == 0)
+			return false;
+
+		thread = mWorkerThreads[random % workerCount];
 	}
 
-	return false;
+	return thread.get() != thief && thread->TryStealTask(outTask);
 }
 
 void Scheduler::NotifyOnBeginSpinning(u32 workerId)

@@ -317,7 +317,7 @@ namespace b3d
 		/** Enqueues a new unstarted task. Only safe to use if mode is SingleThreaded. */
 		void Enqueue(SchedulerTask&& task);
 
-		/** Attempts to lock the object for task enqueuing. Returns true if the lock was successful, after which caller must call EnqueueAndUnlock. You should use this instead of Enqueue() if the mode is MultiThreaded. */
+		/** Attempts to lock the object for task enqueuing. Returns true if the lock was successful, after which caller must call EnqueueAndUnlock. Always fails once the thread has finished its last task. You should use this instead of Enqueue() if the mode is MultiThreaded. */
 		bool TryLockForEnqueue();
 
 		/** Enqueues a task and unlocks the lock acquired via TryLock(). */
@@ -391,6 +391,7 @@ namespace b3d
 		UnorderedSet<Fiber*> mFreeFibers;
 		TInlineArray<TUnique<Fiber>, 16> mAllFibers;
 		bool mIsShutdownRequested = false;
+		bool mIsShutdownComplete = false; /**< True once the thread has finished its last task, after which any newly queued task would never run. */
 
 		void* mAutoreleasePool = nullptr; /**< Autorelease pool of the task executing on the current fiber, or null if none. */
 	};

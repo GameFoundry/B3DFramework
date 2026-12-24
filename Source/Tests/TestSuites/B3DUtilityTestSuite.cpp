@@ -278,6 +278,9 @@ UtilityTestSuite::UtilityTestSuite()
 	B3D_ADD_TEST(UtilityTestSuite::TestMPSCQueue)
 	B3D_ADD_TEST(UtilityTestSuite::TestSPSCQueue)
 	B3D_ADD_TEST(UtilityTestSuite::TestSingleConsumerQueueShutdown)
+	B3D_ADD_TEST(UtilityTestSuite::TestSchedulerThreadUnbinding)
+	B3D_ADD_TEST(UtilityTestSuite::TestSchedulerLastThreadUnbinding)
+	B3D_ADD_TEST(UtilityTestSuite::TestSchedulerShutdown)
 	B3D_ADD_TEST(UtilityTestSuite::TestHashedString)
 	B3D_ADD_TEST(UtilityTestSuite::TestUnique)
 	B3D_ADD_TEST(UtilityTestSuite::TestPool)
@@ -2769,6 +2772,98 @@ void UtilityTestSuite::TestSingleConsumerQueueShutdown()
 
 		consumer.WaitUntilComplete();
 		B3D_TEST_ASSERT(commandCount == 1);
+	}
+}
+
+void UtilityTestSuite::TestSchedulerThreadUnbinding()
+{
+	static constexpr u32 kTaskCount = 100000;
+
+	std::atomic<u32> completedTaskCount{0};
+	std::atomic<bool> isStopRequested{false};
+
+	SchedulerCreateInformation createInformation;
+	createInformation.InternalWorkerThreadCount = 2;
+	createInformation.AffinityPolicy = B3DMakeShared<AnyOfThreadAffinityPolicy>(ThreadCoreMask::CreateAnyThreadMask());
+	Scheduler scheduler(createInformation);
+
+	std::thread externalThreads[2];
+	for(std::thread& externalThread : externalThreads)
+	{
+		externalThread = std::thread([&scheduler, &isStopRequested]()
+		{
+			while(!isStopRequested)
+			{
+				scheduler.BindToCurrentThread();
+				Scheduler::UnbindFromCurrentThread();
+			}
+		});
+	}
+
+	for(u32 taskIndex = 0; taskIndex < kTaskCount; taskIndex++)
+		scheduler.Post(SchedulerTask([&completedTaskCount]() { completedTaskCount++; }));
+
+	// Fail instead of waiting forever if a task gets lost
+	const auto timeout = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+	while(completedTaskCount < kTaskCount && std::chrono::steady_clock::now() < timeout)
+		std::this_thread::yield();
+
+	B3D_TEST_ASSERT(completedTaskCount == kTaskCount)
+
+	isStopRequested = true;
+	for(std::thread& externalThread : externalThreads)
+		externalThread.join();
+}
+
+void UtilityTestSuite::TestSchedulerLastThreadUnbinding()
+{
+	u32 completedTaskCount = 0;
+	std::thread thread([&completedTaskCount]()
+	{
+		Scheduler scheduler{SchedulerCreateInformation()};
+		scheduler.BindToCurrentThread();
+
+		scheduler.Post(SchedulerTask([&scheduler, &completedTaskCount]()
+		{
+			scheduler.Post(SchedulerTask([&completedTaskCount]() { completedTaskCount++; }));
+			completedTaskCount++;
+		}));
+
+		Scheduler::UnbindFromCurrentThread();
+	});
+
+	thread.join();
+	B3D_TEST_ASSERT(completedTaskCount == 2)
+}
+
+void UtilityTestSuite::TestSchedulerShutdown()
+{
+	static constexpr u32 kIterationCount = 32;
+	static constexpr u32 kChainCount = 8;
+	static constexpr u32 kTasksPerChain = 256;
+
+	for(u32 iteration = 0; iteration < kIterationCount; iteration++)
+	{
+		std::atomic<u32> completedTaskCount{0};
+		std::function<void(u32)> fnRunChain;
+		{
+			SchedulerCreateInformation createInformation;
+			createInformation.InternalWorkerThreadCount = 4;
+			createInformation.AffinityPolicy = B3DMakeShared<AnyOfThreadAffinityPolicy>(ThreadCoreMask::CreateAnyThreadMask());
+			Scheduler scheduler(createInformation);
+
+			fnRunChain = [&scheduler, &completedTaskCount, &fnRunChain](u32 remainingTaskCount)
+			{
+				completedTaskCount++;
+				if(remainingTaskCount > 1)
+					scheduler.Post(SchedulerTask([&fnRunChain, remainingTaskCount]() { fnRunChain(remainingTaskCount - 1); }));
+			};
+
+			for(u32 chainIndex = 0; chainIndex < kChainCount; chainIndex++)
+				scheduler.Post(SchedulerTask([&fnRunChain]() { fnRunChain(kTasksPerChain); }));
+		}
+
+		B3D_TEST_ASSERT(completedTaskCount == kChainCount * kTasksPerChain)
 	}
 }
 

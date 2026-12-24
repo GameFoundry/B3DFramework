@@ -21,19 +21,12 @@ namespace b3d
 				ReturnType result;
 
 				SignalEvent event;
-				Scheduler* const scheduler = Scheduler::Get();
 
+				// The pooled thread isn't bound to the scheduler, as the scheduler would queue tasks on it that couldn't start until the call returns
 				const PooledThread job = ThreadPool::Instance().Run("BlockingCall",
-					[&result, &f, &args..., scheduler, &event]()
+					[&result, &f, &args..., &event]()
 					{
-						if (scheduler != nullptr)
-							scheduler->BindToCurrentThread();
-
 						result = std::invoke(std::forward<F>(f), std::forward<Args>(args)...);
-
-						if (scheduler != nullptr)
-							Scheduler::UnbindFromCurrentThread();
-
 						event.Signal();
 					});
 
@@ -51,19 +44,12 @@ namespace b3d
 			template <typename F, typename... Args>
 			static void Run(F&& f, Args&&... args) {
 				SignalEvent event;
-				Scheduler* const scheduler = Scheduler::Get();
 
+				// Not bound to the scheduler, see the implementation that returns a value
 				const PooledThread job = ThreadPool::Instance().Run("BlockingCall",
-					[&f, &args..., scheduler, &event]()
+					[&f, &args..., &event]()
 					{
-						if (scheduler != nullptr)
-							scheduler->BindToCurrentThread();
-
 						std::invoke(std::forward<F>(f), std::forward<Args>(args)...);
-
-						if (scheduler != nullptr)
-							Scheduler::UnbindFromCurrentThread();
-
 						event.Signal();
 					});
 
@@ -73,7 +59,11 @@ namespace b3d
 		};
 	}  // namespace detail
 
-	/** Runs the provided function on its own thread and allows the calling fiber to yield and let other work happen. Useful if you expect the provided function to block for a longer period of time, but still want to let the current thread continue doing work. */
+	/**
+	 * Runs the provided function on its own thread and allows the calling fiber to yield and let other work happen. Useful if you expect the provided function to block for a longer period of time, but still want to let the current thread continue doing work.
+	 *
+	 * @note	No scheduler is bound to the thread the function runs on, so Scheduler::Get() and Fiber::Get() return null in it.
+	 */
 	template <typename F, typename... Args>
 	auto RunBlockingCallAsYieldable(F&& f, Args&&... args) -> decltype(f(args...))
 	{

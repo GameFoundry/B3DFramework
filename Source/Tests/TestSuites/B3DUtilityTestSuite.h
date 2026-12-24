@@ -40,6 +40,12 @@ namespace b3d
 		void TestMPSCQueue();
 		void TestSPSCQueue();
 		void TestSingleConsumerQueueShutdown();
+		/** Verifies every task posted to a scheduler runs while external threads keep binding to it and unbinding from it. */
+		void TestSchedulerThreadUnbinding();
+		/** Verifies a thread runs the tasks queued on it before it unbinds, including those that they post, if it's the only thread of its scheduler. */
+		void TestSchedulerLastThreadUnbinding();
+		/** Verifies destroying a scheduler waits for the tasks that its running tasks post. */
+		void TestSchedulerShutdown();
 		void TestHashedString();
 		void TestUnique();
 		void TestPool();
