@@ -9,7 +9,7 @@
 using namespace b3d;
 
 OAAudioSource::OAAudioSource()
-	: mStreamBuffers(), mBusyBuffers()
+	: mGloballyPaused(GetOAAudio().IsPaused()), mStreamBuffers(), mBusyBuffers()
 {
 	GetOAAudio().RegisterSource(this);
 	Rebuild();
@@ -23,11 +23,10 @@ OAAudioSource::~OAAudioSource()
 
 void OAAudioSource::SetClip(const HAudioClip& clip)
 {
-	mAudioClip = B3DStaticResourceCast<OAAudioClip>(clip);
-
 	Stop();
 
 	Lock lock(mMutex);
+	mAudioClip = B3DStaticResourceCast<OAAudioClip>(clip);
 	ApplyClip();
 }
 
@@ -157,10 +156,26 @@ void OAAudioSource::SetAttenuation(float attenuation)
 void OAAudioSource::Play()
 {
 	if(mGloballyPaused)
+	{
+		if(mStateDuringGlobalPause == AudioSourceState::Playing)
+			Stop();
+
+		mStateDuringGlobalPause = AudioSourceState::Playing;
 		return;
+	}
 
 	if(RequiresStreaming())
 	{
+		bool isStreaming;
+		{
+			Lock lock(mMutex);
+			isStreaming = mIsStreaming;
+		}
+
+		// OpenAL would only restart from the start of the queued buffers
+		if(isStreaming && GetState() != AudioSourceState::Paused)
+			Stop();
+
 		Lock lock(mMutex);
 
 		if(!mIsStreaming)
@@ -180,8 +195,7 @@ void OAAudioSource::Play()
 		alSourcePlay(mSourceIDs[contextIndex]);
 
 		// Non-3D clips need to play only on a single source
-		// Note: I'm still creating sourcs objects (and possibly queuing streaming buffers) for these non-playing
-		// sources. It would be possible to optimize them out at cost of more complexity. At this time it doesn't feel
+		// Note: I'm still creating sourcs objects for these non-playing sources. It would be possible to optimize them out at cost of more complexity. At this time it doesn't feel
 		// worth it.
 		if(!Is3D())
 			break;
@@ -190,6 +204,14 @@ void OAAudioSource::Play()
 
 void OAAudioSource::Pause()
 {
+	if(mGloballyPaused)
+	{
+		if(mStateDuringGlobalPause == AudioSourceState::Playing)
+			mStateDuringGlobalPause = AudioSourceState::Paused;
+
+		return;
+	}
+
 	auto& contexts = GetOAAudio().GetContexts();
 	const u32 contextCount = (u32)contexts.size();
 	for(u32 contextIndex = 0; contextIndex < contextCount; contextIndex++)
@@ -203,6 +225,8 @@ void OAAudioSource::Pause()
 
 void OAAudioSource::Stop()
 {
+	mStateDuringGlobalPause = AudioSourceState::Stopped;
+
 	auto& contexts = GetOAAudio().GetContexts();
 	const u32 contextCount = (u32)contexts.size();
 	for(u32 contextIndex = 0; contextIndex < contextCount; contextIndex++)
@@ -230,25 +254,27 @@ void OAAudioSource::SetGlobalPause(bool pause)
 	if(mGloballyPaused == pause)
 		return;
 
-	mGloballyPaused = pause;
-
-	if(GetState() == AudioSourceState::Playing)
+	if(pause)
 	{
-		if(pause)
-		{
-			auto& contexts = GetOAAudio().GetContexts();
-			const u32 contextCount = (u32)contexts.size();
-			for(u32 contextIndex = 0; contextIndex < contextCount; contextIndex++)
-			{
-				if(contexts.size() > 1)
-					alcMakeContextCurrent(contexts[contextIndex]);
+		const AudioSourceState state = GetState();
+		if(state == AudioSourceState::Playing)
+			Pause();
 
-				alSourcePause(mSourceIDs[contextIndex]);
-			}
-		}
-		else
-		{
+		mStateDuringGlobalPause = state;
+		mGloballyPaused = true;
+	}
+	else
+	{
+		const AudioSourceState state = mStateDuringGlobalPause;
+		mGloballyPaused = false;
+
+		if(state == AudioSourceState::Playing)
 			Play();
+		else if(state == AudioSourceState::Paused && GetState() != AudioSourceState::Paused)
+		{
+			// The time was changed, which stops the OpenAL source, and only a playing one can be paused
+			Play();
+			Pause();
 		}
 	}
 }
@@ -327,6 +353,9 @@ float OAAudioSource::GetTime() const
 
 AudioSourceState OAAudioSource::GetState() const
 {
+	if(mGloballyPaused)
+		return mStateDuringGlobalPause;
+
 	ALint state;
 	alGetSourcei(mSourceIDs[0], AL_SOURCE_STATE, &state);
 
@@ -390,6 +419,7 @@ void OAAudioSource::Rebuild()
 		if(contexts.size() > 1)
 			alcMakeContextCurrent(contexts[contextIndex]);
 
+		alSourcef(mSourceIDs[contextIndex], AL_GAIN, mVolume);
 		alSourcef(mSourceIDs[contextIndex], AL_PITCH, mPitch);
 		alSourcef(mSourceIDs[contextIndex], AL_REFERENCE_DISTANCE, mMinDistance);
 		alSourcef(mSourceIDs[contextIndex], AL_ROLLOFF_FACTOR, mAttenuation);
@@ -446,6 +476,7 @@ void OAAudioSource::StartStreaming()
 	GetOAAudio().StartStreaming(this);
 
 	memset(&mBusyBuffers, 0, sizeof(mBusyBuffers));
+	mStreamedClip = mAudioClip.GetShared();
 	mIsStreaming = true;
 }
 
@@ -454,6 +485,7 @@ void OAAudioSource::StopStreaming()
 	B3D_ASSERT(mIsStreaming);
 
 	mIsStreaming = false;
+	mStreamedClip = nullptr;
 	GetOAAudio().StopStreaming(this);
 
 	auto& contexts = GetOAAudio().GetContexts();
@@ -478,19 +510,16 @@ void OAAudioSource::Stream()
 {
 	Lock lock(mMutex);
 
-	StreamUnlocked();
+	// The source may have been stopped since the streaming was scheduled
+	if(mIsStreaming)
+		StreamUnlocked();
 }
 
 void OAAudioSource::StreamUnlocked()
 {
-	// The main thread may replace the clip while a worker streams from it
-	const TShared<OAAudioClip> audioClip = mAudioClip.GetShared();
-
-	AudioDataInfo info;
-	info.BitDepth = audioClip->GetBitDepth();
-	info.ChannelCount = audioClip->GetChannelCount();
-	info.SampleRate = audioClip->GetFrequency();
-	info.SampleCount = 0;
+	const TShared<OAAudioClip> audioClip = mStreamedClip;
+	const TShared<AudioSampleReader> sampleReader = audioClip->GetSampleReader();
+	AudioDataInfo information = sampleReader->GetInformation();
 
 	const u32 totalSampleCount = audioClip->GetSampleCount();
 
@@ -525,11 +554,11 @@ void OAAudioSource::StreamUnlocked()
 			if(bufferIndex == -1)
 				continue;
 
-			mBusyBuffers[bufferIndex] &= ~(1 << bufferIndex);
+			mBusyBuffers[bufferIndex] &= ~(1 << contextIndex);
 
 			// Check if all sources are done with this buffer
 			if(mBusyBuffers[bufferIndex] != 0)
-				break;
+				continue;
 
 			i32 bufferSize;
 			i32 bufferBits;
@@ -554,6 +583,7 @@ void OAAudioSource::StreamUnlocked()
 
 				if(!mLoop) // Variable used on both threads and not thread safe, but it doesn't matter
 				{
+					mStreamQueuedPosition = 0;
 					StopStreaming();
 					return;
 				}
@@ -561,24 +591,28 @@ void OAAudioSource::StreamUnlocked()
 		}
 	}
 
-	for(u32 i = 0; i < kStreamBufferCount; i++)
+	// Non-3D clips only play on the first context, see Play()
+	const u32 playingContextCount = audioClip->Is3D() ? contextCount : 1;
+	for(u32 bufferIndex = 0; bufferIndex < kStreamBufferCount; bufferIndex++)
 	{
-		if(mBusyBuffers[i] != 0)
+		if(mBusyBuffers[bufferIndex] != 0)
 			continue;
 
-		if(FillBuffer(mStreamBuffers[i], info, totalSampleCount, *audioClip))
-		{
-			for(auto& source : mSourceIDs)
-				alSourceQueueBuffers(source, 1, &mStreamBuffers[i]);
-
-			mBusyBuffers[i] |= 1 << i;
-		}
-		else
+		if(!FillBuffer(mStreamBuffers[bufferIndex], information, totalSampleCount, *sampleReader))
 			break;
+
+		for(u32 contextIndex = 0; contextIndex < playingContextCount; contextIndex++)
+		{
+			if(contexts.size() > 1)
+				alcMakeContextCurrent(contexts[contextIndex]);
+
+			alSourceQueueBuffers(mSourceIDs[contextIndex], 1, &mStreamBuffers[bufferIndex]);
+			mBusyBuffers[bufferIndex] |= 1 << contextIndex;
+		}
 	}
 }
 
-bool OAAudioSource::FillBuffer(u32 buffer, AudioDataInfo& info, u32 maxSampleCount, OAAudioClip& audioClip)
+bool OAAudioSource::FillBuffer(u32 buffer, AudioDataInfo& info, u32 maxSampleCount, AudioSampleReader& sampleReader)
 {
 	u32 remainingSampleCount = maxSampleCount - mStreamQueuedPosition;
 	if(remainingSampleCount == 0) // Reached the end
@@ -598,7 +632,7 @@ bool OAAudioSource::FillBuffer(u32 buffer, AudioDataInfo& info, u32 maxSampleCou
 
 	u8* const samples = (u8*)B3DStackAllocate(sampleBufferSize);
 
-	audioClip.GetSamples(samples, mStreamQueuedPosition, sampleCount);
+	sampleReader.Read(samples, mStreamQueuedPosition, sampleCount);
 	mStreamQueuedPosition += sampleCount;
 
 	info.SampleCount = sampleCount;
@@ -618,19 +652,13 @@ void OAAudioSource::ApplyClip()
 		if(contexts.size() > 1)
 			alcMakeContextCurrent(contexts[contextIndex]);
 
+		const Vector3 position = Is3D() ? mPosition : Vector3::kZero;
 		alSourcei(mSourceIDs[contextIndex], AL_SOURCE_RELATIVE, !Is3D());
+		alSource3f(mSourceIDs[contextIndex], AL_POSITION, position.X, position.Y, position.Z);
 
-		if(!RequiresStreaming())
-		{
-			u32 oaBuffer = 0;
-			if(mAudioClip.IsLoaded())
-			{
-				OAAudioClip* oaClip = static_cast<OAAudioClip*>(mAudioClip.Get());
-				oaBuffer = oaClip->GetOpenALBuffer();
-			}
-
-			alSourcei(mSourceIDs[contextIndex], AL_BUFFER, oaBuffer);
-		}
+		// Buffers can only be queued for streaming if there is no buffer
+		const bool hasBuffer = mAudioClip.IsLoaded() && !RequiresStreaming();
+		alSourcei(mSourceIDs[contextIndex], AL_BUFFER, hasBuffer ? mAudioClip->GetOpenALBuffer() : 0);
 	}
 
 	// Looping is influenced by streaming mode, so re-apply it in case it changed
@@ -647,11 +675,5 @@ bool OAAudioSource::Is3D() const
 
 bool OAAudioSource::RequiresStreaming() const
 {
-	if(!mAudioClip.IsLoaded())
-		return false;
-
-	AudioReadMode readMode = mAudioClip->GetReadMode();
-	bool isCompressed = readMode == AudioReadMode::LoadCompressed && mAudioClip->GetFormat() != AudioFormat::PCM;
-
-	return (readMode == AudioReadMode::Stream) || isCompressed;
+	return mAudioClip.IsLoaded() && mAudioClip->GetSampleReader() != nullptr;
 }

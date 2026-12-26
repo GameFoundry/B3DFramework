@@ -1,5 +1,7 @@
 # Source files and their filters
 B3DGlobSourceFiles(${CMAKE_CURRENT_SOURCE_DIR} "" "" BS_FMOD_SRC)
+B3DGlobSourceFiles(${CMAKE_CURRENT_SOURCE_DIR} "../Shared/Audio/" "" BS_FMOD_SRC)
+list(APPEND BS_FMOD_SRC "../bsfOpenAudio/B3DOggVorbisEncoder.cpp")
 
 # Packages
 if(B3D_AUDIO_BACKEND MATCHES "FMOD")
@@ -10,6 +12,7 @@ endif()
 	
 # Target
 B3DAddPlugin(bsfFMOD ENGINE ${BS_FMOD_SRC})
+B3DRegisterAudioBackend(FMOD bsfFMOD)
 
 # Common flags
 B3DSetDefaultLinkAndCompileFlags(bsfFMOD)
@@ -17,7 +20,8 @@ B3DSetDefaultLinkAndCompileFlags(bsfFMOD)
 # Includes
 target_include_directories(bsfFMOD PRIVATE
 	"./"
-	"../bsfOpenAudio/")
+	"../bsfOpenAudio/"
+	"../Shared/Audio/")
 
 # Libraries
 ## External libs: FMOD, Vorbis, Ogg

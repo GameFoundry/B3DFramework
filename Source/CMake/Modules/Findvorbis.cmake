@@ -7,7 +7,7 @@
 
 B3DStartFindPackage(vorbis)
 
-set(vorbis_BUNDLED_INSTALL_DIR ${B3D_FRAMEWORK_SOURCE_FOLDER}/../Dependencies/libvorbis)
+B3DGetBundledDependencyFolder(libvorbis vorbis_BUNDLED_INSTALL_DIR)
 if(B3D_USE_BUNDLED_LIBRARIES OR NOT vorbis_INSTALL_DIR)
 	set(vorbis_INSTALL_DIR ${vorbis_BUNDLED_INSTALL_DIR} CACHE PATH "Path to vorbis dependency" FORCE)
 endif()

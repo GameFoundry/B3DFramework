@@ -60,6 +60,28 @@ namespace b3d
 		 * @return			32-bit signed integer.
 		 */
 		static i32 Convert24To32Bits(const u8* input);
+
+		/**
+		 * Calculates the volume of a 3D audio source at a certain distance from the listener.
+		 *
+		 * @param	distance		Distance between the source and the listener.
+		 * @param	minDistance		Distance up to which the source is heard at full volume. There is no drop off if it isn't positive.
+		 * @param	attenuation		Determines how quickly the volume drops off past the minimum distance. Zero for no drop off.
+		 * @return					Volume in range [0, 1].
+		 */
+		static float CalculateDistanceVolume(float distance, float minDistance, float attenuation);
+
+		/**
+		 * Calculates the pitch multiplier due to the Doppler effect, caused by the audio source and the listener moving
+		 * relative to each other.
+		 *
+		 * @param	sourcePosition		Position of the source in world space, in meters.
+		 * @param	sourceVelocity		Velocity of the source in world space, in meters per second.
+		 * @param	listenerPosition	Position of the listener in world space, in meters.
+		 * @param	listenerVelocity	Velocity of the listener in world space, in meters per second.
+		 * @return						Value to multiply the pitch with. One if both are at the same position. Speeds are limited to just below the speed of sound.
+		 */
+		static float CalculateDopplerPitch(const Vector3& sourcePosition, const Vector3& sourceVelocity, const Vector3& listenerPosition, const Vector3& listenerVelocity);
 	};
 
 	/** @} */

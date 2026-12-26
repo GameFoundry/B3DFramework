@@ -69,8 +69,8 @@ namespace b3d
 
 		/**
 		 * Determines the priority of the audio source. If more audio sources are playing than supported by the hardware,
-		 * some might get disabled. By setting a higher priority the audio source is guaranteed to be disabled after sources
-		 * with lower priority.
+		 * some might get disabled. Sources with a higher priority are disabled after sources with a lower priority, if the audio
+		 * backend supports priorities. OpenAudio ignores them.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(Priority), Property(Setter))
 		void SetPriority(u32 priority);
@@ -100,7 +100,7 @@ namespace b3d
 
 		/**
 		 * Determines the current time of playback. If playback hasn't yet started, it specifies the time at which playback
-		 * will start at. The time is in seconds, in range [0, clipLength].
+		 * will start at. The time is in seconds, in range [0, clipLength]. Changing it has no effect while the clip is still loading.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(Time), Property(Setter), UI(Hide))
 		void SetTime(float time);
@@ -118,7 +118,7 @@ namespace b3d
 
 		bool GetPlayOnStart() const { return mPlayOnStart; }
 
-		/** Starts playing the currently assigned audio clip. */
+		/** Starts playing the currently assigned audio clip. Continues from where it was paused if paused, or restarts if already playing. If the clip is still loading, playback starts once it is loaded. */
 		B3D_SCRIPT_EXPORT(ExportName(Play))
 		void Play();
 
@@ -148,6 +148,7 @@ namespace b3d
 
 	protected:
 		void GetListenerResources(Vector<HResource>& resources) override;
+		void NotifyResourceLoaded(const HResource& resource) override;
 		void NotifyResourceChanged(const HResource& resource) override;
 
 		/** Creates the internal representation of the AudioSource and restores the values saved by the Component. */
@@ -155,6 +156,9 @@ namespace b3d
 
 		/** Destroys the internal AudioSource representation. */
 		void DestroyInternal();
+
+		/** Assigns the current audio clip to the internal AudioSource representation. */
+		void ApplyClip();
 
 		/**
 		 * Updates the transform of the internal AudioSource representation from the transform of the component's scene
@@ -165,6 +169,8 @@ namespace b3d
 		TShared<IAudioSourceImplementation> mImplementation;
 		Vector3 mLastPosition = Vector3::kZero;
 		Vector3 mVelocity = Vector3::kZero;
+		bool mIsClipApplied = false; /**< False while the internal representation has no clip to play because the clip is still loading. */
+		bool mPlaysWhenLoaded = false; /**< True if playback was requested while the clip was still loading. */
 
 		HAudioClip mAudioClip;
 		float mVolume = 1.0f;

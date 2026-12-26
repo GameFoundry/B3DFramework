@@ -1,5 +1,6 @@
 # Source files and their filters
 B3DGlobSourceFiles(${CMAKE_CURRENT_SOURCE_DIR} "" "" BS_OPENAUDIO_SRC)
+B3DGlobSourceFiles(${CMAKE_CURRENT_SOURCE_DIR} "../Shared/Audio/" "" BS_OPENAUDIO_SRC)
 
 # Find packages
 if(B3D_AUDIO_BACKEND MATCHES "OpenAudio" OR B3D_BUILD_ALL_PLUGINS)
@@ -11,12 +12,15 @@ endif()
 	
 # Target
 B3DAddPlugin(bsfOpenAudio ENGINE ${BS_OPENAUDIO_SRC})
+B3DRegisterAudioBackend(OpenAudio bsfOpenAudio)
 
 # Common flags
 B3DSetDefaultLinkAndCompileFlags(bsfOpenAudio)
 
 # Includes
-target_include_directories(bsfOpenAudio PRIVATE "./")
+target_include_directories(bsfOpenAudio PRIVATE
+	"./"
+	"../Shared/Audio/")
 
 # Defines
 target_compile_definitions(bsfOpenAudio PRIVATE FLAC__NO_DLL)

@@ -40,6 +40,14 @@ function(B3DRegisterGpuBackend backendName libraryTarget shadingLanguage)
 	set_property(GLOBAL PROPERTY B3D_GPU_BACKEND_LANGUAGE_${backendName} ${shadingLanguage})
 endfunction()
 
+# Registers an audio backend implementation. The backend name must match the name listed in B3D_AUDIO_BACKEND_CHOICES.
+#
+# @param	backendName		Backend name as listed in B3D_AUDIO_BACKEND_CHOICES (e.g. OpenAudio).
+# @param	libraryTarget	The backend's plugin library target (e.g. bsfOpenAudio).
+function(B3DRegisterAudioBackend backendName libraryTarget)
+	set_property(GLOBAL PROPERTY B3D_AUDIO_BACKEND_LIB_${backendName} ${libraryTarget})
+endfunction()
+
 # Registers optional subdirectories based on selected properties.
 function(B3DRegisterOptionalFrameworkSubdirectories)
 	# Grab examples projects
@@ -109,13 +117,8 @@ function(B3DAddRuntimeDependencies target)
 		get_property(gpuBackendLibrary GLOBAL PROPERTY B3D_GPU_BACKEND_LIB_${B3D_GPU_BACKEND})
 		add_dependencies(${target} ${gpuBackendLibrary})
 
-		if(B3D_AUDIO_BACKEND MATCHES "FMOD")
-			add_dependencies(${target} bsfFMOD)
-		elseif(B3D_AUDIO_BACKEND MATCHES "OpenAudio")
-			add_dependencies(${target} bsfOpenAudio)
-		else()
-			add_dependencies(${target} bsfNullAudio)
-		endif()
+		get_property(audioBackendLibrary GLOBAL PROPERTY B3D_AUDIO_BACKEND_LIB_${B3D_AUDIO_BACKEND})
+		add_dependencies(${target} ${audioBackendLibrary})
 
 		if(B3D_PHYSICS_BACKEND MATCHES "PhysX")
 			add_dependencies(${target} bsfPhysX)

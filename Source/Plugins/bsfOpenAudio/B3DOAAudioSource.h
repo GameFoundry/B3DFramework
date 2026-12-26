@@ -7,6 +7,7 @@
 
 namespace b3d
 {
+	class AudioSampleReader;
 	class OAAudioClip;
 }
 
@@ -60,7 +61,7 @@ namespace b3d
 		/** Stops streaming data from the currently attached audio clip. */
 		void StopStreaming();
 
-		/** Pauses or resumes audio playback due to the global pause setting. */
+		/** Pauses or resumes audio playback due to the global pause setting. Doesn't affect the state returned by GetState(). */
 		void SetGlobalPause(bool pause);
 
 		/**
@@ -75,8 +76,8 @@ namespace b3d
 		 */
 		bool RequiresStreaming() const;
 
-		/** Fills the provided buffer with streaming data from the provided audio clip. */
-		bool FillBuffer(u32 buffer, AudioDataInfo& info, u32 maxSampleCount, OAAudioClip& audioClip);
+		/** Fills the provided buffer with the next samples from the provided reader. Returns false if the end of the clip was reached and the source isn't looping. */
+		bool FillBuffer(u32 buffer, AudioDataInfo& info, u32 maxSampleCount, AudioSampleReader& sampleReader);
 
 		/** Makes the current audio clip active. Should be called whenever the audio clip changes. */
 		void ApplyClip();
@@ -94,13 +95,15 @@ namespace b3d
 		float mSavedTime = 0.0f;
 		AudioSourceState mSavedState = AudioSourceState::Stopped;
 		bool mGloballyPaused = false;
+		AudioSourceState mStateDuringGlobalPause = AudioSourceState::Stopped; /**< State of the source while mGloballyPaused is true, when the state of the OpenAL source can differ. */
 
 		static const u32 kStreamBufferCount = 3; // Maximum 32
 		u32 mStreamBuffers[kStreamBufferCount];
-		u32 mBusyBuffers[kStreamBufferCount];
+		u32 mBusyBuffers[kStreamBufferCount]; /**< For each buffer, a bit per context whose source has yet to play it. */
 		u32 mStreamProcessedPosition = 0;
 		u32 mStreamQueuedPosition = 0;
 		bool mIsStreaming = false;
+		TShared<OAAudioClip> mStreamedClip; /**< Clip that is being streamed. The main thread may replace the resource mAudioClip refers to while a worker streams from it. */
 		mutable Mutex mMutex;
 	};
 

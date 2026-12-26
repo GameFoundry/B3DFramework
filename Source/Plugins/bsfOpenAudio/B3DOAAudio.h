@@ -68,7 +68,7 @@ namespace b3d
 		 * Writes provided samples into the OpenAL buffer with the provided ID. If the provided format is not supported the
 		 * samples will first be converted into a valid format.
 		 */
-		void WriteToOpenALBuffer(u32 bufferId, u8* samples, const AudioDataInfo& info);
+		void WriteToOpenALBuffer(u32 bufferId, const u8* samples, const AudioDataInfo& info);
 
 		/** @} */
 

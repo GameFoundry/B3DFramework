@@ -24,6 +24,7 @@
 #include "TestSuites/B3DSkinCacheTestSuite.h"
 #include "TestSuites/B3DRendererMeshDataTestSuite.h"
 #include "TestSuites/B3DAnimationTestSuite.h"
+#include "TestSuites/B3DAudioTestSuite.h"
 #include "TestSuites/B3DFrameGraphTestSuite.h"
 #include "TestSuites/B3DPrefabTestSuite.h"
 #include "TestSuites/B3DSceneObjectTransformTestSuite.h"
@@ -70,6 +71,7 @@ namespace b3d
 			registry.RegisterSuite(TestSuite::Create<SkinCacheTestSuite>());
 			registry.RegisterSuite(TestSuite::Create<RendererMeshDataTestSuite>());
 			registry.RegisterSuite(TestSuite::Create<AnimationTestSuite>());
+			registry.RegisterSuite(TestSuite::Create<AudioTestSuite>());
 			registry.RegisterSuite(TestSuite::Create<FrameGraphTestSuite>());
 			registry.RegisterSuite(TestSuite::Create<PrefabTestSuite>());
 			registry.RegisterSuite(TestSuite::Create<SceneObjectTransformTestSuite>());

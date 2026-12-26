@@ -5,8 +5,24 @@ set (B3D_FRAMEWORK_VERSION_PATCH 0)
 set (B3D_FRAMEWORK_CURRENT_RELEASE_YEAR 2025)
 
 # Options
-set(B3D_AUDIO_BACKEND "OpenAudio" CACHE STRING "Audio backend to use.")
-set_property(CACHE B3D_AUDIO_BACKEND PROPERTY STRINGS OpenAudio FMOD Null)
+
+# Audio backends are available on every platform, unless the platform declares its own choices in Framework/Platform/<X>/Platform.cmake
+if(NOT B3D_AUDIO_BACKEND_CHOICES)
+	set(B3D_AUDIO_BACKEND_CHOICES OpenAudio FMOD Null)
+endif()
+
+if(NOT B3D_AUDIO_BACKEND_DEFAULT)
+	list(GET B3D_AUDIO_BACKEND_CHOICES 0 B3D_AUDIO_BACKEND_DEFAULT)
+endif()
+
+set(B3D_AUDIO_BACKEND "${B3D_AUDIO_BACKEND_DEFAULT}" CACHE STRING "Audio backend to use.")
+set_property(CACHE B3D_AUDIO_BACKEND PROPERTY STRINGS ${B3D_AUDIO_BACKEND_CHOICES})
+
+# Fall back to the platform's default if a selection cached earlier is not available
+if(NOT B3D_AUDIO_BACKEND IN_LIST B3D_AUDIO_BACKEND_CHOICES)
+	message(STATUS "Audio backend '${B3D_AUDIO_BACKEND}' is not available on platform '${B3D_PLATFORM}'. Falling back to '${B3D_AUDIO_BACKEND_DEFAULT}'.")
+	set_property(CACHE B3D_AUDIO_BACKEND PROPERTY VALUE ${B3D_AUDIO_BACKEND_DEFAULT})
+endif()
 
 set(B3D_PHYSICS_BACKEND "PhysX" CACHE STRING "Physics backend to use.")
 set_property(CACHE B3D_PHYSICS_BACKEND PROPERTY STRINGS "PhysX" "Null")
@@ -132,11 +148,12 @@ else() # Otherwise include only chosen ones
 		add_subdirectory(Plugins/bsfNullGpuBackend)
 	endif()
 
-	if(B3D_AUDIO_BACKEND MATCHES "FMOD")
+	# Match global audio backend plugins. Platforms can match their own.
+	if(B3D_AUDIO_BACKEND STREQUAL "FMOD")
 		add_subdirectory(Plugins/bsfFMOD)
-	elseif(B3D_AUDIO_BACKEND MATCHES "OpenAudio")
+	elseif(B3D_AUDIO_BACKEND STREQUAL "OpenAudio")
 		add_subdirectory(Plugins/bsfOpenAudio)
-	else()
+	elseif(B3D_AUDIO_BACKEND STREQUAL "Null")
 		add_subdirectory(Plugins/bsfNullAudio)
 	endif()
 	
@@ -195,17 +212,10 @@ if(B3D_BUILD_COOK_TOOL)
 endif()
 
 # Config file
-## Note: Must happen after the GPU backend plugin has registered itself (B3DRegisterGpuBackend), and before script binding generation.
+## Note: Must happen after the GPU and audio backend plugins have registered themselves (B3DRegisterGpuBackend, B3DRegisterAudioBackend), and before script binding generation.
 ## Set names of libraries used in the config file
 get_property(GPU_BACKEND_MODULE_LIB GLOBAL PROPERTY B3D_GPU_BACKEND_LIB_${B3D_GPU_BACKEND})
-
-if(B3D_AUDIO_BACKEND MATCHES "FMOD")
-	set(AUDIO_MODULE_LIB bsfFMOD)
-elseif(B3D_AUDIO_BACKEND MATCHES "OpenAudio")
-	set(AUDIO_MODULE_LIB bsfOpenAudio)
-else()
-	set(AUDIO_MODULE_LIB bsfNullAudio)
-endif()
+get_property(AUDIO_MODULE_LIB GLOBAL PROPERTY B3D_AUDIO_BACKEND_LIB_${B3D_AUDIO_BACKEND})
 
 if(B3D_PHYSICS_BACKEND MATCHES "PhysX")
 	set(PHYSICS_MODULE_LIB bsfPhysX)

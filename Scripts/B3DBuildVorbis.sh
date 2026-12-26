@@ -41,21 +41,25 @@ fi
 OutputFolder="$PlatformDependencyFolder/libvorbis"
 B3DCleanDependencyFolder "$OutputFolder"
 
+# Each platform needs its own CMake cache
+BuildFolder="${DependencyBuildFolder:-${B3D_DEPENDENCY_BUILD_FOLDER:-build}}"
+
 # Configure. CMAKE_PREFIX_PATH lets find_package(Ogg) locate our libogg install
 # via its OggConfig.cmake. CMAKE_DEBUG_POSTFIX=d lets both configs coexist in a
 # flat lib/ folder. POLICY_VERSION_MINIMUM needed because libvorbis's
 # cmake_minimum_required is older than CMake 4.x allows.
-cmake -S . -B build -G "$CMakeGenerator" \
+cmake -S . -B "$BuildFolder" -G "$CMakeGenerator" \
 	-DCMAKE_INSTALL_PREFIX="$OutputFolder" \
 	-DCMAKE_PREFIX_PATH="$OggOutputFolder" \
 	-DCMAKE_POSITION_INDEPENDENT_CODE=ON \
 	-DCMAKE_DEBUG_POSTFIX=d \
 	-DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
-	-DBUILD_SHARED_LIBS=OFF || exit 1
+	-DBUILD_SHARED_LIBS=OFF \
+	$B3D_EXTRA_CMAKE_ARGS || exit 1
 
 # Build and install both configurations into the same flat lib/ folder
-cmake --build build --config Release --target install || exit 1
-cmake --build build --config Debug --target install || exit 1
+cmake --build "$BuildFolder" --config Release --target install || exit 1
+cmake --build "$BuildFolder" --config Debug --target install || exit 1
 
 B3DStampDependencyBuild "$OutputFolder"
 

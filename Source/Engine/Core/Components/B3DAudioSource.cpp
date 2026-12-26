@@ -11,15 +11,15 @@ using namespace b3d;
 
 AudioSource::AudioSource(const HSceneObject& parent)
 	: Component(parent)
-{ }
-
-AudioSource::AudioSource()
-	: AudioSource(nullptr)
 {
 	SetName("AudioSource");
 
 	mNotifyFlags = TCF_Transform;
 }
+
+AudioSource::AudioSource()
+	: AudioSource(nullptr)
+{ }
 
 void AudioSource::SetClip(const HAudioClip& clip)
 {
@@ -27,10 +27,11 @@ void AudioSource::SetClip(const HAudioClip& clip)
 		return;
 
 	mAudioClip = clip;
+	mPlaysWhenLoaded = false;
 	MarkListenerResourcesDirty();
 
 	if(mImplementation != nullptr)
-		mImplementation->SetClip(clip);
+		ApplyClip();
 }
 
 void AudioSource::SetVolume(float volume)
@@ -103,18 +104,27 @@ void AudioSource::SetAttenuation(float attenuation)
 
 void AudioSource::Play()
 {
-	if(mImplementation != nullptr)
+	if(mImplementation == nullptr)
+		return;
+
+	if(mIsClipApplied)
 		mImplementation->Play();
+	else
+		mPlaysWhenLoaded = true;
 }
 
 void AudioSource::Pause()
 {
+	mPlaysWhenLoaded = false;
+
 	if(mImplementation != nullptr)
 		mImplementation->Pause();
 }
 
 void AudioSource::Stop()
 {
+	mPlaysWhenLoaded = false;
+
 	if(mImplementation != nullptr)
 		mImplementation->Stop();
 }
@@ -170,15 +180,18 @@ void AudioSource::OnTransformChanged(TransformChangedFlags flags)
 
 void AudioSource::Update()
 {
-	const Vector3 worldPos = SO()->GetTransform().GetPosition();
-
+	const Vector3 worldPosition = SO()->GetTransform().GetPosition();
 	const float frameDelta = ::GetTime().GetFrameDelta();
-	if(frameDelta > 0.0f)
-		mVelocity = (worldPos - mLastPosition) / frameDelta;
-	else
-		mVelocity = Vector3::kZero;
+	const Vector3 velocity = frameDelta > 0.0f ? (worldPosition - mLastPosition) / frameDelta : Vector3::kZero;
+	mLastPosition = worldPosition;
 
-	mLastPosition = worldPos;
+	if(velocity == mVelocity)
+		return;
+
+	mVelocity = velocity;
+
+	if(mImplementation != nullptr)
+		mImplementation->SetVelocity(velocity);
 }
 
 void AudioSource::RestoreInternal()
@@ -187,13 +200,18 @@ void AudioSource::RestoreInternal()
 		mImplementation = Audio::Instance().CreateSource();
 
 	// Note: Merge into one call to avoid many virtual function calls
-	mImplementation->SetClip(mAudioClip);
+	ApplyClip();
 	mImplementation->SetVolume(mVolume);
 	mImplementation->SetPitch(mPitch);
 	mImplementation->SetIsLooping(mLoop);
 	mImplementation->SetPriority(mPriority);
 	mImplementation->SetMinDistance(mMinDistance);
 	mImplementation->SetAttenuation(mAttenuation);
+
+	// The object may have been moved while the source was disabled, which must not count as velocity
+	mLastPosition = SO()->GetTransform().GetPosition();
+	mVelocity = Vector3::kZero;
+	mImplementation->SetVelocity(mVelocity);
 
 	UpdateTransform();
 }
@@ -202,12 +220,22 @@ void AudioSource::DestroyInternal()
 {
 	// This should release the last reference and destroy the internal listener
 	mImplementation = nullptr;
+	mIsClipApplied = false;
+	mPlaysWhenLoaded = false;
+}
+
+void AudioSource::ApplyClip()
+{
+	// Checked before the clip is set, as it may finish loading at any time. In that case NotifyResourceLoaded() sets it again.
+	const bool isClipReady = mAudioClip == nullptr || mAudioClip.IsLoaded();
+
+	mImplementation->SetClip(mAudioClip);
+	mIsClipApplied = isClipReady;
 }
 
 void AudioSource::UpdateTransform()
 {
 	mImplementation->SetTransform(SO()->GetTransform());
-	mImplementation->SetVelocity(mVelocity);
 }
 
 void AudioSource::GetListenerResources(Vector<HResource>& resources)
@@ -216,14 +244,29 @@ void AudioSource::GetListenerResources(Vector<HResource>& resources)
 		resources.push_back(mAudioClip);
 }
 
+void AudioSource::NotifyResourceLoaded(const HResource& resource)
+{
+	if(mImplementation == nullptr || mIsClipApplied)
+		return;
+
+	ApplyClip();
+
+	if(mPlaysWhenLoaded)
+		Play();
+
+	mPlaysWhenLoaded = false;
+}
+
 void AudioSource::NotifyResourceChanged(const HResource& resource)
 {
-	AudioSourceState state = GetState();
-	float savedTime = GetTime();
+	if(mImplementation == nullptr)
+		return;
 
-	SetClip(mAudioClip);
+	const AudioSourceState state = GetState();
+	const float time = GetTime();
 
-	SetTime(savedTime);
+	ApplyClip();
+	SetTime(time);
 
 	if(state != AudioSourceState::Stopped)
 		Play();

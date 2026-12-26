@@ -18,7 +18,7 @@ audioSource->SetClip(audioClip);
 ~~~~~~~~~~~~~
 
 Once the clip has been assigned, you can control playback through these methods:
- - @b3d::AudioSource::Play - Starts playing the assigned audio clip. If playback is currently stopped, it starts playback from the clip beginning. If paused, playback is resumed from the point it was paused.
+ - @b3d::AudioSource::Play - Starts playing the assigned audio clip. If playback is currently stopped, it starts playback from the clip beginning. If paused, playback is resumed from the point it was paused. If already playing, playback restarts from the clip beginning. If the clip is still loading, playback starts as soon as it is loaded.
  - @b3d::AudioSource::Stop - Stops playing the assigned audio clip.
  - @b3d::AudioSource::Pause - Pauses playing the assigned audio clip, allowing you to later resume it with a call to **AudioSource::Play()**.
 
@@ -119,7 +119,7 @@ bool isLooping = audioSource->GetIsLooping();
 ~~~~~~~~~~~~~
 
 # Priority
-When more audio sources are playing than supported by the hardware, some might be disabled. By setting a higher priority, the audio source is guaranteed to be disabled after sources with lower priority.
+When more audio sources are playing than supported by the hardware, some might not be heard. Sources with a higher priority are heard before sources with a lower priority, if the audio backend supports priorities. The OpenAudio backend ignores them.
 
 ~~~~~~~~~~~~~{.cpp}
 // Set high priority

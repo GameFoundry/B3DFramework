@@ -9,7 +9,11 @@ FLAC__StreamDecoderReadStatus StreamRead(const FLAC__StreamDecoder*, FLAC__byte 
 {
 	FLACDecoderData* data = (FLACDecoderData*)(clientData);
 
-	i64 count = (i64)data->Stream->Read(buffer, *bytes);
+	// Data of other resources may follow the FLAC data
+	const size_t dataEnd = (size_t)data->StreamOffset + data->StreamSize;
+	const size_t remainingSize = dataEnd - std::min(data->Stream->Tell(), dataEnd);
+
+	i64 count = (i64)data->Stream->Read(buffer, std::min(*bytes, remainingSize));
 	if(count > 0)
 	{
 		*bytes = (size_t)count;
@@ -54,7 +58,7 @@ FLAC__StreamDecoderLengthStatus StreamLength(const FLAC__StreamDecoder*, FLAC__u
 {
 	FLACDecoderData* data = (FLACDecoderData*)(clientData);
 
-	*streamLength = data->Stream->Size() - data->StreamOffset;
+	*streamLength = data->StreamSize;
 	return FLAC__STREAM_DECODER_LENGTH_STATUS_OK;
 }
 
@@ -62,7 +66,7 @@ FLAC__bool StreamEof(const FLAC__StreamDecoder*, void* clientData)
 {
 	FLACDecoderData* data = (FLACDecoderData*)(clientData);
 
-	return data->Stream->Eof();
+	return data->Stream->Tell() >= (size_t)data->StreamOffset + data->StreamSize;
 }
 
 FLAC__StreamDecoderWriteStatus StreamWrite(const FLAC__StreamDecoder*, const FLAC__Frame* frame, const FLAC__int32* const buffer[], void* clientData)
@@ -143,7 +147,8 @@ bool FLACDecoder::IsValid(const TShared<DataStream>& stream, u32 offset)
 
 	FLACDecoderData data;
 	data.Stream = stream;
-	mData.StreamOffset = offset;
+	data.StreamOffset = offset;
+	data.StreamSize = (u32)(stream->Size() - offset);
 	FLAC__stream_decoder_init_stream(decoder, &StreamRead, &StreamSeek, &StreamTell, &StreamLength, &StreamEof, &StreamWrite, nullptr, &StreamError, &data);
 
 	bool valid = FLAC__stream_decoder_process_until_end_of_metadata(decoder) != 0;
@@ -154,7 +159,7 @@ bool FLACDecoder::IsValid(const TShared<DataStream>& stream, u32 offset)
 	return valid && !data.Error;
 }
 
-bool FLACDecoder::Open(const TShared<DataStream>& stream, AudioDataInfo& info, u32 offset)
+bool FLACDecoder::Open(const TShared<DataStream>& stream, AudioDataInfo& outInformation, u32 offset, u32 size)
 {
 	if(stream == nullptr)
 		return false;
@@ -170,6 +175,7 @@ bool FLACDecoder::Open(const TShared<DataStream>& stream, AudioDataInfo& info, u
 
 	mData.Stream = stream;
 	mData.StreamOffset = offset;
+	mData.StreamSize = size != 0 ? size : (u32)(stream->Size() - offset);
 	FLAC__stream_decoder_init_stream(mDecoder, &StreamRead, &StreamSeek, &StreamTell, &StreamLength, &StreamEof, &StreamWrite, &StreamMetadata, &StreamError, &mData);
 
 	if(!FLAC__stream_decoder_process_until_end_of_metadata(mDecoder))
@@ -179,7 +185,7 @@ bool FLACDecoder::Open(const TShared<DataStream>& stream, AudioDataInfo& info, u
 		return false;
 	}
 
-	info = mData.Info;
+	outInformation = mData.Info;
 
 	return true;
 }
@@ -193,7 +199,7 @@ void FLACDecoder::Seek(u32 offset)
 	FLAC__stream_decoder_seek_absolute(mDecoder, offset);
 }
 
-u32 FLACDecoder::Read(u8* samples, u32 numSamples)
+u32 FLACDecoder::Read(u8* outSamples, u32 sampleCount)
 {
 	u32 overflowSize = (u32)mData.Overflow.size();
 	u32 overflowNumSamples = 0;
@@ -201,22 +207,22 @@ u32 FLACDecoder::Read(u8* samples, u32 numSamples)
 	u32 bytesPerSample = mData.Info.BitDepth / 8;
 	if(overflowSize > 0)
 	{
-		u32 sampleSize = numSamples * bytesPerSample;
+		u32 sampleSize = sampleCount * bytesPerSample;
 		if(overflowSize > sampleSize)
 		{
-			std::copy(mData.Overflow.begin(), mData.Overflow.begin() + sampleSize, samples);
+			std::copy(mData.Overflow.begin(), mData.Overflow.begin() + sampleSize, outSamples);
 			mData.Overflow.erase(mData.Overflow.begin(), mData.Overflow.begin() + sampleSize);
 
-			return numSamples;
+			return sampleCount;
 		}
 		else
-			std::copy(mData.Overflow.begin(), mData.Overflow.end(), samples);
+			std::copy(mData.Overflow.begin(), mData.Overflow.end(), outSamples);
 
 		overflowNumSamples = overflowSize / bytesPerSample;
 	}
 
-	mData.Output = samples + overflowSize;
-	mData.SamplesToRead = numSamples - overflowNumSamples;
+	mData.Output = outSamples + overflowSize;
+	mData.SamplesToRead = sampleCount - overflowNumSamples;
 	mData.Overflow.clear();
 
 	while(mData.SamplesToRead > 0)
@@ -228,7 +234,7 @@ u32 FLACDecoder::Read(u8* samples, u32 numSamples)
 			break;
 	}
 
-	return numSamples - mData.SamplesToRead;
+	return sampleCount - mData.SamplesToRead;
 }
 
 void FLACDecoder::Close()

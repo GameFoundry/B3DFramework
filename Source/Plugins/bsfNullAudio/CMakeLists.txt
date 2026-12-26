@@ -3,6 +3,7 @@ B3DGlobSourceFiles(${CMAKE_CURRENT_SOURCE_DIR} "" "" BS_NULLAUDIO_SRC)
 
 # Target
 B3DAddPlugin(bsfNullAudio ENGINE ${BS_NULLAUDIO_SRC})
+B3DRegisterAudioBackend(Null bsfNullAudio)
 
 # Common flags
 B3DSetDefaultLinkAndCompileFlags(bsfNullAudio)

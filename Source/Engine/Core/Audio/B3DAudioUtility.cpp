@@ -1,6 +1,8 @@
 //************************************* B3D Framework - Copyright 2026 Marko Pintera *************************************//
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "Audio/B3DAudioUtility.h"
+#include "Math/B3DMath.h"
+#include "Math/B3DVector3.h"
 
 using namespace b3d;
 
@@ -251,4 +253,31 @@ void AudioUtility::ConvertToFloat(const u8* input, u32 inputBitDepth, float* out
 i32 AudioUtility::Convert24To32Bits(const u8* input)
 {
 	return (input[2] << 24) | (input[1] << 16) | (input[0] << 8);
+}
+
+float AudioUtility::CalculateDistanceVolume(float distance, float minDistance, float attenuation)
+{
+	// Same as the clamped inverse distance model of OpenAL
+	if(minDistance <= 0.0f || distance <= minDistance)
+		return 1.0f;
+
+	const float attenuatedDistance = minDistance + attenuation * (distance - minDistance);
+	return attenuatedDistance > minDistance ? minDistance / attenuatedDistance : 1.0f;
+}
+
+float AudioUtility::CalculateDopplerPitch(const Vector3& sourcePosition, const Vector3& sourceVelocity, const Vector3& listenerPosition, const Vector3& listenerVelocity)
+{
+	constexpr float kSpeedOfSound = 343.3f; // In meters per second, same as the default of OpenAL
+	constexpr float kMaxSpeed = kSpeedOfSound * 0.99f; // The pitch is infinite once the source moves at the speed of sound
+
+	const Vector3 sourceToListener = listenerPosition - sourcePosition;
+	const float distance = sourceToListener.Length();
+	if(distance <= 0.0f)
+		return 1.0f;
+
+	// Speeds along the line from the source to the listener
+	const float sourceSpeed = Math::Clamp(sourceVelocity.Dot(sourceToListener) / distance, -kMaxSpeed, kMaxSpeed);
+	const float listenerSpeed = Math::Clamp(listenerVelocity.Dot(sourceToListener) / distance, -kMaxSpeed, kMaxSpeed);
+
+	return (kSpeedOfSound - listenerSpeed) / (kSpeedOfSound - sourceSpeed);
 }

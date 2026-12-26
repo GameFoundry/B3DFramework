@@ -47,21 +47,29 @@ void AudioListener::OnTransformChanged(TransformChangedFlags flags)
 
 void AudioListener::Update()
 {
-	const Vector3 worldPos = SO()->GetTransform().GetPosition();
-
+	const Vector3 worldPosition = SO()->GetTransform().GetPosition();
 	const float frameDelta = GetTime().GetFrameDelta();
-	if(frameDelta > 0.0f)
-		mVelocity = (worldPos - mLastPosition) / frameDelta;
-	else
-		mVelocity = Vector3::kZero;
+	const Vector3 velocity = frameDelta > 0.0f ? (worldPosition - mLastPosition) / frameDelta : Vector3::kZero;
+	mLastPosition = worldPosition;
 
-	mLastPosition = worldPos;
+	if(velocity == mVelocity)
+		return;
+
+	mVelocity = velocity;
+
+	if(mImplementation != nullptr)
+		mImplementation->SetVelocity(velocity);
 }
 
 void AudioListener::RestoreInternal()
 {
 	if(mImplementation == nullptr)
 		mImplementation = GetAudio().CreateListener();
+
+	// The object may have been moved while the listener was disabled, which must not count as velocity
+	mLastPosition = SO()->GetTransform().GetPosition();
+	mVelocity = Vector3::kZero;
+	mImplementation->SetVelocity(mVelocity);
 
 	UpdateTransform();
 }
@@ -74,10 +82,7 @@ void AudioListener::DestroyInternal()
 
 void AudioListener::UpdateTransform()
 {
-	const Transform& transform = SO()->GetTransform();
-
-	mImplementation->SetTransform(transform);
-	mImplementation->SetVelocity(mVelocity);
+	mImplementation->SetTransform(SO()->GetTransform());
 }
 
 RTTIType* AudioListener::GetRttiStatic()

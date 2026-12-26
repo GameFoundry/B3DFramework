@@ -17,6 +17,7 @@ namespace b3d
 	{
 		TShared<DataStream> Stream;
 		u32 StreamOffset = 0;
+		u32 StreamSize = 0; /**< Size of the FLAC data starting at StreamOffset, in bytes. */
 		AudioDataInfo Info;
 		u8* Output = nullptr;
 		Vector<u8> Overflow;
@@ -31,9 +32,9 @@ namespace b3d
 		FLACDecoder() = default;
 		~FLACDecoder();
 
-		bool Open(const TShared<DataStream>& stream, AudioDataInfo& info, u32 offset = 0) override;
+		bool Open(const TShared<DataStream>& stream, AudioDataInfo& outInformation, u32 offset = 0, u32 size = 0) override;
 		void Seek(u32 offset) override;
-		u32 Read(u8* samples, u32 numSamples) override;
+		u32 Read(u8* outSamples, u32 sampleCount) override;
 		bool IsValid(const TShared<DataStream>& stream, u32 offset = 0) override;
 
 	private:

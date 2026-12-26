@@ -19,15 +19,16 @@ bool WaveDecoder::IsValid(const TShared<DataStream>& stream, u32 offset)
 	return (header[0] == 'R') && (header[1] == 'I') && (header[2] == 'F') && (header[3] == 'F') && (header[8] == 'W') && (header[9] == 'A') && (header[10] == 'V') && (header[11] == 'E');
 }
 
-bool WaveDecoder::Open(const TShared<DataStream>& stream, AudioDataInfo& info, u32 offset)
+bool WaveDecoder::Open(const TShared<DataStream>& stream, AudioDataInfo& outInformation, u32 offset, u32 size)
 {
 	if(stream == nullptr)
 		return false;
 
 	mStream = stream;
+	mStreamEnd = size != 0 ? offset + size : (u32)stream->Size();
 	mStream->Seek(offset + kMainChunkSize);
 
-	if(!ParseHeader(info))
+	if(!ParseHeader(outInformation))
 	{
 		B3D_LOG(Error, LogAudio, "Provided file is not a valid WAVE file.");
 		return false;
@@ -41,23 +42,21 @@ void WaveDecoder::Seek(u32 offset)
 	mStream->Seek(mDataOffset + offset * mBytesPerSample);
 }
 
-u32 WaveDecoder::Read(u8* samples, u32 numSamples)
+u32 WaveDecoder::Read(u8* outSamples, u32 sampleCount)
 {
-	u32 numRead = (u32)mStream->Read(samples, numSamples * mBytesPerSample);
+	const u32 remainingSize = mDataOffset + mDataSize - std::min((u32)mStream->Tell(), mDataOffset + mDataSize);
+	const u32 readSampleCount = (u32)mStream->Read(outSamples, std::min(sampleCount * mBytesPerSample, remainingSize)) / mBytesPerSample;
 
 	if(mBytesPerSample == 1) // 8-bit samples are stored as unsigned, but engine convention is to store all bit depths as signed
 	{
-		for(u32 i = 0; i < numRead; i++)
-		{
-			i8 val = samples[i] - 128;
-			samples[i] = *((u8*)&val);
-		}
+		for(u32 sampleIndex = 0; sampleIndex < readSampleCount; sampleIndex++)
+			outSamples[sampleIndex] = (u8)(outSamples[sampleIndex] - 128);
 	}
 
-	return numRead;
+	return readSampleCount;
 }
 
-bool WaveDecoder::ParseHeader(AudioDataInfo& info)
+bool WaveDecoder::ParseHeader(AudioDataInfo& outInformation)
 {
 	bool foundData = false;
 	while(!foundData)
@@ -104,9 +103,9 @@ bool WaveDecoder::ParseHeader(AudioDataInfo& info)
 			if(mStream->Read(&bitDepth, sizeof(bitDepth)) != sizeof(bitDepth))
 				return false;
 
-			info.ChannelCount = channelCount;
-			info.SampleRate = sampleRate;
-			info.BitDepth = bitDepth;
+			outInformation.ChannelCount = channelCount;
+			outInformation.SampleRate = sampleRate;
+			outInformation.BitDepth = bitDepth;
 
 			if(bitDepth != 8 && bitDepth != 16 && bitDepth != 24 && bitDepth != 32)
 			{
@@ -152,8 +151,12 @@ bool WaveDecoder::ParseHeader(AudioDataInfo& info)
 		// DATA chunk
 		else if(subChunkId[0] == 'd' && subChunkId[1] == 'a' && subChunkId[2] == 't' && subChunkId[3] == 'a')
 		{
-			info.SampleCount = subChunkSize / mBytesPerSample;
+			if(mBytesPerSample == 0) // The format must come before the data
+				return false;
+
 			mDataOffset = (u32)mStream->Tell();
+			mDataSize = std::min(subChunkSize, mStreamEnd - std::min(mDataOffset, mStreamEnd));
+			outInformation.SampleCount = mDataSize / mBytesPerSample;
 
 			foundData = true;
 		}

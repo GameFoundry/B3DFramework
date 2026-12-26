@@ -106,14 +106,14 @@ void OAAudio::SetPaused(bool paused)
 
 void OAAudio::Update()
 {
+	Audio::Update();
+
 	// If previous task still hasn't completed, just skip streaming this frame, queuing more tasks won't help
 	if(!mStreamingTaskSignal.IsSignalled())
 		return;
 
 	mStreamingTaskSignal.Reset();
 	GetApplication().GetTaskScheduler().Post(SchedulerTask([this] { UpdateStreaming(); mStreamingTaskSignal.Signal(); }, "AudioStreaming"));
-
-	Audio::Update();
 }
 
 void OAAudio::SetActiveDevice(const AudioDevice& device)
@@ -358,95 +358,49 @@ ALenum OAAudio::GetOpenALBufferFormat(u32 numChannels, u32 bitDepth)
 	}
 }
 
-void OAAudio::WriteToOpenALBuffer(u32 bufferId, u8* samples, const AudioDataInfo& info)
+void OAAudio::WriteToOpenALBuffer(u32 bufferId, const u8* samples, const AudioDataInfo& info)
 {
-	if(info.ChannelCount <= 2) // Mono or stereo
+	// Note: Assuming AL_EXT_MCFORMATS is supported for more than two channels. If it's not, channels should be reduced to mono or stereo.
+
+	if(info.BitDepth > 16)
 	{
-		if(info.BitDepth > 16)
+		if(IsExtensionSupported("AL_EXT_float32"))
 		{
-			if(IsExtensionSupported("AL_EXT_float32"))
-			{
-				u32 bufferSize = info.SampleCount * sizeof(float);
-				float* sampleBufferFloat = (float*)B3DStackAllocate(bufferSize);
+			const u32 bufferSize = info.SampleCount * sizeof(float);
+			float* const floatSamples = (float*)B3DStackAllocate(bufferSize);
 
-				AudioUtility::ConvertToFloat(samples, info.BitDepth, sampleBufferFloat, info.SampleCount);
+			AudioUtility::ConvertToFloat(samples, info.BitDepth, floatSamples, info.SampleCount);
+			alBufferData(bufferId, GetOpenALBufferFormat(info.ChannelCount, 32), floatSamples, bufferSize, info.SampleRate);
 
-				ALenum format = GetOpenALBufferFormat(info.ChannelCount, info.BitDepth);
-				alBufferData(bufferId, format, sampleBufferFloat, bufferSize, info.SampleRate);
-
-				B3DStackFree(sampleBufferFloat);
-			}
-			else
-			{
-				B3D_LOG(Warning, LogRenderBackend, "OpenAL doesn't support bit depth larger than 16. Your audio data will be truncated.");
-
-				u32 bufferSize = info.SampleCount * 2;
-				u8* sampleBuffer16 = (u8*)B3DStackAllocate(bufferSize);
-
-				AudioUtility::ConvertBitDepth(samples, info.BitDepth, sampleBuffer16, 16, info.SampleCount);
-
-				ALenum format = GetOpenALBufferFormat(info.ChannelCount, 16);
-				alBufferData(bufferId, format, sampleBuffer16, bufferSize, info.SampleRate);
-
-				B3DStackFree(sampleBuffer16);
-			}
-		}
-		else if(info.BitDepth == 8)
-		{
-			// OpenAL expects unsigned 8-bit data, but engine stores it as signed, so convert
-			u32 bufferSize = info.SampleCount * (info.BitDepth / 8);
-			u8* sampleBuffer = (u8*)B3DStackAllocate(bufferSize);
-
-			for(u32 i = 0; i < info.SampleCount; i++)
-				sampleBuffer[i] = ((i8*)samples)[i] + 128;
-
-			ALenum format = GetOpenALBufferFormat(info.ChannelCount, 16);
-			alBufferData(bufferId, format, sampleBuffer, bufferSize, info.SampleRate);
-
-			B3DStackFree(sampleBuffer);
+			B3DStackFree(floatSamples);
 		}
 		else
 		{
-			ALenum format = GetOpenALBufferFormat(info.ChannelCount, info.BitDepth);
-			alBufferData(bufferId, format, samples, info.SampleCount * (info.BitDepth / 8), info.SampleRate);
+			B3D_LOG(Warning, LogRenderBackend, "OpenAL doesn't support bit depth larger than 16. Your audio data will be truncated.");
+
+			const u32 bufferSize = info.SampleCount * sizeof(i16);
+			u8* const truncatedSamples = (u8*)B3DStackAllocate(bufferSize);
+
+			AudioUtility::ConvertBitDepth(samples, info.BitDepth, truncatedSamples, 16, info.SampleCount);
+			alBufferData(bufferId, GetOpenALBufferFormat(info.ChannelCount, 16), truncatedSamples, bufferSize, info.SampleRate);
+
+			B3DStackFree(truncatedSamples);
 		}
 	}
-	else // Multichannel
+	else if(info.BitDepth == 8)
 	{
-		// Note: Assuming AL_EXT_MCFORMATS is supported. If it's not, channels should be reduced to mono or stereo.
+		// OpenAL expects unsigned 8-bit data, but engine stores it as signed, so convert
+		u8* const unsignedSamples = (u8*)B3DStackAllocate(info.SampleCount);
 
-		if(info.BitDepth == 24) // 24-bit not supported, convert to 32-bit
-		{
-			u32 bufferSize = info.SampleCount * sizeof(i32);
-			u8* sampleBuffer32 = (u8*)B3DStackAllocate(bufferSize);
+		for(u32 sampleIndex = 0; sampleIndex < info.SampleCount; sampleIndex++)
+			unsignedSamples[sampleIndex] = (u8)(((const i8*)samples)[sampleIndex] + 128);
 
-			AudioUtility::ConvertBitDepth(samples, info.BitDepth, sampleBuffer32, 32, info.SampleCount);
+		alBufferData(bufferId, GetOpenALBufferFormat(info.ChannelCount, 8), unsignedSamples, info.SampleCount, info.SampleRate);
 
-			ALenum format = GetOpenALBufferFormat(info.ChannelCount, 32);
-			alBufferData(bufferId, format, sampleBuffer32, bufferSize, info.SampleRate);
-
-			B3DStackFree(sampleBuffer32);
-		}
-		else if(info.BitDepth == 8)
-		{
-			// OpenAL expects unsigned 8-bit data, but engine stores it as signed, so convert
-			u32 bufferSize = info.SampleCount * (info.BitDepth / 8);
-			u8* sampleBuffer = (u8*)B3DStackAllocate(bufferSize);
-
-			for(u32 i = 0; i < info.SampleCount; i++)
-				sampleBuffer[i] = ((i8*)samples)[i] + 128;
-
-			ALenum format = GetOpenALBufferFormat(info.ChannelCount, 16);
-			alBufferData(bufferId, format, sampleBuffer, bufferSize, info.SampleRate);
-
-			B3DStackFree(sampleBuffer);
-		}
-		else
-		{
-			ALenum format = GetOpenALBufferFormat(info.ChannelCount, info.BitDepth);
-			alBufferData(bufferId, format, samples, info.SampleCount * (info.BitDepth / 8), info.SampleRate);
-		}
+		B3DStackFree(unsignedSamples);
 	}
+	else
+		alBufferData(bufferId, GetOpenALBufferFormat(info.ChannelCount, info.BitDepth), samples, info.SampleCount * (info.BitDepth / 8), info.SampleRate);
 }
 
 namespace b3d {
