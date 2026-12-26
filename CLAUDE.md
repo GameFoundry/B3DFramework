@@ -15,7 +15,7 @@ cmake --build Build --config RelWithDebInfo
 
 Binaries go to `Build/bin/x64/<Config>`. Main targets are **bsf** (framework library) and **UnitTestRunner** (unit tests; prefer the `run-tests` skill to run it).
 
-When running any engine executable unattended (examples, UnitTestRunner, BansheeCookTool), always pass `--unattended`. It sets `debug.DisableErrorDialogs` and `debug.DisableEnsureBreaks`.
+When running any engine executable unattended (examples, UnitTestRunner, BansheeCookTool), always pass `--headless` and `--unattended`.
 
 ## Memory Allocation
 
@@ -34,8 +34,9 @@ Match the surrounding code. The rules below are the ones most often gotten wrong
 
 - **No abbreviations** in any name. Spell the type noun out: `Parameters` not `Params`, `Information` not `Info`, `Description` not `Desc`. Name loop indices (`elementIndex`, not `i`) and counts (`cutRangeCount`, not `numCutRanges`).
 - **Locals** are camelCase and named for the thing they hold or build, including that noun: `TextureCreateInformation inputTextureCreateInformation;`, `inputTexture` (not `inputInfo`, not bare `input`), `rigidbodySceneObject` (not `rbSO`).
+- **Methods and types** say what they do or hold, and where they fit in the flow, so the flow can be followed from the calls alone. This includes private methods and internal structs. Avoid names that fit any class, such as `Schedule`, `Prepare`, `Complete` or `Request`. In a GPU loader these became `QueueUpload()`, `AssignDestinationMemory()`, `QueueCopyOrReportResult()` and `Upload`.
 - **Output parameters**: prefix with `out` for any parameter the function writes through — non-const reference, pointer, or array out-param (e.g., `outVariation`, `outRGBA`, `outSource`).
-- **Lambdas**: prefix with `fn`, explicit captures only (e.g., `auto fnProcess = [this, &data](int x) { ... }`).
+- **Lambdas**: prefix with `fn`, explicit captures only (e.g., `auto fnProcess = [this, &data](int x) { ... }`). Same rule applies to any other local, member or parameter callable.
 - **Smart pointers**: `TShared<T>` / `TUnique<T>`, created with `B3DMakeShared` / `B3DMakeSharedFromExisting` / `B3DMakeUnique`. Return `TShared` by const reference whenever possible.
 
 ### Code
@@ -44,7 +45,8 @@ Match the surrounding code. The rules below are the ones most often gotten wrong
 - Never use `dynamic_cast` (the engine is built without C++ RTTI on some platforms).
 - Never delete a field from an RTTI type or change what its ID stores. Comment out the old `B3D_RTTI_MEMBER*` line so it stays visible that the ID was used, and give any replacement a new ID. Never re-use an ID, because existing saved data still holds values under it.
 - Don't surround single-line blocks with `{}`.
-- Do not introduce private or internal helper methods with only one caller; inline the code at the call site with a short implementation comment instead.
+- Do not introduce private or internal helper methods with only one caller; inline the code at the call site with a short implementation comment instead. Such helpers are hard to name meaningfully, and the reader has to jump between them to follow the flow. The exception is a method that mirrors a sibling and makes the code symmetric (e.g. `Resources::StartDependenciesLoad()` beside `StartResourceLoad()`, each with its own finalize method).
+- When work passes through several methods, tasks or threads, define the methods in the order they run, and list the stages in a short comment on the class or struct that implements them (e.g. `GpuGenericLoader::State`).
 - Prefer keeping statements, function calls, declarations, and conditions on a single line, even when long. Do not enforce a fixed maximum line length.
 - Separate logical sub-steps with a blank line — e.g. fill a descriptor / `…CreateInformation`, then a blank line before the `Create…` call that consumes it; keep a block of local declarations apart from the statement that uses them.
 - When creating new files add the copyright notice used in the other files, with the current year.
@@ -59,6 +61,8 @@ Match the surrounding code. The rules below are the ones most often gotten wrong
 - Keep existing implementation comments. If copying or refactoring code, keep the comment if still relevant. This also applies to TODO comments.
 - Write Doxygen API documentation on classes/methods/fields. Write smart and concise documentation that does not include implementation details, and also doesn't repeat what is obvious from method/class name or signature, but instead tells you how to use the API.
 - Do not mention the caller/user of a method/class when writing documentation. Each method/class should be treated as a black box that may be potentially used for other purpose than the originally intended one.
+- Don't document a method that overrides a documented one, not even with `@copydoc`. The only exception is a `@note` about behavior that a caller using the base type must know.
+- Before finishing, check every sentence of the Doxygen comments you added or changed: would it still be true if the method were rewritten with the same contract? If not, it describes the implementation, so delete it. This applies even if a caller could observe it. Don't write a comment by going through the steps of the code or of the plan.
 - Keep implementation comments to a minimum:
   - You can split up larger code blocks into meaningful sections using an implementation comment
   - You can comment on non-obvious constraints, workarounds for bugs or other things that might be missed without the comment
@@ -92,11 +96,91 @@ Why the good one is better:
 - Each sentence starts with the thing it is about and says what happens to it, in the order the code does it.
 - It uses the code's own terms (source mesh, non-deformable attributes, `VES_PADDING`) instead of paraphrasing them through negation ("attributes other than the deformed ones and the blend data").
 - It explains the reason in a short clause ("so they are never accessed", "as it's optional") and leaves out details the code already shows (offsets and strides kept, unused streams skipped) and secondary consequences ("draws that don't read them declare no stream for them").
-- Lines run long instead of wrapping early.
+
+**Method that executes or queues work (Doxygen comment)**
+
+Bad:
+
+```cpp
+/**
+ * Applies @p mappings, which give memory to pages without memory, before returning if the device applies them immediately (see
+ * GpuDevice::TryExecutePageMappingsImmediately()) and no queued mapping takes memory away, and queues them otherwise.
+ */
+```
+
+Good:
+
+```cpp
+/**
+ * Maps memory to unmapped pages. If the device supports immediate mapping (see GpuDevice::TryExecutePageMappingsImmediately()) and
+ * every removal queued by QueueRemovals() has executed, the mappings execute before this method returns. Otherwise they are queued.
+ */
+```
+
+Why the good one is better:
+- The first sentence says what the method does. Each outcome gets its own sentence, with its condition in front of it, instead of one sentence where "before returning if ... and ..., and ... otherwise" leaves the reader to work out which clause each condition belongs to.
+- It names things with a short term (unmapped pages, removal) instead of describing them in a roundabout way ("pages without memory", "a queued mapping that takes memory away").
+- It points to the related method for a term it doesn't define, instead of re-explaining it inline.
+
+**Override of a documented method (Doxygen comment)**
+
+Bad:
+
+```cpp
+/**
+ * @copydoc IStreamable::LoadStreamingData
+ *
+ * Blocks until the bytes of all sources are read. Converts the pixels to the texture's format if they are in another one, and writes
+ * them as WriteData() does, which the returned operation doesn't wait for. Skips a source whose meta-data or size doesn't fit the
+ * texture, with an error. The operation fails only if a source couldn't be read.
+ */
+TAsyncOp<Result> LoadStreamingData(TArrayView<const StreamingDataSource> sources, StreamingDataLoadFlags flags) override;
+```
+
+Good:
+
+```cpp
+TAsyncOp<Result> LoadStreamingData(TArrayView<const StreamingDataSource> sources, StreamingDataLoadFlags flags) override;
+```
+
+Why the good one is better:
+- The base method documents the contract: what the method loads, and when the returned operation completes or fails.
+- Each sentence of the bad one is a step of the implementation, in the order the code does them. A version that reads asynchronously or converts on the GPU would make them untrue, but changes nothing for the caller.
+
+**Comments to imitate**
+
+From `B3DGUIStyleSheet.h`. They are short, start with what the method returns or does, and describe results (the width that gets drawn), not steps:
+
+```cpp
+/**
+ * Returns the width of the border as drawn, in physical pixels at the provided DPI scale, or zero if the border isn't
+ * visible. Visible borders are snapped down to whole pixels but are always at least one pixel wide.
+ */
+float GetPhysicalWidth(float scale) const;
+
+/** Drops the state flags that cannot apply together, so that mutually exclusive states resolve to a single, predictable look. */
+static GUIElementStates NormalizeState(GUIElementStates state);
+
+/**
+ * Checks if the style sheet has a ruleset for this particular class.
+ *
+ * @param elementClass		Class name to check.
+ * @param elementType		Optional name of the GUI element type. If not empty, only classes matching this element will be considered.
+ * @return					True if there is at least one ruleset for the class.
+ */
+bool HasRulesetForClass(StringView elementClass, StringView elementType = "") const;
+```
 
 ## Architectural Changes
 
 Don't localize a change just to keep it small. If reshaping a higher-level system yields a cleaner API, expand the scope and redesign it rather than bolting the feature on. Clean means clear method names, no duplicated logic, and symmetric paired operations (`Begin`/`End`, `Acquire`/`Release`, `Create`/`Destroy`).
+
+Design new mechanisms for the general case, not for the one use case at hand. When a feature needs a new hook, option or calculation, ask which other callers and types could need it, and shape the API for them:
+- A flag that says what the caller does ("the caller serializes streaming data separately"), which any type can act on, rather than a field that names the one object it applies to.
+- A calculation in the shared utility class (`PixelUtility`, `Math`), rather than inside the first class that needs it.
+- An existing constant, type or helper with the same meaning (`kGpuPageSize`), rather than a new one.
+
+This is about shape, not speculation: don't add parameters or extension points that nothing uses yet.
 
 ## Answering Questions and Planning
 
@@ -105,8 +189,9 @@ Don't localize a change just to keep it small. If reshaping a higher-level syste
 
 ## Agent Workflow
 
-- Memory holds only knowledge that outlives a single task: user preferences, recurring traps, environment facts, and design rationale not visible in the code. Keep task progress, decisions and next steps in a task-specific .md file, not in memory. When a task finishes, reduce its notes to the lasting lessons or delete them.
-- Do not create temporary files in the repository folder unless the location is already .gitignored. Put temporaries (scratch scripts, logs, task .md files) in `../Temp/<session name>/`, relative to the main repository checkout.
+- Always store plans on Promptling, on the feature, bug or task they belong to. If there is none, create one. Promptling is backed up, while local files are not. Keep the decisions, progress and next steps there up to date as well, so the work can be resumed without any local files.
+- Memory holds only knowledge that outlives a single task: user preferences, recurring traps, environment facts, and design rationale not visible in the code. It doesn't hold plans or task progress. When a task finishes, reduce its notes to the lasting lessons or delete them.
+- Do not create temporary files in the repository folder unless the location is already .gitignored. Put temporaries (scratch scripts, logs, working notes) in `../Temp/<session name>/`, relative to the main repository checkout.
 - Put non-temporary outputs that should not be committed (reports, mockups, comparison results) in `../Artifacts/<session name>/`.
 - Create git worktrees under `../Worktrees/`, relative to the main repository checkout (e.g. `../Worktrees/Framework/<name>` for Framework branches).
 
