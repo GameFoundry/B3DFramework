@@ -12,6 +12,7 @@ namespace b3d
 {
 	struct GpuBufferInformation;
 	struct GpuAccelerationStructureInputs;
+	enum class TextureUsageFlag;
 
 	namespace render
 	{
@@ -23,11 +24,19 @@ namespace b3d
 		class MetalUtility
 		{
 		public:
+			/** Returns true when the provided engine pixel format has a Metal pixel-format mapping. */
+			static bool IsPixelFormatSupported(PixelFormat format);
+
 			/**
-			 * Returns true when the provided engine pixel format has a Metal pixel-format mapping (in the
-			 * requested gamma variant). Equivalent to GetPixelFormat() != MTLPixelFormatInvalid.
+			 * Returns @p format if Metal supports it for textures of the provided type and usage, or the closest supported format otherwise.
+			 * Depth-stencil textures always get a depth format, and three-component formats expand to a matching four-component format. Anything
+			 * else falls back to PF_RGBA8, which can lose range or precision. A warning is logged the first time a format is replaced.
+			 *
+			 * @param	format	Requested engine pixel format.
+			 * @param	type	Type of the texture the format will be used for.
+			 * @param	usage	Usage of the texture the format will be used for.
 			 */
-			static bool IsPixelFormatSupported(PixelFormat format, bool gamma);
+			static PixelFormat GetClosestSupportedPixelFormat(PixelFormat format, TextureType type, Flags<TextureUsageFlag> usage);
 
 			/**
 			 * Returns the number of bytes per row for a single slice of a texture subresource with the

@@ -15,29 +15,6 @@ namespace b3d
 {
 	namespace render
 	{
-		namespace
-		{
-			// File-local helper so @c GetPixelFormat's default / TARGET_OS_IPHONE paths can warn just once.
-			MTLPixelFormat InvalidFormatWarn(PixelFormat format)
-			{
-				static Mutex sWarnedFormatsMutex;
-				static UnorderedSet<u32> sWarnedFormats;
-				bool isFirst = false;
-				{
-					Lock lock(sWarnedFormatsMutex);
-					isFirst = sWarnedFormats.insert((u32)format).second;
-				}
-				if (isFirst)
-				{
-					B3D_LOG(Warning, LogRenderBackend,
-						"No MTLPixelFormat mapping for PixelFormat={0}; returning MTLPixelFormatInvalid. "
-						"Texture / render-target creation will fail for this format until a mapping is added in B3DMetalUtility.mm.",
-						(u32)format);
-				}
-				return MTLPixelFormatInvalid;
-			}
-		}
-
 		MTLPixelFormat MetalUtility::GetPixelFormat(PixelFormat format, bool gamma)
 		{
 			switch (format)
@@ -94,12 +71,10 @@ namespace b3d
 			case PF_BC6H:		return MTLPixelFormatBC6H_RGBUfloat;
 			case PF_BC7:		return gamma ? MTLPixelFormatBC7_RGBAUnorm_sRGB : MTLPixelFormatBC7_RGBAUnorm;
 #else
-			// Fall through on iOS where BC* is unsupported — same warn-once path as any other
-			// unmapped format below.
-				return InvalidFormatWarn(format);
+			// Fall through on iOS where BC* is unsupported
 #endif
 			default:
-				return InvalidFormatWarn(format);
+				return MTLPixelFormatInvalid;
 			}
 		}
 
@@ -497,9 +472,50 @@ namespace b3d
 			return (MTLResourceOptions)((NSUInteger)storageMode << MTLResourceStorageModeShift) | MTLResourceHazardTrackingModeUntracked;
 		}
 
-		bool MetalUtility::IsPixelFormatSupported(PixelFormat format, bool gamma)
+		bool MetalUtility::IsPixelFormatSupported(PixelFormat format)
 		{
-			return GetPixelFormat(format, gamma) != MTLPixelFormatInvalid;
+			return GetPixelFormat(format, false) != MTLPixelFormatInvalid;
+		}
+
+		PixelFormat MetalUtility::GetClosestSupportedPixelFormat(PixelFormat format, TextureType type, TextureUsageFlags usage)
+		{
+			PixelFormat supportedFormat = format;
+			PixelUtility::CheckFormat(supportedFormat, type, usage);
+
+			if (!IsPixelFormatSupported(supportedFormat))
+			{
+				if (usage.IsSet(TextureUsageFlag::DepthStencil))
+					supportedFormat = PF_D32_S8X24;
+				else
+				{
+					switch (supportedFormat)
+					{
+					case PF_BGR8:		supportedFormat = PF_BGRA8; break;
+					case PF_RGB32F:	supportedFormat = PF_RGBA32F; break;
+					case PF_RGB32I:	supportedFormat = PF_RGBA32I; break;
+					case PF_RGB32U:	supportedFormat = PF_RGBA32U; break;
+					case PF_RGB16:		supportedFormat = PF_RGBA16; break;
+					default:			supportedFormat = PF_RGBA8; break;
+					}
+				}
+			}
+
+			if (supportedFormat != format)
+			{
+				static Mutex sReportedFormatsMutex;
+				static UnorderedSet<u32> sReportedFormats;
+
+				bool isFirstReport;
+				{
+					Lock lock(sReportedFormatsMutex);
+					isFirstReport = sReportedFormats.insert((u32)format).second;
+				}
+
+				if (isFirstReport)
+					B3D_LOG(Warning, LogRenderBackend, "Metal doesn't support pixel format {0} for the requested texture type and usage. Using {1} instead.", PixelUtility::GetFormatName(format), PixelUtility::GetFormatName(supportedFormat));
+			}
+
+			return supportedFormat;
 		}
 
 		u64 MetalUtility::GetArgumentValue(MTLResourceID resourceId)

@@ -235,7 +235,7 @@ namespace b3d
 		}
 
 		MetalTexture::MetalTexture(MetalGpuDevice& gpuDevice, const TextureCreateInformation& createInformation, const GpuAllocation& allocation, GpuObjectCreateFlags flags)
-			: Texture(createInformation, allocation, flags), mGpuDevice(gpuDevice)
+			: Texture(createInformation, allocation, flags), mGpuDevice(gpuDevice), mInternalFormat(GetInternalFormat(mProperties))
 		{ }
 
 		MetalTexture::~MetalTexture()
@@ -311,26 +311,16 @@ namespace b3d
 			std::swap(mImage, static_cast<MetalTexture&>(other).mImage);
 		}
 
+		PixelFormat MetalTexture::GetInternalFormat(const TextureProperties& properties)
+		{
+			return MetalUtility::GetClosestSupportedPixelFormat(properties.Format, properties.Type, properties.Usage);
+		}
+
 		MTLTextureDescriptor* MetalTexture::CreateDescriptor(id<MTLDevice> device, const TextureProperties& properties)
 		{
-			bool useSRGB = properties.UseHardwareSRGB;
-			MTLPixelFormat mtlFormat = MetalUtility::GetPixelFormat(properties.Format, useSRGB);
-			if (mtlFormat == MTLPixelFormatInvalid && useSRGB)
-			{
-				// Retry without sRGB; match the Vulkan backend's behavior where the linear variant
-				// is used if the hardware cannot honor the sRGB request.
-				B3D_LOG(Warning, LogRenderBackend, "MTLPixelFormat for format {0} unavailable in sRGB variant; falling back to linear.", (u32)properties.Format);
-				useSRGB = false;
-				mtlFormat = MetalUtility::GetPixelFormat(properties.Format, false);
-			}
+			const PixelFormat internalFormat = GetInternalFormat(properties);
 
-			if (mtlFormat == MTLPixelFormatInvalid)
-			{
-				B3D_LOG(Error, LogRenderBackend, "Cannot create MTLTexture: unsupported pixel format {0}.", (u32)properties.Format);
-				return nil;
-			}
-
-			if (PixelUtility::IsCompressed(properties.Format) && ![device supportsBCTextureCompression])
+			if (PixelUtility::IsCompressed(internalFormat) && ![device supportsBCTextureCompression])
 			{
 				B3D_LOG(Error, LogRenderBackend, "Cannot create compressed MTLTexture: this Apple GPU does not support BC texture compression.");
 				return nil;
@@ -397,7 +387,7 @@ namespace b3d
 
 			MTLTextureDescriptor* descriptor = [[MTLTextureDescriptor alloc] init];
 			descriptor.textureType = MetalUtility::GetTextureType(properties.Type, sampleCount, properties.ArraySliceCount);
-			descriptor.pixelFormat = mtlFormat;
+			descriptor.pixelFormat = MetalUtility::GetPixelFormat(internalFormat, properties.UseHardwareSRGB);
 			descriptor.width = width;
 			descriptor.height = height;
 			descriptor.depth = depth;
@@ -406,7 +396,7 @@ namespace b3d
 			descriptor.arrayLength = (properties.Type == TEX_TYPE_3D) ? 1 : properties.ArraySliceCount;
 
 			MTLTextureUsage usage = MTLTextureUsageShaderRead;
-			if (properties.Usage.IsSet(TextureUsageFlag::MutableFormat) || properties.Format == PF_D32_S8X24)
+			if (properties.Usage.IsSet(TextureUsageFlag::MutableFormat) || internalFormat == PF_D32_S8X24)
 				usage |= MTLTextureUsagePixelFormatView;
 
 			if (properties.Usage & TextureUsageFlag::RenderTarget)
@@ -457,7 +447,7 @@ namespace b3d
 
 			if (handle == nil)
 			{
-				B3D_LOG(Error, LogRenderBackend, "Failed to create MTLTexture (format {0}, {1}x{2}).", (u32)mProperties.Format, mProperties.Width, mProperties.Height);
+				B3D_LOG(Error, LogRenderBackend, "Failed to create MTLTexture (format {0}, {1}x{2}).", (u32)mInternalFormat, mProperties.Width, mProperties.Height);
 				return nullptr;
 			}
 
@@ -475,7 +465,7 @@ namespace b3d
 
 			MetalImageCreateInformation imageCreateInformation;
 			imageCreateInformation.Type = mProperties.Type;
-			imageCreateInformation.Format = mProperties.Format;
+			imageCreateInformation.Format = mInternalFormat;
 			imageCreateInformation.FaceCount = mProperties.Type == TEX_TYPE_3D ? 1u : mProperties.GetFaceCount();
 			imageCreateInformation.MipLevelCount = mipCount;
 			imageCreateInformation.Usage = mProperties.Usage;

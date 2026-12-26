@@ -1253,22 +1253,16 @@ void TextureUtility::Write(const TShared<Texture>& texture, const PixelData& sou
 		transferQueue.TryRecreateNativeResource(*texture);
 
 	// Create staging buffer
-	const u32 mipWidth = Math::Max(1u, textureProperties.Width >> mipLevel);
-	const u32 mipHeight = Math::Max(1u, textureProperties.Height >> mipLevel);
-	const u32 mipDepth = Math::Max(1u, textureProperties.Depth >> mipLevel);
-
-	PixelData lockedArea(mipWidth, mipHeight, mipDepth, textureProperties.Format);
-	ApplyRowAndSlicePitch(texture->GetStagingBufferPitchForSubresource(arrayLayer, mipLevel), lockedArea);
-
-	GpuStagingBuffer stagingBuffer = transferQueue.CreateStagingWriteBuffer(lockedArea.GetSize());
+	const TShared<PixelData> stagingPixelData = CreateStagingPixelData(texture, mipLevel, arrayLayer);
+	GpuStagingBuffer stagingBuffer = transferQueue.CreateStagingWriteBuffer(stagingPixelData->GetSize());
 	if(!B3D_ENSURE(stagingBuffer.GetBuffer() != nullptr))
 		return;
 
 	// Copy data to staging buffer
 	{
 		GpuBufferMappedScope bufferScope = stagingBuffer.GetBuffer()->Map(GpuMapOption::Write);
-		lockedArea.SetExternalBuffer(static_cast<u8*>(bufferScope.GetMappedMemory()));
-		PixelUtility::BulkPixelConversion(source, lockedArea);
+		stagingPixelData->SetExternalBuffer(static_cast<u8*>(bufferScope.GetMappedMemory()));
+		PixelUtility::BulkPixelConversion(source, *stagingPixelData);
 	}
 
 	// The submission of the copy waits for the earlier uses of the subresource on other queues, as it tracks the subresource as written

@@ -104,6 +104,28 @@ namespace
 		return value.empty() ? Path() : Path(value);
 	}
 
+	/**
+	 * Unloads unused resources until none of the resources with @p resourceIds are loaded. Returns false if any of them is still loaded after a
+	 * timeout. A thread that finished a load may hold its handles for a moment after the load is reported, during which nothing unloads.
+	 */
+	bool UnloadUnusedResources(std::initializer_list<UUID> resourceIds)
+	{
+		const auto fnIsAnyLoaded = [&resourceIds]()
+		{
+			return std::any_of(resourceIds.begin(), resourceIds.end(), [](const UUID& resourceId) { return GetResources().IsLoaded(resourceId); });
+		};
+
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+		while(fnIsAnyLoaded() && std::chrono::steady_clock::now() < deadline)
+		{
+			ResourceListenerManager::Instance().Update();
+			GetResources().UnloadAllUnused();
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+
+		return !fnIsAnyLoaded();
+	}
+
 	// ---- CPU reference BCn decoders ----
 
 	// These mirror the hardware BCn decoder bit-for-bit and are used only to measure encoder PSNR. They are the software
@@ -4869,17 +4891,8 @@ void ImporterTestSuite::TestStreamingDataSaveAndLoad()
 
 		loadedHandle = nullptr;
 
-		// The thread that finished the load may hold its handles for a moment after BlockUntilLoaded() returns. The next load would then return
-		// the same resource instead of loading it.
-		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
-		while(GetResources().IsLoaded(resourceId) && std::chrono::steady_clock::now() < deadline)
-		{
-			ResourceListenerManager::Instance().Update();
-			GetResources().UnloadAllUnused();
-			std::this_thread::sleep_for(std::chrono::milliseconds(1));
-		}
-
-		B3D_TEST_ASSERT(!GetResources().IsLoaded(resourceId))
+		// If the resource stayed loaded, the next load would return it instead of loading it
+		B3D_TEST_ASSERT(UnloadUnusedResources({ resourceId }))
 	};
 
 	fnTestLoad(ResourceLoadOptions(true));
@@ -5501,19 +5514,7 @@ void ImporterTestSuite::TestStreamingDataLoadOperation()
 	const Path dependantPath(dependantPackagePath.ToString() + "/dependant");
 
 	UUID resourceId;
-	const auto fnUnload = [&]()
-	{
-		// A thread that finished a load may hold its handles for a moment after the load is reported
-		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
-		while(GetResources().IsLoaded(resourceId) && std::chrono::steady_clock::now() < deadline)
-		{
-			ResourceListenerManager::Instance().Update();
-			GetResources().UnloadAllUnused();
-			std::this_thread::sleep_for(std::chrono::milliseconds(1));
-		}
-
-		B3D_TEST_ASSERT(!GetResources().IsLoaded(resourceId))
-	};
+	const auto fnUnload = [this, &resourceId]() { B3D_TEST_ASSERT(UnloadUnusedResources({ resourceId })) };
 
 	ScopeGuard cleanup([&]()
 	{
@@ -8091,12 +8092,7 @@ void ImporterTestSuite::TestResourceLoadNoDoubleDeserialization()
 
 		hA = nullptr;
 		hB = nullptr;
-		ResourceListenerManager::Instance().Update();
-		GetResources().UnloadAllUnused();
-		GetResources().UnloadAllUnused();
-		B3D_TEST_ASSERT(!GetResources().IsLoaded(resAId))
-		B3D_TEST_ASSERT(!GetResources().IsLoaded(resBId))
-		B3D_TEST_ASSERT(!GetResources().IsLoaded(depId))
+		B3D_TEST_ASSERT(UnloadUnusedResources({ resAId, resBId, depId }))
 	}
 }
 
@@ -8182,13 +8178,7 @@ void ImporterTestSuite::TestResourceLoadAllLevels()
 		for(SignalEvent* loadedEvent : { &resALoadedEvent, &resBLoadedEvent, &resCLoadedEvent })
 			loadedEvent->Reset();
 
-		ResourceListenerManager::Instance().Update();
-
-		// A keeps B loaded, and B keeps C
-		for(u32 pass = 0; pass < 3; ++pass)
-			GetResources().UnloadAllUnused();
-
-		B3D_TEST_ASSERT(!GetResources().IsLoaded(resAId) && !GetResources().IsLoaded(resBId) && !GetResources().IsLoaded(resCId))
+		B3D_TEST_ASSERT(UnloadUnusedResources({ resAId, resBId, resCId }))
 	};
 
 	fnUnload({});
@@ -8403,9 +8393,7 @@ void ImporterTestSuite::TestResourceLoadCircularDependency()
 			*handle = nullptr;
 		}
 
-		ResourceListenerManager::Instance().Update();
-		GetResources().UnloadAllUnused();
-		B3D_TEST_ASSERT(!GetResources().IsLoaded(resAId) && !GetResources().IsLoaded(resBId))
+		B3D_TEST_ASSERT(UnloadUnusedResources({ resAId, resBId }))
 	};
 
 	// Whether the loads overlap depends on timing, so each case runs a few times

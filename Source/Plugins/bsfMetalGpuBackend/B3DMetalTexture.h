@@ -98,6 +98,7 @@ namespace b3d
 			~MetalTexture();
 
 			void SetName(const StringView& name) override;
+			PixelFormat GetSupportedFormat() const override { return mInternalFormat; }
 			GpuTextureMappedScope Map(u32 mipLevel, u32 arrayLayer, GpuMapOptions options) override;
 			GpuDevice& GetDevice() const override { return mGpuDevice; }
 			GpuQueueMask GetUseMask(u32 mipLevel, u32 arrayLayer, GpuAccessFlags accessFlags = GpuAccessFlag::Read | GpuAccessFlag::Write) const override;
@@ -129,10 +130,14 @@ namespace b3d
 			id<MTLTexture> GetSampledView(const TextureSurface& surface);
 
 			/**
-			 * Creates the descriptor of a native texture with @p properties on @p device. Logs an error and returns nil if the
-			 * texture cannot be represented.
+			 * Creates the descriptor of a native texture with @p properties on @p device. A format Metal does not support is replaced
+			 * with the closest supported one, see GetInternalFormat(). Logs an error and returns nil if the texture cannot be represented
+			 * for any other reason.
 			 */
 			static MTLTextureDescriptor* CreateDescriptor(id<MTLDevice> device, const TextureProperties& properties);
+
+			/** Returns the format of the native texture created with @p properties. Differs from the requested format when Metal does not support it. */
+			static PixelFormat GetInternalFormat(const TextureProperties& properties);
 
 		protected:
 			friend class MetalGpuDevice;
@@ -151,6 +156,7 @@ namespace b3d
 
 			MetalGpuDevice& mGpuDevice;
 			MetalImage* mImage = nullptr;
+			PixelFormat mInternalFormat = PF_UNKNOWN;
 		};
 
 		/** @} */

@@ -3471,6 +3471,7 @@ void GpuBackendTestSuite::TestAsyncFileUploads()
 	LoggingScope logScope(*this);
 	logScope.ExpectWarning("File doesn't exist");
 	logScope.IgnoreError("unsupported Vulkan image format"); // Not every device supports PF_RGB32F
+	logScope.IgnoreWarning("No MTLPixelFormat mapping"); // Metal never supports PF_RGB32F
 
 	GetRenderThread().PostCommand([this, device, bytes, path]
 	{
