@@ -12,7 +12,7 @@ bool PlainTextImporter::IsExtensionSupported(const String& ext) const
 	String lowerCaseExt = ext;
 	StringUtility::ToLowerCase(lowerCaseExt);
 
-	return lowerCaseExt == u8"txt" || lowerCaseExt == u8"xml" || lowerCaseExt == u8"json";
+	return lowerCaseExt == "txt" || lowerCaseExt == "xml" || lowerCaseExt == "json";
 }
 
 bool PlainTextImporter::IsMagicNumberSupported(const u8* magicNumPtr, u32 numBytes) const

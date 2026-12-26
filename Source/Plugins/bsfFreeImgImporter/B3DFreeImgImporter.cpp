@@ -52,7 +52,7 @@ FreeImgImporter::FreeImgImporter()
 		strExt << exts;
 
 		// Pull off individual formats (separated by comma by FI)
-		Vector<String> extsVector = StringUtility::Split(exts, u8",");
+		Vector<String> extsVector = StringUtility::Split(exts, ",");
 		for(auto v = extsVector.begin(); v != extsVector.end(); ++v)
 		{
 			auto findIter = std::find(mExtensions.begin(), mExtensions.end(), *v);

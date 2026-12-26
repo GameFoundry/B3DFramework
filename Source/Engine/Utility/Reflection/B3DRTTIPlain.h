@@ -9,7 +9,7 @@
 #include "Utility/B3DBitLength.h"
 
 #include <limits>
-#include <type_traits> // For std::is_pod
+#include <type_traits> // For std::is_trivial
 #include <utility> // For std::pair
 #include <vector>
 
@@ -115,7 +115,7 @@ namespace b3d
 		 **/
 		static BitLength ToMemory(const T& data, Bitstream& stream, const RTTIFieldInfo& fieldInfo, bool compress)
 		{
-			static_assert(std::is_pod<T>::value, "Provided type isn't plain-old-data. You need to specialize RTTIPlainType template in order to serialize this type. "
+			static_assert(std::is_standard_layout_v<T> && std::is_trivial_v<T>, "Provided type isn't plain-old-data. You need to specialize RTTIPlainType template in order to serialize this type. "
 												 " (Or call B3D_ALLOW_MEMCPY_SERIALIZATION(type) macro if you are sure the type can be properly serialized using just memcpy.)");
 
 			return stream.WriteBytes(data);
@@ -127,7 +127,7 @@ namespace b3d
 		 */
 		static BitLength FromMemory(T& data, Bitstream& stream, const RTTIFieldInfo& fieldInfo, bool compress)
 		{
-			static_assert(std::is_pod<T>::value, "Provided type isn't plain-old-data. You need to specialize RTTIPlainType template in order to serialize this type. "
+			static_assert(std::is_standard_layout_v<T> && std::is_trivial_v<T>, "Provided type isn't plain-old-data. You need to specialize RTTIPlainType template in order to serialize this type. "
 												 " (Or call B3D_ALLOW_MEMCPY_SERIALIZATION(type) macro if you are sure the type can be properly serialized using just memcpy.)");
 
 			return stream.ReadBytes(data);
@@ -136,7 +136,7 @@ namespace b3d
 		/** Returns the size of the provided object. (Works for both static and dynamic size types) */
 		static BitLength GetSize(const T& data, const RTTIFieldInfo& fieldInfo, bool compress)
 		{
-			static_assert(std::is_pod<T>::value, "Provided type isn't plain-old-data. You need to specialize RTTIPlainType template in order to serialize this type. "
+			static_assert(std::is_standard_layout_v<T> && std::is_trivial_v<T>, "Provided type isn't plain-old-data. You need to specialize RTTIPlainType template in order to serialize this type. "
 												 " (Or call B3D_ALLOW_MEMCPY_SERIALIZATION(type) macro if you are sure the type can be properly serialized using just memcpy.)");
 
 			return sizeof(T);

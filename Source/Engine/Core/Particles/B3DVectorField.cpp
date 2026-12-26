@@ -134,7 +134,7 @@ bool FGAImporter::IsExtensionSupported(const String& ext) const
 	String lowerCaseExt = ext;
 	StringUtility::ToLowerCase(lowerCaseExt);
 
-	return lowerCaseExt == u8"fga";
+	return lowerCaseExt == "fga";
 }
 
 bool FGAImporter::IsMagicNumberSupported(const u8* magicNumPtr, u32 numBytes) const

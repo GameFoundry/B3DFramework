@@ -30,45 +30,45 @@ ShortcutKey::ShortcutKey(ButtonModifier modifier, ButtonCode code)
 String ShortcutKey::GetName() const
 {
 	static const String kModifierToName[8] = {
-		u8"", u8"Shift + ", u8"Ctrl + ", u8"Shift + Ctrl + ",
-		u8"Alt + ", u8"Shift + Alt + ", u8"Ctrl + Alt + ",
-		u8"Shift + Ctrl + Alt + "
+		"", "Shift + ", "Ctrl + ", "Shift + Ctrl + ",
+		"Alt + ", "Shift + Alt + ", "Ctrl + Alt + ",
+		"Shift + Ctrl + Alt + "
 	};
 
 	static const UnorderedMap<ButtonCode, HEString> kFunctionKeyToName = {
-		{ ButtonCode::Escape, HEString(u8"Escape") },
-		{ ButtonCode::Backspace, HEString(u8"Backspace") },
-		{ ButtonCode::Tab, HEString(u8"Tab") },
-		{ ButtonCode::Enter, HEString(u8"Return") },
-		{ ButtonCode::Space, HEString(u8"Space") },
-		{ ButtonCode::CapsLock, HEString(u8"Caps Lock") },
-		{ ButtonCode::F1, HEString(u8"F1") },
-		{ ButtonCode::F2, HEString(u8"F2") },
-		{ ButtonCode::F3, HEString(u8"F3") },
-		{ ButtonCode::F4, HEString(u8"F4") },
-		{ ButtonCode::F5, HEString(u8"F5") },
-		{ ButtonCode::F6, HEString(u8"F6") },
-		{ ButtonCode::F7, HEString(u8"F7") },
-		{ ButtonCode::F8, HEString(u8"F8") },
-		{ ButtonCode::F9, HEString(u8"F9") },
-		{ ButtonCode::F10, HEString(u8"F10") },
-		{ ButtonCode::F11, HEString(u8"F11") },
-		{ ButtonCode::F12, HEString(u8"F12") },
-		{ ButtonCode::Delete, HEString(u8"Delete") },
-		{ ButtonCode::Insert, HEString(u8"Insert") },
-		{ ButtonCode::ArrowUp, HEString(u8"Up") },
-		{ ButtonCode::ArrowLeft, HEString(u8"Left") },
-		{ ButtonCode::ArrowRight, HEString(u8"Right") },
-		{ ButtonCode::ArrowDown, HEString(u8"Down") },
-		{ ButtonCode::PageUp, HEString(u8"Page Up") },
-		{ ButtonCode::PageDown, HEString(u8"Page Down") },
-		{ ButtonCode::End, HEString(u8"End") },
-		{ ButtonCode::Home, HEString(u8"Home") },
-		{ ButtonCode::Pause, HEString(u8"Pause") },
+		{ ButtonCode::Escape, HEString("Escape") },
+		{ ButtonCode::Backspace, HEString("Backspace") },
+		{ ButtonCode::Tab, HEString("Tab") },
+		{ ButtonCode::Enter, HEString("Return") },
+		{ ButtonCode::Space, HEString("Space") },
+		{ ButtonCode::CapsLock, HEString("Caps Lock") },
+		{ ButtonCode::F1, HEString("F1") },
+		{ ButtonCode::F2, HEString("F2") },
+		{ ButtonCode::F3, HEString("F3") },
+		{ ButtonCode::F4, HEString("F4") },
+		{ ButtonCode::F5, HEString("F5") },
+		{ ButtonCode::F6, HEString("F6") },
+		{ ButtonCode::F7, HEString("F7") },
+		{ ButtonCode::F8, HEString("F8") },
+		{ ButtonCode::F9, HEString("F9") },
+		{ ButtonCode::F10, HEString("F10") },
+		{ ButtonCode::F11, HEString("F11") },
+		{ ButtonCode::F12, HEString("F12") },
+		{ ButtonCode::Delete, HEString("Delete") },
+		{ ButtonCode::Insert, HEString("Insert") },
+		{ ButtonCode::ArrowUp, HEString("Up") },
+		{ ButtonCode::ArrowLeft, HEString("Left") },
+		{ ButtonCode::ArrowRight, HEString("Right") },
+		{ ButtonCode::ArrowDown, HEString("Down") },
+		{ ButtonCode::PageUp, HEString("Page Up") },
+		{ ButtonCode::PageDown, HEString("Page Down") },
+		{ ButtonCode::End, HEString("End") },
+		{ ButtonCode::Home, HEString("Home") },
+		{ ButtonCode::Pause, HEString("Pause") },
 	};
 
 	if(Button == ButtonCode::Unassigned)
-		return u8"";
+		return "";
 
 	String charStr;
 

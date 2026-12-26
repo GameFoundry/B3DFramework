@@ -73,9 +73,9 @@ int FBXToNativeType(const int& value)
 
 FBXImporter::FBXImporter()
 {
-	mExtensions.push_back(u8"fbx");
-	mExtensions.push_back(u8"obj");
-	mExtensions.push_back(u8"dae");
+	mExtensions.push_back("fbx");
+	mExtensions.push_back("obj");
+	mExtensions.push_back("dae");
 }
 
 bool FBXImporter::IsExtensionSupported(const String& ext) const
@@ -157,7 +157,7 @@ Vector<SubResourceRaw> FBXImporter::ImportAll(const Path& filePath, TShared<cons
 
 				TShared<PhysicsMesh> physicsMesh = PhysicsMesh::CreateShared(rendererMeshData->GetData(), type);
 
-				output.push_back({ u8"collision", physicsMesh });
+				output.push_back({ "collision", physicsMesh });
 			}
 			else
 			{

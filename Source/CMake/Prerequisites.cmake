@@ -27,9 +27,12 @@ if(UNIX AND NOT APPLE)
 endif()
 
 # Global compile & linker flags
-### Target at least C++17
-set(CMAKE_CXX_STANDARD 17)
+### Target at least C++20
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED TRUE)
+
+### No C++ modules are used. Without this the Ninja generator scans every source file for them
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 ## Remove /EHsc from CMAKE_CXX_FLAGS for MSVC to disable exceptions
 if (MSVC AND NOT B3D_ENABLE_EXCEPTIONS)

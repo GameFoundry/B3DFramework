@@ -85,7 +85,7 @@ function(B3DSetDefaultCompileAndLinkerFlagsClang target)
 	set_property(TARGET ${target} APPEND PROPERTY COMPILE_OPTIONS -fno-ms-compatibility)
 
 	if(APPLE)
-		set_property(TARGET ${target} APPEND PROPERTY COMPILE_OPTIONS -fobjc-arc $<$<COMPILE_LANGUAGE:CXX>:-std=c++1z>)
+		set_property(TARGET ${target} APPEND PROPERTY COMPILE_OPTIONS -fobjc-arc $<$<COMPILE_LANGUAGE:CXX>:-std=c++20>)
 	endif()
 endfunction()
 

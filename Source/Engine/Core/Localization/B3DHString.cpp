@@ -11,7 +11,7 @@ HString::HString()
 
 HString::HString(u32 stringTableId)
 {
-	mStringData = GetStringTableManager().GetTable(stringTableId)->GetStringData(u8"");
+	mStringData = GetStringTableManager().GetTable(stringTableId)->GetStringData("");
 
 	if(mStringData->NumParameters > 0)
 		mParameters = B3DNewMultiple<String>(mStringData->NumParameters);

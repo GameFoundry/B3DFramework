@@ -87,7 +87,7 @@ function(B3DRegisterDocGenTarget)
 			-docgen-json \
 			-docgen-json-output=${GenDocGen_OUTPUT_FILE} \
 			-- ${GenDocGen_INCLUDE_DIRS} \
-			-std=c++17 \
+			-std=c++20 \
 			-DB3D_STATIC_LIB \
 			-DB3D_CODEGEN \
 			-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH \

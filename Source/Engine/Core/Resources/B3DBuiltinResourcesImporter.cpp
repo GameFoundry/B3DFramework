@@ -26,8 +26,8 @@
 
 using namespace b3d;
 
-static constexpr const char* kTimestampName = u8"Timestamp.asset";
-static constexpr const char* kDataListJson = u8"DataList.json";
+static constexpr const char* kTimestampName = "Timestamp.asset";
+static constexpr const char* kDataListJson = "DataList.json";
 
 static Path sInputFolder;
 static Path sOutputFolder;

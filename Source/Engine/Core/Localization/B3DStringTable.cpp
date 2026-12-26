@@ -115,7 +115,7 @@ void LocalizedStringData::UpdateString(const b3d::String& _string)
 
 				lastBracket = -1;
 
-				bracketChars.str(u8"");
+				bracketChars.str("");
 				bracketChars.clear();
 			}
 		}

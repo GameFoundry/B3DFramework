@@ -447,11 +447,11 @@ String Platform::CopyFromClipboard()
 		else
 		{
 			CloseClipboard();
-			return u8"";
+			return "";
 		}
 	}
 
-	return u8"";
+	return "";
 }
 
 String Platform::KeyCodeToUnicode(u32 keyCode)

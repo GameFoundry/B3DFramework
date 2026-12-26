@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-bsf (Banshee 3D Framework) is a multi-threaded game engine framework written in C++17. It uses a plugin-based architecture with rendering backends (Vulkan, DirectX 12, Metal), physics (PhysX), audio (OpenAudio, FMOD), and a C# scripting system.
+bsf (Banshee 3D Framework) is a multi-threaded game engine framework written in C++20. It uses a plugin-based architecture with rendering backends (Vulkan, DirectX 12, Metal), physics (PhysX), audio (OpenAudio, FMOD), and a C# scripting system.
 
 ## Build System
 

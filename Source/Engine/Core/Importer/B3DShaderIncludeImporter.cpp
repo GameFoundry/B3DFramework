@@ -12,7 +12,7 @@ bool ShaderIncludeImporter::IsExtensionSupported(const String& extension) const
 	String lowerCaseExtension = extension;
 	StringUtility::ToLowerCase(lowerCaseExtension);
 
-	return lowerCaseExtension == u8"bslinc";
+	return lowerCaseExtension == "bslinc";
 }
 
 bool ShaderIncludeImporter::IsMagicNumberSupported(const u8* magicNumber, u32 magicNumberSize) const

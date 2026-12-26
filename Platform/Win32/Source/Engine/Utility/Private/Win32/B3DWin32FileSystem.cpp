@@ -444,7 +444,7 @@ bool FileSystem::Iterate(const Path& dirPath, std::function<bool(const Path&)> f
 			Path fullPath = dirPath;
 			if((findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0)
 			{
-				Path childDir = fullPath.Append(UTF8::FromWide(tempName) + u8"/");
+				Path childDir = fullPath.Append(UTF8::FromWide(tempName) + "/");
 				if(dirCallback != nullptr)
 				{
 					if(!dirCallback(childDir))

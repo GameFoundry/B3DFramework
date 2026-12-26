@@ -34,7 +34,7 @@ OAAudio::OAAudio()
 
 				// Clean up the name to get the actual hardware name
 				String fixedName(deviceName.data(), deviceName.size());
-				fixedName = StringUtility::ReplaceAll(fixedName, u8"OpenAL Soft on ", u8"");
+				fixedName = StringUtility::ReplaceAll(fixedName, "OpenAL Soft on ", "");
 
 				mAllDevices.push_back({ fixedName });
 				deviceName.clear();
@@ -51,7 +51,7 @@ OAAudio::OAAudio()
 	}
 	else
 	{
-		mAllDevices.push_back({ u8"" });
+		mAllDevices.push_back({ "" });
 		enumeratedDevices = false;
 	}
 

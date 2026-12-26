@@ -22,9 +22,9 @@ bool FMODImporter::IsExtensionSupported(const String& ext) const
 	String lowerCaseExt = ext;
 	StringUtil::ToLowerCase(lowerCaseExt);
 
-	return lowerCaseExt == u8"wav" || lowerCaseExt == u8"flac" || lowerCaseExt == u8"ogg" || lowerCaseExt == u8"mp3" ||
-		lowerCaseExt == u8"wma" || lowerCaseExt == u8"asf" || lowerCaseExt == u8"wmv" || lowerCaseExt == u8"midi" ||
-		lowerCaseExt == u8"fsb" || lowerCaseExt == u8"aif" || lowerCaseExt == u8"aiff";
+	return lowerCaseExt == "wav" || lowerCaseExt == "flac" || lowerCaseExt == "ogg" || lowerCaseExt == "mp3" ||
+		lowerCaseExt == "wma" || lowerCaseExt == "asf" || lowerCaseExt == "wmv" || lowerCaseExt == "midi" ||
+		lowerCaseExt == "fsb" || lowerCaseExt == "aif" || lowerCaseExt == "aiff";
 }
 
 bool FMODImporter::IsMagicNumberSupported(const u8* magicNumPtr, u32 numBytes) const

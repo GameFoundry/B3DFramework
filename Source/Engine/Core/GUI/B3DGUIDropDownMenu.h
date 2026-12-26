@@ -15,7 +15,7 @@ namespace b3d
 	 */
 
 	/**	Contains items used for initializing one level in a drop down box hierarchy. */
-	struct B3D_EXPORT GUIDropDownData
+	struct GUIDropDownData
 	{
 		Vector<GUIDropDownDataEntry> Entries;
 		Vector<bool> States;

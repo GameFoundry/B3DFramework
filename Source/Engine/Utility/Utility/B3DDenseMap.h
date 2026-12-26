@@ -364,7 +364,7 @@ namespace b3d
 
 		void copy(const TDenseMap<Key, Value>& other)
 		{
-			if(getCount() != 0 && (!std::is_pod<Key>() || !std::is_pod<Value>()))
+			if(getCount() != 0 && (!std::is_trivial_v<Key> || !std::is_trivial_v<Value>))
 			{
 				const Key EmptyKey = getEmptyKey();
 				const Key TombstoneKey = getTombstoneKey();
@@ -385,8 +385,8 @@ namespace b3d
 
 			mBuckets = B3DAllocateMultiple<DensePair>(other.getCount());
 
-			if(std::is_pod<Key>() && std::is_pod<Value>())
-				memcpy(getBuckets(), other.getBuckets(), other.getCount() * sizeof(DensePair));
+			if(std::is_trivial_v<Key> && std::is_trivial_v<Value>)
+				memcpy((void*)getBuckets(), other.getBuckets(), other.getCount() * sizeof(DensePair));
 			else
 				for(u32 bucketIndex = 0; bucketIndex < other.getCount(); ++bucketIndex)
 				{

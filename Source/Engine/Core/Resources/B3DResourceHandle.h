@@ -72,11 +72,21 @@ namespace b3d
 			return false;
 		}
 
+		// C++20 deprecates these functions in favor of std::atomic<std::shared_ptr>, which Apple's standard library doesn't have
+#if B3D_COMPILER_GCC || B3D_COMPILER_CLANG
+#	pragma GCC diagnostic push
+#	pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
+
 		/** Returns the resource. Can be called on any thread, also while the main thread replaces the resource. */
 		TShared<Resource> GetResource() const { return std::atomic_load(&Object); }
 
 		/** Assigns the resource. Once the handle is loaded only the main thread may assign another resource. */
 		void SetResource(TShared<Resource> resource) { std::atomic_store(&Object, std::move(resource)); }
+
+#if B3D_COMPILER_GCC || B3D_COMPILER_CLANG
+#	pragma GCC diagnostic pop
+#endif
 
 		/**	Destroys the resource the handle is pointing to. */
 		void DestroyManagedResource();
@@ -84,7 +94,7 @@ namespace b3d
 		/** Destroys the handle data. */
 		void DestroySelf();
 
-		TShared<Resource> Object; /**< Only the main thread may read this directly. Use GetResource() on other threads. */ // TODO - Use std::atomic<std::shared_ptr> once we move to C++20
+		TShared<Resource> Object; /**< Only the main thread may read this directly. Use GetResource() on other threads. */ // TODO - Use std::atomic<std::shared_ptr> once Apple's standard library has it
 		UUID Id;
 		std::atomic<bool> IsCreated{ false }; /**< Set after Object, so a thread that sees it set also sees the loaded resource. */
 		std::atomic<std::uint32_t> StrongReferenceCount{ 1 }; /**< References keeping the resource alive (strong handles). */

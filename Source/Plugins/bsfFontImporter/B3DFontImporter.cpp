@@ -15,8 +15,8 @@ using namespace b3d;
 FontImporter::FontImporter()
 	: SpecificImporter()
 {
-	mExtensions.push_back(u8"ttf");
-	mExtensions.push_back(u8"otf");
+	mExtensions.push_back("ttf");
+	mExtensions.push_back("otf");
 }
 
 bool FontImporter::IsExtensionSupported(const String& ext) const
