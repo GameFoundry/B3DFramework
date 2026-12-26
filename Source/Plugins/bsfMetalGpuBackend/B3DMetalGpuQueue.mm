@@ -99,7 +99,7 @@ namespace b3d
 			mWaitedDrawables.erase(std::remove(mWaitedDrawables.begin(), mWaitedDrawables.end(), drawable), mWaitedDrawables.end());
 		}
 
-		u64 MetalGpuQueue::SignalSubmission(Function<void()> onCompleted, const TShared<WaitGroup>& ownerCompletion)
+		void MetalGpuQueue::SignalSubmission(Function<void()> onCompleted, const TShared<WaitGroup>& ownerCompletion)
 		{
 			const u64 signalValue = ++mLastReservedEventValue;
 
@@ -128,8 +128,6 @@ namespace b3d
 
 			Lock lock(mSubmissionMutex);
 			mActiveSubmissions.push_back({ signalValue, ownerCompletion });
-
-			return signalValue;
 		}
 
 		void MetalGpuQueue::NotifySubmissionFailed(const TShared<WaitGroup>& ownerCompletion)

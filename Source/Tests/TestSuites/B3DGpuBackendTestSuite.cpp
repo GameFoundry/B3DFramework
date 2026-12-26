@@ -3471,7 +3471,7 @@ void GpuBackendTestSuite::TestAsyncFileUploads()
 	LoggingScope logScope(*this);
 	logScope.ExpectWarning("File doesn't exist");
 	logScope.IgnoreError("unsupported Vulkan image format"); // Not every device supports PF_RGB32F
-	logScope.IgnoreWarning("No MTLPixelFormat mapping"); // Metal never supports PF_RGB32F
+	logScope.IgnoreWarning("Metal doesn't support pixel format"); // Metal never supports PF_RGB32F
 
 	GetRenderThread().PostCommand([this, device, bytes, path]
 	{
@@ -3647,6 +3647,15 @@ void GpuBackendTestSuite::TestAsyncFileUploads()
 		const TShared<PixelData> floatPixels = PixelData::Create(16, 16, 1, PF_RGB32F);
 		render::TextureUtility::Read(floatTexture, *floatPixels);
 		B3D_TEST_ASSERT(memcmp(floatPixels->GetData(), bytes->Data() + kFloatOffset, floatPixels->GetSize()) == 0)
+
+		// Direct writes convert the texels as well
+		const TShared<PixelData> writtenFloatPixels = PixelData::Create(16, 16, 1, PF_RGB32F);
+		for(u32 index = 0; index < kFloatCount; ++index)
+			reinterpret_cast<float*>(writtenFloatPixels->GetData())[index] = 5.0f - index * 0.5f;
+
+		render::TextureUtility::Write(floatTexture, *writtenFloatPixels);
+		render::TextureUtility::Read(floatTexture, *floatPixels);
+		B3D_TEST_ASSERT(memcmp(floatPixels->GetData(), writtenFloatPixels->GetData(), floatPixels->GetSize()) == 0)
 	}, "GpuBackendTestSuite::TestAsyncFileUploads", true);
 
 	B3D_TEST_ASSERT(FileSystem::Remove(path))

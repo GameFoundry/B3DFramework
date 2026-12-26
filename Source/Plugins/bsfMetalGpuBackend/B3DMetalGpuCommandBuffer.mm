@@ -2511,10 +2511,22 @@ namespace b3d
 			for (const PendingEventSignal& signal : mPendingEventSignals)
 				submitQueue.SignalEvent(signal.Event, signal.Value);
 
-			// Keeps the command buffer alive until the GPU finishes, then reports completion on the owner thread
+			mQueueSyncMask = GpuQueueMask();
+
+			// After the commit, so a query resolve never waits on a value from an uncommitted submission
+			for (const TShared<MetalGpuQueryPool>& pool : mUsedQueryPools)
+			{
+				pool->MarkSubmitted(submitQueue, submitQueue.GetNextSubmissionEventValue());
+				mSubmittedQueryPools.Add(pool);
+			}
+			mUsedQueryPools.clear();
+			mQueryPoolsQueuedForSubmission = false;
+
+			// Keeps the command buffer alive until the GPU finishes, then reports completion on the owner thread. Once signaled, the GPU can finish
+			// at any time and the owner thread clears the recording state, so members must not be accessed past this point.
 			TShared<GpuCommandBuffer> selfShared = GetShared();
 			TShared<WaitGroup> ownerCompletion = B3DMakeShared<WaitGroup>(1);
-			const u64 signalValue = submitQueue.SignalSubmission([selfShared, ownerCompletion]()
+			submitQueue.SignalSubmission([selfShared, ownerCompletion]()
 			{
 				auto* metalSelf = static_cast<MetalGpuCommandBuffer*>(selfShared.get());
 				metalSelf->mPool.PostCommand([selfShared, ownerCompletion]()
@@ -2534,17 +2546,6 @@ namespace b3d
 				if (entry.Fence)
 					submitQueue.SignalEvent(static_cast<MetalGpuTimelineFence*>(entry.Fence.get())->GetSharedEvent(), entry.Value);
 			}
-
-			mQueueSyncMask = GpuQueueMask();
-
-			// After the commit, so a query resolve never waits on a value from an uncommitted submission
-			for (const TShared<MetalGpuQueryPool>& pool : mUsedQueryPools)
-			{
-				pool->MarkSubmitted(submitQueue, signalValue);
-				mSubmittedQueryPools.Add(pool);
-			}
-			mUsedQueryPools.clear();
-			mQueryPoolsQueuedForSubmission = false;
 		}
 
 		void MetalGpuCommandBuffer::AddUniqueUsedQueryPool(const TShared<MetalGpuQueryPool>& pool)

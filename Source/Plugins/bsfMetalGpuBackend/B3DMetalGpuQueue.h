@@ -77,9 +77,8 @@ namespace b3d
 			 *
 			 * @param	onCompleted			Called on a Metal callback thread once the GPU has finished the submission.
 			 * @param	ownerCompletion		Optional wait group signaled once the owner-side cleanup for the submission has run.
-			 * @return						Signaled event value.
 			 */
-			u64 SignalSubmission(Function<void()> onCompleted, const TShared<WaitGroup>& ownerCompletion = nullptr);
+			void SignalSubmission(Function<void()> onCompleted, const TShared<WaitGroup>& ownerCompletion = nullptr);
 
 			/**
 			 * Records a submission that failed before its work was committed. It still signals the event value a successful
