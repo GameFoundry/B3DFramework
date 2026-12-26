@@ -26,25 +26,32 @@ namespace b3d
 		"Load asynchronous GPU uploads from files through DirectStorage where it supports them.", true, ConfigVariableFlag::ReadOnly);
 } // namespace b3d
 
+/**
+ * An upload goes through these stages:
+ *  1. TryLoadBuffer() and TryLoadTexture() accept it, and QueueUpload() queues it.
+ *  2. SubmitQueuedUploads() runs as a scheduler task. It takes all queued uploads and splits them into batches.
+ *  3. SubmitUploadBatch() opens the files of a batch and passes its reads to DirectStorage.
+ *  4. ReportFinishedUploads() runs on an OS thread when DirectStorage has finished reads. It closes the files and reports the results.
+ */
 struct D3D12DirectStorageLoader::State
 {
-	/** An open file and the number of requests that read it. */
-	struct OpenFile
+	/** An open file and the number of submitted uploads that read it. */
+	struct OpenFileEntry
 	{
 		ComPtr<IDStorageFile> File;
-		u32 RequestCount = 0;
+		u32 UploadCount = 0;
 	};
 
-	using OpenFileMap = UnorderedMap<Path, OpenFile>;
+	using OpenFileMap = UnorderedMap<Path, OpenFileEntry>;
 
 	/** An upload that the loader accepted. */
-	struct Request
+	struct Upload
 	{
-		Request(const GpuUploadSource& source, IGpuResource& destination, Function<void(Result)> fnDoOnComplete)
+		Upload(const GpuUploadSource& source, IGpuResource& destination, Function<void(Result)> fnDoOnComplete)
 			: Source(source), Destination(destination), OnComplete(std::move(fnDoOnComplete)) { }
 
 		/** Adds a read of @p byteCount bytes, starting @p sourceOffset bytes from the start of the source. The caller sets its destination. */
-		DSTORAGE_REQUEST& AddRead(u32 sourceOffset, u32 byteCount)
+		DSTORAGE_REQUEST& AddFileRead(u32 sourceOffset, u32 byteCount)
 		{
 			DSTORAGE_REQUEST read = {};
 			read.Options.SourceType = DSTORAGE_REQUEST_SOURCE_FILE;
@@ -61,401 +68,92 @@ struct D3D12DirectStorageLoader::State
 		Function<void(Result)> OnComplete;
 
 		TInlineArray<DSTORAGE_REQUEST, 1> Reads; /**< One for a buffer, or one for each mip level. The file is set once it is open. */
-		OpenFileMap::value_type* File = nullptr; /**< Entry in OpenFiles, while the request is being read. */
+		OpenFileMap::value_type* OpenFile = nullptr; /**< Entry in OpenFiles, while the upload is submitted. */
 	};
 
-	/** A request that finished, and its result. */
-	struct FinishedRequest
+	/** An upload that finished, and its result. */
+	struct FinishedUpload
 	{
-		FinishedRequest(TShared<Request> request, HRESULT result)
-			: Request(std::move(request)), Result(result) { }
+		FinishedUpload(TShared<State::Upload> upload, HRESULT result)
+			: Upload(std::move(upload)), Result(result) { }
 
-		TShared<State::Request> Request;
+		TShared<State::Upload> Upload;
 		HRESULT Result;
 	};
 
-	/** Requests that were enqueued together. */
-	struct Group
+	/** Uploads that were submitted to DirectStorage together. */
+	struct UploadBatch
 	{
-		ComPtr<IDStorageStatusArray> Statuses; /**< One entry for each request, so that a failure doesn't affect the others. */
-		Vector<TShared<Request>> Requests;
-		u32 CompletedCount = 0; /**< Requests complete in the order they were enqueued. */
+		ComPtr<IDStorageStatusArray> Statuses; /**< One entry for each upload, so that a failure doesn't affect the others. */
+		Vector<TShared<Upload>> Uploads;
+		u32 FinishedUploadCount = 0; /**< Uploads finish in the order they were submitted. */
 	};
 
 	/** Bytes of each of DirectStorage's staging buffers. A single read must fit. The default limit of gpu.AsyncUploadInFlightMb. */
 	static constexpr u32 kStagingByteCount = 64 * 1024 * 1024;
 
-	/** Completed requests are reported at least every this many bytes, so that the uploads waiting for them to finish can start. */
-	static constexpr u32 kCompletionByteCount = 4 * 1024 * 1024;
+	/** Finished uploads are reported at least every this many bytes, so that the uploads waiting for them to finish can start. */
+	static constexpr u32 kReportByteCount = 4 * 1024 * 1024;
 
-	/** While this many groups are unfinished, requests are collected into a larger group. One group is read while the next one waits. */
-	static constexpr u32 kMaximumSmallGroupCount = 2;
+	/** Queued uploads with at least this many bytes are submitted regardless of how many batches are unfinished. */
+	static constexpr u32 kFullBatchByteCount = 4 * 1024 * 1024;
+
+	/** While this many batches are unfinished, uploads are collected into a full batch. One batch is read while the next one waits. */
+	static constexpr u32 kMaximumSmallBatchCount = 2;
 
 	explicit State(D3D12GpuDevice& device)
 		: Device(device)
 	{ }
 
-	~State()
-	{
-		ActiveTasks.Wait();
-
-		// Waits for a callback that is still running after it completed the last request
-		if(CompletionWait != nullptr)
-			UnregisterWaitEx(CompletionWait, INVALID_HANDLE_VALUE);
-
-		if(Queue)
-			Queue->Close();
-
-		if(CompletionEvent != nullptr)
-			CloseHandle(CompletionEvent);
-	}
+	~State();
 
 	/** Creates the DirectStorage objects. */
-	HRESULT Initialize()
-	{
-		// The configuration and the staging size are shared by the process, and can only be set while nothing else in it uses DirectStorage.
-		// Fail otherwise, as reads could be larger than the staging size that is in use.
-		DSTORAGE_CONFIGURATION1 configuration = {};
-		configuration.DisableTelemetry = TRUE;
+	HRESULT Initialize();
 
-		HRESULT hr = DStorageSetConfiguration1(&configuration);
-		if(FAILED(hr))
-			return hr;
+	/** Queues @p upload for submission to DirectStorage. */
+	void QueueUpload(const TShared<Upload>& upload);
 
-		hr = DStorageGetFactory(IID_PPV_ARGS(&Factory));
-		if(FAILED(hr))
-			return hr;
+	/**
+	 * Posts a task that submits the queued uploads, unless one is already posted or the uploads should wait to be part of a larger batch. Must
+	 * be called when an upload is queued and when a batch finishes. @p lock must hold QueuedUploadsMutex, and is released.
+	 */
+	void PostSubmissionTaskIfNeeded(Lock& lock);
 
-		hr = Factory->SetStagingBufferSize(kStagingByteCount);
-		if(FAILED(hr))
-			return hr;
+	/** Submits every queued upload. Uploads to virtual resources are submitted once the memory of their pages is mapped. */
+	void SubmitQueuedUploads();
 
-		DSTORAGE_QUEUE_DESC queueDescription = {};
-		queueDescription.SourceType = DSTORAGE_REQUEST_SOURCE_FILE;
-		queueDescription.Capacity = DSTORAGE_MAX_QUEUE_CAPACITY;
-		queueDescription.Priority = DSTORAGE_PRIORITY_NORMAL;
-		queueDescription.Name = "GPU uploads";
-		queueDescription.Device = Device.GetD3D12Device();
+	/** Submits @p uploads to DirectStorage as a batch. They write their destinations once @p mappingFence, if it has a fence, reaches its value. */
+	void SubmitUploadBatch(Vector<TShared<Upload>> uploads, const GpuTimelineFenceAndValue& mappingFence);
 
-		hr = Factory->CreateQueue(&queueDescription, IID_PPV_ARGS(&Queue));
-		if(FAILED(hr))
-			return hr;
+	/** Reports the results of the submitted uploads that have finished. */
+	void ReportFinishedUploads();
 
-		CompletionEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-		if(CompletionEvent == nullptr)
-			return HRESULT_FROM_WIN32(GetLastError());
-
-		if(!RegisterWaitForSingleObject(&CompletionWait, CompletionEvent, &OnCompletionEvent, this, INFINITE, WT_EXECUTEDEFAULT))
-			return HRESULT_FROM_WIN32(GetLastError());
-
-		return S_OK;
-	}
+	/** Closes the files that only @p finishedUploads used, then reports the results. */
+	void CloseFilesAndReportResults(TArrayView<const FinishedUpload> finishedUploads);
 
 	/** Runs @p fnTask on the task scheduler. The loader isn't destroyed before the task finishes. */
-	void PostTask(Function<void()> fnTask, const char* name)
-	{
-		ActiveTasks.Increment();
-		GetApplication().GetTaskScheduler().Post(SchedulerTask([this, fnTask = std::move(fnTask)]
-		{
-			fnTask();
-			ActiveTasks.NotifyDone();
-		}, name));
-	}
-
-	/**
-	 * Assigns the open file to the reads of @p request, opening it if no other request uses it. @p lock must hold FileMutex. It is released
-	 * while a file is opened, which is slow.
-	 */
-	HRESULT AcquireFile(Request& request, Lock& lock)
-	{
-		auto iterFile = OpenFiles.find(request.Source.FilePath);
-		if(iterFile == OpenFiles.end())
-		{
-			OpenFile file;
-
-			lock.unlock();
-			const HRESULT hr = Factory->OpenFile(UTF8::ToWide(request.Source.FilePath.ToString()).c_str(), IID_PPV_ARGS(&file.File));
-			lock.lock();
-
-			if(FAILED(hr))
-				return hr;
-
-			// Uses the existing entry if another thread opened the file in the meantime
-			iterFile = OpenFiles.try_emplace(request.Source.FilePath, std::move(file)).first;
-		}
-
-		request.File = &*iterFile;
-		request.File->second.RequestCount++;
-
-		for(DSTORAGE_REQUEST& read : request.Reads)
-			read.Source.File.Source = request.File->second.File.Get();
-
-		return S_OK;
-	}
-
-	/** Releases the file of @p request, if it has one, and closes it if no other request uses it. Caller must hold FileMutex. */
-	void ReleaseFile(Request& request)
-	{
-		OpenFileMap::value_type* const file = std::exchange(request.File, nullptr);
-		if(file != nullptr && --file->second.RequestCount == 0)
-		{
-			file->second.File->Close();
-			OpenFiles.erase(OpenFiles.find(file->first));
-		}
-	}
-
-	/** Reports the results of @p finished. Before that, closes the files that no other request uses. */
-	void Complete(TArrayView<const FinishedRequest> finished)
-	{
-		// A file must be closed by the time the last request that uses it completes, so that the caller can replace or remove it. One lock for
-		// all requests, as Enqueue() competes for it.
-		{
-			Lock lock(FileMutex);
-			for(const FinishedRequest& entry : finished)
-				ReleaseFile(*entry.Request);
-		}
-
-		for(const FinishedRequest& entry : finished)
-			entry.Request->OnComplete(SUCCEEDED(entry.Result) ? Result::Success() : Result::Fail("DirectStorage could not load the GPU upload.", ResultStatus::Failed, StringUtility::Format("hr={0}, file '{1}'", (u32)entry.Result, entry.Request->Source.FilePath)));
-	}
-
-	/**
-	 * Marks the task that enqueues the pending requests as posted, and returns true if the caller must post it. Every group costs a task, a
-	 * submission and an event, so a few requests wait while other groups are unfinished. Each group that finishes checks again. Caller must
-	 * hold PendingMutex.
-	 */
-	bool TryClaimEnqueueTask()
-	{
-		if(IsTaskPosted || PendingRequests.empty())
-			return false;
-
-		if(PendingByteCount < kCompletionByteCount && UnfinishedGroupCount >= kMaximumSmallGroupCount)
-			return false;
-
-		IsTaskPosted = true;
-		return true;
-	}
-
-	/** Posts the task that enqueues the pending requests. */
-	void PostEnqueueTask()
-	{
-		PostTask([this] { EnqueuePending(); }, "Enqueue DirectStorage reads");
-	}
-
-	/**
-	 * Removes @p groupCount groups from the unfinished ones, and posts the enqueue task if pending requests can now start. Must be called
-	 * when groups finish, or fail to be enqueued.
-	 */
-	void NotifyGroupsFinished(u32 groupCount)
-	{
-		bool isTaskRequired;
-		{
-			Lock lock(PendingMutex);
-			UnfinishedGroupCount -= groupCount;
-			isTaskRequired = TryClaimEnqueueTask();
-		}
-
-		if(isTaskRequired)
-			PostEnqueueTask();
-	}
-
-	/** Queues @p request. Requests share a task with others that are waiting. */
-	void Schedule(const TShared<Request>& request)
-	{
-		bool isTaskRequired;
-		{
-			Lock lock(PendingMutex);
-
-			PendingByteCount += request->Source.ByteCount;
-			PendingRequests.push_back(request);
-			isTaskRequired = TryClaimEnqueueTask();
-		}
-
-		if(isTaskRequired)
-			PostEnqueueTask();
-	}
-
-	/** Enqueues every request that is waiting. */
-	void EnqueuePending()
-	{
-		Vector<TShared<Request>> requests;
-		{
-			Lock lock(PendingMutex);
-			requests.swap(PendingRequests);
-			PendingByteCount = 0;
-			IsTaskPosted = false; // Requests from here on are enqueued by another task
-		}
-
-		const auto fnIsVirtual = [](const TShared<Request>& request)
-		{
-			if(const IGpuImageResource* const image = request->Destination.AsImage())
-				return image->IsVirtual();
-			else
-				return static_cast<D3D12Buffer&>(request->Destination).IsVirtual();
-		};
-
-		const auto iterFirstVirtual = std::stable_partition(requests.begin(), requests.end(), [&fnIsVirtual](const TShared<Request>& request) { return !fnIsVirtual(request); });
-
-		// Shared, so that passing the group between threads doesn't copy it
-		const TShared<Vector<TShared<Request>>> virtualRequests = B3DMakeShared<Vector<TShared<Request>>>(std::make_move_iterator(iterFirstVirtual), std::make_move_iterator(requests.end()));
-		requests.erase(iterFirstVirtual, requests.end());
-
-		{
-			Lock lock(PendingMutex);
-			UnfinishedGroupCount += (requests.empty() ? 0 : 1) + (virtualRequests->empty() ? 0 : 1);
-		}
-
-		if(!requests.empty())
-			Enqueue(requests, GpuTimelineFenceAndValue());
-
-		if(!virtualRequests->empty())
-		{
-			FrameAllocatorScope frameScope;
-			FrameVector<IGpuResource*> destinations;
-			for(const TShared<Request>& request : *virtualRequests)
-				destinations.push_back(&request->Destination);
-
-			ActiveTasks.Increment();
-			Device.GetSubmitThread().FlushPageMappingsAndGetFence(TArrayView<IGpuResource* const>(destinations.data(), destinations.size()), [this, virtualRequests](const GpuTimelineFenceAndValue& mappingFence)
-			{
-				PostTask([this, virtualRequests, mappingFence] { Enqueue(*virtualRequests, mappingFence); }, "Enqueue DirectStorage reads");
-				ActiveTasks.NotifyDone();
-			});
-		}
-	}
-
-	/** Submits @p requests to DirectStorage as a group, and empties it. They write their destinations once @p mappingFence, if it has a fence, reaches its value. */
-	void Enqueue(Vector<TShared<Request>>& requests, const GpuTimelineFenceAndValue& mappingFence)
-	{
-		FrameAllocatorScope frameScope;
-		FrameVector<FinishedRequest> failed;
-		Group group;
-		{
-			Lock lock(FileMutex);
-			for(TShared<Request>& request : requests)
-			{
-				const HRESULT hr = AcquireFile(*request, lock);
-				if(SUCCEEDED(hr))
-					group.Requests.push_back(std::move(request));
-				else
-					failed.emplace_back(std::move(request), hr);
-			}
-
-			requests.clear();
-		}
-
-		if(group.Requests.empty())
-			NotifyGroupsFinished(1);
-
-		if(!failed.empty())
-			Complete(TArrayView<const FinishedRequest>(failed.data(), failed.size()));
-
-		if(group.Requests.empty())
-			return;
-
-		const u32 requestCount = (u32)group.Requests.size();
-		const HRESULT hr = Factory->CreateStatusArray(requestCount, nullptr, IID_PPV_ARGS(&group.Statuses));
-		if(FAILED(hr))
-		{
-			failed.clear();
-			for(TShared<Request>& request : group.Requests)
-				failed.emplace_back(std::move(request), hr);
-
-			NotifyGroupsFinished(1);
-			Complete(TArrayView<const FinishedRequest>(failed.data(), failed.size()));
-			return;
-		}
-
-		ID3D12Fence* const fence = mappingFence.Fence ? static_cast<D3D12GpuTimelineFence&>(*mappingFence.Fence).GetD3D12Fence() : nullptr;
-
-		// Keeps the reads and statuses of a group together, and the groups in the order they were enqueued
-		Lock queueLock(QueueMutex);
-
-		u64 unreportedByteCount = 0;
-		for(u32 requestIndex = 0; requestIndex < requestCount; requestIndex++)
-		{
-			const Request& request = *group.Requests[requestIndex];
-			Queue->EnqueueRequests(request.Reads.Data(), (u32)request.Reads.Size(), fence, mappingFence.Value, DSTORAGE_ENQUEUE_REQUEST_FLAG_NONE);
-			Queue->EnqueueStatus(group.Statuses.Get(), requestIndex);
-
-			unreportedByteCount += request.Source.ByteCount;
-			if(unreportedByteCount >= kCompletionByteCount)
-			{
-				Queue->EnqueueSetEvent(CompletionEvent);
-				unreportedByteCount = 0;
-			}
-		}
-
-		{
-			Lock lock(GroupMutex);
-			Groups.push_back(std::move(group));
-		}
-
-		// DirectStorage can start reads before Submit(), so the events above can be set before the group is visible. This one can't.
-		Queue->EnqueueSetEvent(CompletionEvent);
-		Queue->Submit();
-	}
-
-	/** Reports the results of the requests that have finished. */
-	void CompleteFinished()
-	{
-		// Not frame allocated, as this runs on threads of the OS thread pool. Their frame allocators are never freed.
-		Vector<FinishedRequest> finished;
-		u32 finishedGroupCount = 0;
-		{
-			Lock lock(GroupMutex);
-			while(!Groups.empty())
-			{
-				Group& group = Groups.front();
-
-				const u32 requestCount = (u32)group.Requests.size();
-				while(group.CompletedCount < requestCount && group.Statuses->IsComplete(group.CompletedCount))
-				{
-					finished.emplace_back(std::move(group.Requests[group.CompletedCount]), group.Statuses->GetHResult(group.CompletedCount));
-					group.CompletedCount++;
-				}
-
-				if(group.CompletedCount < requestCount)
-					break;
-
-				Groups.pop_front();
-				finishedGroupCount++;
-			}
-		}
-
-		if(finishedGroupCount != 0)
-			NotifyGroupsFinished(finishedGroupCount);
-
-		if(!finished.empty())
-			Complete(TArrayView<const FinishedRequest>(finished.data(), finished.size()));
-	}
-
-	/** Called on a thread of the OS thread pool when CompletionEvent is set. */
-	static void CALLBACK OnCompletionEvent(void* context, BOOLEAN)
-	{
-		static_cast<State*>(context)->CompleteFinished();
-	}
+	void PostSchedulerTask(Function<void()> fnTask, const char* name);
 
 	D3D12GpuDevice& Device;
 	ComPtr<IDStorageFactory> Factory;
 
-	Mutex QueueMutex;
-	ComPtr<IDStorageQueue3> Queue;
+	Mutex QueuedUploadsMutex;
+	Vector<TShared<Upload>> QueuedUploads; /**< Uploads that the next submission task submits. */
+	u64 QueuedByteCount = 0; /**< Bytes that QueuedUploads read. */
+	u32 UnfinishedBatchCount = 0; /**< Batches taken from QueuedUploads that haven't finished. */
+	bool IsSubmissionTaskPosted = false; /**< True while a task is posted that hasn't taken QueuedUploads yet. */
 
-	Mutex PendingMutex;
-	Vector<TShared<Request>> PendingRequests; /**< Requests that the next task enqueues. */
-	u64 PendingByteCount = 0; /**< Bytes that PendingRequests read. */
-	u32 UnfinishedGroupCount = 0; /**< Groups taken from PendingRequests that haven't finished. */
-	bool IsTaskPosted = false; /**< True while a task is posted that hasn't taken PendingRequests yet. */
-
-	Mutex GroupMutex;
-	Deque<Group> Groups; /**< Groups with unfinished requests, in the order they were enqueued. */
-
-	Mutex FileMutex;
+	Mutex OpenFilesMutex;
 	OpenFileMap OpenFiles;
 
-	HANDLE CompletionEvent = nullptr; /**< Set by DirectStorage when requests have finished. */
-	HANDLE CompletionWait = nullptr; /**< Thread pool wait that calls OnCompletionEvent(). */
+	Mutex DirectStorageQueueMutex;
+	ComPtr<IDStorageQueue3> DirectStorageQueue;
+
+	Mutex SubmittedBatchesMutex;
+	Deque<UploadBatch> SubmittedBatches; /**< Batches with unfinished uploads, in the order they were submitted. */
+
+	HANDLE ReadsFinishedEvent = nullptr; /**< Set by DirectStorage when reads have finished. */
+	HANDLE ReadsFinishedWait = nullptr; /**< Thread pool wait that calls ReportFinishedUploads() when ReadsFinishedEvent is set. */
 
 	WaitGroup ActiveTasks;
 };
@@ -491,16 +189,16 @@ bool D3D12DirectStorageLoader::TryLoadBuffer(const GpuUploadSource& source, IGpu
 	if(destination.HasQueuedTransfers() || !destination.GetUseInfo(GpuAccessFlag::Write).IsEmpty())
 		return false;
 
-	const TShared<State::Request> request = B3DMakeShared<State::Request>(source, destination, std::move(fnDoOnComplete));
+	const TShared<State::Upload> upload = B3DMakeShared<State::Upload>(source, destination, std::move(fnDoOnComplete));
 
-	DSTORAGE_REQUEST& read = request->AddRead(0, source.ByteCount);
+	DSTORAGE_REQUEST& read = upload->AddFileRead(0, source.ByteCount);
 	read.Options.DestinationType = DSTORAGE_REQUEST_DESTINATION_BUFFER;
 	read.Destination.Buffer.Resource = static_cast<D3D12Buffer&>(destination).GetD3D12Resource();
 	read.Destination.Buffer.Offset = destinationOffset;
 	read.Destination.Buffer.Size = source.ByteCount;
 
 	destination.NotifyWrittenOutsideCommandBuffers();
-	mState->Schedule(request);
+	mState->QueueUpload(upload);
 	return true;
 }
 
@@ -536,14 +234,14 @@ bool D3D12DirectStorageLoader::TryLoadTexture(const GpuUploadSource& source, Pix
 			return false;
 	}
 
-	const TShared<State::Request> request = B3DMakeShared<State::Request>(source, destination, std::move(fnDoOnComplete));
+	const TShared<State::Upload> upload = B3DMakeShared<State::Upload>(source, destination, std::move(fnDoOnComplete));
 
 	u32 sourceOffset = 0;
 	for(const GpuImageCopyInformation& copy : copies)
 	{
 		const u32 byteCount = PixelUtility::GetMemorySize(copy.Width, copy.Height, copy.Depth, sourceFormat);
 
-		DSTORAGE_REQUEST& read = request->AddRead(sourceOffset, byteCount);
+		DSTORAGE_REQUEST& read = upload->AddFileRead(sourceOffset, byteCount);
 		read.Options.DestinationType = DSTORAGE_REQUEST_DESTINATION_MULTIPLE_SUBRESOURCES_RANGE;
 		read.Destination.MultipleSubresourcesRange.Resource = image.GetD3D12Resource();
 		read.Destination.MultipleSubresourcesRange.FirstSubresource = image.GetNativeSubresourceIndex(copy.ArrayLayer, copy.MipLevel);
@@ -553,6 +251,302 @@ bool D3D12DirectStorageLoader::TryLoadTexture(const GpuUploadSource& source, Pix
 		image.NotifySubresourceWrittenOutsideCommandBuffers(copy.ArrayLayer, copy.MipLevel);
 	}
 
-	mState->Schedule(request);
+	mState->QueueUpload(upload);
 	return true;
+}
+
+D3D12DirectStorageLoader::State::~State()
+{
+	ActiveTasks.Wait();
+
+	// Waits for a callback that is still running after it reported the last upload
+	if(ReadsFinishedWait != nullptr)
+		UnregisterWaitEx(ReadsFinishedWait, INVALID_HANDLE_VALUE);
+
+	if(DirectStorageQueue)
+		DirectStorageQueue->Close();
+
+	if(ReadsFinishedEvent != nullptr)
+		CloseHandle(ReadsFinishedEvent);
+}
+
+HRESULT D3D12DirectStorageLoader::State::Initialize()
+{
+	// The configuration and the staging size are shared by the process, and can only be set while nothing else in it uses DirectStorage.
+	// Fail otherwise, as reads could be larger than the staging size that is in use.
+	DSTORAGE_CONFIGURATION1 configuration = {};
+	configuration.DisableTelemetry = TRUE;
+
+	HRESULT hr = DStorageSetConfiguration1(&configuration);
+	if(FAILED(hr))
+		return hr;
+
+	hr = DStorageGetFactory(IID_PPV_ARGS(&Factory));
+	if(FAILED(hr))
+		return hr;
+
+	hr = Factory->SetStagingBufferSize(kStagingByteCount);
+	if(FAILED(hr))
+		return hr;
+
+	DSTORAGE_QUEUE_DESC queueDescription = {};
+	queueDescription.SourceType = DSTORAGE_REQUEST_SOURCE_FILE;
+	queueDescription.Capacity = DSTORAGE_MAX_QUEUE_CAPACITY;
+	queueDescription.Priority = DSTORAGE_PRIORITY_NORMAL;
+	queueDescription.Name = "GPU uploads";
+	queueDescription.Device = Device.GetD3D12Device();
+
+	hr = Factory->CreateQueue(&queueDescription, IID_PPV_ARGS(&DirectStorageQueue));
+	if(FAILED(hr))
+		return hr;
+
+	ReadsFinishedEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+	if(ReadsFinishedEvent == nullptr)
+		return HRESULT_FROM_WIN32(GetLastError());
+
+	const WAITORTIMERCALLBACK fnOnReadsFinished = [](void* context, BOOLEAN) { static_cast<State*>(context)->ReportFinishedUploads(); };
+	if(!RegisterWaitForSingleObject(&ReadsFinishedWait, ReadsFinishedEvent, fnOnReadsFinished, this, INFINITE, WT_EXECUTEDEFAULT))
+		return HRESULT_FROM_WIN32(GetLastError());
+
+	return S_OK;
+}
+
+void D3D12DirectStorageLoader::State::QueueUpload(const TShared<Upload>& upload)
+{
+	Lock lock(QueuedUploadsMutex);
+	QueuedByteCount += upload->Source.ByteCount;
+	QueuedUploads.push_back(upload);
+
+	PostSubmissionTaskIfNeeded(lock);
+}
+
+void D3D12DirectStorageLoader::State::PostSubmissionTaskIfNeeded(Lock& lock)
+{
+	// Every batch costs a task, a submission and an event, so a few uploads wait while other batches are unfinished
+	const bool isBatchWorthSubmitting = QueuedByteCount >= kFullBatchByteCount || UnfinishedBatchCount < kMaximumSmallBatchCount;
+	const bool isTaskNeeded = !IsSubmissionTaskPosted && !QueuedUploads.empty() && isBatchWorthSubmitting;
+
+	if(isTaskNeeded)
+		IsSubmissionTaskPosted = true;
+
+	lock.unlock();
+
+	if(isTaskNeeded)
+		PostSchedulerTask([this] { SubmitQueuedUploads(); }, "Submit DirectStorage uploads");
+}
+
+void D3D12DirectStorageLoader::State::SubmitQueuedUploads()
+{
+	Vector<TShared<Upload>> uploads;
+	{
+		Lock lock(QueuedUploadsMutex);
+		uploads.swap(QueuedUploads);
+		QueuedByteCount = 0;
+		IsSubmissionTaskPosted = false; // Uploads queued from here on are submitted by another task
+	}
+
+	// Uploads to virtual resources get a batch of their own, as they must wait for page mappings
+	const auto fnIsVirtual = [](const TShared<Upload>& upload)
+	{
+		if(const IGpuImageResource* const image = upload->Destination.AsImage())
+			return image->IsVirtual();
+		else
+			return static_cast<D3D12Buffer&>(upload->Destination).IsVirtual();
+	};
+
+	const auto iterFirstVirtual = std::stable_partition(uploads.begin(), uploads.end(), [&fnIsVirtual](const TShared<Upload>& upload) { return !fnIsVirtual(upload); });
+
+	// Shared, so that passing the uploads between threads doesn't copy them
+	const TShared<Vector<TShared<Upload>>> virtualUploads = B3DMakeShared<Vector<TShared<Upload>>>(std::make_move_iterator(iterFirstVirtual), std::make_move_iterator(uploads.end()));
+	uploads.erase(iterFirstVirtual, uploads.end());
+
+	{
+		Lock lock(QueuedUploadsMutex);
+		UnfinishedBatchCount += (uploads.empty() ? 0 : 1) + (virtualUploads->empty() ? 0 : 1);
+	}
+
+	if(!uploads.empty())
+		SubmitUploadBatch(std::move(uploads), GpuTimelineFenceAndValue());
+
+	if(!virtualUploads->empty())
+	{
+		FrameAllocatorScope frameScope;
+		FrameVector<IGpuResource*> destinations;
+		for(const TShared<Upload>& upload : *virtualUploads)
+			destinations.push_back(&upload->Destination);
+
+		ActiveTasks.Increment();
+		Device.GetSubmitThread().FlushPageMappingsAndGetFence(TArrayView<IGpuResource* const>(destinations.data(), destinations.size()), [this, virtualUploads](const GpuTimelineFenceAndValue& mappingFence)
+		{
+			PostSchedulerTask([this, virtualUploads, mappingFence] { SubmitUploadBatch(std::move(*virtualUploads), mappingFence); }, "Submit DirectStorage uploads to virtual resources");
+			ActiveTasks.NotifyDone();
+		});
+	}
+}
+
+void D3D12DirectStorageLoader::State::SubmitUploadBatch(Vector<TShared<Upload>> uploads, const GpuTimelineFenceAndValue& mappingFence)
+{
+	FrameAllocatorScope frameScope;
+	FrameVector<FinishedUpload> failedUploads;
+	UploadBatch batch;
+
+	// Open the files, and assign them to the reads
+	{
+		Lock lock(OpenFilesMutex);
+		for(TShared<Upload>& upload : uploads)
+		{
+			auto iterOpenFile = OpenFiles.find(upload->Source.FilePath);
+			if(iterOpenFile == OpenFiles.end())
+			{
+				OpenFileEntry openFileEntry;
+
+				// Opening a file is slow, so other threads can use the open files meanwhile
+				lock.unlock();
+				const HRESULT hr = Factory->OpenFile(UTF8::ToWide(upload->Source.FilePath.ToString()).c_str(), IID_PPV_ARGS(&openFileEntry.File));
+				lock.lock();
+
+				if(FAILED(hr))
+				{
+					failedUploads.emplace_back(std::move(upload), hr);
+					continue;
+				}
+
+				// Uses the existing entry if another thread opened the file in the meantime
+				iterOpenFile = OpenFiles.try_emplace(upload->Source.FilePath, std::move(openFileEntry)).first;
+			}
+
+			upload->OpenFile = &*iterOpenFile;
+			upload->OpenFile->second.UploadCount++;
+
+			for(DSTORAGE_REQUEST& read : upload->Reads)
+				read.Source.File.Source = upload->OpenFile->second.File.Get();
+
+			batch.Uploads.push_back(std::move(upload));
+		}
+	}
+
+	if(!batch.Uploads.empty())
+	{
+		const HRESULT hr = Factory->CreateStatusArray((u32)batch.Uploads.size(), nullptr, IID_PPV_ARGS(&batch.Statuses));
+		if(FAILED(hr))
+		{
+			for(TShared<Upload>& upload : batch.Uploads)
+				failedUploads.emplace_back(std::move(upload), hr);
+
+			batch.Uploads.clear();
+		}
+	}
+
+	// A batch with nothing left to submit is finished
+	if(batch.Uploads.empty())
+	{
+		Lock lock(QueuedUploadsMutex);
+		UnfinishedBatchCount--;
+		PostSubmissionTaskIfNeeded(lock);
+	}
+
+	if(!failedUploads.empty())
+		CloseFilesAndReportResults(TArrayView<const FinishedUpload>(failedUploads.data(), failedUploads.size()));
+
+	if(batch.Uploads.empty())
+		return;
+
+	ID3D12Fence* const fence = mappingFence.Fence ? static_cast<D3D12GpuTimelineFence&>(*mappingFence.Fence).GetD3D12Fence() : nullptr;
+
+	// Keeps the reads and statuses of a batch together, and the batches in the order they were submitted
+	Lock directStorageQueueLock(DirectStorageQueueMutex);
+
+	const u32 uploadCount = (u32)batch.Uploads.size();
+	u64 unreportedByteCount = 0;
+	for(u32 uploadIndex = 0; uploadIndex < uploadCount; uploadIndex++)
+	{
+		const Upload& upload = *batch.Uploads[uploadIndex];
+		DirectStorageQueue->EnqueueRequests(upload.Reads.Data(), (u32)upload.Reads.Size(), fence, mappingFence.Value, DSTORAGE_ENQUEUE_REQUEST_FLAG_NONE);
+		DirectStorageQueue->EnqueueStatus(batch.Statuses.Get(), uploadIndex);
+
+		unreportedByteCount += upload.Source.ByteCount;
+		if(unreportedByteCount >= kReportByteCount)
+		{
+			DirectStorageQueue->EnqueueSetEvent(ReadsFinishedEvent);
+			unreportedByteCount = 0;
+		}
+	}
+
+	{
+		Lock lock(SubmittedBatchesMutex);
+		SubmittedBatches.push_back(std::move(batch));
+	}
+
+	// DirectStorage can start reads before Submit(), so the events above can be set before the batch is visible. This one can't.
+	DirectStorageQueue->EnqueueSetEvent(ReadsFinishedEvent);
+	DirectStorageQueue->Submit();
+}
+
+void D3D12DirectStorageLoader::State::ReportFinishedUploads()
+{
+	// Not frame allocated, as this runs on threads of the OS thread pool. Their frame allocators are never freed.
+	Vector<FinishedUpload> finishedUploads;
+	u32 finishedBatchCount = 0;
+	{
+		Lock lock(SubmittedBatchesMutex);
+		while(!SubmittedBatches.empty())
+		{
+			UploadBatch& batch = SubmittedBatches.front();
+
+			const u32 uploadCount = (u32)batch.Uploads.size();
+			while(batch.FinishedUploadCount < uploadCount && batch.Statuses->IsComplete(batch.FinishedUploadCount))
+			{
+				finishedUploads.emplace_back(std::move(batch.Uploads[batch.FinishedUploadCount]), batch.Statuses->GetHResult(batch.FinishedUploadCount));
+				batch.FinishedUploadCount++;
+			}
+
+			if(batch.FinishedUploadCount < uploadCount)
+				break;
+
+			SubmittedBatches.pop_front();
+			finishedBatchCount++;
+		}
+	}
+
+	if(finishedBatchCount != 0)
+	{
+		Lock lock(QueuedUploadsMutex);
+		UnfinishedBatchCount -= finishedBatchCount;
+		PostSubmissionTaskIfNeeded(lock);
+	}
+
+	if(!finishedUploads.empty())
+		CloseFilesAndReportResults(TArrayView<const FinishedUpload>(finishedUploads.data(), finishedUploads.size()));
+}
+
+void D3D12DirectStorageLoader::State::CloseFilesAndReportResults(TArrayView<const FinishedUpload> finishedUploads)
+{
+	// A file must be closed by the time the last upload that uses it is reported, so that the caller can replace or remove it. One lock for all
+	// uploads, as SubmitUploadBatch() competes for it.
+	{
+		Lock lock(OpenFilesMutex);
+		for(const FinishedUpload& finishedUpload : finishedUploads)
+		{
+			// Null if the file couldn't be opened
+			OpenFileMap::value_type* const openFile = std::exchange(finishedUpload.Upload->OpenFile, nullptr);
+			if(openFile != nullptr && --openFile->second.UploadCount == 0)
+			{
+				openFile->second.File->Close();
+				OpenFiles.erase(OpenFiles.find(openFile->first));
+			}
+		}
+	}
+
+	for(const FinishedUpload& finishedUpload : finishedUploads)
+		finishedUpload.Upload->OnComplete(SUCCEEDED(finishedUpload.Result) ? Result::Success() : Result::Fail("DirectStorage could not load the GPU upload.", ResultStatus::Failed, StringUtility::Format("hr={0}, file '{1}'", (u32)finishedUpload.Result, finishedUpload.Upload->Source.FilePath)));
+}
+
+void D3D12DirectStorageLoader::State::PostSchedulerTask(Function<void()> fnTask, const char* name)
+{
+	ActiveTasks.Increment();
+	GetApplication().GetTaskScheduler().Post(SchedulerTask([this, fnTask = std::move(fnTask)]
+	{
+		fnTask();
+		ActiveTasks.NotifyDone();
+	}, name));
 }
