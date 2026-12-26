@@ -39,6 +39,9 @@ namespace b3d
 			/** Returns the persistent CPU mapping of the buffer, or null for buffers in memory the CPU can't access. */
 			void* GetMappedData() const { return mMappedData; }
 
+			/** Returns true if the buffer is a reserved resource, whose memory the device's page mapping queue maps. */
+			bool IsVirtual() const { return !mAllocation.HasMemory(); }
+
 		private:
 			GpuAllocation mAllocation;
 			ComPtr<ID3D12Resource> mResource;

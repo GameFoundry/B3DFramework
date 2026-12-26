@@ -1,9 +1,8 @@
 # Source files and their filters
 B3DGlobSourceFiles(${CMAKE_CURRENT_SOURCE_DIR} "" "Tests" BS_D3D12GPUBACKEND_SRC)
 
-if(WIN32)
-	include(${CMAKE_CURRENT_SOURCE_DIR}/B3DD3D12Agility.cmake)
-endif()
+include(${CMAKE_CURRENT_SOURCE_DIR}/B3DD3D12Agility.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/B3DD3D12DirectStorage.cmake)
 
 # Target
 B3DAddPlugin(bsfD3D12GpuBackend ENGINE ${BS_D3D12GPUBACKEND_SRC})
@@ -20,9 +19,8 @@ target_include_directories(bsfD3D12GpuBackend PRIVATE
 	"../ShaderBackends/bsfShaderBackendHLSL"
 )
 
-if(WIN32)
-	B3DConfigureD3D12AgilitySDK(bsfD3D12GpuBackend)
-endif()
+B3DConfigureD3D12AgilitySDK(bsfD3D12GpuBackend)
+B3DConfigureDirectStorage(bsfD3D12GpuBackend)
 
 # Definitions
 target_compile_definitions(bsfD3D12GpuBackend PRIVATE
@@ -30,14 +28,11 @@ target_compile_definitions(bsfD3D12GpuBackend PRIVATE
 )
 
 # Libraries
-# Windows-specific D3D12 libraries
-if(WIN32)
-	target_link_libraries(bsfD3D12GpuBackend PRIVATE
-		d3d12.lib
-		dxgi.lib
-		dxguid.lib
-	)
-endif()
+target_link_libraries(bsfD3D12GpuBackend PRIVATE
+	d3d12.lib
+	dxgi.lib
+	dxguid.lib
+)
 
 # IDE specific
 set_property(TARGET bsfD3D12GpuBackend PROPERTY FOLDER Plugins)

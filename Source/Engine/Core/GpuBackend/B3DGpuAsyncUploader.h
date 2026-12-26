@@ -97,8 +97,14 @@ namespace b3d
 	class B3D_EXPORT GpuAsyncUploader
 	{
 	public:
-		/** Takes ownership of @p loader. The device must outlive the uploader. */
-		GpuAsyncUploader(GpuDevice& device, TUnique<IGpuLoader> loader);
+		/**
+		 * Takes ownership of the loaders. The device must outlive the uploader.
+		 *
+		 * @param	device			Device that owns the destinations.
+		 * @param	genericLoader	Loads the uploads that @p nativeLoader refuses, or all of them if there is none.
+		 * @param	nativeLoader	Loader that is offered each upload first. Can be null.
+		 */
+		GpuAsyncUploader(GpuDevice& device, TUnique<IGpuLoader> genericLoader, TUnique<IGpuLoader> nativeLoader = nullptr);
 
 		/** Fails queued uploads, drains work in flight and waits for all callbacks. */
 		~GpuAsyncUploader();

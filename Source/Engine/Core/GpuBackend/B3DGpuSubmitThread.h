@@ -168,6 +168,19 @@ namespace b3d::render
 		void QueuePageMappings(GpuPageMappingBatch&& batch);
 
 		/**
+		 * Submits the page mappings that are queued on GpuPageMappingQueue, if any give memory to @p resources. Then calls @p fnCallback with
+		 * the fence value that GPU work submitted outside of the submit thread must wait for before it accesses the committed pages of
+		 * @p resources. Returns without waiting for the callback.
+		 *
+		 * @param	resources	Virtual buffers and textures. Must stay alive until the callback.
+		 * @param	fnCallback	Receives the fence on the submit thread, or on the render thread with inline submission. The fence is null if
+		 *						there is nothing to wait for.
+		 *
+		 * @note Thread safe.
+		 */
+		void FlushPageMappingsAndGetFence(TArrayView<IGpuResource* const> resources, Function<void(const GpuTimelineFenceAndValue&)> fnCallback);
+
+		/**
 		 * Queues an operation that acquires a swap chain image. Acquired images can be written to and eventually presented to the screen.
 		 * Each acquire call must have a matching present call, which will unacquire the image and make it free for further acquires. Note
 		 * that a limit number of images is available depending on swap chain configuration and acquire might fail.

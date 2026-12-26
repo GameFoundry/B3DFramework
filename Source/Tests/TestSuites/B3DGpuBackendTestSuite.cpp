@@ -128,6 +128,7 @@ GpuBackendTestSuite::GpuBackendTestSuite()
 	B3D_ADD_TEST(GpuBackendTestSuite::TestQueueRetirement)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestAsyncUploads)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestAsyncFileUploads)
+	B3D_ADD_TEST(GpuBackendTestSuite::TestAsyncUploadLoaders)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestAsyncUploadPriority)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestCrossQueueTransfers)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestTransientResourceAllocator)
@@ -3501,6 +3502,22 @@ void GpuBackendTestSuite::TestAsyncFileUploads()
 
 		fnAdd(kLargeWidth, kLargeHeight, 4096);
 
+		// As large as the default limit of bytes in flight, starting within a sector of the file
+		fnAdd(4096, 4096, 12);
+
+		// Several levels in one upload, whose rows no backend has to pad
+		TextureCreateInformation chainInformation = TextureCreateInformation::Create2D(PF_RGBA8, 512, 512);
+		chainInformation.MipMapCount = 2;
+		chainInformation.ArraySliceCount = 2;
+		const TShared<render::Texture> chain = device->CreateTexture(chainInformation);
+		batch.AddTextureUpload(chain, 1, 0, 3, PF_RGBA8, GpuUploadSource(path, 4100, PixelUtility::GetMipLevelRangeMemorySize(512, 512, 1, PF_RGBA8, 0, 3)));
+
+		TextureCreateInformation volumeInformation = TextureCreateInformation::Create2D(PF_RGBA8, 64, 32);
+		volumeInformation.Type = TEX_TYPE_3D;
+		volumeInformation.Depth = 8;
+		const TShared<render::Texture> volume = device->CreateTexture(volumeInformation);
+		batch.AddTextureUpload(volume, 0, 0, 1, PF_RGBA8, GpuUploadSource(path, 8200, 64 * 32 * 8 * 4));
+
 		// Texels whose size isn't a power of two, or that are converted on devices without support for the format
 		const TShared<render::Texture> floatTexture = device->CreateTexture(TextureCreateInformation::Create2D(PF_RGB32F, 16, 16));
 		batch.AddTextureUpload(floatTexture, 0, 0, 1, PF_RGB32F, GpuUploadSource(path, kFloatOffset, kFloatCount * sizeof(float)));
@@ -3521,6 +3538,10 @@ void GpuBackendTestSuite::TestAsyncFileUploads()
 		B3D_TEST_ASSERT(completed)
 		B3D_TEST_ASSERT(missingRejected)
 
+		// Background moves use the version to find out that the contents of a texture have changed
+		B3D_TEST_ASSERT(textures[0].Texture->GetGpuResource()->GetWriteVersion() != 0)
+		B3D_TEST_ASSERT(chain->GetGpuResource()->AsImage()->HasSubresourceBeenWritten(1, 2))
+
 		// A writer needs exclusive access, so it can only open the file once the loader has closed it. Destroy each uploader right away.
 		for(u32 iteration = 0; iteration < 16; ++iteration)
 		{
@@ -3537,6 +3558,58 @@ void GpuBackendTestSuite::TestAsyncFileUploads()
 			});
 
 			temporaryUploader.WaitForAllBatches();
+			B3D_TEST_ASSERT(isFileClosed)
+		}
+
+		// Uploads must land after writes that were queued before them, whichever loader and GPU queue they use
+		for(u32 iteration = 0; iteration < 8; ++iteration)
+		{
+			static constexpr u32 kOverwrittenByteCount = 32 * 1024 * 1024;
+			static constexpr u32 kLoadedByteCount = 1024 * 1024;
+
+			const TShared<render::GpuBuffer> overwritten = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(4, kOverwrittenByteCount / 4, GpuBufferFlag::GpuWrite));
+			render::GpuBufferUtility::Write(overwritten, 0, kOverwrittenByteCount, bytes->Data() + 64);
+
+			TextureCreateInformation overwrittenInformation = TextureCreateInformation::Create2D(PF_RGBA8, 512, 512);
+			const TShared<render::Texture> overwrittenTexture = device->CreateTexture(overwrittenInformation);
+			const TShared<PixelData> zeroPixels = PixelData::Create(512, 512, 1, PF_RGBA8);
+			memset(zeroPixels->GetData(), 0, zeroPixels->GetSize());
+			render::TextureUtility::Write(overwrittenTexture, *zeroPixels);
+
+			GpuAsyncUploadBatch orderedBatch;
+			orderedBatch.AddBufferUpload(overwritten, kOverwrittenByteCount - kLoadedByteCount, GpuUploadSource(path, 0, kLoadedByteCount));
+			orderedBatch.AddTextureUpload(overwrittenTexture, 0, 0, 1, PF_RGBA8, GpuUploadSource(path, 0, kLoadedByteCount));
+
+			bool isLoaded = false;
+			uploader.QueueBatch(std::move(orderedBatch), GpuUploadPriority::Normal, [&isLoaded](Result result) { isLoaded = result.IsSuccessful(); });
+			uploader.WaitForAllBatches();
+			B3D_TEST_ASSERT(isLoaded)
+
+			Vector<u8> loadedBytes(kLoadedByteCount);
+			render::GpuBufferUtility::Read(overwritten, kOverwrittenByteCount - kLoadedByteCount, kLoadedByteCount, loadedBytes.data());
+			B3D_TEST_ASSERT(memcmp(loadedBytes.data(), bytes->Data(), kLoadedByteCount) == 0)
+
+			if(StringView(GpuBackend::Instance().GetBackendName()) != "bsfNullGpuBackend")
+			{
+				render::TextureUtility::Read(overwrittenTexture, *zeroPixels);
+				B3D_TEST_ASSERT(memcmp(zeroPixels->GetData(), bytes->Data(), kLoadedByteCount) == 0)
+			}
+		}
+
+		// Same for the device's uploader, which can use another loader
+		for(u32 iteration = 0; iteration < 16; ++iteration)
+		{
+			GpuAsyncUploadBatch smallBatch;
+			for(u32 textureIndex = 0; textureIndex < 4; ++textureIndex)
+				smallBatch.AddTextureUpload(device->CreateTexture(TextureCreateInformation::Create2D(PF_RGBA8, 64, 64)), 0, 0, 1, PF_RGBA8, GpuUploadSource(path, textureIndex * 16384, 16384));
+
+			bool isFileClosed = false;
+			uploader.QueueBatch(std::move(smallBatch), GpuUploadPriority::Normal, [&path, &isFileClosed](Result result)
+			{
+				isFileClosed = result.IsSuccessful() && FileSystem::OpenFile(path, FileAccessFlag::Read | FileAccessFlag::Write) != nullptr;
+			});
+
+			uploader.WaitForAllBatches();
 			B3D_TEST_ASSERT(isFileClosed)
 		}
 
@@ -3557,12 +3630,173 @@ void GpuBackendTestSuite::TestAsyncFileUploads()
 
 		B3D_TEST_ASSERT(mismatchCount == 0)
 
+		u32 chainOffset = 4100;
+		for(u32 mipLevel = 0; mipLevel < 3; ++mipLevel)
+		{
+			const TShared<PixelData> pixels = PixelData::Create(512 >> mipLevel, 512 >> mipLevel, 1, PF_RGBA8);
+			render::TextureUtility::Read(chain, *pixels, mipLevel, 1);
+			B3D_TEST_ASSERT(memcmp(pixels->GetData(), bytes->Data() + chainOffset, pixels->GetSize()) == 0)
+			chainOffset += pixels->GetSize();
+		}
+
+		const TShared<PixelData> volumePixels = PixelData::Create(64, 32, 8, PF_RGBA8);
+		render::TextureUtility::Read(volume, *volumePixels);
+		B3D_TEST_ASSERT(memcmp(volumePixels->GetData(), bytes->Data() + 8200, volumePixels->GetSize()) == 0)
+
 		const TShared<PixelData> floatPixels = PixelData::Create(16, 16, 1, PF_RGB32F);
 		render::TextureUtility::Read(floatTexture, *floatPixels);
 		B3D_TEST_ASSERT(memcmp(floatPixels->GetData(), bytes->Data() + kFloatOffset, floatPixels->GetSize()) == 0)
 	}, "GpuBackendTestSuite::TestAsyncFileUploads", true);
 
 	B3D_TEST_ASSERT(FileSystem::Remove(path))
+}
+
+void GpuBackendTestSuite::TestAsyncUploadLoaders()
+{
+	GpuBackend& backend = GpuBackend::Instance();
+	if(backend.GetDeviceCount() == 0)
+		return;
+
+	enum class LoaderBehavior { Load, Fail, Refuse };
+
+	/** Refuses, fails or loads every buffer or texture that it is offered. */
+	class ScriptedLoader final : public IGpuLoader
+	{
+	public:
+		ScriptedLoader(GpuDevice& device, LoaderBehavior bufferBehavior, LoaderBehavior textureBehavior)
+			: mLoader(device), mBufferBehavior(bufferBehavior), mTextureBehavior(textureBehavior)
+		{ }
+
+		bool TryLoadBuffer(const GpuUploadSource& source, IGpuBufferResource& destination, u32 destinationOffset, void* mappedMemory, Function<void(Result)> fnDoOnComplete) override
+		{
+			OfferedCount++;
+			if(mBufferBehavior == LoaderBehavior::Load)
+				return mLoader.TryLoadBuffer(source, destination, destinationOffset, mappedMemory, std::move(fnDoOnComplete));
+
+			return FailOrRefuse(mBufferBehavior, fnDoOnComplete);
+		}
+
+		bool TryLoadTexture(const GpuUploadSource& source, PixelFormat sourceFormat, IGpuImageResource& destination, const GpuTextureSubresourceRange& subresourceRange, TArrayView<const GpuImageCopyInformation> copies, Function<void(Result)> fnDoOnComplete) override
+		{
+			OfferedCount++;
+			if(mTextureBehavior == LoaderBehavior::Load)
+				return mLoader.TryLoadTexture(source, sourceFormat, destination, subresourceRange, copies, std::move(fnDoOnComplete));
+
+			return FailOrRefuse(mTextureBehavior, fnDoOnComplete);
+		}
+
+		std::atomic<u32> OfferedCount { 0 };
+
+	private:
+		static bool FailOrRefuse(LoaderBehavior behavior, const Function<void(Result)>& fnDoOnComplete)
+		{
+			if(behavior == LoaderBehavior::Refuse)
+				return false;
+
+			fnDoOnComplete(Result::Fail("Scripted failure."));
+			return true;
+		}
+
+		GpuGenericLoader mLoader;
+		LoaderBehavior mBufferBehavior;
+		LoaderBehavior mTextureBehavior;
+	};
+
+	struct LoaderCase
+	{
+		LoaderBehavior NativeBufferBehavior;
+		LoaderBehavior NativeTextureBehavior;
+		LoaderBehavior GenericBehavior;
+		u32 GenericOfferedCount; /**< Uploads that the generic loader must be offered. A batch has two of buffers and two of textures. */
+		bool IsSuccessful;
+	};
+
+	const LoaderCase loaderCases[] =
+	{
+		{ LoaderBehavior::Load, LoaderBehavior::Load, LoaderBehavior::Load, 0, true },
+		{ LoaderBehavior::Refuse, LoaderBehavior::Load, LoaderBehavior::Load, 2, true },
+		{ LoaderBehavior::Load, LoaderBehavior::Refuse, LoaderBehavior::Load, 2, true },
+		{ LoaderBehavior::Refuse, LoaderBehavior::Refuse, LoaderBehavior::Load, 4, true },
+		{ LoaderBehavior::Fail, LoaderBehavior::Fail, LoaderBehavior::Load, 0, false },
+		{ LoaderBehavior::Refuse, LoaderBehavior::Refuse, LoaderBehavior::Refuse, 4, false },
+	};
+
+	const TShared<GpuDevice> device = backend.GetDevice(0);
+	const TShared<MemoryDataStream> bytes = B3DMakeShared<MemoryDataStream>(4096);
+	for(u32 byteIndex = 0; byteIndex < bytes->Size(); ++byteIndex)
+		bytes->Data()[byteIndex] = (u8)(byteIndex * 73 + byteIndex / 251);
+
+	GetRenderThread().PostCommand([this, device, bytes, &loaderCases]
+	{
+		const bool isNullBackend = StringView(GpuBackend::Instance().GetBackendName()) == "bsfNullGpuBackend";
+		const auto fnGetSource = [&bytes](u32 offset, u32 byteCount) { return GpuUploadSource(TShared<const void>(bytes, bytes->Data() + offset), byteCount); };
+
+		for(const LoaderCase& loaderCase : loaderCases)
+		{
+			TUnique<ScriptedLoader> genericLoader = B3DMakeUnique<ScriptedLoader>(*device, loaderCase.GenericBehavior, loaderCase.GenericBehavior);
+			TUnique<ScriptedLoader> nativeLoader = B3DMakeUnique<ScriptedLoader>(*device, loaderCase.NativeBufferBehavior, loaderCase.NativeTextureBehavior);
+			const ScriptedLoader& generic = *genericLoader;
+			const ScriptedLoader& native = *nativeLoader;
+			GpuAsyncUploader uploader(*device, std::move(genericLoader), std::move(nativeLoader));
+
+			const TShared<render::GpuBuffer> buffer = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(4, 256));
+
+			TextureCreateInformation information = TextureCreateInformation::Create2D(PF_RGBA8, 16, 16);
+			information.MipMapCount = 1;
+			const TShared<render::Texture> texture = device->CreateTexture(information);
+
+			GpuAsyncUploadBatch batch;
+			batch.AddBufferUpload(buffer, 0, fnGetSource(0, 512));
+			batch.AddTextureUpload(texture, 0, 0, 1, PF_RGBA8, fnGetSource(1024, 1024));
+			batch.AddBufferUpload(buffer, 512, fnGetSource(512, 512));
+			batch.AddTextureUpload(texture, 0, 1, 1, PF_RGBA8, fnGetSource(2048, 256));
+
+			u32 completedCount = 0;
+			bool isSuccessful = false;
+			const auto fnDoOnComplete = [&completedCount, &isSuccessful](Result result)
+			{
+				completedCount++;
+				isSuccessful = result.IsSuccessful();
+			};
+
+			// Uploads start one at a time, so a failed one keeps the rest of its batch from starting. Each must also return the bytes it has in
+			// flight, or the next batch would never start.
+			const u32 previousLimit = gGpuAsyncUploadInFlightMb;
+			gGpuAsyncUploadInFlightMb.Set(loaderCase.IsSuccessful ? previousLimit : 0);
+
+			uploader.QueueBatch(std::move(batch), GpuUploadPriority::Normal, fnDoOnComplete);
+			uploader.WaitForAllBatches();
+
+			B3D_TEST_ASSERT(completedCount == 1 && isSuccessful == loaderCase.IsSuccessful)
+			B3D_TEST_ASSERT(native.OfferedCount == (loaderCase.IsSuccessful ? 4u : 1u))
+			B3D_TEST_ASSERT(generic.OfferedCount == (loaderCase.IsSuccessful ? loaderCase.GenericOfferedCount : std::min(loaderCase.GenericOfferedCount, 1u)))
+
+			GpuAsyncUploadBatch nextBatch;
+			nextBatch.AddBufferUpload(buffer, 0, fnGetSource(0, 512));
+			uploader.QueueBatch(std::move(nextBatch), GpuUploadPriority::Normal, fnDoOnComplete);
+			uploader.WaitForAllBatches();
+			B3D_TEST_ASSERT(completedCount == 2 && isSuccessful == loaderCase.IsSuccessful)
+
+			gGpuAsyncUploadInFlightMb.Set(previousLimit);
+			if(!loaderCase.IsSuccessful)
+				continue;
+
+			u8 readback[1024];
+			render::GpuBufferUtility::Read(buffer, 0, sizeof(readback), readback);
+			B3D_TEST_ASSERT(memcmp(readback, bytes->Data(), sizeof(readback)) == 0)
+
+			// Null discards texture copies
+			if(isNullBackend)
+				continue;
+
+			for(u32 mipLevel = 0; mipLevel < 2; ++mipLevel)
+			{
+				const TShared<PixelData> pixels = PixelData::Create(16 >> mipLevel, 16 >> mipLevel, 1, PF_RGBA8);
+				render::TextureUtility::Read(texture, *pixels, mipLevel, 0);
+				B3D_TEST_ASSERT(memcmp(pixels->GetData(), bytes->Data() + 1024 + mipLevel * 1024, pixels->GetSize()) == 0)
+			}
+		}
+	}, "GpuBackendTestSuite::TestAsyncUploadLoaders", true);
 }
 
 void GpuBackendTestSuite::TestAsyncUploadPriority()
@@ -3575,7 +3809,7 @@ void GpuBackendTestSuite::TestAsyncUploadPriority()
 	class ControlledLoader final : public IGpuLoader
 	{
 	public:
-		void LoadBuffer(const GpuUploadSource& source, IGpuBufferResource&, u32, void* mappedMemory, Function<void(Result)> fnDoOnComplete) override
+		bool TryLoadBuffer(const GpuUploadSource& source, IGpuBufferResource&, u32, void* mappedMemory, Function<void(Result)> fnDoOnComplete) override
 		{
 			Order.Add(source.FileOffset);
 			UsedMapping = mappedMemory != nullptr;
@@ -3587,11 +3821,13 @@ void GpuBackendTestSuite::TestAsyncUploadPriority()
 			}
 			else
 				fnDoOnComplete(Result::Success());
+
+			return true;
 		}
 
-		void LoadTexture(const GpuUploadSource&, PixelFormat, IGpuImageResource&, const GpuTextureSubresourceRange&, TArrayView<const GpuImageCopyInformation>, Function<void(Result)>) override
+		bool TryLoadTexture(const GpuUploadSource&, PixelFormat, IGpuImageResource&, const GpuTextureSubresourceRange&, TArrayView<const GpuImageCopyInformation>, Function<void(Result)>) override
 		{
-			B3D_ASSERT(false);
+			return false;
 		}
 
 		SignalEvent Started;
@@ -3965,17 +4201,19 @@ void GpuBackendTestSuite::TestResourceUseTracking()
 	B3D_TEST_ASSERT(image.GetSubresource(0, 1, GpuTextureAspectFlag::Color)->GetBoundCount() == 1)
 	B3D_TEST_ASSERT(image.GetSubresource(0, 0, GpuTextureAspectFlag::Color)->GetBoundCount() == 0)
 
-	// A write through a mapping counts for the image and the mip levels it covers
+	// A write without a command buffer counts for the image and the mip levels it covers, and each changes the version
 	{
 		TrackedTestImage mappedImage(1, 2, GpuTextureAspectFlag::Color);
 		B3D_TEST_ASSERT(!mappedImage.HasBeenWritten() && !mappedImage.HasSubresourceBeenWritten(0, 1))
 
-		mappedImage.NotifySubresourceMappedForWrite(0, 1);
+		mappedImage.NotifySubresourceWrittenOutsideCommandBuffers(0, 1);
 		B3D_TEST_ASSERT(mappedImage.HasBeenWritten() && mappedImage.HasSubresourceBeenWritten(0, 1))
 		B3D_TEST_ASSERT(!mappedImage.HasSubresourceBeenWritten(0, 0))
 
-		mappedImage.NotifyMappedForWrite();
+		const u32 writeVersion = mappedImage.GetWriteVersion();
+		mappedImage.NotifyWrittenOutsideCommandBuffers();
 		B3D_TEST_ASSERT(mappedImage.HasSubresourceBeenWritten(0, 0))
+		B3D_TEST_ASSERT(mappedImage.GetWriteVersion() != writeVersion)
 	}
 
 	// Shaders read a read-only attachment of the render pass in the attachment's layout

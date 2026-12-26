@@ -346,7 +346,7 @@ namespace b3d
 
 				IGpuResource* const gpuResource = mTexture->GetGpuResource();
 				if(mOptions.IsSet(GpuMapOption::Write) && gpuResource != nullptr)
-					gpuResource->AsImage()->NotifySubresourceMappedForWrite(mSubresource.ArrayLayer, mSubresource.MipLevel);
+					gpuResource->AsImage()->NotifySubresourceWrittenOutsideCommandBuffers(mSubresource.ArrayLayer, mSubresource.MipLevel);
 			}
 		}
 

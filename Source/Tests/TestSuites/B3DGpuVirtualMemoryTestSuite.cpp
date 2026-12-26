@@ -4,6 +4,7 @@
 #include "Utility/B3DGpuBarrierTestUtility.h"
 #include "Utility/B3DUnitTestGpuPipelines.h"
 #include "CoreObject/B3DRenderThread.h"
+#include "FileSystem/B3DFileSystem.h"
 #include "GpuBackend/B3DGpuAsyncUploader.h"
 #include "GpuBackend/B3DGpuBackend.h"
 #include "GpuBackend/B3DGpuBackendUtility.h"
@@ -910,7 +911,9 @@ void GpuVirtualMemoryTestSuite::TestVirtualUploads()
 	if(!device || !device->GetCapabilities().HasCapability(RSC_VIRTUAL_BUFFERS))
 		return;
 
-	GetRenderThread().PostCommand([this, device]
+	const Path path = FileSystem::GetTemporaryFolderPath() + ("b3d-virtual-upload-" + UUIDGenerator::GenerateRandom().ToString());
+
+	GetRenderThread().PostCommand([this, device, path]
 	{
 		TextureCreateInformation information = TextureCreateInformation::Create2D(PF_RGBA8, 512, 512);
 		information.Usage |= TextureUsageFlag::Virtual;
@@ -966,7 +969,59 @@ void GpuVirtualMemoryTestSuite::TestVirtualUploads()
 		memset(readback->GetData(), 0, readback->GetSize());
 		render::GpuBufferUtility::Read(buffer, kGpuPageSize, readback->GetSize(), readback->GetData());
 		B3D_TEST_ASSERT(memcmp(readback->GetData(), pixels->GetData(), pixels->GetSize()) == 0)
+
+		// Loaders of files have to wait for pages committed right before the upload too. Level 3 shares its page with the smaller ones.
+		const TShared<PixelData> filePixels[] =
+		{
+			CreateTestPixelData(256, 256, 1, [](u32 x, u32 y, u32) { return GetTestTexel(0, 1, x, y); }),
+			CreateTestPixelData(64, 64, 1, [](u32 x, u32 y, u32) { return GetTestTexel(0, 3, x, y); }),
+		};
+
+		{
+			const TShared<DataStream> file = FileSystem::CreateAndOpenFile(path);
+			B3D_TEST_ASSERT(file != nullptr)
+			if(!file)
+				return;
+
+			for(const TShared<PixelData>& level : filePixels)
+				file->Write(level->GetData(), level->GetSize());
+		}
+
+		const u32 filePixelByteCount = filePixels[0]->GetSize();
+		for(u32 iteration = 0; iteration < 8; iteration++)
+		{
+			const TShared<render::Texture> fileTexture = device->CreateTexture(information);
+			const TShared<render::GpuBuffer> fileBuffer = device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(4, 2 * kGpuPageSize / 4, GpuBufferFlag::Virtual));
+			B3D_TEST_ASSERT(mappings.TryCommit(*fileTexture->GetPageTable(), fileTexture->GetVirtualLayout()->GetMipLevelPages(0, 1)))
+			B3D_TEST_ASSERT(mappings.TryCommit(*fileTexture->GetPageTable(), fileTexture->GetVirtualLayout()->GetMipLevelPages(0, 3)))
+			B3D_TEST_ASSERT(mappings.TryCommit(*fileBuffer->GetPageTable(), GpuPageRange(1, 1)))
+
+			GpuAsyncUploadBatch fileBatch;
+			fileBatch.AddTextureUpload(fileTexture, 0, 1, 1, PF_RGBA8, GpuUploadSource(path, 0, filePixelByteCount));
+			fileBatch.AddTextureUpload(fileTexture, 0, 3, 1, PF_RGBA8, GpuUploadSource(path, filePixelByteCount, filePixels[1]->GetSize()));
+			fileBatch.AddBufferUpload(fileBuffer, kGpuPageSize, GpuUploadSource(path, 0, kGpuPageSize));
+
+			bool isLoaded = false;
+			uploader.QueueBatch(std::move(fileBatch), GpuUploadPriority::Normal, [&isLoaded](Result result) { isLoaded = result.IsSuccessful(); });
+			uploader.WaitForAllBatches();
+			B3D_TEST_ASSERT(isLoaded)
+
+			for(u32 levelIndex = 0; levelIndex < 2; levelIndex++)
+			{
+				const PixelData& expected = *filePixels[levelIndex];
+				const TShared<PixelData> level = PixelData::Create(expected.GetWidth(), expected.GetHeight(), 1, PF_RGBA8);
+				render::TextureUtility::Read(fileTexture, *level, levelIndex == 0 ? 1 : 3, 0);
+				B3D_TEST_ASSERT(memcmp(level->GetData(), expected.GetData(), expected.GetSize()) == 0)
+			}
+
+			memset(readback->GetData(), 0, readback->GetSize());
+			render::GpuBufferUtility::Read(fileBuffer, kGpuPageSize, kGpuPageSize, readback->GetData());
+			B3D_TEST_ASSERT(memcmp(readback->GetData(), filePixels[0]->GetData(), kGpuPageSize) == 0)
+		}
 	}, "GpuVirtualMemoryTestSuite::TestVirtualUploads", true);
+
+	if(FileSystem::Exists(path))
+		B3D_TEST_ASSERT(FileSystem::Remove(path))
 }
 
 void GpuVirtualMemoryTestSuite::TestVirtualTextureContents()

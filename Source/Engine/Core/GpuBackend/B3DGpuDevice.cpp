@@ -46,13 +46,18 @@ void GpuDevice::CreateTransferQueue()
 	B3D_ASSERT(mSubmitThread != nullptr && "The transfer queue submits its uploads through the submit thread.");
 
 	mTransferQueue = B3DMakeUnique<GpuTransferQueue>(*this);
-	mAsyncUploader = B3DMakeUnique<GpuAsyncUploader>(*this, B3DMakeUnique<GpuGenericLoader>(*this));
+	mAsyncUploader = B3DMakeUnique<GpuAsyncUploader>(*this, B3DMakeUnique<GpuGenericLoader>(*this), CreateNativeLoader());
 }
 
 void GpuDevice::DestroyTransferQueue()
 {
 	mAsyncUploader = nullptr;
 	mTransferQueue = nullptr;
+}
+
+TUnique<IGpuLoader> GpuDevice::CreateNativeLoader()
+{
+	return nullptr;
 }
 
 TShared<GpuProgramBytecode> GpuDevice::CompileGpuProgramBytecode(const GpuProgramCreateInformation& createInformation) const

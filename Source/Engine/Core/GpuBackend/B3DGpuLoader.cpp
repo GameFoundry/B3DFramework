@@ -622,7 +622,7 @@ GpuGenericLoader::GpuGenericLoader(GpuDevice& device)
 
 GpuGenericLoader::~GpuGenericLoader() = default;
 
-void GpuGenericLoader::LoadBuffer(const GpuUploadSource& source, IGpuBufferResource& destination, u32 destinationOffset, void* mappedMemory, Function<void(Result)> fnDoOnComplete)
+bool GpuGenericLoader::TryLoadBuffer(const GpuUploadSource& source, IGpuBufferResource& destination, u32 destinationOffset, void* mappedMemory, Function<void(Result)> fnDoOnComplete)
 {
 	const TShared<State::Request> request = B3DMakeShared<State::Request>(source, std::move(fnDoOnComplete));
 	request->Buffer = &destination;
@@ -630,9 +630,10 @@ void GpuGenericLoader::LoadBuffer(const GpuUploadSource& source, IGpuBufferResou
 	request->MappedMemory = static_cast<u8*>(mappedMemory);
 
 	mState->Schedule(request);
+	return true;
 }
 
-void GpuGenericLoader::LoadTexture(const GpuUploadSource& source, PixelFormat sourceFormat, IGpuImageResource& destination, const GpuTextureSubresourceRange& subresourceRange, TArrayView<const GpuImageCopyInformation> copies, Function<void(Result)> fnDoOnComplete)
+bool GpuGenericLoader::TryLoadTexture(const GpuUploadSource& source, PixelFormat sourceFormat, IGpuImageResource& destination, const GpuTextureSubresourceRange& subresourceRange, TArrayView<const GpuImageCopyInformation> copies, Function<void(Result)> fnDoOnComplete)
 {
 	const TShared<State::Request> request = B3DMakeShared<State::Request>(source, std::move(fnDoOnComplete));
 	request->Image = &destination;
@@ -643,4 +644,5 @@ void GpuGenericLoader::LoadTexture(const GpuUploadSource& source, PixelFormat so
 		request->Copies.Add(copy);
 
 	mState->Schedule(request);
+	return true;
 }

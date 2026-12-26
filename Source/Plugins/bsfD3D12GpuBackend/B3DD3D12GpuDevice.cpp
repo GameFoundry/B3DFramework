@@ -3,6 +3,7 @@
 #include "B3DD3D12GpuDevice.h"
 #include "Debug/B3DTraceUtility.h"
 #include "B3DD3D12BindlessHeaps.h"
+#include "B3DD3D12DirectStorageLoader.h"
 #include "B3DD3D12VertexInput.h"
 #include "B3DD3D12GpuQueue.h"
 #include "String/B3DUnicode.h"
@@ -271,6 +272,11 @@ TShared<GpuQueue> D3D12GpuDevice::GetQueue(GpuQueueType type, u32 index) const
 TShared<GpuCommandBufferPool> D3D12GpuDevice::CreateGpuCommandBufferPool(const render::GpuCommandBufferPoolCreateInformation& createInformation)
 {
 	return B3DMakeSharedFromExisting(new (B3DAllocate<D3D12GpuCommandBufferPool>()) D3D12GpuCommandBufferPool(*this, createInformation));
+}
+
+TUnique<IGpuLoader> D3D12GpuDevice::CreateNativeLoader()
+{
+	return D3D12DirectStorageLoader::TryCreate(*this);
 }
 
 TShared<render::Texture> D3D12GpuDevice::CreateTextureInternal(const TextureCreateInformation& createInformation, const GpuAllocation& allocation, GpuObjectCreateFlags flags)

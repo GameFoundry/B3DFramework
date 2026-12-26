@@ -403,8 +403,13 @@ namespace b3d
 		 */
 		void NotifyTransfersDequeued();
 
-		/** Notifies the resource that the CPU may write it through a mapping from now on. See HasBeenWritten(). */
-		virtual void NotifyMappedForWrite() { mWasMappedForWrite = true; }
+		/**
+		 * Notifies the resource that something other than a command buffer will write it: the CPU through a mapping, or GPU work submitted
+		 * without a command buffer. Must be called before the write. Changes GetWriteVersion().
+		 *
+		 * @note Thread safe.
+		 */
+		virtual void NotifyWrittenOutsideCommandBuffers() { mWriteVersion++; }
 
 		/**
 		 * Notifies the resource, a virtual buffer or texture, that the page mapping batch signalling @p fenceValue changes the memory mapped
@@ -460,18 +465,18 @@ namespace b3d
 		}
 
 		/**
-		 * Returns a number that changes whenever a command buffer that writes the resource is queued for submission. Zero before the first
-		 * one. Thread safe.
+		 * Returns a number that changes whenever a command buffer that writes the resource is queued for submission, or
+		 * NotifyWrittenOutsideCommandBuffers() is called. Zero if neither has happened yet. Thread safe.
 		 */
 		u32 GetWriteVersion() const { return mWriteVersion.load(); }
 
 		/**
-		 * Returns true if the resource may have contents: a command buffer that writes it was queued for submission, or the CPU mapped it for
-		 * writing (see NotifyMappedForWrite()).
+		 * Returns true if the resource may have contents: a command buffer that writes it was queued for submission, or it was written by other
+		 * means (see NotifyWrittenOutsideCommandBuffers()).
 		 *
 		 * @note Thread safe.
 		 */
-		bool HasBeenWritten() const { return mWriteVersion.load() != 0 || mWasMappedForWrite.load(); }
+		bool HasBeenWritten() const { return GetWriteVersion() != 0; }
 
 		/** Checks if the resource has been queued for destruction (i.e. Destroy() was called). */
 		bool IsDestroyRequested() const
@@ -590,7 +595,7 @@ namespace b3d
 
 		/** Aggregate command-buffer binding count. Updated only by IGpuResource under mMutex. */
 		u32 mBoundCount = 0;
-		std::atomic<u32> mWriteVersion = 0; /**< See GetWriteVersion(). Updated only under mMutex. */
+		std::atomic<u32> mWriteVersion = 0; /**< See GetWriteVersion(). */
 
 		/** Number of pins, see NotifyPinned(). Updated only by IGpuResource under mMutex. */
 		u32 mPinCount = 0;
@@ -606,9 +611,6 @@ namespace b3d
 		void DestroyImmediately();
 
 		bool mDestroyRequested = false;
-
-		/** See NotifyMappedForWrite(). */
-		std::atomic<bool> mWasMappedForWrite = false;
 
 		/** Number of NotifyTransfersQueued() calls not matched by a NotifyTransfersDequeued() yet. See HasQueuedTransfers(). */
 		std::atomic<u32> mQueuedTransfersCount = 0;
@@ -806,10 +808,10 @@ namespace b3d
 		/** Same as HasBeenWritten(), for any aspect of the specified face and mip level. Thread safe. */
 		bool HasSubresourceBeenWritten(u32 face, u32 mipLevel) const;
 
-		void NotifyMappedForWrite() override;
+		void NotifyWrittenOutsideCommandBuffers() override;
 
-		/** Same as NotifyMappedForWrite(), for every aspect of the specified face and mip level. */
-		void NotifySubresourceMappedForWrite(u32 face, u32 mipLevel);
+		/** Same as NotifyWrittenOutsideCommandBuffers(), for every aspect of the specified face and mip level. */
+		void NotifySubresourceWrittenOutsideCommandBuffers(u32 face, u32 mipLevel);
 
 		/**
 		 * Makes the next submission that uses the image bring every subresource of it from its native layout to @p layout, the backend's

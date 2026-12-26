@@ -33,6 +33,7 @@ namespace b3d
 	class GpuCommandCapture;
 	class GpuTransferQueue;
 	class GpuAsyncUploader;
+	class IGpuLoader;
 	class GpuPageMappingQueue;
 	struct GpuPageMapping;
 	struct GpuMemoryRequirements;
@@ -527,6 +528,12 @@ namespace b3d
 		 * before destroying the submit thread.
 		 */
 		void DestroyTransferQueue();
+
+		/**
+		 * Creates the loader that the async uploader offers each upload to before the generic loader. Null, the default, if the backend has
+		 * none.
+		 */
+		virtual TUnique<IGpuLoader> CreateNativeLoader();
 
 		/**
 		 * Creates a new GPU texture at @p allocation, which is pending or has memory that satisfies the texture's memory

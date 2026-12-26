@@ -437,20 +437,20 @@ namespace b3d
 		return GetFullRangeSubresource()->HasBeenWritten();
 	}
 
-	void IGpuImageResource::NotifyMappedForWrite()
+	void IGpuImageResource::NotifyWrittenOutsideCommandBuffers()
 	{
-		IGpuResource::NotifyMappedForWrite();
-		GetFullRangeSubresource()->NotifyMappedForWrite();
+		IGpuResource::NotifyWrittenOutsideCommandBuffers();
+		GetFullRangeSubresource()->NotifyWrittenOutsideCommandBuffers();
 	}
 
-	void IGpuImageResource::NotifySubresourceMappedForWrite(u32 face, u32 mipLevel)
+	void IGpuImageResource::NotifySubresourceWrittenOutsideCommandBuffers(u32 face, u32 mipLevel)
 	{
-		IGpuResource::NotifyMappedForWrite();
+		IGpuResource::NotifyWrittenOutsideCommandBuffers();
 
 		for(GpuTextureAspectFlag aspect : kGpuTextureAspects)
 		{
 			if(mFullRange.AspectMask.IsSet(aspect))
-				GetSubresource(face, mipLevel, aspect)->NotifyMappedForWrite();
+				GetSubresource(face, mipLevel, aspect)->NotifyWrittenOutsideCommandBuffers();
 		}
 	}
 

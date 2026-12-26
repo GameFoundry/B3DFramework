@@ -54,8 +54,8 @@ struct GpuAsyncUploader::State
 		u32 ActiveUploadCount = 0;
 	};
 
-	State(GpuDevice& device, TUnique<IGpuLoader> loader)
-		: Device(device), Loader(std::move(loader))
+	State(GpuDevice& device, TUnique<IGpuLoader> genericLoader, TUnique<IGpuLoader> nativeLoader)
+		: Device(device), GenericLoader(std::move(genericLoader)), NativeLoader(std::move(nativeLoader))
 	{
 		if(render::GpuSubmitThread::IsEnabled())
 			Worker.ScheduleRunUntilShutdown(GetApplication().GetTaskScheduler(), false);
@@ -143,15 +143,24 @@ struct GpuAsyncUploader::State
 				});
 			};
 
-			if(upload.Buffer)
-				Loader->LoadBuffer(upload.Source, *static_cast<IGpuBufferResource*>(upload.Resource), upload.BufferOffset, upload.Mapping.GetMappedMemory(), std::move(fnDoOnComplete));
-			else
-				Loader->LoadTexture(upload.Source, upload.Format, *static_cast<IGpuImageResource*>(upload.Resource), upload.SubresourceRange, upload.Copies, std::move(fnDoOnComplete));
+			// Each loader gets a copy of the callback, since one that refuses the upload discards it
+			auto fnTryLoad = [&upload, &fnDoOnComplete](IGpuLoader& loader)
+			{
+				if(upload.Buffer)
+					return loader.TryLoadBuffer(upload.Source, *static_cast<IGpuBufferResource*>(upload.Resource), upload.BufferOffset, upload.Mapping.GetMappedMemory(), fnDoOnComplete);
+				else
+					return loader.TryLoadTexture(upload.Source, upload.Format, *static_cast<IGpuImageResource*>(upload.Resource), upload.SubresourceRange, upload.Copies, fnDoOnComplete);
+			};
+
+			const bool isAccepted = (NativeLoader && fnTryLoad(*NativeLoader)) || fnTryLoad(*GenericLoader);
+			if(!isAccepted)
+				fnDoOnComplete(Result::Fail("No loader supports the GPU upload."));
 		}
 	}
 
 	GpuDevice& Device;
-	TUnique<IGpuLoader> Loader;
+	TUnique<IGpuLoader> GenericLoader;
+	TUnique<IGpuLoader> NativeLoader; /**< Offered each upload before GenericLoader. Null if there is none. */
 	SingleConsumerQueue Worker;
 
 	Deque<TShared<Batch>> HighPriority;
@@ -165,8 +174,8 @@ struct GpuAsyncUploader::State
 	SignalEvent Idle;
 };
 
-GpuAsyncUploader::GpuAsyncUploader(GpuDevice& device, TUnique<IGpuLoader> loader)
-	: mState(B3DMakeUnique<State>(device, std::move(loader)))
+GpuAsyncUploader::GpuAsyncUploader(GpuDevice& device, TUnique<IGpuLoader> genericLoader, TUnique<IGpuLoader> nativeLoader)
+	: mState(B3DMakeUnique<State>(device, std::move(genericLoader), std::move(nativeLoader)))
 { }
 
 GpuAsyncUploader::~GpuAsyncUploader()

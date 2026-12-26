@@ -259,6 +259,35 @@ void GpuSubmitThread::QueuePageMappings(GpuPageMappingBatch&& batch)
 	RunSubmitThreadCommand(mCommandQueue, std::move(fnCommand), "Page mappings");
 }
 
+void GpuSubmitThread::FlushPageMappingsAndGetFence(TArrayView<IGpuResource* const> resources, Function<void(const GpuTimelineFenceAndValue&)> fnCallback)
+{
+	auto fnFlushPageMappings = [this](const Vector<IGpuResource*>& resources)
+	{
+		if(std::any_of(resources.begin(), resources.end(), [](const IGpuResource* resource) { return resource->HasQueuedPageMappingAdds(); }))
+			mGpuDevice.GetPageMappingQueue().Flush();
+	};
+
+	Vector<IGpuResource*> mappedResources(resources.begin(), resources.end());
+
+	// The mappings must execute ahead of the command below. With inline submission, only the render thread can execute them.
+	if(IsEnabled())
+		fnFlushPageMappings(mappedResources);
+
+	auto fnCommand = [this, fnFlushPageMappings, resources = std::move(mappedResources), fnCallback = std::move(fnCallback)]
+	{
+		if(!IsEnabled())
+			fnFlushPageMappings(resources);
+
+		GpuTimelineFenceAndValue mappingFence(mPageMappingFence, 0);
+		for(const IGpuResource* resource : resources)
+			mappingFence.Value = std::max(mappingFence.Value, resource->GetRequiredPageMappingWait());
+
+		fnCallback(mappingFence.Value != 0 ? mappingFence : GpuTimelineFenceAndValue());
+	};
+
+	PostSubmitThreadTask(mCommandQueue, std::move(fnCommand), "Get page mapping fence");
+}
+
 TArrayView<const u64> GpuSubmitThread::ConsumeFrameFence(const GpuQueue& queue)
 {
 	AssertIfNotSubmitThread();

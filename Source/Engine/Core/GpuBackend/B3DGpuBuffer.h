@@ -669,7 +669,7 @@ namespace b3d::render
 
 			IGpuResource* const gpuResource = GetGpuResource();
 			if(options.IsSet(GpuMapOption::Write) && gpuResource != nullptr)
-				gpuResource->NotifyMappedForWrite();
+				gpuResource->NotifyWrittenOutsideCommandBuffers();
 
 			GpuBufferSuballocation suballocation(std::static_pointer_cast<GpuBuffer>(GetShared()), offset);
 			return GpuBufferMappedScope(static_cast<u8*>(mMappedMemory) + offset, std::move(suballocation), size, options, std::move(relocationLock));
