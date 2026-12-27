@@ -294,8 +294,8 @@ namespace b3d
 
 		void operator()(TRTTIIterator<DataType, IsContainer>* iterator)
 		{
-			if(B3D_ENSURE(mAllocator != nullptr))
-				mAllocator->Destruct(iterator);
+			B3D_ASSERT(mAllocator != nullptr);
+			mAllocator->Destruct(iterator);
 		}
 
 	private:

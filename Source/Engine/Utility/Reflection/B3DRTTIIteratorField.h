@@ -364,8 +364,7 @@ namespace b3d
 			ElementType& value = *static_cast<ElementType*>(fieldValue);
 			if constexpr(B3DIsStdPair<ElementType>::value) // Note: Currently supporting just std::pair, but can support other types eventually
 			{
-				if(!B3D_ENSURE(tupleElementIndex <= 1))
-					return;
+				B3D_ASSERT(tupleElementIndex <= 1);
 
 				if(tupleElementIndex == 0)
 				{
@@ -382,7 +381,7 @@ namespace b3d
 			}
 			else
 			{
-				B3D_ENSURE(tupleElementIndex == 0);
+				B3D_ASSERT(tupleElementIndex == 0);
 
 				// Same as above
 				using MutableType = std::remove_cv_t<ElementType>;
@@ -395,7 +394,7 @@ namespace b3d
 			const ElementType& value = *static_cast<const ElementType*>(fieldValue);
 			if constexpr(B3DIsStdPair<ElementType>::value)
 			{
-				B3D_ENSURE(tupleElementIndex <= 1);
+				B3D_ASSERT(tupleElementIndex <= 1);
 
 				if(tupleElementIndex == 0)
 					detail::WritePlainType(value.first, stream, Schema.Info, useCompression);
@@ -404,7 +403,7 @@ namespace b3d
 			}
 			else
 			{
-				B3D_ENSURE(tupleElementIndex == 0);
+				B3D_ASSERT(tupleElementIndex == 0);
 				detail::WritePlainType(value, stream, Schema.Info, useCompression);
 			}
 		}
@@ -414,7 +413,7 @@ namespace b3d
 			ElementType& value = *static_cast<ElementType*>(fieldValue);
 			if constexpr(B3DIsStdPair<ElementType>::value)
 			{
-				B3D_ENSURE(tupleElementIndex <= 1);
+				B3D_ASSERT(tupleElementIndex <= 1);
 
 				if(tupleElementIndex == 0)
 				{
@@ -431,7 +430,7 @@ namespace b3d
 			}
 			else
 			{
-				B3D_ENSURE(tupleElementIndex == 0);
+				B3D_ASSERT(tupleElementIndex == 0);
 
 				// Same as above
 				using MutableType = std::remove_cv_t<ElementType>;
@@ -444,7 +443,7 @@ namespace b3d
 			const ElementType& value = *static_cast<const ElementType*>(fieldValue);
 			if constexpr(B3DIsStdPair<ElementType>::value)
 			{
-				B3D_ENSURE(tupleElementIndex <= 1);
+				B3D_ASSERT(tupleElementIndex <= 1);
 
 				if(tupleElementIndex == 0)
 					return detail::GetReflectablePointerValue(value.first);
@@ -453,7 +452,7 @@ namespace b3d
 			}
 			else
 			{
-				B3D_ENSURE(tupleElementIndex == 0);
+				B3D_ASSERT(tupleElementIndex == 0);
 				return detail::GetReflectablePointerValue(value);
 			}
 		}
@@ -463,7 +462,7 @@ namespace b3d
 			ElementType& value = *static_cast<ElementType*>(fieldValue);
 			if constexpr(B3DIsStdPair<ElementType>::value)
 			{
-				B3D_ENSURE(tupleElementIndex <= 1);
+				B3D_ASSERT(tupleElementIndex <= 1);
 
 				if(tupleElementIndex == 0)
 				{
@@ -480,7 +479,7 @@ namespace b3d
 			}
 			else
 			{
-				B3D_ENSURE(tupleElementIndex == 0);
+				B3D_ASSERT(tupleElementIndex == 0);
 
 				// Same as above
 				using MutableType = std::remove_cv_t<ElementType>;
@@ -493,7 +492,7 @@ namespace b3d
 			const ElementType& value = *static_cast<const ElementType*>(fieldValue);
 			if constexpr(B3DIsStdPair<ElementType>::value)
 			{
-				B3D_ENSURE(tupleElementIndex <= 1);
+				B3D_ASSERT(tupleElementIndex <= 1);
 
 				if(tupleElementIndex == 0)
 					return detail::GetReflectableValue(value.first);
@@ -502,7 +501,7 @@ namespace b3d
 			}
 			else
 			{
-				B3D_ENSURE(tupleElementIndex == 0);
+				B3D_ASSERT(tupleElementIndex == 0);
 				return detail::GetReflectableValue(value);
 			}
 		}
@@ -512,7 +511,7 @@ namespace b3d
 			const ElementType& value = *static_cast<const ElementType*>(fieldValue);
 			if constexpr(B3DIsStdPair<ElementType>::value)
 			{
-				B3D_ENSURE(tupleElementIndex <= 1);
+				B3D_ASSERT(tupleElementIndex <= 1);
 
 				if(tupleElementIndex == 0)
 					return detail::GetPlainTypeSize(value.first, Schema.Info, useCompression);
@@ -521,7 +520,7 @@ namespace b3d
 			}
 			else
 			{
-				B3D_ENSURE(tupleElementIndex == 0);
+				B3D_ASSERT(tupleElementIndex == 0);
 				return detail::GetPlainTypeSize(value, Schema.Info, useCompression);
 			}
 		}

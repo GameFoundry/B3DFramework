@@ -28,8 +28,8 @@ namespace b3d
 
 		void operator()(ConcreteIterator* iterator)
 		{
-			if(B3D_ENSURE(mAllocator != nullptr))
-				mAllocator->Destruct(iterator);
+			B3D_ASSERT(mAllocator != nullptr);
+			mAllocator->Destruct(iterator);
 		}
 
 	private:
