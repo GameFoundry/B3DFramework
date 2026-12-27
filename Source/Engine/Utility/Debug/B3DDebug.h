@@ -229,6 +229,9 @@ namespace b3d
 	 */
 	B3D_EXPORT bool ReportEnsureFailure(const String& message, const char* function, const char* file, u32 line);
 
+	// Ensure macros evaluate the expression exactly once and return its result in all build types, but failures are only reported in
+	// development builds
+#if B3D_BUILD_TYPE_DEVELOPMENT
 	#define B3D_ENSURE_BREAK() ([]() { B3D_BREAK(); }(), false)
 
 	// Evaluates to true only the first time it's executed
@@ -248,6 +251,12 @@ namespace b3d
 	#define B3D_ENSURE_LOG(InExpression, InFormat, ...) (B3D_LIKELY(!!(InExpression)) || (B3D_ENSURE_REPORT_LOG(InFormat, ##__VA_ARGS__) && B3D_ENSURE_BREAK()))
 	#define B3D_ENSURE_ONCE(InExpression) (B3D_LIKELY(!!(InExpression)) || (B3D_ENSURE_IS_FIRST_FAILURE() && B3D_ENSURE_REPORT() && B3D_ENSURE_BREAK()))
 	#define B3D_ENSURE_ONCE_LOG(InExpression, InFormat, ...) (B3D_LIKELY(!!(InExpression)) || (B3D_ENSURE_IS_FIRST_FAILURE() && B3D_ENSURE_REPORT_LOG(InFormat, ##__VA_ARGS__) && B3D_ENSURE_BREAK()))
+#else
+	#define B3D_ENSURE(InExpression) (!!(InExpression))
+	#define B3D_ENSURE_LOG(InExpression, ...) (!!(InExpression))
+	#define B3D_ENSURE_ONCE(InExpression) (!!(InExpression))
+	#define B3D_ENSURE_ONCE_LOG(InExpression, ...) (!!(InExpression))
+#endif
 
 
 	/** @} */

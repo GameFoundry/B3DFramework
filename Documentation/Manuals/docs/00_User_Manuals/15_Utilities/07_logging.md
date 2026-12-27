@@ -28,6 +28,8 @@ Use **Debug::SaveLog** to write the log to a file, including pending entries. Co
 
 **B3D_ENSURE_ONCE** and **B3D_ENSURE_ONCE_LOG** report and break only on the first failure at each call site. They still evaluate the expression and return its result on subsequent calls. Use **PlatformUtility::IsDebuggerAttached()** to query whether the process currently has a debugger attached.
 
+Failures are only reported in development builds. In other builds, such as Shipping, the checks still evaluate the expression and return its result, but nothing is logged and the debugger doesn't pause.
+
 ~~~~~~~~~~~~~{.cpp}
 if(!B3D_ENSURE_LOG(resource != nullptr, "Required resource is unavailable"))
 	return;
