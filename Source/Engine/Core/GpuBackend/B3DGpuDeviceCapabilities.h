@@ -4,6 +4,7 @@
 
 #include "B3DPrerequisites.h"
 #include "GpuBackend/B3DGpuProgram.h"
+#include "Resources/B3DStreamingDataFormat.h"
 
 #include <cstdint>
 #include <sstream>
@@ -337,6 +338,9 @@ namespace b3d
 
 		/** Limits of virtual buffers and textures. */
 		GpuVirtualMemoryCapabilities VirtualMemory;
+
+		/** Formats of StreamingData, other than the generic one, that the device loads. Most preferred first. */
+		Vector<StreamingDataFormat> StreamingDataFormats;
 
 		/** Native type used for vertex colors. */
 		VertexElementType VertexColorType = VET_COLOR_ABGR;

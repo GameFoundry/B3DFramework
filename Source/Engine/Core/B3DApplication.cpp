@@ -341,6 +341,7 @@ void Application::OnStartUp()
 
 	mPrimaryGpu = GpuBackend::Instance().GetDevice(0);
 	mPrimaryGpu->Initialize();
+	GetResources().SetSupportedStreamingDataFormats(mPrimaryGpu->GetCapabilities().StreamingDataFormats);
 
 	mPrimaryWindow = RenderWindow::Create(mInformation.PrimaryWindow, nullptr);
 

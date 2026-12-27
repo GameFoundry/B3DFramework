@@ -5,6 +5,7 @@
 #include "B3DPrerequisites.h"
 #include "Resources/B3DResource.h"
 #include "Resources/B3DResourceMetaData.h"
+#include "Resources/B3DStreamingDataFormat.h"
 
 namespace b3d
 {
@@ -15,13 +16,16 @@ namespace b3d
 	 */
 
 	/**
-	 * Base class for the meta-data that describes one StreamingData: which part of the parent resource it holds, as defined by a
-	 * subclass (e.g. texture mip/face for texture meta-data).
+	 * Base class for the meta-data that describes one StreamingData: the format of its bytes, and which part of the parent resource they
+	 * hold, as defined by a subclass (e.g. texture mip/face for texture meta-data).
 	 *
 	 * Never changed once its StreamingData is added to a package: readers of the package index share the object.
 	 */
 	class B3D_EXPORT StreamingMetaData : public ResourceMetaData
 	{
+	public:
+		StreamingDataFormat Format; /**< Format of the bytes. */
+
 		/************************************************************************/
 		/* 								SERIALIZATION                      		*/
 		/************************************************************************/
@@ -31,12 +35,13 @@ namespace b3d
 		RTTIType* GetRtti() const override;
 	};
 
-	/** ID, meta-data and parent data version of a StreamingData, as its package entry holds them. */
+	/** ID, name, meta-data and parent data version of a StreamingData, as its package entry holds them. */
 	struct B3D_EXPORT StreamingDataPackageEntry
 	{
-		StreamingDataPackageEntry(const UUID& id, TShared<const StreamingMetaData> metaData, const UUID& parentDataVersion);
+		StreamingDataPackageEntry(const UUID& id, String name, TShared<const StreamingMetaData> metaData, const UUID& parentDataVersion);
 
 		UUID Id; /**< ID of the StreamingData. */
+		String Name; /**< Name of the package entry. The same for each StreamingData that holds the same part of the resource in another format. */
 		TShared<const StreamingMetaData> MetaData; /**< Meta-data that describes the StreamingData. */
 		UUID ParentDataVersion; /**< PackageResourceMetaData::DataVersion of the parent's entry that the StreamingData belongs to. */
 	};
@@ -58,7 +63,7 @@ namespace b3d
 	{
 		StreamingDataSource(StreamingDataPackageEntry packageEntry, StreamingDataLocation location);
 
-		StreamingDataPackageEntry PackageEntry; /**< ID, meta-data and parent data version of the StreamingData. */
+		StreamingDataPackageEntry PackageEntry; /**< ID, name, meta-data and parent data version of the StreamingData. */
 		StreamingDataLocation Location; /**< Where its bytes are. Valid while the package that holds it is locked for reading. */
 	};
 
@@ -94,7 +99,7 @@ namespace b3d
 
 		/**
 		 * Returns the package entry of each StreamingData of a resource in registered packages, in no particular order. Empty if there are
-		 * none. Reads no package and takes no package lock. They can belong to any data version of the resource: compare
+		 * none. Reads no package and takes no package lock. They can be in any format, and belong to any data version of the resource: compare
 		 * StreamingDataPackageEntry::ParentDataVersion with the data version of the resource's package entry.
 		 *
 		 * @param	resourceId	ID of the resource. It doesn't need to be in a registered package itself.

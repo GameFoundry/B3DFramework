@@ -19,6 +19,7 @@ namespace b3d
 	 * A loader can refuse an upload it doesn't support by returning false. It then leaves the destination unchanged and never invokes the
 	 * callback. Otherwise it returns true, and invokes the callback exactly once, on any thread, after the last access or on failure. The
 	 * source, copy descriptions and destination remain valid until then. A source that can't be read is a failure, not a reason to refuse.
+	 * A loader must refuse every source whose GpuUploadSource::Format it doesn't know, as it would write wrong data otherwise.
 	 *
 	 * Other loaders can write other ranges of the destination at the same time. GPU work submitted earlier, such as an upload through
 	 * GpuTransferQueue or a move to other memory, can still use the destination. The loader must write it after that work, or refuse.
@@ -35,13 +36,14 @@ namespace b3d
 		virtual bool TryLoadBuffer(const GpuUploadSource& source, IGpuBufferResource& destination, u32 destinationOffset, void* mappedMemory, Function<void(Result)> fnDoOnComplete) = 0;
 
 		/**
-		 * Writes tightly packed mip levels in @p sourceFormat to @p subresourceRange. Supply one entry in @p copies per
-		 * mip level of a single face, in increasing mip order. On success leave just this range ready for sampling.
+		 * Writes mip levels in @p sourceFormat to @p subresourceRange. GpuUploadSource::Format defines how they are stored.
+		 * The loader must check that the source has the right format and byte count. Supply one entry in @p copies per mip level of a
+		 * single face, in increasing mip order. On success leave just this range ready for sampling.
 		 */
 		virtual bool TryLoadTexture(const GpuUploadSource& source, PixelFormat sourceFormat, IGpuImageResource& destination, const GpuTextureSubresourceRange& subresourceRange, TArrayView<const GpuImageCopyInformation> copies, Function<void(Result)> fnDoOnComplete) = 0;
 	};
 
-	/** Portable loader for devices that support ordinary buffer and image copies. Never refuses an upload. */
+	/** Portable loader for devices that support ordinary buffer and image copies. */
 	class B3D_EXPORT GpuGenericLoader final : public IGpuLoader
 	{
 	public:

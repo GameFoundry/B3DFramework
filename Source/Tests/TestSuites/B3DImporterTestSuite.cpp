@@ -1526,6 +1526,24 @@ namespace
 		return ids;
 	}
 
+	/** Returns @p entries, of a resource whose StreamingMetaData is of type @p T, with a copy in another format, with its own ID, before and after each. */
+	template<class T>
+	Vector<StreamingDataPackageEntry> AddStreamingDataInOtherFormat(const Vector<StreamingDataPackageEntry>& entries)
+	{
+		Vector<StreamingDataPackageEntry> output;
+		for(const StreamingDataPackageEntry& entry : entries)
+		{
+			const TShared<T> metaData = B3DMakeShared<T>(*entry.MetaData->As<T>());
+			metaData->Format = StreamingDataFormat("OtherFormat");
+
+			output.push_back(StreamingDataPackageEntry(UUIDGenerator::GenerateRandom(), entry.Name, metaData, entry.ParentDataVersion));
+			output.push_back(entry);
+			output.push_back(StreamingDataPackageEntry(UUIDGenerator::GenerateRandom(), entry.Name, metaData, entry.ParentDataVersion));
+		}
+
+		return output;
+	}
+
 	/** Returns the meta-data of @p streamingData if it is of type @p T, or null otherwise. */
 	template<class T>
 	const T* GetStreamingMetaData(const StreamingData& streamingData)
@@ -1655,6 +1673,7 @@ ImporterTestSuite::ImporterTestSuite()
 	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataPartlyPresent)
 	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataNone)
 	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataObsolete)
+	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataFormats)
 	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataTwoResources)
 	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataLoadOperation)
 	B3D_ADD_TEST(ImporterTestSuite::TestStreamingDataLoadDuringSaves)
@@ -1666,6 +1685,7 @@ ImporterTestSuite::ImporterTestSuite()
 	B3D_ADD_TEST(ImporterTestSuite::TestTextureStreamingDataCubemapCpuCached)
 	B3D_ADD_TEST(ImporterTestSuite::TestTextureStreamingDataConvertsFormat)
 	B3D_ADD_TEST(ImporterTestSuite::TestTextureStreamingDataKeepsIds)
+	B3D_ADD_TEST(ImporterTestSuite::TestTextureStreamingDataFormats)
 	B3D_ADD_TEST(ImporterTestSuite::TestLoadFromPackageWithStreamingData)
 	B3D_ADD_TEST(ImporterTestSuite::TestTexturePixelFallback)
 	B3D_ADD_TEST(ImporterTestSuite::TestTextureWithPixelsInside)
@@ -5213,9 +5233,10 @@ void ImporterTestSuite::TestStreamingDataKeepsIds()
 	const TShared<UnitTestStreamableResource> reloadedResource = reloadedHandle != nullptr ? B3DRTTICast<UnitTestStreamableResource>(reloadedHandle.GetShared()) : nullptr;
 	B3D_TEST_ASSERT(reloadedResource != nullptr && reloadedResource->AssignedStreamingDataCount == 2)
 
-	// With earlier StreamingData for fewer parts, the parts they held keep their IDs, and the others get new ones
+	// With earlier StreamingData for fewer parts, the parts they held keep their IDs, and the others get new ones. Those in another format are ignored.
 	const TShared<UnitTestStreamableResource> threePartResource = UnitTestStreamableResource::CreateShared({ firstPart, secondPart, firstPart });
-	const Vector<TShared<StreamingData>> threePartStreamingData = threePartResource->CreateStreamingData(StreamingData::CreatePackageEntryList(resourceId));
+	const Vector<TShared<StreamingData>> threePartStreamingData = threePartResource->CreateStreamingData(
+		AddStreamingDataInOtherFormat<UnitTestStreamingMetaData>(StreamingData::CreatePackageEntryList(resourceId)));
 	B3D_TEST_ASSERT(threePartStreamingData.size() == 3)
 
 	for(const TShared<StreamingData>& streamingData : threePartStreamingData)
@@ -5442,6 +5463,124 @@ void ImporterTestSuite::TestStreamingDataObsolete()
 	const HResource loadedHandle = GetResources().Load(Path(resourcePackagePath.ToString() + "/resource"), ResourceLoadOptions(false));
 	const TShared<UnitTestStreamableResource> loadedResource = loadedHandle != nullptr ? B3DRTTICast<UnitTestStreamableResource>(loadedHandle.GetShared()) : nullptr;
 	B3D_TEST_ASSERT(loadedResource != nullptr && loadedResource->AssignedStreamingDataCount == 0)
+}
+
+void ImporterTestSuite::TestStreamingDataFormats()
+{
+	const Path folder = FileSystem::GetTemporaryFolderPath() + ("b3d-streaming-data-formats-" + UUIDGenerator::GenerateRandom().ToString() + "/");
+	FileSystem::CreateFolder(folder);
+	ScopeGuard removeFolder([&folder]() { FileSystem::Remove(folder, true); });
+
+	const StreamingDataFormat firstFormat("FirstFormat");
+	const StreamingDataFormat secondFormat("SecondFormat");
+
+	const Path resourcePackagePath = Path::Combine(folder, String("resource") + Package::kPackageExtension);
+	const Path firstPackagePath = Path::Combine(folder, String("first") + Package::kPackageExtension);
+	const Path secondPackagePath = Path::Combine(folder, String("second") + Package::kPackageExtension);
+	const Path obsoletePackagePath = Path::Combine(folder, String("obsolete") + Package::kPackageExtension);
+	const Vector<StreamingDataFormat> previousFormats = GetResources().GetSupportedStreamingDataFormats();
+	ScopeGuard cleanup([&]()
+	{
+		GetResources().UnloadAllUnused();
+		GetResources().SetSupportedStreamingDataFormats(previousFormats);
+		for(const Path& packagePath : { resourcePackagePath, firstPackagePath, secondPackagePath, obsoletePackagePath })
+			GetPackageManager().UnloadPackage(packagePath);
+	});
+
+	// Creates StreamingData for the part at @p partIndex. The seed, which is the value of its first byte, tells which one a load used.
+	const auto fnCreateStreamingData = [](u32 partIndex, const StreamingDataFormat& format, u8 seed) -> TShared<StreamingData>
+	{
+		const TShared<UnitTestStreamingMetaData> metaData = B3DMakeShared<UnitTestStreamingMetaData>(partIndex);
+		metaData->Format = format;
+
+		const TShared<UnitTestStreamingData> streamingData = UnitTestStreamingData::CreateShared(metaData, CreateStreamingDataTestBytes(16, seed));
+		streamingData->SetId(UUIDGenerator::GenerateRandom());
+		streamingData->SetName("Part" + ToString(partIndex));
+		return streamingData;
+	};
+
+	// Part 0 is in every format, part 1 in the generic and second, part 2 only in the generic, and part 3 only in the first
+	UUID resourceId;
+	UUID firstFormatId;
+	{
+		const HResource resource = UnitTestStreamableResource::Create({ CreateStreamingDataTestBytes(16, 0), CreateStreamingDataTestBytes(16, 0),
+			CreateStreamingDataTestBytes(16, 0), CreateStreamingDataTestBytes(16, 0) });
+		resourceId = resource.GetId();
+
+		const TShared<Package> resourcePackage = Package::Create("resource");
+		resourcePackage->AddResource(Path("resource"), resource);
+		StreamingData::AddToPackages(*resourcePackage, resourceId, { fnCreateStreamingData(0, StreamingDataFormat(), 10), fnCreateStreamingData(1, StreamingDataFormat(), 11),
+			fnCreateStreamingData(2, StreamingDataFormat(), 12) }, *resourcePackage, Path("Generic"));
+
+		const TShared<StreamingData> firstFormatStreamingData = fnCreateStreamingData(0, firstFormat, 20);
+		firstFormatId = firstFormatStreamingData->GetId();
+
+		const TShared<Package> firstPackage = Package::Create("first");
+		StreamingData::AddToPackages(*resourcePackage, resourceId, { firstFormatStreamingData, fnCreateStreamingData(3, firstFormat, 23) }, *firstPackage, Path::kBlank);
+
+		const TShared<Package> secondPackage = Package::Create("second");
+		StreamingData::AddToPackages(*resourcePackage, resourceId, { fnCreateStreamingData(0, secondFormat, 30), fnCreateStreamingData(1, secondFormat, 31) }, *secondPackage, Path::kBlank);
+
+		// The same resource with another data version, whose StreamingData in a supported format must not replace the current one
+		const TShared<Package> obsoleteResourcePackage = Package::Create("obsolete-resource");
+		obsoleteResourcePackage->AddResource(Path("resource"), resource);
+		B3D_TEST_ASSERT(obsoleteResourcePackage->GetResourceMetaData(resourceId)->DataVersion != resourcePackage->GetResourceMetaData(resourceId)->DataVersion)
+
+		const TShared<Package> obsoletePackage = Package::Create("obsolete");
+		StreamingData::AddToPackages(*obsoleteResourcePackage, resourceId, { fnCreateStreamingData(2, firstFormat, 42) }, *obsoletePackage, Path::kBlank);
+
+		Vector<PackageSaveRequest> requests;
+		requests.push_back(PackageSaveRequest(resourcePackage, resourcePackagePath, PackageManagerSavePackageOptions()));
+		requests.push_back(PackageSaveRequest(firstPackage, firstPackagePath, PackageManagerSavePackageOptions()));
+		requests.push_back(PackageSaveRequest(secondPackage, secondPackagePath, PackageManagerSavePackageOptions()));
+		requests.push_back(PackageSaveRequest(obsoletePackage, obsoletePackagePath, PackageManagerSavePackageOptions()));
+		B3D_TEST_ASSERT(GetPackageManager().SavePackages(requests).size() == 4)
+	}
+
+	GetResources().UnloadAllUnused();
+
+	// The package files store the format and name of their StreamingData
+	for(const Path& packagePath : { resourcePackagePath, firstPackagePath, secondPackagePath, obsoletePackagePath })
+		GetPackageManager().UnloadPackage(packagePath);
+
+	GetPackageManager().LoadPackages(folder);
+	{
+		const TShared<const PackageResourceMetaData> entry = GetPackageManager().GetResourceMetaData(firstFormatId);
+		const TShared<const StreamingMetaData> metaData = entry != nullptr ? B3DRTTICast<StreamingMetaData>(entry->ResourceMetaData) : nullptr;
+		B3D_TEST_ASSERT(metaData != nullptr && metaData->Format == firstFormat && entry->GetResourceName() == "Part0")
+	}
+
+	// Loads the resource with the given formats supported, and checks the first byte of each part. Zero stands for a part that is missing.
+	const auto fnTestLoad = [&](const Vector<StreamingDataFormat>& supportedFormats, const Vector<u32>& expectedFirstBytes)
+	{
+		GetResources().SetSupportedStreamingDataFormats(supportedFormats);
+
+		LoggingScope logScope(*this);
+		if(std::find(expectedFirstBytes.begin(), expectedFirstBytes.end(), 0u) != expectedFirstBytes.end())
+			logScope.ExpectError("1 of its parts, such as 'Part3', are only stored in formats that aren't supported");
+
+		{
+			const HResource loadedHandle = GetResources().Load(Path(resourcePackagePath.ToString() + "/resource"), ResourceLoadOptions(false));
+			const TShared<UnitTestStreamableResource> loadedResource = loadedHandle != nullptr ? B3DRTTICast<UnitTestStreamableResource>(loadedHandle.GetShared()) : nullptr;
+			B3D_TEST_ASSERT(loadedResource != nullptr)
+			if(loadedResource == nullptr)
+				return;
+
+			Vector<u32> firstBytes;
+			for(const TShared<MemoryDataStream>& part : loadedResource->Parts)
+				firstBytes.push_back(part != nullptr ? part->Data()[0] : 0);
+
+			B3D_TEST_ASSERT(firstBytes == expectedFirstBytes)
+		}
+
+		B3D_TEST_ASSERT(UnloadUnusedResources({ resourceId }))
+	};
+
+	fnTestLoad({ firstFormat, secondFormat }, { 20, 31, 12, 23 });
+	fnTestLoad({ secondFormat, firstFormat }, { 30, 31, 12, 23 });
+	fnTestLoad({ firstFormat }, { 20, 11, 12, 23 });
+	fnTestLoad({ secondFormat }, { 30, 31, 12, 0 });
+	fnTestLoad({}, { 10, 11, 12, 0 });
 }
 
 void ImporterTestSuite::TestStreamingDataTwoResources()
@@ -5838,7 +5977,7 @@ void ImporterTestSuite::TestStreamingDataReadSourceBytes()
 
 	const auto fnCreateSource = [](const Path& path, u64 offset, u32 byteCount)
 	{
-		return StreamingDataSource(StreamingDataPackageEntry(UUIDGenerator::GenerateRandom(), nullptr, UUID::kEmpty), StreamingDataLocation(path, offset, byteCount));
+		return StreamingDataSource(StreamingDataPackageEntry(UUIDGenerator::GenerateRandom(), "", nullptr, UUID::kEmpty), StreamingDataLocation(path, offset, byteCount));
 	};
 
 	const auto fnCheckBytes = [&](const StreamingDataSource& source, const TShared<MemoryDataStream>& bytes)
@@ -6520,7 +6659,7 @@ void ImporterTestSuite::TestTextureStreamingDataConvertsFormat()
 	// Loads the StreamingData into @p destination, from @p sourceLocation. Returns true if that succeeded.
 	const auto fnTryLoad = [&](const HTexture& destination, const StreamingDataLocation& sourceLocation)
 	{
-		const Vector<StreamingDataSource> sources = { StreamingDataSource(StreamingDataPackageEntry(streamingData->GetId(), metaData, UUID::kEmpty), sourceLocation) };
+		const Vector<StreamingDataSource> sources = { StreamingDataSource(StreamingDataPackageEntry(streamingData->GetId(), "", metaData, UUID::kEmpty), sourceLocation) };
 		const TAsyncOp<Result> loadOperation = destination->LoadStreamingData(sources, StreamingDataLoadFlag::Blocking);
 		loadOperation.BlockUntilComplete(false);
 
@@ -6608,6 +6747,16 @@ void ImporterTestSuite::TestTextureStreamingDataKeepsIds()
 	B3D_TEST_ASSERT(GetResources().SaveAsSinglePackage(loadedHandle, folder, name))
 	B3D_TEST_ASSERT(CreateSortedStreamingDataIdList(textureId) == savedIds)
 
+	// Also if the same parts are stored in another format
+	{
+		Vector<UUID> ids;
+		for(const TShared<StreamingData>& streamingData : loadedHandle->AsInterface<IStreamable>()->CreateStreamingData(AddStreamingDataInOtherFormat<TextureStreamingMetaData>(StreamingData::CreatePackageEntryList(textureId))))
+			ids.push_back(streamingData->GetId());
+
+		std::sort(ids.begin(), ids.end());
+		B3D_TEST_ASSERT(ids == savedIds)
+	}
+
 	loadedHandle = nullptr;
 	GetResources().UnloadAllUnused();
 
@@ -6617,6 +6766,46 @@ void ImporterTestSuite::TestTextureStreamingDataKeepsIds()
 	B3D_TEST_ASSERT(reloadedTexture != nullptr)
 	if(reloadedTexture != nullptr)
 		CheckTextureHoldsPixels(*this, *reloadedTexture, writtenPixels);
+}
+
+void ImporterTestSuite::TestTextureStreamingDataFormats()
+{
+	const TShared<GpuDevice> device = GetApplication().GetPrimaryGpuDevice();
+	if(device == nullptr)
+		return;
+
+	const TShared<TextureStreamingMetaData> metaData = B3DMakeShared<TextureStreamingMetaData>(0, 0, 1, PF_RGBA8);
+	metaData->Format = StreamingDataFormat("UnknownFormat");
+
+	// Loads StreamingData whose size only its format explains. Returns the error message.
+	const auto fnLoad = [&metaData](TextureUsageFlags usage, StreamingDataLoadFlags flags)
+	{
+		const HTexture texture = Texture::Create(TextureCreateInformation::Create2D(PF_RGBA8, 4, 4, usage));
+		const Vector<StreamingDataSource> sources = { StreamingDataSource(StreamingDataPackageEntry(UUIDGenerator::GenerateRandom(), "", metaData, UUID::kEmpty),
+			StreamingDataLocation(Path("unknown-format.b3d"), 0, 7)) };
+
+		const TAsyncOp<Result> loadOperation = texture->LoadStreamingData(sources, flags);
+		loadOperation.BlockUntilComplete(false);
+
+		const Result result = loadOperation.GetReturnValue();
+		return result.IsSuccessful() ? String() : result.GetFullErrorMessage();
+	};
+
+	const bool previousAsyncUploads = gGpuAsyncUploads;
+	ScopeGuard restoreAsyncUploads([previousAsyncUploads]() { gGpuAsyncUploads.Set(previousAsyncUploads); });
+
+	for(const bool asyncUploads : { true, false })
+	{
+		gGpuAsyncUploads.Set(asyncUploads);
+
+		// No loader knows the format, which only the uploader finds out
+		B3D_TEST_ASSERT(fnLoad(TextureUsageFlag::Default, StreamingDataLoadFlag::StreamIn).find("No loader supports") != String::npos)
+
+		for(const TextureUsageFlag usage : { TextureUsageFlag::CPUCached, TextureUsageFlag::RenderTarget })
+			B3D_TEST_ASSERT(fnLoad(usage, StreamingDataLoadFlag::StreamIn).find("isn't in the generic format") != String::npos)
+
+		B3D_TEST_ASSERT(fnLoad(TextureUsageFlag::Default, StreamingDataLoadFlag::Blocking).find("isn't in the generic format") != String::npos)
+	}
 }
 
 void ImporterTestSuite::TestMeshStreamingDataSaveAndLoad()
@@ -6825,7 +7014,7 @@ void ImporterTestSuite::TestMeshStreamingDataMismatch()
 	// Loads the StreamingData into @p destination, with the meta-data and from the location given. Returns true if that succeeded.
 	const auto fnTryLoad = [&](const HMesh& destination, const TShared<const StreamingMetaData>& sourceMetaData, const StreamingDataLocation& sourceLocation)
 	{
-		const Vector<StreamingDataSource> sources = { StreamingDataSource(StreamingDataPackageEntry(streamingData[0]->GetId(), sourceMetaData, UUID::kEmpty), sourceLocation) };
+		const Vector<StreamingDataSource> sources = { StreamingDataSource(StreamingDataPackageEntry(streamingData[0]->GetId(), "", sourceMetaData, UUID::kEmpty), sourceLocation) };
 		const TAsyncOp<Result> loadOperation = destination->LoadStreamingData(sources, StreamingDataLoadFlag::Blocking);
 		loadOperation.BlockUntilComplete(false);
 
@@ -6876,6 +7065,17 @@ void ImporterTestSuite::TestMeshStreamingDataMismatch()
 		B3D_TEST_ASSERT(fnTryLoad(destination, otherLevelMetaData, *location) && fnIsZeroed(destination))
 	}
 
+	// A format other than the generic one, which is also ignored when the mesh creates StreamingData again
+	{
+		const Vector<StreamingDataPackageEntry> entries = AddStreamingDataInOtherFormat<MeshStreamingMetaData>({ StreamingDataPackageEntry(streamingData[0]->GetId(), "", savedMetaData, UUID::kEmpty) });
+		const Vector<TShared<StreamingData>> newStreamingData = mesh->CreateStreamingData(entries);
+		B3D_TEST_ASSERT(newStreamingData.size() == 1 && newStreamingData[0]->GetId() == streamingData[0]->GetId())
+
+		LoggingScope logScope(*this);
+		logScope.ExpectError("meshes only support the generic format");
+		B3D_TEST_ASSERT(fnTryLoad(destination, entries[0].MetaData, *location) && fnIsZeroed(destination))
+	}
+
 	// Meta-data of another type of resource
 	{
 		LoggingScope logScope(*this);
@@ -6898,7 +7098,7 @@ void ImporterTestSuite::TestMeshStreamingDataMismatch()
 	// Stream directly into the unused buffers of an existing mesh without a CPU copy.
 	const HMesh streamed = Mesh::Create(8, 12, meshData->GetVertexDescription(), MeshFlag::Static);
 	const Bounds streamedBounds = streamed->GetProperties().Bounds;
-	const Vector<StreamingDataSource> sources = { StreamingDataSource(StreamingDataPackageEntry(streamingData[0]->GetId(), savedMetaData, UUID::kEmpty), *location) };
+	const Vector<StreamingDataSource> sources = { StreamingDataSource(StreamingDataPackageEntry(streamingData[0]->GetId(), "", savedMetaData, UUID::kEmpty), *location) };
 	const TAsyncOp<Result> load = streamed->LoadStreamingData(sources, StreamingDataLoadFlag::StreamIn);
 	load.BlockUntilComplete(false);
 	B3D_TEST_ASSERT(load.GetReturnValue().IsSuccessful())
@@ -8441,18 +8641,23 @@ void ImporterTestSuite::TestResourceLoadProgress()
 
 	const Path resourcePackagePath = Path::Combine(folder, String("resource") + Package::kPackageExtension);
 	const Path dependencyPackagePath = Path::Combine(folder, String("dependency") + Package::kPackageExtension);
+	const Path otherFormatPackagePath = Path::Combine(folder, String("other-format") + Package::kPackageExtension);
+	const Vector<StreamingDataFormat> previousFormats = GetResources().GetSupportedStreamingDataFormats();
 	ScopeGuard cleanup([&]()
 	{
 		UnitTestStreamableResource::sOnLoadStreamingData = nullptr;
 		ResourceListenerManager::Instance().Update();
 		GetResources().UnloadAllUnused();
 		GetResources().UnloadAllUnused();
+		GetResources().SetSupportedStreamingDataFormats(previousFormats);
 		GetPackageManager().UnloadPackage(resourcePackagePath);
 		GetPackageManager().UnloadPackage(dependencyPackagePath);
+		GetPackageManager().UnloadPackage(otherFormatPackagePath);
 	});
 
 	UUID resourceId;
 	UUID dependencyId;
+	UUID otherFormatId;
 	{
 		const HResource dependency = UnitTestStreamableResource::Create({ CreateStreamingDataTestBytes(100 * 1024, 1) });
 		const HResource resource = UnitTestStreamableResource::Create({ CreateStreamingDataTestBytes(200 * 1024, 2), CreateStreamingDataTestBytes(100 * 1024, 3) });
@@ -8462,6 +8667,28 @@ void ImporterTestSuite::TestResourceLoadProgress()
 
 		B3D_TEST_ASSERT(GetResources().SaveAsSinglePackage(dependency, folder, "dependency"))
 		B3D_TEST_ASSERT(GetResources().SaveAsSinglePackage(resource, folder, "resource"))
+
+		// The only part of the dependency, in another format, which the load uses instead of the generic one
+		const TShared<UnitTestStreamingMetaData> metaData = B3DMakeShared<UnitTestStreamingMetaData>(0);
+		metaData->Format = StreamingDataFormat("OtherFormat");
+
+		const TShared<StreamingData> streamingData = UnitTestStreamingData::CreateShared(metaData, CreateStreamingDataTestBytes(150 * 1024, 4));
+		streamingData->SetId(UUIDGenerator::GenerateRandom());
+		streamingData->SetName("Part0");
+		otherFormatId = streamingData->GetId();
+
+		const TShared<Package> otherFormatPackage = Package::Create("other-format");
+		{
+			TUnique<PackageReadLock> readLock;
+			B3D_TEST_ASSERT(GetPackageManager().AcquireReadLock(dependencyPackagePath, AcquirePackageReadLockOptions(), readLock) == AcquirePackageLockResult::Acquired)
+			if(readLock == nullptr || readLock->GetPackage() == nullptr)
+				return;
+
+			StreamingData::AddToPackages(*readLock->GetPackage(), dependencyId, { streamingData }, *otherFormatPackage, Path::kBlank);
+		}
+
+		B3D_TEST_ASSERT(GetPackageManager().SavePackage(otherFormatPackage, otherFormatPackagePath, PackageManagerSavePackageOptions()) != nullptr)
+		GetResources().SetSupportedStreamingDataFormats({ metaData->Format });
 	}
 
 	// The resource keeps its dependency loaded
@@ -8485,8 +8712,8 @@ void ImporterTestSuite::TestResourceLoadProgress()
 	};
 
 	const u64 resourceByteCount = fnGetLoadByteCount(resourcePackagePath);
-	const u64 dependencyByteCount = fnGetLoadByteCount(dependencyPackagePath);
-	B3D_TEST_ASSERT(resourceByteCount > 300 * 1024 && dependencyByteCount > 100 * 1024)
+	const u64 dependencyByteCount = GetPackageManager().GetResourceSizeInDataStream(dependencyId) + GetPackageManager().GetResourceSizeInDataStream(otherFormatId);
+	B3D_TEST_ASSERT(resourceByteCount > 300 * 1024 && dependencyByteCount > 150 * 1024 && dependencyByteCount < 200 * 1024)
 
 	TAsyncOp<Result> heldOperation;
 	SignalEvent dependencyLoadStarted;

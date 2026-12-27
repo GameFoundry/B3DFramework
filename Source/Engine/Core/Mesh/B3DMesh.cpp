@@ -222,7 +222,7 @@ Vector<TShared<StreamingData>> Mesh::CreateStreamingData(const Vector<StreamingD
 	for(const StreamingDataPackageEntry& previous : previousStreamingData)
 	{
 		const MeshStreamingMetaData* const previousMetaData = previous.MetaData != nullptr ? previous.MetaData->As<MeshStreamingMetaData>() : nullptr;
-		if(previousMetaData != nullptr && previousMetaData->FirstLevelOfDetail == metaData->FirstLevelOfDetail &&
+		if(previousMetaData != nullptr && previousMetaData->Format.IsGeneric() && previousMetaData->FirstLevelOfDetail == metaData->FirstLevelOfDetail &&
 			previousMetaData->LevelsOfDetail.size() == metaData->LevelsOfDetail.size())
 		{
 			id = previous.Id;
@@ -250,6 +250,13 @@ TAsyncOp<Result> Mesh::LoadStreamingData(TArrayView<const StreamingDataSource> s
 		if(meshMetaData == nullptr)
 		{
 			B3D_LOG(Error, LogMesh, "Cannot load streaming data {0} into mesh '{1}': its meta-data isn't mesh streaming meta-data.", streamingDataId, GetName());
+			continue;
+		}
+
+		if(!meshMetaData->Format.IsGeneric())
+		{
+			B3D_LOG(Error, LogMesh, "Cannot load streaming data {0} into mesh '{1}': it is in format '{2}', and meshes only support the generic format.", streamingDataId,
+				GetName(), meshMetaData->Format.Name.CStr());
 			continue;
 		}
 

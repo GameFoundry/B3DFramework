@@ -155,6 +155,9 @@ GpuGenericLoader::~GpuGenericLoader() = default;
 
 bool GpuGenericLoader::TryLoadBuffer(const GpuUploadSource& source, IGpuBufferResource& destination, u32 destinationOffset, void* mappedMemory, Function<void(Result)> fnDoOnComplete)
 {
+	if(!source.Format.IsGeneric())
+		return false;
+
 	const TShared<State::Upload> upload = B3DMakeShared<State::Upload>(source, std::move(fnDoOnComplete));
 	upload->Buffer = &destination;
 	upload->BufferOffset = destinationOffset;
@@ -166,6 +169,19 @@ bool GpuGenericLoader::TryLoadBuffer(const GpuUploadSource& source, IGpuBufferRe
 
 bool GpuGenericLoader::TryLoadTexture(const GpuUploadSource& source, PixelFormat sourceFormat, IGpuImageResource& destination, const GpuTextureSubresourceRange& subresourceRange, TArrayView<const GpuImageCopyInformation> copies, Function<void(Result)> fnDoOnComplete)
 {
+	if(!source.Format.IsGeneric())
+		return false;
+
+	u64 packedByteCount = 0;
+	for(const GpuImageCopyInformation& copy : copies)
+		packedByteCount += PixelUtility::GetMemorySize(copy.Width, copy.Height, copy.Depth, sourceFormat);
+
+	if(source.ByteCount != packedByteCount)
+	{
+		fnDoOnComplete(Result::Fail("The source byte count does not match the tightly packed mip levels."));
+		return true;
+	}
+
 	const TShared<State::Upload> upload = B3DMakeShared<State::Upload>(source, std::move(fnDoOnComplete));
 	upload->Image = &destination;
 	upload->SubresourceRange = subresourceRange;

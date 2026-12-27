@@ -4,6 +4,7 @@
 
 #include "B3DPrerequisites.h"
 #include "Resources/B3DPackageManager.h"
+#include "Resources/B3DStreamingDataFormat.h"
 #include "Threading/B3DSignal.h"
 #include "Threading/B3DSignalEvent.h"
 #include "Utility/B3DModule.h"
@@ -13,6 +14,7 @@ namespace b3d
 	enum class StreamingDataLoadFlag;
 	using StreamingDataLoadFlags = Flags<StreamingDataLoadFlag>;
 	struct PackageReadLock;
+	struct StreamingDataPackageEntry;
 }
 
 namespace b3d
@@ -309,16 +311,33 @@ namespace b3d
 		/** Triggered when the last resource handle for a particular resource goes out of scope. */
 		void DestroyHandleData(ResourceHandleData& handleData);
 
+		/**
+		 * Sets the formats, other than the generic one, in which loads can use StreamingData. Most preferred first. A load uses the generic
+		 * format for the parts of a resource that have no data in any of them. Not thread safe: call it while no resource is loading.
+		 */
+		void SetSupportedStreamingDataFormats(Vector<StreamingDataFormat> formats);
+
+		/** Returns the formats set with SetSupportedStreamingDataFormats(). */
+		const Vector<StreamingDataFormat>& GetSupportedStreamingDataFormats() const { return mSupportedStreamingDataFormats; }
+
 		/** @} */
 	private:
 		friend class ResourceHandle;
 		friend struct ResourceHandleData;
 
 		/**
-		 * Returns the size of a resource and its StreamingData in their package files, in bytes. 0 if no registered package holds the resource.
-		 * Takes no package lock.
+		 * Returns the size of a resource and the StreamingData that a load of it uses in their package files, in bytes. 0 if no registered package
+		 * holds the resource. Takes no package lock.
 		 */
-		static u64 CalculateLoadSizeInDataStream(const UUID& resourceId);
+		u64 CalculateLoadSizeInDataStream(const UUID& resourceId) const;
+
+		/**
+		 * Picks the StreamingData that a load uses.
+		 *
+		 * @param	entries	StreamingData of one resource and data version. Those with the same name hold the same part.
+		 * @return			For each part, the StreamingData in the most preferred supported format. Parts only in unsupported formats are left out.
+		 */
+		Vector<StreamingDataPackageEntry> SelectStreamingDataToLoad(Vector<StreamingDataPackageEntry> entries) const;
 
 		/**
 		 * Loads the resource from the package locked by @p packageReadLock: starts its resource load (see StartResourceLoad()), or with
@@ -423,6 +442,8 @@ namespace b3d
 		UnorderedMap<UUID, TShared<InProgressLoadInformation>> mInProgressDependencyLoads; /**< Dependencies loads, by resource ID. */
 		UnorderedMap<UUID, TInlineArray<TShared<InProgressLoadInformation>, 4>> mDependantResourceLoads; /**< Dependencies loads waiting for each resource load. */
 		UnorderedSet<UUID> mInProgressDestroys;
+
+		Vector<StreamingDataFormat> mSupportedStreamingDataFormats; /**< Most preferred first, without the generic format. */
 	};
 
 	/** Provides easier access to Resources manager. */

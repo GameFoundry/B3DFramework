@@ -310,9 +310,9 @@ if (parentReadLock != nullptr)
 ~~~~~~~~~~~~~
 
 # Streaming data
-A resource can store its bulk data, such as the pixels of a texture or the vertices and indices of a mesh, outside of itself, in @b3d::StreamingData resources. Such a resource implements @b3d::IStreamable, as @b3d::Texture and @b3d::Mesh do. A package marks its entry with @b3d::PackageResourceFlag::HasStreamingData and saves it without its bulk data. Its @b3d::StreamingData are stored as its subresources, in the same package or in others, each belonging to the data version of the resource it was created from. The package entry of each holds its @b3d::StreamingMetaData, which describes the part of the data it holds.
+A resource can store its bulk data, such as the pixels of a texture or the vertices and indices of a mesh, outside of itself, in @b3d::StreamingData resources. Such a resource implements @b3d::IStreamable, as @b3d::Texture and @b3d::Mesh do. A package marks its entry with @b3d::PackageResourceFlag::HasStreamingData and saves it without its bulk data. Its @b3d::StreamingData are stored as its subresources, in the same package or in others, each belonging to the data version of the resource it was created from. The package entry of each holds its @b3d::StreamingMetaData, which describes the part of the data it holds and the @b3d::StreamingDataFormat its bytes are in.
 
-@b3d::StreamingData::CreatePackageEntryList returns the package entry of each @b3d::StreamingData of a resource in registered packages, without reading or locking those packages: its ID, its meta-data, and the data version of the resource it belongs to.
+@b3d::StreamingData::CreatePackageEntryList returns the package entry of each @b3d::StreamingData of a resource in registered packages, without reading or locking those packages: its ID, its name, its meta-data, and the data version of the resource it belongs to.
 
 To store a streamable resource in a package yourself:
  - add the resource to its package;
@@ -332,7 +332,7 @@ StreamingData::AddToPackages(*package, resource.GetId(), streamingData, *package
 
 @b3d::Resources::SaveAsSinglePackage does all of this for you, storing the @b3d::StreamingData in the same package.
 
-When @b3d::Resources loads a resource whose package entry has the flag, it also finds the resource's @b3d::StreamingData of the entry's data version in registered packages, whether or not dependencies are loaded. It doesn't load them as resources. Instead it calls @b3d::IStreamable::LoadStreamingData with a @b3d::StreamingDataSource for each, which holds its meta-data and where its package file stores its bytes, and the resource reads those bytes from the file. The load finishes once the operation that method returns completes, and the packages stay locked for reading until then. If the operation fails, for example because the bytes can't be read, the load fails too, and the resource's handle remains without a resource.
+When @b3d::Resources loads a resource whose package entry has the flag, it also finds the resource's @b3d::StreamingData of the entry's data version in registered packages, whether or not dependencies are loaded. If a part of the resource is stored in several formats, under the same name, it uses the one the device prefers of those it supports (see @b3d::Resources::SetSupportedStreamingDataFormats), or else the generic one. It doesn't load them as resources. Instead it calls @b3d::IStreamable::LoadStreamingData with a @b3d::StreamingDataSource for each it uses, which holds its meta-data and where its package file stores its bytes, and the resource reads those bytes from the file. The load finishes once the operation that method returns completes, and the packages stay locked for reading until then. If the operation fails, for example because the bytes can't be read, the load fails too, and the resource's handle remains without a resource.
 
 A resource whose entry doesn't have the flag holds its bulk data itself. @b3d::IStreamable::LoadStreamingData is then called without any sources.
 

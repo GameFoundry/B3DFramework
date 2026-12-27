@@ -9,8 +9,8 @@
 
 using namespace b3d;
 
-StreamingDataPackageEntry::StreamingDataPackageEntry(const UUID& id, TShared<const StreamingMetaData> metaData, const UUID& parentDataVersion)
-	: Id(id), MetaData(std::move(metaData)), ParentDataVersion(parentDataVersion)
+StreamingDataPackageEntry::StreamingDataPackageEntry(const UUID& id, String name, TShared<const StreamingMetaData> metaData, const UUID& parentDataVersion)
+	: Id(id), Name(std::move(name)), MetaData(std::move(metaData)), ParentDataVersion(parentDataVersion)
 { }
 
 StreamingDataSource::StreamingDataSource(StreamingDataPackageEntry packageEntry, StreamingDataLocation location)
@@ -91,7 +91,7 @@ Vector<StreamingDataPackageEntry> StreamingData::CreatePackageEntryList(const UU
 
 		TShared<const StreamingMetaData> streamingMetaData = B3DRTTICast<StreamingMetaData>(subresourceMetaData->ResourceMetaData);
 		if(streamingMetaData != nullptr)
-			output.push_back(StreamingDataPackageEntry(subresourceId, std::move(streamingMetaData), subresourceMetaData->ParentDataVersion));
+			output.push_back(StreamingDataPackageEntry(subresourceId, subresourceMetaData->GetResourceName(), std::move(streamingMetaData), subresourceMetaData->ParentDataVersion));
 	}
 
 	return output;

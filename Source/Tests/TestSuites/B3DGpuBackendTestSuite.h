@@ -97,6 +97,12 @@ namespace b3d
 		 */
 		void TestAsyncUploadLoaders();
 
+		/**
+		 * Verifies that loaders get the format of an upload and can load mip levels of any byte count from it, and that an upload fails if no
+		 * loader knows its format, or if it is generic and has the wrong byte count.
+		 */
+		void TestAsyncUploadFormats();
+
 		/** Verifies that high-priority uploads get the next available space in the upload budget. */
 		void TestAsyncUploadPriority();
 

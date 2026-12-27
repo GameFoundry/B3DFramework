@@ -182,7 +182,7 @@ TUnique<IGpuLoader> D3D12DirectStorageLoader::TryCreate(D3D12GpuDevice& device)
 
 bool D3D12DirectStorageLoader::TryLoadBuffer(const GpuUploadSource& source, IGpuBufferResource& destination, u32 destinationOffset, void*, Function<void(Result)> fnDoOnComplete)
 {
-	if(source.Memory || source.ByteCount > State::kStagingByteCount)
+	if(source.Memory || !source.Format.IsGeneric() || source.ByteCount > State::kStagingByteCount)
 		return false;
 
 	// DirectStorage isn't ordered after the engine's queues, so an earlier write could overwrite the loaded data. The generic loader is.
@@ -204,7 +204,7 @@ bool D3D12DirectStorageLoader::TryLoadBuffer(const GpuUploadSource& source, IGpu
 
 bool D3D12DirectStorageLoader::TryLoadTexture(const GpuUploadSource& source, PixelFormat sourceFormat, IGpuImageResource& destination, const GpuTextureSubresourceRange&, TArrayView<const GpuImageCopyInformation> copies, Function<void(Result)> fnDoOnComplete)
 {
-	if(source.Memory || source.ByteCount > State::kStagingByteCount || PixelUtility::IsDepth(sourceFormat))
+	if(source.Memory || !source.Format.IsGeneric() || source.ByteCount > State::kStagingByteCount || PixelUtility::IsDepth(sourceFormat))
 		return false;
 
 	// See TryLoadBuffer()
@@ -212,8 +212,11 @@ bool D3D12DirectStorageLoader::TryLoadTexture(const GpuUploadSource& source, Pix
 		return false;
 
 	D3D12Image& image = static_cast<D3D12Image&>(destination);
+	u64 packedByteCount = 0;
 	for(const GpuImageCopyInformation& copy : copies)
 	{
+		packedByteCount += PixelUtility::GetMemorySize(copy.Width, copy.Height, copy.Depth, sourceFormat);
+
 		u32 packedRowPitch, packedSlicePitch;
 		PixelUtility::GetPitch(copy.Width, copy.Height, copy.Depth, sourceFormat, packedRowPitch, packedSlicePitch);
 
@@ -233,6 +236,10 @@ bool D3D12DirectStorageLoader::TryLoadTexture(const GpuUploadSource& source, Pix
 		if(useCount != 0)
 			return false;
 	}
+
+	// The generic loader reports the error
+	if(source.ByteCount != packedByteCount)
+		return false;
 
 	const TShared<State::Upload> upload = B3DMakeShared<State::Upload>(source, destination, std::move(fnDoOnComplete));
 

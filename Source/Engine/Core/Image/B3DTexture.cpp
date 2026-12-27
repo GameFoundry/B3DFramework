@@ -379,7 +379,7 @@ Vector<TShared<StreamingData>> Texture::CreateStreamingData(const Vector<Streami
 			for(const StreamingDataPackageEntry& previous : previousStreamingData)
 			{
 				const TextureStreamingMetaData* const previousMetaData = previous.MetaData != nullptr ? previous.MetaData->As<TextureStreamingMetaData>() : nullptr;
-				if(previousMetaData != nullptr && previousMetaData->Face == face && previousMetaData->FirstMipLevel == firstMipLevel &&
+				if(previousMetaData != nullptr && previousMetaData->Format.IsGeneric() && previousMetaData->Face == face && previousMetaData->FirstMipLevel == firstMipLevel &&
 					previousMetaData->MipLevelCount == entryMipLevelCount)
 				{
 					id = previous.Id;
@@ -417,6 +417,7 @@ TAsyncOp<Result> Texture::LoadStreamingData(TArrayView<const StreamingDataSource
 
 	u32 firstMipLevel = mipLevelCount;
 	u32 endMipLevel = 0;
+	bool areAllSourcesGeneric = true;
 	Vector<StreamingDataSource> validSources;
 	for(const StreamingDataSource& source : sources)
 	{
@@ -443,9 +444,10 @@ TAsyncOp<Result> Texture::LoadStreamingData(TArrayView<const StreamingDataSource
 			continue;
 		}
 
+		// Only the loader knows how large the levels are in another format
 		const u32 expectedByteCount = PixelUtility::GetMipLevelRangeMemorySize(mProperties.Width, mProperties.Height, mProperties.Depth, textureMetaData->PixelFormat,
 			textureMetaData->FirstMipLevel, textureMetaData->MipLevelCount);
-		if(source.Location.ByteCount != expectedByteCount)
+		if(textureMetaData->Format.IsGeneric() && source.Location.ByteCount != expectedByteCount)
 		{
 			B3D_LOG(Error, LogTexture, "Cannot load streaming data {0} into texture '{1}': it holds {2} bytes instead of {3}.", streamingDataId, GetName(),
 				source.Location.ByteCount, expectedByteCount);
@@ -454,6 +456,7 @@ TAsyncOp<Result> Texture::LoadStreamingData(TArrayView<const StreamingDataSource
 
 		firstMipLevel = std::min(firstMipLevel, textureMetaData->FirstMipLevel);
 		endMipLevel = std::max(endMipLevel, textureMetaData->FirstMipLevel + textureMetaData->MipLevelCount);
+		areAllSourcesGeneric &= textureMetaData->Format.IsGeneric();
 		validSources.push_back(source);
 	}
 
@@ -463,6 +466,16 @@ TAsyncOp<Result> Texture::LoadStreamingData(TArrayView<const StreamingDataSource
 	if(streamIn && validSources.empty())
 	{
 		loadOperation.CompleteOperation(Result::Fail("Texture has no valid mip levels to stream in."));
+		return loadOperation;
+	}
+
+	// Only loaders of the async uploader can read other formats, so they are used even if async uploads are turned off
+	const bool useAsyncUploader = streamIn && (gGpuAsyncUploads || !areAllSourcesGeneric) && GetApplication().GetPrimaryGpuDevice() != nullptr &&
+		mProperties.SampleCount <= 1 && GpuBackendUtility::IsSampleableOnly(mProperties.Usage);
+	const bool uploadFromFile = useAsyncUploader && !mProperties.Usage.IsSet(TextureUsageFlag::CPUCached);
+	if(!areAllSourcesGeneric && !uploadFromFile)
+	{
+		loadOperation.CompleteOperation(Result::Fail("Only textures that are streamed in, used only for sampling and not cached on the CPU can load data that isn't in the generic format."));
 		return loadOperation;
 	}
 
@@ -493,9 +506,6 @@ TAsyncOp<Result> Texture::LoadStreamingData(TArrayView<const StreamingDataSource
 		}
 	}
 
-	const bool useAsyncUploader = streamIn && gGpuAsyncUploads && GetApplication().GetPrimaryGpuDevice() != nullptr &&
-		mProperties.SampleCount <= 1 && GpuBackendUtility::IsSampleableOnly(mProperties.Usage);
-	const bool uploadFromFile = useAsyncUploader && !mProperties.Usage.IsSet(TextureUsageFlag::CPUCached);
 	GpuAsyncUploadBatch batch;
 
 	if(uploadFromFile)
@@ -505,7 +515,7 @@ TAsyncOp<Result> Texture::LoadStreamingData(TArrayView<const StreamingDataSource
 			const TextureStreamingMetaData& description = *source.PackageEntry.MetaData->As<TextureStreamingMetaData>();
 			const StreamingDataLocation& location = source.Location;
 
-			batch.AddTextureUpload(B3DGetRenderProxy(this), description.Face, description.FirstMipLevel, description.MipLevelCount, description.PixelFormat, GpuUploadSource(location.FilePath, location.Offset, location.ByteCount));
+			batch.AddTextureUpload(B3DGetRenderProxy(this), description.Face, description.FirstMipLevel, description.MipLevelCount, description.PixelFormat, GpuUploadSource(location.FilePath, location.Offset, location.ByteCount, description.Format));
 		}
 	}
 	else

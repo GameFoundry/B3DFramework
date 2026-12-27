@@ -519,6 +519,9 @@ namespace b3d
 		 * With StreamingDataLoadFlag::StreamIn, supply disjoint mip levels. For a virtual texture, supply the same consecutive
 		 * levels on every face, down to the coarsest level or up to the start of the resident chain. The load commits their
 		 * pages and makes the levels resident on success. Finish one load before changing residency again.
+		 *
+		 * @note	Data that isn't in the generic format only loads with StreamingDataLoadFlag::StreamIn, into a single-sample texture that is only
+		 *			used for sampling and has no CPU copy.
 		 */
 		TAsyncOp<Result> LoadStreamingData(TArrayView<const StreamingDataSource> sources, StreamingDataLoadFlags flags) override;
 

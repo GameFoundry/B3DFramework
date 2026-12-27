@@ -500,6 +500,14 @@ bool Resources::TryLoadStreamingData(InProgressLoadInformation& resourceLoad, Re
 		flags |= StreamingDataLoadFlag::StreamIn;
 
 		resourceLoad.SubresourceReadLocks = GetPackageManager().AcquireSubresourceReadLocks(*resourceLoad.PackageReadLock, resourceId, "Load resource");
+
+		// Starts after the locks are acquired, as frame memory must not be held while waiting for them
+		FrameAllocatorScope frameScope;
+
+		Vector<StreamingDataPackageEntry> entries;
+		FrameUnorderedMap<UUID, const Package*> packagesByStreamingDataId;
+		FrameUnorderedSet<String> missingPartNames; // Starts with every part, and ends with those that are only in unsupported formats
+
 		for(const SubresourceReadLock& subresourceReadLock : resourceLoad.SubresourceReadLocks)
 		{
 			const PackageResourceMetaData& subresourceMetaData = *subresourceReadLock.MetaData;
@@ -507,19 +515,33 @@ bool Resources::TryLoadStreamingData(InProgressLoadInformation& resourceLoad, Re
 			if(streamingMetaData == nullptr)
 				continue;
 
-			const Package& subresourcePackage = *subresourceReadLock.PackageReadLock->GetPackage();
-			const TOptional<StreamingDataLocation> location = subresourcePackage.TryGetStreamingDataLocation(subresourceMetaData.Id);
+			entries.push_back(StreamingDataPackageEntry(subresourceMetaData.Id, subresourceMetaData.GetResourceName(), streamingMetaData, subresourceMetaData.ParentDataVersion));
+			packagesByStreamingDataId[subresourceMetaData.Id] = subresourceReadLock.PackageReadLock->GetPackage().get();
+			missingPartNames.insert(entries.back().Name);
+		}
+
+		for(StreamingDataPackageEntry& entry : SelectStreamingDataToLoad(std::move(entries)))
+		{
+			missingPartNames.erase(entry.Name);
+
+			const Package& subresourcePackage = *packagesByStreamingDataId[entry.Id];
+			const TOptional<StreamingDataLocation> location = subresourcePackage.TryGetStreamingDataLocation(entry.Id);
 			if(!location.has_value())
 			{
 				B3D_LOG(Error, LogResources, "Resource '{0}' ({1}) is missing part of its data. Package '{2}' doesn't store where the bytes of its streaming data {3} are.",
-					metaData.Path, resourceId, subresourcePackage.GetPackageName(), subresourceMetaData.Id);
+					metaData.Path, resourceId, subresourcePackage.GetPackageName(), entry.Id);
 				continue;
 			}
 
-			sources.push_back(StreamingDataSource(StreamingDataPackageEntry(subresourceMetaData.Id, streamingMetaData, subresourceMetaData.ParentDataVersion), *location));
+			sources.push_back(StreamingDataSource(std::move(entry), *location));
 		}
 
-		if(sources.empty())
+		if(!missingPartNames.empty())
+		{
+			B3D_LOG(Error, LogResources, "Resource '{0}' ({1}) is missing part of its data. {2} of its parts, such as '{3}', are only stored in formats that aren't supported.",
+				metaData.Path, resourceId, missingPartNames.size(), *missingPartNames.begin());
+		}
+		else if(sources.empty())
 		{
 			u32 otherDataVersionCount = 0;
 			for(const StreamingDataPackageEntry& entry : StreamingData::CreatePackageEntryList(resourceId))
@@ -1007,7 +1029,53 @@ bool Resources::IsLoaded(const UUID& uuid, bool checkInProgress)
 	return false;
 }
 
-u64 Resources::CalculateLoadSizeInDataStream(const UUID& resourceId)
+void Resources::SetSupportedStreamingDataFormats(Vector<StreamingDataFormat> formats)
+{
+	{
+		Lock lock(mLoadedResourceMutex);
+		B3D_ASSERT(mInProgressResourceLoads.empty());
+	}
+
+	mSupportedStreamingDataFormats = std::move(formats);
+}
+
+Vector<StreamingDataPackageEntry> Resources::SelectStreamingDataToLoad(Vector<StreamingDataPackageEntry> entries) const
+{
+	FrameAllocatorScope frameScope;
+
+	// Lower is better. The generic format comes after all others, and unsupported formats have no value.
+	const auto fnTryGetPriority = [this](const StreamingDataPackageEntry& entry) -> TOptional<u64>
+	{
+		const StreamingDataFormat& format = entry.MetaData->Format;
+		if(format.IsGeneric())
+			return mSupportedStreamingDataFormats.size();
+
+		const auto found = std::find(mSupportedStreamingDataFormats.begin(), mSupportedStreamingDataFormats.end(), format);
+		if(found == mSupportedStreamingDataFormats.end())
+			return {};
+
+		return (u64)(found - mSupportedStreamingDataFormats.begin());
+	};
+
+	Vector<StreamingDataPackageEntry> output;
+	FrameUnorderedMap<String, u64> outputIndicesByName;
+	for(StreamingDataPackageEntry& entry : entries)
+	{
+		const TOptional<u64> priority = fnTryGetPriority(entry);
+		if(!priority.has_value())
+			continue;
+
+		const auto [found, isFirstForPart] = outputIndicesByName.try_emplace(entry.Name, output.size());
+		if(isFirstForPart)
+			output.push_back(std::move(entry));
+		else if(*priority < *fnTryGetPriority(output[found->second]))
+			output[found->second] = std::move(entry);
+	}
+
+	return output;
+}
+
+u64 Resources::CalculateLoadSizeInDataStream(const UUID& resourceId) const
 {
 	const PackageManager& packageManager = GetPackageManager();
 	const TShared<const PackageResourceMetaData> metaData = packageManager.GetResourceMetaData(resourceId);
@@ -1017,11 +1085,11 @@ u64 Resources::CalculateLoadSizeInDataStream(const UUID& resourceId)
 	u64 sizeInDataStream = packageManager.GetResourceSizeInDataStream(resourceId);
 	if(metaData->Flags.IsSet(PackageResourceFlag::HasStreamingData))
 	{
-		for(const StreamingDataPackageEntry& streamingDataEntry : StreamingData::CreatePackageEntryList(resourceId))
-		{
-			if(streamingDataEntry.ParentDataVersion == metaData->DataVersion)
-				sizeInDataStream += packageManager.GetResourceSizeInDataStream(streamingDataEntry.Id);
-		}
+		Vector<StreamingDataPackageEntry> entries = StreamingData::CreatePackageEntryList(resourceId);
+		entries.erase(std::remove_if(entries.begin(), entries.end(), [&metaData](const StreamingDataPackageEntry& entry) { return entry.ParentDataVersion != metaData->DataVersion; }), entries.end());
+
+		for(const StreamingDataPackageEntry& entry : SelectStreamingDataToLoad(std::move(entries)))
+			sizeInDataStream += packageManager.GetResourceSizeInDataStream(entry.Id);
 	}
 
 	return sizeInDataStream;

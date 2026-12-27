@@ -153,7 +153,7 @@ namespace b3d
 			for(const StreamingDataPackageEntry& previous : previousStreamingData)
 			{
 				const UnitTestStreamingMetaData* const previousMetaData = previous.MetaData != nullptr ? previous.MetaData->As<UnitTestStreamingMetaData>() : nullptr;
-				if(previousMetaData != nullptr && previousMetaData->PartIndex == partIndex)
+				if(previousMetaData != nullptr && previousMetaData->Format.IsGeneric() && previousMetaData->PartIndex == partIndex)
 					id = previous.Id;
 			}
 

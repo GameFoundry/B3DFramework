@@ -129,6 +129,7 @@ GpuBackendTestSuite::GpuBackendTestSuite()
 	B3D_ADD_TEST(GpuBackendTestSuite::TestAsyncUploads)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestAsyncFileUploads)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestAsyncUploadLoaders)
+	B3D_ADD_TEST(GpuBackendTestSuite::TestAsyncUploadFormats)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestAsyncUploadPriority)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestCrossQueueTransfers)
 	B3D_ADD_TEST(GpuBackendTestSuite::TestTransientResourceAllocator)
@@ -3807,6 +3808,103 @@ void GpuBackendTestSuite::TestAsyncUploadLoaders()
 			}
 		}
 	}, "GpuBackendTestSuite::TestAsyncUploadLoaders", true);
+}
+
+void GpuBackendTestSuite::TestAsyncUploadFormats()
+{
+	GpuBackend& backend = GpuBackend::Instance();
+	if(backend.GetDeviceCount() == 0)
+		return;
+
+	/** Loads textures stored in one format, by writing the pixels it was created with. Refuses everything else. */
+	class FormatLoader final : public IGpuLoader
+	{
+	public:
+		FormatLoader(GpuDevice& device, const StreamingDataFormat& format, const GpuUploadSource& pixels)
+			: mLoader(device), mFormat(format), mPixels(pixels)
+		{ }
+
+		bool TryLoadBuffer(const GpuUploadSource&, IGpuBufferResource&, u32, void*, Function<void(Result)>) override
+		{
+			OfferedCount++;
+			return false;
+		}
+
+		bool TryLoadTexture(const GpuUploadSource& source, PixelFormat sourceFormat, IGpuImageResource& destination, const GpuTextureSubresourceRange& subresourceRange, TArrayView<const GpuImageCopyInformation> copies, Function<void(Result)> fnDoOnComplete) override
+		{
+			OfferedCount++;
+			if(source.Format != mFormat)
+				return false;
+
+			LoadedByteCount = source.ByteCount;
+			return mLoader.TryLoadTexture(mPixels, sourceFormat, destination, subresourceRange, copies, std::move(fnDoOnComplete));
+		}
+
+		std::atomic<u32> OfferedCount { 0 };
+		std::atomic<u32> LoadedByteCount { 0 };
+
+	private:
+		GpuGenericLoader mLoader;
+		StreamingDataFormat mFormat;
+		GpuUploadSource mPixels;
+	};
+
+	const TShared<GpuDevice> device = backend.GetDevice(0);
+	const TShared<MemoryDataStream> bytes = B3DMakeShared<MemoryDataStream>(16 * 16 * 4);
+	for(u32 byteIndex = 0; byteIndex < bytes->Size(); ++byteIndex)
+		bytes->Data()[byteIndex] = (u8)(byteIndex * 73 + byteIndex / 251);
+
+	GetRenderThread().PostCommand([this, device, bytes]
+	{
+		const StreamingDataFormat format("KnownFormat");
+		const u32 byteCount = (u32)bytes->Size();
+
+		TUnique<FormatLoader> nativeLoader = B3DMakeUnique<FormatLoader>(*device, format, GpuUploadSource(TShared<const void>(bytes, bytes->Data()), byteCount));
+		const FormatLoader& native = *nativeLoader;
+		GpuAsyncUploader uploader(*device, B3DMakeUnique<GpuGenericLoader>(*device), std::move(nativeLoader));
+
+		const auto fnTryUpload = [&uploader](GpuAsyncUploadBatch batch)
+		{
+			bool isSuccessful = false;
+			uploader.QueueBatch(std::move(batch), GpuUploadPriority::Normal, [&isSuccessful](Result result) { isSuccessful = result.IsSuccessful(); });
+			uploader.WaitForAllBatches();
+			return isSuccessful;
+		};
+
+		// Only the loader knows how many bytes the format needs, and it doesn't read the file here
+		const auto fnTryUploadTexture = [&](const TShared<render::Texture>& texture, const StreamingDataFormat& sourceFormat)
+		{
+			GpuAsyncUploadBatch batch;
+			batch.AddTextureUpload(texture, 0, 0, 1, PF_RGBA8, GpuUploadSource(Path("known-format.bin"), 0, 7, sourceFormat));
+			return fnTryUpload(std::move(batch));
+		};
+
+		const TShared<render::Texture> texture = device->CreateTexture(TextureCreateInformation::Create2D(PF_RGBA8, 16, 16));
+		B3D_TEST_ASSERT(fnTryUploadTexture(texture, format))
+		B3D_TEST_ASSERT(native.OfferedCount == 1 && native.LoadedByteCount == 7)
+
+		// Null discards texture copies
+		if(StringView(GpuBackend::Instance().GetBackendName()) != "bsfNullGpuBackend")
+		{
+			const TShared<PixelData> pixels = PixelData::Create(16, 16, 1, PF_RGBA8);
+			render::TextureUtility::Read(texture, *pixels, 0, 0);
+			B3D_TEST_ASSERT(memcmp(pixels->GetData(), bytes->Data(), byteCount) == 0)
+		}
+
+		// Both loaders refuse a format they don't know
+		B3D_TEST_ASSERT(!fnTryUploadTexture(texture, StreamingDataFormat("UnknownFormat")))
+		B3D_TEST_ASSERT(native.OfferedCount == 2)
+
+		// The generic loader fails tightly packed levels of the wrong size
+		B3D_TEST_ASSERT(!fnTryUploadTexture(texture, StreamingDataFormat()))
+		B3D_TEST_ASSERT(native.OfferedCount == 3)
+
+		// Loaders get the format of buffers as well. This one only knows textures.
+		GpuAsyncUploadBatch bufferBatch;
+		bufferBatch.AddBufferUpload(device->CreateGpuBuffer(GpuBufferCreateInformation::CreateStructuredStorage(4, 256)), 0, GpuUploadSource(Path("known-format.bin"), 0, 8, format));
+		B3D_TEST_ASSERT(!fnTryUpload(std::move(bufferBatch)))
+		B3D_TEST_ASSERT(native.OfferedCount == 4)
+	}, "GpuBackendTestSuite::TestAsyncUploadFormats", true);
 }
 
 void GpuBackendTestSuite::TestAsyncUploadPriority()

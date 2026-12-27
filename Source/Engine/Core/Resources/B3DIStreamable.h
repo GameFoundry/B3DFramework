@@ -50,7 +50,8 @@ namespace b3d
 		/**
 		 * Creates StreamingData that hold the resource's current bulk data, each with meta-data that describes it. Returns at least one.
 		 * Doesn't change the resource. Each StreamingData is named after the part of the resource it holds (see Resource::GetName()), unique
-		 * among them, so that a package can store it under that name. A name is a file name without an extension (no '/' or '.'), since a
+		 * among them, so that a package can store it under that name. A load treats StreamingData with the same name as the same part in different
+		 * formats, and uses only one of them. A name is a file name without an extension (no '/' or '.'), since a
 		 * package names each resource it loads after its entry's file name. Store them with StreamingData::AddToPackages(), in a package
 		 * that is registered with the package manager whenever the resource is loaded. Blocks until the data is read, which for some
 		 * resources means waiting on the GPU.
@@ -59,14 +60,15 @@ namespace b3d
 		 *									StreamingData that holds the same part of the resource as one listed here gets its ID, so the new
 		 *									subresource replaces the old one. The others get new IDs. The caller removes the ones listed here
 		 *									that no new one replaces. Usually from StreamingData::CreatePackageEntryList(). Ones whose
-		 *									meta-data isn't of the resource's own StreamingMetaData type are ignored.
+		 *									meta-data isn't of the resource's own StreamingMetaData type, or that aren't in the generic
+		 *									format, are ignored: the new ones are always generic.
 		 */
 		virtual Vector<TShared<StreamingData>> CreateStreamingData(const Vector<StreamingDataPackageEntry>& previousStreamingData) = 0;
 
 		/**
 		 * Loads the parts of the resource's bulk data that @p sources hold. The other parts don't change.
 		 *
-		 * @param	sources	StreamingData of the resource, all of them or some. May be empty unless streaming in data.
+		 * @param	sources	StreamingData of the resource, all of them or some, and each part in one format only. May be empty unless streaming in data.
 		 *					The array is only used during the call, but the locations in it must stay valid until the returned operation completes.
 		 * @param	flags	Options that control the load.
 		 * @return			Operation that completes once the resource can be used with the loaded data. Fails if the data couldn't be loaded.

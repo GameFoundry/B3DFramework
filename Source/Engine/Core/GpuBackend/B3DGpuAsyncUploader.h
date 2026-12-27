@@ -6,6 +6,7 @@
 #include "FileSystem/B3DPath.h"
 #include "GpuBackend/B3DGpuTextureSubresource.h"
 #include "Image/B3DTexture.h"
+#include "Resources/B3DStreamingDataFormat.h"
 #include "Utility/B3DResult.h"
 
 namespace b3d
@@ -23,14 +24,15 @@ namespace b3d
 		GpuUploadSource(TShared<const void> memory, u32 byteCount)
 			: Memory(std::move(memory)), ByteCount(byteCount) { }
 
-		/** Reads @p byteCount bytes starting at @p fileOffset. A short read fails the batch. */
-		GpuUploadSource(Path filePath, u64 fileOffset, u32 byteCount)
-			: FilePath(std::move(filePath)), FileOffset(fileOffset), ByteCount(byteCount) { }
+		/** Reads @p byteCount bytes starting at @p fileOffset, stored in @p format. A short read fails the batch. */
+		GpuUploadSource(Path filePath, u64 fileOffset, u32 byteCount, const StreamingDataFormat& format = StreamingDataFormat())
+			: FilePath(std::move(filePath)), FileOffset(fileOffset), ByteCount(byteCount), Format(format) { }
 
 		TShared<const void> Memory; /**< First byte of the source, or null for a file region. */
 		Path FilePath; /**< File containing the source region, or empty for memory. */
 		u64 FileOffset = 0; /**< Byte offset from the beginning of the file. */
 		u32 ByteCount; /**< Number of bytes to upload. Must be nonzero. */
+		StreamingDataFormat Format; /**< Format of the bytes. Always generic for memory. */
 	};
 
 	/** Controls which waiting uploads are started first. Work in progress is never interrupted. */

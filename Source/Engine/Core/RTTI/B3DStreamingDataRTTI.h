@@ -9,6 +9,7 @@
 #include "RTTI/B3DUUIDRTTI.h"
 #include "RTTI/B3DResourceMetaDataRTTI.h"
 #include "RTTI/B3DStdRTTI.h"
+#include "RTTI/B3DStringIDRTTI.h"
 #include "Utility/B3DUtility.h"
 
 namespace b3d
@@ -78,6 +79,11 @@ namespace b3d
 
 	class B3D_EXPORT StreamingMetaDataRTTI : public TRTTIType<StreamingMetaData, ResourceMetaData, StreamingMetaDataRTTI>
 	{
+	private:
+		B3D_RTTI_BEGIN_MEMBERS
+			B3D_RTTI_MEMBER_NAMED(FormatName, Format.Name, 0)
+		B3D_RTTI_END_MEMBERS
+
 	public:
 		const String& GetRttiName() override
 		{

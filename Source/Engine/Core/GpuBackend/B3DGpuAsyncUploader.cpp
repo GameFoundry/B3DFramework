@@ -271,7 +271,6 @@ void GpuAsyncUploader::QueueBatch(GpuAsyncUploadBatch&& batch, GpuUploadPriority
 
 			range.AspectMask = GpuBackendUtility::GetFormatAspects(destinationFormat);
 
-			u64 byteCount = 0;
 			for(u32 level = range.BaseMipLevel; level < range.BaseMipLevel + range.MipLevelCount; ++level)
 			{
 				if(const GpuPageTable* pages = upload.Texture->GetPageTable())
@@ -282,13 +281,8 @@ void GpuAsyncUploader::QueueBatch(GpuAsyncUploadBatch&& batch, GpuUploadPriority
 						return fnFail("The upload spans uncommitted texture pages.");
 				}
 
-				const GpuImageCopyInformation copy = render::TextureUtility::GetImageCopyInformation(*upload.Texture, level, range.BaseArrayLayer);
-				byteCount += PixelUtility::GetMemorySize(copy.Width, copy.Height, copy.Depth, upload.Format);
-				upload.Copies.Add(copy);
+				upload.Copies.Add(render::TextureUtility::GetImageCopyInformation(*upload.Texture, level, range.BaseArrayLayer));
 			}
-
-			if(byteCount != source.ByteCount)
-				return fnFail("The source byte count does not match the tightly packed mip levels.");
 		}
 		else
 			return fnFail("The upload has no destination.");

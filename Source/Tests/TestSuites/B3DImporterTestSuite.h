@@ -132,6 +132,11 @@ namespace b3d
 		void TestStreamingDataNone();
 		/** Verifies a resource saved again without its StreamingData loads without those of its previous data version, with an error that counts them. */
 		void TestStreamingDataObsolete();
+		/**
+		 * Verifies a load uses each part of a resource in the most preferred supported format, or else in the generic one. The formats can be in
+		 * several packages. Parts only stored in unsupported formats are missing, with an error, and data of other data versions is ignored.
+		 */
+		void TestStreamingDataFormats();
 		/** Verifies two streamable resources in one package each get their own StreamingData. */
 		void TestStreamingDataTwoResources();
 		/**
@@ -162,6 +167,11 @@ namespace b3d
 		void TestTextureStreamingDataConvertsFormat();
 		/** Verifies re-saving a loaded texture keeps the IDs of its StreamingData. */
 		void TestTextureStreamingDataKeepsIds();
+		/**
+		 * Verifies a texture passes StreamingData that isn't in the generic format to the async uploader, also with async uploads turned off, and
+		 * fails to load it if it can't use the uploader.
+		 */
+		void TestTextureStreamingDataFormats();
 		/** Verifies resources with small data blocks load correctly from a package that also holds StreamingData, next to a texture that uses those. */
 		void TestLoadFromPackageWithStreamingData();
 		/** Verifies a texture serialized other than as a streamable package entry keeps its pixels in itself. */
