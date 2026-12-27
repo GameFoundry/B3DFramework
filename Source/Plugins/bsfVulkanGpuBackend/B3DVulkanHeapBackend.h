@@ -62,7 +62,7 @@ namespace b3d
 	};
 
 	/** Vulkan implementation of the GpuHeapBackend trait. */
-	class B3D_VULKAN_EXPORT VulkanHeapBackend
+	class VulkanHeapBackend
 	{
 	public:
 		using HeapHandle = IGpuHeap*;
@@ -72,8 +72,8 @@ namespace b3d
 		 * @param	device				Device the heaps are allocated on.
 		 * @param	memoryProperties	Memory properties of the device. Must outlive the backend.
 		 */
-		VulkanHeapBackend(render::VulkanGpuDevice& device, const VkPhysicalDeviceMemoryProperties& memoryProperties);
-		~VulkanHeapBackend();
+		B3D_VULKAN_EXPORT VulkanHeapBackend(render::VulkanGpuDevice& device, const VkPhysicalDeviceMemoryProperties& memoryProperties);
+		B3D_VULKAN_EXPORT ~VulkanHeapBackend();
 
 		VulkanHeapBackend(const VulkanHeapBackend&) = delete;
 		VulkanHeapBackend& operator=(const VulkanHeapBackend&) = delete;
@@ -87,15 +87,15 @@ namespace b3d
 		 * stable VulkanGpuHeap pointer (as IGpuHeap*) minted from the backend's pool. A heap with a fallback memory type is in that type
 		 * instead when the Vulkan heap of its own type is close to full or can't be allocated.
 		 */
-		HeapHandle CreateHeap(u64 sizeInBytes, const HeapCreateInformation& createInformation);
+		B3D_VULKAN_EXPORT HeapHandle CreateHeap(u64 sizeInBytes, const HeapCreateInformation& createInformation);
 
 		/** Frees the device memory and returns the heap object to the pool. */
-		void DestroyHeap(HeapHandle handle);
+		B3D_VULKAN_EXPORT void DestroyHeap(HeapHandle handle);
 
 		/** @} */
 
 		/** Returns bytes reserved by engine heaps in device-local memory types. */
-		u64 GetDeviceMemoryUsage() const;
+		B3D_VULKAN_EXPORT u64 GetDeviceMemoryUsage() const;
 
 	private:
 		render::VulkanGpuDevice* mDevice = nullptr;

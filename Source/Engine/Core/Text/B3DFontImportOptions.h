@@ -26,7 +26,7 @@ namespace b3d
 	};
 
 	/**	Import options that allow you to control how is a font imported. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Text), Assembly(Engine), Assembly(Editor), API(FrameworkOnly)) FontImportOptions : public ImportOptions
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Text), Assembly(Engine), Assembly(Editor), API(FrameworkOnly)) FontImportOptions : public ImportOptions
 	{
 	public:
 		FontImportOptions() = default;
@@ -57,15 +57,15 @@ namespace b3d
 
 		/** Creates a new import options object that allows you to customize how are fonts imported. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<FontImportOptions> Create();
+		B3D_EXPORT static TShared<FontImportOptions> Create();
 
 		/************************************************************************/
 		/* 								SERIALIZATION                      		*/
 		/************************************************************************/
 	public:
 		friend class FontImportOptionsRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

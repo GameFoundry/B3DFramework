@@ -40,7 +40,7 @@ namespace b3d::render
 	static_assert(sizeof(RayTracingDefaultAttributes) == 16, "RayTracingDefaultAttributes must match the layout of its buffer.");
 
 	/** Ray tracing resources that every RayTracingGeometry of a device shares, and the compaction of their structures. */
-	class B3D_EXPORT RayTracingManager : public Module<RayTracingManager>
+	class RayTracingManager : public Module<RayTracingManager>
 	{
 	public:
 		/**
@@ -49,7 +49,7 @@ namespace b3d::render
 		 *
 		 * @note	Render thread.
 		 */
-		const TShared<GpuBuffer>& GetDefaultAttributes(GpuDevice& device);
+		B3D_EXPORT const TShared<GpuBuffer>& GetDefaultAttributes(GpuDevice& device);
 
 		/**
 		 * Requests the compaction of each of @p geometries that was created with RayTracingGeometryFlag::AllowCompaction and without
@@ -59,7 +59,7 @@ namespace b3d::render
 		 *
 		 * @note	Render thread.
 		 */
-		void RequestCompaction(FrameGraph& graph, TArrayView<RayTracingGeometry* const> geometries);
+		B3D_EXPORT void RequestCompaction(FrameGraph& graph, TArrayView<RayTracingGeometry* const> geometries);
 
 		/**
 		 * Adds a pass to @p graph that compacts the structures of the geometries built on the graph's device whose compacted sizes are
@@ -70,10 +70,10 @@ namespace b3d::render
 		 *
 		 * @note	Render thread.
 		 */
-		void Update(FrameGraph& graph);
+		B3D_EXPORT void Update(FrameGraph& graph);
 
 	protected:
-		void OnShutDown() override;
+		B3D_EXPORT void OnShutDown() override;
 
 	private:
 		/** Compacted size query of one geometry. */

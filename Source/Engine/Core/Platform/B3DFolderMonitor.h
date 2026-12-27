@@ -26,7 +26,7 @@ namespace b3d
 	 * Allows monitoring a file system folder for changes. Depending on the flags set this monitor can notify you when file
 	 * is changed/moved/renamed and similar.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(Assembly(Editor)) FolderMonitor : public IScriptExportable
+	class B3D_SCRIPT_EXPORT(Assembly(Editor)) FolderMonitor : public IScriptExportable
 	{
 		class FileNotifyInfo;
 
@@ -41,13 +41,13 @@ namespace b3d
 		 * @param	changeFilter			A set of flags you may OR together. Different notification events will trigger depending on which flags you set.
 		 */
 		B3D_SCRIPT_EXPORT()
-		FolderMonitor(const Path& folderPath, bool monitorSubdirectories, FolderChangeFlags changeFilter);
+		B3D_EXPORT FolderMonitor(const Path& folderPath, bool monitorSubdirectories, FolderChangeFlags changeFilter);
 
 		/** Stops monitor the folder. */
-		~FolderMonitor();
+		B3D_EXPORT ~FolderMonitor();
 
 		/** Triggers callbacks depending on events that ocurred. Expected to be called once per frame. */
-		void Update();
+		B3D_EXPORT void Update();
 
 		/** Triggers when a file in the monitored folder is modified. Provides absolute path to the file. */
 		B3D_SCRIPT_EXPORT()
@@ -91,11 +91,11 @@ namespace b3d
 	 */
 
 	/**	Manages all active managed folder monitor objects. */
-	class B3D_EXPORT FolderMonitorManager : public Module<FolderMonitorManager>
+	class FolderMonitorManager : public Module<FolderMonitorManager>
 	{
 	public:
 		/**	Triggers updates on all active folder monitor objects. Should be called once per frame. */
-		void Update();
+		B3D_EXPORT void Update();
 
 	private:
 		friend class FolderMonitor;

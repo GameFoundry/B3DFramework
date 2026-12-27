@@ -69,12 +69,12 @@ namespace b3d
 	};
 
 	/**	Primary entry point for the framework. Handles startup and shutdown. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT() Application : public Module<Application>
+	class B3D_SCRIPT_EXPORT() Application : public Module<Application>
 	{
 	public:
-		Application(const ApplicationCreateInformation& createInformation);
-		Application(VideoMode videoMode, const String& title, bool fullscreen);
-		~Application() override;
+		B3D_EXPORT Application(const ApplicationCreateInformation& createInformation);
+		B3D_EXPORT Application(VideoMode videoMode, const String& title, bool fullscreen);
+		B3D_EXPORT ~Application() override;
 
 		/**
 		 * Executes the main loop. This will update your components and modules, queue objects for rendering and run
@@ -82,33 +82,33 @@ namespace b3d
 		 *
 		 * This will run infinitely until stopMainLoop is called (usually from another thread or internally).
 		 */
-		void RunMainLoop();
+		B3D_EXPORT void RunMainLoop();
 
 		/**	Stops the (infinite) main loop from running. The loop will complete its current cycle before stopping. */
-		void StopMainLoop();
+		B3D_EXPORT void StopMainLoop();
 
 		bool IsMainLoopRunning() const { return mRunMainLoop; }
 
 		/** Changes the maximum FPS the application is allowed to run in. Zero means unlimited. */
-		void SetFpsLimit(u32 limit);
+		B3D_EXPORT void SetFpsLimit(u32 limit);
 
 		/**
 		 * Issues a request for the application to close. Application may choose to ignore the request depending on the
 		 * circumstances and the implementation.
 		 */
-		virtual void NotifyQuitRequested();
+		B3D_EXPORT virtual void NotifyQuitRequested();
 
 		/** Call before the first time runMainLoopFrame is called */
-		virtual void BeginMainLoop();
+		B3D_EXPORT virtual void BeginMainLoop();
 
 		/** Call after the last time runMainLoopFrame is called */
-		virtual void EndMainLoop();
+		B3D_EXPORT virtual void EndMainLoop();
 
 		/** Alternative to runMainLoop, processes one step at a time */
-		void RunMainLoopFrame();
+		B3D_EXPORT void RunMainLoopFrame();
 
 		/** Waits until previous frame is complete */
-		void WaitUntilFrameFinished();
+		B3D_EXPORT void WaitUntilFrameFinished();
 
 		/**	Returns the main window that was created on application start-up. */
 		TShared<RenderWindow> GetPrimaryWindow() const { return mPrimaryWindow; }
@@ -145,48 +145,48 @@ namespace b3d
 		 * @param[in]	passThrough	Optional parameter that will be passed to the loadPlugin function.
 		 * @return					Value returned from the plugin start-up method.
 		 */
-		void* LoadPlugin(const String& pluginName, void* passThrough = nullptr);
+		B3D_EXPORT void* LoadPlugin(const String& pluginName, void* passThrough = nullptr);
 
 		/**	Unloads a previously loaded plugin. */
-		void UnloadPlugin(const String& pluginName);
+		B3D_EXPORT void UnloadPlugin(const String& pluginName);
 
 		/** Unloads all loaded plugins. */
-		void UnloadAllPlugins();
+		B3D_EXPORT void UnloadAllPlugins();
 
 		/**
 		 * Builds the start-up descriptor structure, filling out the provided parameters and using the default values
 		 * for the rest.
 		 */
-		static ApplicationCreateInformation BuildCreateInformation(VideoMode videoMode, const String& title, bool fullscreen);
+		B3D_EXPORT static ApplicationCreateInformation BuildCreateInformation(VideoMode videoMode, const String& title, bool fullscreen);
 
 	protected:
-		void OnStartUp() override;
-		void OnShutDown() override;
+		B3D_EXPORT void OnStartUp() override;
+		B3D_EXPORT void OnShutDown() override;
 
 		/**	Called for each iteration of the main loop. Called before any game objects or plugins are updated. */
-		virtual void PreUpdate();
+		B3D_EXPORT virtual void PreUpdate();
 
 		/**	Called for each iteration of the main loop. Called after all game objects and plugins are updated. */
-		virtual void PostUpdate();
+		B3D_EXPORT virtual void PostUpdate();
 
 		/**	Initializes the renderer specified during construction. Called during initialization. */
-		virtual void StartUpRenderer();
+		B3D_EXPORT virtual void StartUpRenderer();
 
 		/**	Returns a handler that is used for resolving shader include file paths. */
-		virtual TShared<IShaderIncludeHandler> GetShaderIncludeHandler() const;
+		B3D_EXPORT virtual TShared<IShaderIncludeHandler> GetShaderIncludeHandler() const;
 
 		/** Initializes the script manager. */
-		virtual void StartUpScriptManager();
+		B3D_EXPORT virtual void StartUpScriptManager();
 
 		/** Calls per-frame update on the script manager. */
-		virtual void UpdateScriptManager();
+		B3D_EXPORT virtual void UpdateScriptManager();
 
 		/**	Called when the frame finishes rendering. */
-		void FrameRenderingFinishedCallback();
+		B3D_EXPORT void FrameRenderingFinishedCallback();
 
 #if B3D_PROFILING_ENABLED
 		/**	Called by the render thread to end profiling. */
-		void EndRenderThreadProfiling();
+		B3D_EXPORT void EndRenderThreadProfiling();
 
 		u64 mNextMemorySample = 0; /**< Next process and GPU memory sample, in monotonic nanoseconds. */
 #endif

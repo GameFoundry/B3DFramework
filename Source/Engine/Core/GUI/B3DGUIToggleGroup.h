@@ -13,10 +13,10 @@ namespace b3d
 	 */
 
 	/** Object that allows you to group multiple GUI toggle buttons. Only one button among the grouped ones can be active. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIToggleGroup : public IScriptExportable
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIToggleGroup : public IScriptExportable
 	{
 	public:
-		~GUIToggleGroup();
+		B3D_EXPORT ~GUIToggleGroup();
 
 		/**
 		 * Creates a toggle group that you may provide to GUIToggleable upon construction. Toggles sharing the same group will
@@ -25,7 +25,7 @@ namespace b3d
 		 * @param	allowAllOff	If true all of the toggle buttons can be turned off, if false one will always be turned on.
 		 */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(GUIToggleGroup))
-		static TShared<GUIToggleGroup> Create(bool allowAllOff = false);
+		B3D_EXPORT static TShared<GUIToggleGroup> Create(bool allowAllOff = false);
 
 	public: // ***** INTERNAL ******
 		/** @name Internal
@@ -33,10 +33,10 @@ namespace b3d
 		 */
 
 		/** Registers a new toggle button with the group. */
-		void AddInternal(GUIToggleable* toggle);
+		B3D_EXPORT void AddInternal(GUIToggleable* toggle);
 
 		/**	Unregisters a toggle button from the group. */
-		void RemoveInternal(GUIToggleable* toggle);
+		B3D_EXPORT void RemoveInternal(GUIToggleable* toggle);
 
 		/** @} */
 	private:

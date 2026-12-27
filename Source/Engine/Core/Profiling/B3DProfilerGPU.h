@@ -60,7 +60,7 @@ namespace b3d
 	};
 
 	/** Allows you to record timing and statistics for GPU command execution on a GPU command buffer. */
-	class B3D_EXPORT GpuCommandBufferProfiler
+	class GpuCommandBufferProfiler
 	{
 	private:
 		/** Timestamp query written by a sample, and the index of the profiler's query pool it was allocated from. */
@@ -93,8 +93,8 @@ namespace b3d
 		 * switches while outside of one, early enough to leave kRenderPassQueryCount queries for the next render pass. Samples that start
 		 * within a render pass after the pool ran out are skipped.
 		 */
-		GpuCommandBufferProfiler(render::GpuCommandBuffer& commandBuffer);
-		~GpuCommandBufferProfiler();
+		B3D_EXPORT GpuCommandBufferProfiler(render::GpuCommandBuffer& commandBuffer);
+		B3D_EXPORT ~GpuCommandBufferProfiler();
 
 		/**
 		 * Begins sample measurement. Must be followed by EndSample(). If command buffer is currently within a render pass, EndSample()
@@ -104,14 +104,14 @@ namespace b3d
 		 * @param	commandBuffer	Command buffer to record the sample on, must be the same as the profiler was created for.
 		 * @param	name			Unique name for the sample you can later use to find the sampling data.
 		 */
-		void BeginSample(render::GpuCommandBuffer& commandBuffer, StringView name);
+		B3D_EXPORT void BeginSample(render::GpuCommandBuffer& commandBuffer, StringView name);
 
 		/**
 		 * Ends sample measurement that started in BeginSample().
 		 *
 		 * @param	commandBuffer	Command buffer to record the sample on, must be the same as the profiler was created for.
 		 */
-		void EndSample(render::GpuCommandBuffer& commandBuffer);
+		B3D_EXPORT void EndSample(render::GpuCommandBuffer& commandBuffer);
 
 		/** Returns true if the profiler doesn't have any samples. */
 		bool IsEmpty() const { return mRootSamples.Empty(); }
@@ -122,7 +122,7 @@ namespace b3d
 		void CaptureTraceContext(const ProfilerString& name);
 
 		/** Clears all the internal data. */
-		void Clear();
+		B3D_EXPORT void Clear();
 
 		/** Resets the object so it may be re-used. */
 		void Reset(render::GpuCommandBuffer& commandBuffer);
@@ -131,7 +131,7 @@ namespace b3d
 		void ConvertToResultSample(const Sample& sample, GpuProfilerSample& reportSample);
 
 		/** Converts all command buffer profiler samples into report samples. Caller must ensure that query pool has resolved the queries before calling. */
-		GpuProfilerResults GetResults();
+		B3D_EXPORT GpuProfilerResults GetResults();
 
 		/**
 		 * Writes a timestamp on @p commandBuffer. Outside of a render pass it continues in a new query pool if fewer than kRenderPassQueryCount
@@ -167,16 +167,16 @@ namespace b3d
 	 *
 	 * @note	Thread safe.
 	 */
-	class B3D_EXPORT GpuProfiler : public Module<GpuProfiler>
+	class GpuProfiler : public Module<GpuProfiler>
 	{
 	public:
-		~GpuProfiler();
+		B3D_EXPORT ~GpuProfiler();
 
 		/**
 		 * Creates a profiler that can be used for profiling commands on the provided command buffer. Query pool reset
 		 * command will be issued on the provided command buffer. Command buffer cannot be in render pass.
 		 */
-		TShared<GpuCommandBufferProfiler> CreateCommandBufferProfiler(render::GpuCommandBuffer& commandBuffer);
+		B3D_EXPORT TShared<GpuCommandBufferProfiler> CreateCommandBufferProfiler(render::GpuCommandBuffer& commandBuffer);
 
 		/**
 		 * Notifies the GPU profiler that we're done recording samples into the provided command buffer profiler. The systems
@@ -185,7 +185,7 @@ namespace b3d
 		 * @param	name		Name you can use to retrieve the results when ready.
 		 * @param	profiler	Profiler holding the samples to resolve.
 		 */
-		void ResolveProfileWhenReady(const ProfilerString& name, const TShared<GpuCommandBufferProfiler>& profiler);
+		B3D_EXPORT void ResolveProfileWhenReady(const ProfilerString& name, const TShared<GpuCommandBufferProfiler>& profiler);
 
 		/**
 		 * Returns latest profiling results, if available. Profiling results are consumed once retrieved and
@@ -194,7 +194,7 @@ namespace b3d
 		 * @param	name		Name given to the samples in call to ResolveProfileWhenReady.
 		 * @return				Set of resolved root samples, or null if no results are available.
 		 */
-		TOptional<GpuProfilerResults> GetResults(const ProfilerString& name);
+		B3D_EXPORT TOptional<GpuProfilerResults> GetResults(const ProfilerString& name);
 
 	public:
 		// ***** INTERNAL ******
@@ -205,12 +205,12 @@ namespace b3d
 		/**
 		 * To be called once per frame from the render thread.
 		 */
-		void Update();
+		B3D_EXPORT void Update();
 
 		/**
 		 * Releases all GPU resources held by the profiler. Must be called on the render thread before shutdown.
 		 */
-		void Clear();
+		B3D_EXPORT void Clear();
 
 		/** @} */
 

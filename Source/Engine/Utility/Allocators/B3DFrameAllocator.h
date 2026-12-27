@@ -56,7 +56,7 @@ namespace b3d
 	 * }  // outerFrame destroyed, depth 1 → 0
 	 * @endcode
 	 */
-	class B3D_EXPORT FrameAllocator
+	class FrameAllocator
 	{
 	private:
 		/** A single block of memory within a frame allocator. */
@@ -112,8 +112,8 @@ namespace b3d
 		static constexpr u32 kBlockAlignment = 16;
 
 	public:
-		FrameAllocator(u32 blockSize = kDefaultBlockSize);
-		~FrameAllocator();
+		B3D_EXPORT FrameAllocator(u32 blockSize = kDefaultBlockSize);
+		B3D_EXPORT ~FrameAllocator();
 
 		/**
 		 * Allocates @p allocationSize bytes. Returns null if the allocation cannot fit in a frame allocator block.
@@ -122,7 +122,7 @@ namespace b3d
 		 *
 		 * @note	Not thread safe.
 		 */
-		u8* Allocate(size_t allocationSize);
+		B3D_EXPORT u8* Allocate(size_t allocationSize);
 
 		/** Allocates space for @p elementCount objects without constructing them. Returns null if the array is too large. */
 		template<class T>
@@ -143,7 +143,7 @@ namespace b3d
 		 *
 		 * @note	Not thread safe.
 		 */
-		u8* AllocateAligned(size_t allocationSize, size_t alignment);
+		B3D_EXPORT u8* AllocateAligned(size_t allocationSize, size_t alignment);
 
 		/**
 		 * Allocates and constructs a new object.
@@ -186,7 +186,7 @@ namespace b3d
 		 * @note
 		 * Thread safe.
 		 */
-		void Free(u8* data);
+		B3D_EXPORT void Free(u8* data);
 
 		/**
 		 * Deallocates and destructs a previously allocated object.
@@ -214,7 +214,7 @@ namespace b3d
 		 * Frames can be nested. Each MarkFrame() must be paired with a corresponding Clear() call.
 		 * Use the FrameScope RAII helper to ensure proper pairing.
 		 */
-		void MarkFrame();
+		B3D_EXPORT void MarkFrame();
 
 		/**
 		 * Deallocates all allocated memory since the last call to MarkFrame() (or all the memory if there was no call
@@ -234,7 +234,7 @@ namespace b3d
 		 *
 		 * @note	Not thread safe.
 		 */
-		void Clear();
+		B3D_EXPORT void Clear();
 
 #if B3D_DEBUG
 		/**
@@ -244,7 +244,7 @@ namespace b3d
 		 * @return	True if all allocations are intact, false if corruption detected.
 		 * @note	Only available in debug builds.
 		 */
-		bool CheckMemory() const;
+		B3D_EXPORT bool CheckMemory() const;
 
 		/**
 		 * Sets the frequency of automatic memory integrity checks.

@@ -19,7 +19,7 @@ namespace b3d
 	} // namespace render
 
 	/**	Initializes and handles all renderer materials. */
-	class B3D_EXPORT RendererMaterialManager : public Module<RendererMaterialManager>
+	class RendererMaterialManager : public Module<RendererMaterialManager>
 	{
 		/**	Information used for initializing a renderer material managed by this module. */
 		struct RendererMaterialData
@@ -36,11 +36,11 @@ namespace b3d
 			ShaderDefines Defines;
 		};
 
-		RendererMaterialManager();
-		~RendererMaterialManager();
+		B3D_EXPORT RendererMaterialManager();
+		B3D_EXPORT ~RendererMaterialManager();
 
 		/**	Registers a new material that should be initialized on module start-up. */
-		static void RegisterMaterial(render::RendererMaterialMetaData* metaData, const char* shaderPath);
+		B3D_EXPORT static void RegisterMaterial(render::RendererMaterialMetaData* metaData, const char* shaderPath);
 
 		/**
 		 * Enumerates the shaders used by all registered renderer materials, appending one entry per registered material
@@ -48,7 +48,7 @@ namespace b3d
 		 * material. Safe to call without a render device, so the offline shader cook tool can determine which builtin
 		 * shaders are renderer materials, and with which defines and cache prefix they must be compiled.
 		 */
-		static void GetRegisteredMaterialShaders(Vector<RendererMaterialShaderInfo>& output);
+		B3D_EXPORT static void GetRegisteredMaterialShaders(Vector<RendererMaterialShaderInfo>& output);
 
 	private:
 		template <class T>

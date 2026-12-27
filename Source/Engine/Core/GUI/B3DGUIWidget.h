@@ -23,19 +23,19 @@ namespace b3d
 	 *
 	 * Widgets are the only GUI objects that may be arbitrarily transformed, allowing you to create 3D interfaces.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) GUIWidget : public Component
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) GUIWidget : public Component
 	{
 	public:
 		virtual ~GUIWidget() = default;
 
 		/** Determines the style sheets that all GUI elements part of this widget will lookup styles in. */
-		const GUIStyleSheetCascade& GetStyleSheetCascade() const;
+		B3D_EXPORT const GUIStyleSheetCascade& GetStyleSheetCascade() const;
 
 		/** @copydoc SetStyleSheetCascade */
 		const TShared<const GUIStyleSheetCascade>& GetStyleSheetCascadeAsShared() const { return mStyleSheetCascade; }
 
 		/** @copydoc SetStyleSheetCascade */
-		void SetStyleSheetCascade(const TShared<const GUIStyleSheetCascade>& styleSheetCascade);
+		B3D_EXPORT void SetStyleSheetCascade(const TShared<const GUIStyleSheetCascade>& styleSheetCascade);
 
 		/** Returns the root GUI panel for the widget. */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(Panel))
@@ -46,7 +46,7 @@ namespace b3d
 		 * rendered in front.
 		 */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(Depth))
-		void SetDepth(u8 depth);
+		B3D_EXPORT void SetDepth(u8 depth);
 
 		/** @copydoc SetDepth */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(Depth))
@@ -54,7 +54,7 @@ namespace b3d
 
 		/** Checks are the specified coordinates within widget bounds. Coordinates should be relative to the parent window. */
 		B3D_SCRIPT_EXPORT()
-		bool InBounds(const GUIPhysicalPoint& position) const;
+		B3D_EXPORT bool InBounds(const GUIPhysicalPoint& position) const;
 
 		/** Returns bounds of the widget, relative to the parent window. */
 		B3D_SCRIPT_EXPORT()
@@ -72,13 +72,13 @@ namespace b3d
 		 * target the widget renders to. Provide 0 to follow the render target again. Triggers a full GUI rebuild if the
 		 * scale changes.
 		 */
-		void SetDPIScale(float dpiScale);
+		B3D_EXPORT void SetDPIScale(float dpiScale);
 
 		/** @copydoc GUIWidget::GetTarget */
-		Viewport* GetTarget() const;
+		B3D_EXPORT Viewport* GetTarget() const;
 
 		/** Changes to which camera does the widget output its contents. */
-		void SetCamera(const HCamera& camera);
+		B3D_EXPORT void SetCamera(const HCamera& camera);
 
 		/**	Returns the camera this widget is being rendered to. */
 		HCamera GetCamera() const { return mCamera; }
@@ -97,16 +97,16 @@ namespace b3d
 		 */
 
 		/** Registers a new element as a child of the widget. */
-		void RegisterElement(GUIElement* guiElement);
+		B3D_EXPORT void RegisterElement(GUIElement* guiElement);
 
 		/**
 		 * Unregisters an element from the widget. Usually called when the element is destroyed, or reparented to another
 		 * widget.
 		 */
-		void UnregisterElement(GUIElement* guiElementBase);
+		B3D_EXPORT void UnregisterElement(GUIElement* guiElementBase);
 
 		/** Called when a registered GUI element is hidden, culled or visible. Only needs to be called if visibility changes after registration. */
-		void NotifyElementVisibilityChanged(GUIElement* guiElement, bool isVisible);
+		B3D_EXPORT void NotifyElementVisibilityChanged(GUIElement* guiElement, bool isVisible);
 
 		/**
 		 * Returns the default navigation group assigned to all elements of this widget that don't have an explicit nav-
@@ -117,13 +117,13 @@ namespace b3d
 		/**
 		 * Marks the widget mesh dirty requiring a mesh rebuild. Provided element is the one that requested the mesh update.
 		 */
-		void MarkMeshDirty(GUIElement* elem);
+		B3D_EXPORT void MarkMeshDirty(GUIElement* elem);
 
 		/**
 		 * Marks the elements content as dirty, meaning its internal mesh will need to be rebuilt (this implies the entire
 		 * widget mesh will be rebuilt as well).
 		 */
-		void MarkContentDirty(GUIElement* elem);
+		B3D_EXPORT void MarkContentDirty(GUIElement* elem);
 
 		/**
 		 * Marks the element layout as dirty. This means layout for the element and all child elements will be re-calculated.
@@ -144,22 +144,22 @@ namespace b3d
 		void MarkAbsoluteCoordinatesDirty(GUIElement* element) { mDirtyLayoutOrAbsoluteCoordinates.insert(element); }
 
 		/**	Updates the layout of all child elements, repositioning and resizing them as needed. */
-		void UpdateLayout();
+		B3D_EXPORT void UpdateLayout();
 
 		/**	Updates the layout of the provided element, and queues content updates. */
-		void UpdateLayout(GUIElement* element);
+		B3D_EXPORT void UpdateLayout(GUIElement* element);
 
 		/**
 		 * Checks if the render target of the destination camera changed, and updates the widget with new information if
 		 * it has. Should be called every frame.
 		 */
-		void UpdateRenderTarget();
+		B3D_EXPORT void UpdateRenderTarget();
 
 		/**
 		 * Rebuilds any dirty data required for GUI element rendering and returns the data required for updating the GUI
 		 * renderer.
 		 */
-		GUIDrawGroupRenderDataUpdate RebuildDirtyRenderData();
+		B3D_EXPORT GUIDrawGroupRenderDataUpdate RebuildDirtyRenderData();
 
 		/** @} */
 
@@ -172,12 +172,12 @@ namespace b3d
 		 * Constructs a new GUI widget attached to the specified parent scene object. Widget elements will be rendered on
 		 * the provided camera.
 		 */
-		GUIWidget(const HSceneObject& parent, const HCamera& camera);
+		B3D_EXPORT GUIWidget(const HSceneObject& parent, const HCamera& camera);
 
-		void Update() override;
-		void OnCreated() override;
-		void OnDestroyed() override;
-		void OnTransformChanged(TransformChangedFlags flags) override;
+		B3D_EXPORT void Update() override;
+		B3D_EXPORT void OnCreated() override;
+		B3D_EXPORT void OnDestroyed() override;
+		B3D_EXPORT void OnTransformChanged(TransformChangedFlags flags) override;
 
 		/**	Called when the viewport size changes and widget elements need to be updated. */
 		virtual void OwnerTargetResized() {}
@@ -221,10 +221,10 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class GUIWidgetRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 
-		GUIWidget(); // Serialization only
+		B3D_EXPORT GUIWidget(); // Serialization only
 	};
 
 	/** @} */

@@ -13,11 +13,11 @@ namespace b3d
 	 */
 
 	/**	Specialization of a GUIScrollBar for horizontal scrolling. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIHorizontalScrollBar : public GUIScrollBar, public TGUIConstructionMethodsWithoutContent<GUIHorizontalScrollBar>
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIHorizontalScrollBar : public GUIScrollBar, public TGUIConstructionMethodsWithoutContent<GUIHorizontalScrollBar>
 	{
 	public:
 		/** Returns type name of the GUI element used for finding GUI element styles.  */
-		static const String& GetGuiTypeName();
+		B3D_EXPORT static const String& GetGuiTypeName();
 
 	public:
 		/**
@@ -26,7 +26,7 @@ namespace b3d
 		 */
 
 		struct PrivatelyConstruct {};
-		GUIHorizontalScrollBar(PrivatelyConstruct, const String& styleName, const GUISizeConstraints& sizeConstraints);
+		B3D_EXPORT GUIHorizontalScrollBar(PrivatelyConstruct, const String& styleName, const GUISizeConstraints& sizeConstraints);
 
 		/** @} */
 	protected:
@@ -34,11 +34,11 @@ namespace b3d
 	};
 
 	/**	Specialization of a GUIScrollBar for horizontal scrolling, with the ability to resize the scroll bar. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIResizableHorizontalScrollBar : public GUIScrollBar, public TGUIConstructionMethodsWithoutContent<GUIResizableHorizontalScrollBar>
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIResizableHorizontalScrollBar : public GUIScrollBar, public TGUIConstructionMethodsWithoutContent<GUIResizableHorizontalScrollBar>
 	{
 	public:
 		/** Returns type name of the GUI element used for finding GUI element styles.  */
-		static const String& GetGuiTypeName();
+		B3D_EXPORT static const String& GetGuiTypeName();
 
 	public:
 		/**
@@ -47,7 +47,7 @@ namespace b3d
 		 */
 
 		struct PrivatelyConstruct {};
-		GUIResizableHorizontalScrollBar(PrivatelyConstruct, const String& styleName, const GUISizeConstraints& sizeConstraints);
+		B3D_EXPORT GUIResizableHorizontalScrollBar(PrivatelyConstruct, const String& styleName, const GUISizeConstraints& sizeConstraints);
 
 		/** @} */
 	protected:

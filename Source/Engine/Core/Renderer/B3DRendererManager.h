@@ -18,10 +18,10 @@ namespace b3d
 	 *
 	 * @note	No renderer is active by default. You must make a renderer active before doing any rendering.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) RendererManager : public Module<RendererManager>
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) RendererManager : public Module<RendererManager>
 	{
 	public:
-		~RendererManager();
+		B3D_EXPORT ~RendererManager();
 
 		/**
 		 * Loads the renderer plugin with the provided name, makes it the active renderer, and binds it to the
@@ -31,14 +31,14 @@ namespace b3d
 		 * @param	pluginName	Name of the renderer plugin to load.
 		 * @param	gpuDevice	Device the renderer will perform its work against.
 		 */
-		void SetActive(const String& pluginName, const TShared<GpuDevice>& gpuDevice);
+		B3D_EXPORT void SetActive(const String& pluginName, const TShared<GpuDevice>& gpuDevice);
 
 		/** Completes initialization of the currently active renderer, making it ready to render. See SetActive(). */
-		void Initialize();
+		B3D_EXPORT void Initialize();
 
 		/** Queues capture of the next frame's GPU commands, if a command capture tool is available. */
 		B3D_SCRIPT_EXPORT()
-		void RequestGPUCommandCapture();
+		B3D_EXPORT void RequestGPUCommandCapture();
 
 		/**	Returns the currently active renderer. Null if no renderer is active. */
 		TShared<render::Renderer> GetActive() { return mActiveRenderer; }

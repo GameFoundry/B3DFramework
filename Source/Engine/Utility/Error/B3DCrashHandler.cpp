@@ -13,6 +13,12 @@ const String CrashHandler::kSCrashLogName = "log.html";
 const String CrashHandler::kSFatalErrorMsg =
 	"A fatal error occurred and the program has to terminate!";
 
+CrashHandler*& CrashHandler::InstanceInternal()
+{
+	static CrashHandler* inst = nullptr;
+	return inst;
+}
+
 const Path& CrashHandler::GetCrashFolder()
 {
 	static const Path kPath = FileSystem::GetExecutableFolderPath() + kSCrashReportFolder +

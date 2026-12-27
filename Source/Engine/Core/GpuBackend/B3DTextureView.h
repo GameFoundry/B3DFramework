@@ -13,7 +13,7 @@ namespace b3d
 		 */
 
 		/** Data describing a texture view. */
-		struct B3D_EXPORT TextureViewInformation
+		struct TextureViewInformation
 		{
 			/** Determines which part of the texture is being viewed through the texture view. */
 			TextureSurface Surface;
@@ -30,7 +30,7 @@ namespace b3d
 		 *
 		 * @note	Render thread.
 		 */
-		class B3D_EXPORT TextureView
+		class TextureView
 		{
 		public:
 
@@ -58,7 +58,7 @@ namespace b3d
 			const TextureViewInformation& GetInformation() const { return mInformation; }
 
 		protected:
-			TextureView(const TextureViewInformation &_desc);
+			B3D_EXPORT TextureView(const TextureViewInformation &_desc);
 
 		protected:
 			friend class Texture;

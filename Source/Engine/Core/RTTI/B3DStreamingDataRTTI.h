@@ -19,7 +19,7 @@ namespace b3d
 	 *  @{
 	 */
 
-	class B3D_EXPORT StreamingDataRTTI : public TRTTIType<StreamingData, Resource, StreamingDataRTTI>
+	class StreamingDataRTTI : public TRTTIType<StreamingData, Resource, StreamingDataRTTI>
 	{
 	private:
 		RTTIDataBlock GetData(StreamingData* object)
@@ -77,7 +77,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT StreamingMetaDataRTTI : public TRTTIType<StreamingMetaData, ResourceMetaData, StreamingMetaDataRTTI>
+	class StreamingMetaDataRTTI : public TRTTIType<StreamingMetaData, ResourceMetaData, StreamingMetaDataRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS

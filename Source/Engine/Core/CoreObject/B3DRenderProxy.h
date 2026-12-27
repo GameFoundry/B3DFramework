@@ -31,17 +31,17 @@ namespace b3d
 		 *
 		 * @note	Render thread only.
 		 */
-		class B3D_EXPORT RenderProxy
+		class RenderProxy
 		{
 		public:
-			RenderProxy();
-			virtual ~RenderProxy();
+			B3D_EXPORT RenderProxy();
+			B3D_EXPORT virtual ~RenderProxy();
 
 			/**	Called on the render thread when the object is first created. */
-			virtual void Initialize();
+			B3D_EXPORT virtual void Initialize();
 
 			/**	Called on the render thread before the object is destroyed. */
-			virtual void Destroy();
+			B3D_EXPORT virtual void Destroy();
 
 			/** Returns true if the object has been initialized. Non-initialized object should not be used. */
 			bool IsInitialized() const { return mFlags.IsSet(RenderProxyFlag::Initialized); }
@@ -62,7 +62,7 @@ namespace b3d
 			 *
 			 * @note	Called automatically by the factory creation methods so user should not call this manually.
 			 */
-			void SetShared(TShared<RenderProxy> sharedToThis);
+			B3D_EXPORT void SetShared(TShared<RenderProxy> sharedToThis);
 
 			/** Called when the last reference in the shared pointer owning this object goes out of scope. */
 			template <class T, class AllocatorTag>
@@ -103,13 +103,13 @@ namespace b3d
 			 * @note
 			 * If you call this without calling initialize first a deadlock will occur. You should not call this from the render thread.
 			 */
-			void BlockUntilInitialized();
+			B3D_EXPORT void BlockUntilInitialized();
 
 			RenderProxyFlags mFlags;
 			std::weak_ptr<RenderProxy> mThis;
 
-			static Signal mRenderProxyInitializedCondition;
-			static Mutex mRenderProxyInitializedMutex;
+			B3D_EXPORT static Signal mRenderProxyInitializedCondition;
+			B3D_EXPORT static Mutex mRenderProxyInitializedMutex;
 		};
 
 		/** @} */

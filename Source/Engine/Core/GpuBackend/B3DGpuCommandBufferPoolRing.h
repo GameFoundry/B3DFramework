@@ -23,26 +23,26 @@ namespace b3d
 		 * Maintains one pool per frame (kMaximumFramesInFlight pools).
 		 * Cycles through pools as frames advance, resetting each pool when it comes back around.
 		 */
-		class B3D_EXPORT GpuCommandBufferPoolRing
+		class GpuCommandBufferPoolRing
 		{
 		public:
 			static constexpr u32 kPoolCount = RenderThread::kMaximumFramesInFlight;
 
-			GpuCommandBufferPoolRing(GpuDevice& gpuDevice, const GpuCommandBufferPoolCreateInformation& createInformation);
-			~GpuCommandBufferPoolRing();
+			B3D_EXPORT GpuCommandBufferPoolRing(GpuDevice& gpuDevice, const GpuCommandBufferPoolCreateInformation& createInformation);
+			B3D_EXPORT ~GpuCommandBufferPoolRing();
 
 			/** Destroys all pools. Must be called before the GPU device is destroyed. */
-			void Destroy();
+			B3D_EXPORT void Destroy();
 
 			/** Returns the pool for the current frame. */
-			GpuCommandBufferPool& GetCurrentPool() const;
+			B3D_EXPORT GpuCommandBufferPool& GetCurrentPool() const;
 
 			/**
 			 * Advances to the next frame's pool and resets it.
 			 * Called at frame boundaries by the renderer after ensuring all command buffers
 			 * from the target pool have completed execution.
 			 */
-			void AdvanceFrame();
+			B3D_EXPORT void AdvanceFrame();
 
 		private:
 			Array<TShared<GpuCommandBufferPool>, kPoolCount> mPools;

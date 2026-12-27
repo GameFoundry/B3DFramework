@@ -16,35 +16,35 @@ namespace b3d
 	 * Used for headless rendering in automated testing or offscreen rendering scenarios.
 	 * All window-handle-dependent operations become no-ops.
 	 */
-	class B3D_EXPORT HeadlessRenderWindow : public RenderWindow
+	class HeadlessRenderWindow : public RenderWindow
 	{
 		using Super = RenderWindow;
 
 	public:
-		HeadlessRenderWindow(const RenderWindowCreateInformation& createInformation, u32 windowId, const TShared<RenderWindow>& parentWindow);
+		B3D_EXPORT HeadlessRenderWindow(const RenderWindowCreateInformation& createInformation, u32 windowId, const TShared<RenderWindow>& parentWindow);
 
-		void Initialize() override;
-		void Destroy() override;
+		B3D_EXPORT void Initialize() override;
+		B3D_EXPORT void Destroy() override;
 
 		Vector2I ScreenToWindowPosition(const Vector2I& screenPosition) const override { return screenPosition; }
 		Vector2I WindowToScreenPosition(const Vector2I& windowPosition) const override { return windowPosition; }
 
-		void Resize(u32 width, u32 height) override;
-		void Move(i32 left, i32 top) override;
-		void Hide() override;
-		void Show() override;
-		void Minimize() override;
-		void Maximize() override;
-		void Restore() override;
-		void SetFullscreen(u32 width, u32 height, float refreshRate = 60.0f, u32 monitorIndex = 0) override;
-		void SetWindowed(u32 width, u32 height) override;
-		void SetVSync(bool enabled, u32 interval = 1) override;
+		B3D_EXPORT void Resize(u32 width, u32 height) override;
+		B3D_EXPORT void Move(i32 left, i32 top) override;
+		B3D_EXPORT void Hide() override;
+		B3D_EXPORT void Show() override;
+		B3D_EXPORT void Minimize() override;
+		B3D_EXPORT void Maximize() override;
+		B3D_EXPORT void Restore() override;
+		B3D_EXPORT void SetFullscreen(u32 width, u32 height, float refreshRate = 60.0f, u32 monitorIndex = 0) override;
+		B3D_EXPORT void SetWindowed(u32 width, u32 height) override;
+		B3D_EXPORT void SetVSync(bool enabled, u32 interval = 1) override;
 
 		/** Returns 0 since there is no platform window. */
 		u64 GetPlatformWindowHandle() const override { return 0; }
 
 	protected:
-		TShared<render::RenderProxy> CreateRenderProxy() const override;
+		B3D_EXPORT TShared<render::RenderProxy> CreateRenderProxy() const override;
 	};
 
 	/** @} */
@@ -56,12 +56,12 @@ namespace b3d
 		 */
 
 		/** Render thread counterpart of b3d::HeadlessRenderWindow. */
-		class B3D_EXPORT HeadlessRenderWindow : public RenderWindow
+		class HeadlessRenderWindow : public RenderWindow
 		{
 			using Super = RenderWindow;
 
 		public:
-			HeadlessRenderWindow(const RenderWindowCreateInformation& createInformation, u32 windowId, const TShared<RenderWindow>& parentWindow);
+			B3D_EXPORT HeadlessRenderWindow(const RenderWindowCreateInformation& createInformation, u32 windowId, const TShared<RenderWindow>& parentWindow);
 		};
 
 		/** @} */

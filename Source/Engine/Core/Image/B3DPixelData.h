@@ -207,7 +207,7 @@ namespace b3d
 	 *
 	 * @see		GpuResourceData
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT() PixelData : public GpuResourceData, public IScriptExportable
+	class B3D_SCRIPT_EXPORT() PixelData : public GpuResourceData, public IScriptExportable
 	{
 	public:
 		PixelData() = default;
@@ -216,16 +216,16 @@ namespace b3d
 		 * Constructs a new object with an internal buffer capable of holding "extents" volume of pixels, where each pixel
 		 * is of the specified pixel format. Extent offsets are also stored, but are not used internally.
 		 */
-		PixelData(const PixelVolume& extents, PixelFormat pixelFormat);
+		B3D_EXPORT PixelData(const PixelVolume& extents, PixelFormat pixelFormat);
 
 		/**
 		 * Constructs a new object with an internal buffer capable of holding volume of pixels described by	provided width,
 		 * height and depth, where each pixel is of the specified pixel format.
 		 */
-		PixelData(u32 width, u32 height, u32 depth, PixelFormat pixelFormat);
+		B3D_EXPORT PixelData(u32 width, u32 height, u32 depth, PixelFormat pixelFormat);
 
-		PixelData(const PixelData& copy);
-		PixelData& operator=(const PixelData& rhs);
+		B3D_EXPORT PixelData(const PixelData& copy);
+		B3D_EXPORT PixelData& operator=(const PixelData& rhs);
 
 		/**
 		 * Returns the number of bytes that offsets one row from another. This can be exact number of bytes required
@@ -257,13 +257,13 @@ namespace b3d
 		 * Returns the number of extra bytes in a row (non-zero only if rows are not consecutive (row pitch is larger
 		 * than the number of bytes required to hold "width" pixels)).
 		 */
-		u32 GetRowSkip() const;
+		B3D_EXPORT u32 GetRowSkip() const;
 
 		/**
 		 * Returns the number of extra bytes in a depth slice (non-zero only if slices aren't consecutive (slice pitch is
 		 * larger than the number of bytes required to hold "width * height").
 		 */
-		u32 GetSliceSkip() const;
+		B3D_EXPORT u32 GetSliceSkip() const;
 
 		/** Returns the pixel format used by the internal buffer for storing the pixels. */
 		B3D_SCRIPT_EXPORT(ExportName(Format), Property(Getter))
@@ -328,17 +328,17 @@ namespace b3d
 		}
 
 		/** Return the size (in bytes) this image would take if it was laid out consecutive in memory. */
-		u32 GetConsecutiveSize() const;
+		B3D_EXPORT u32 GetConsecutiveSize() const;
 
 		/**	Return the size (in bytes) of the buffer this image requires. */
 		B3D_SCRIPT_EXPORT(ExportName(RawSize), Property(Getter))
-		u32 GetSize() const;
+		B3D_EXPORT u32 GetSize() const;
 
 		/**
 		 * Returns pixel data containing a sub-volume of this object. Returned data will not have its own buffer, but will
 		 * instead point to this one. It is up to the caller to ensure this object outlives any sub-volume objects.
 		 */
-		PixelData GetSubVolume(const PixelVolume& volume) const;
+		B3D_EXPORT PixelData GetSubVolume(const PixelVolume& volume) const;
 
 		/**
 		 * Samples a color at the specified coordinates using a specific filter.
@@ -348,58 +348,58 @@ namespace b3d
 		 * @param filter	Filtering mode to use when sampling the color.
 		 * @return			Sampled color.
 		 */
-		Color SampleColorAt(const Vector2& coords, TextureFilter filter = TF_BILINEAR) const;
+		B3D_EXPORT Color SampleColorAt(const Vector2& coords, TextureFilter filter = TF_BILINEAR) const;
 
 		/**	Returns pixel color at the specified coordinates. */
-		Color GetColorAt(u32 x, u32 y, u32 z = 0) const;
+		B3D_EXPORT Color GetColorAt(u32 x, u32 y, u32 z = 0) const;
 
 		/**	Sets the pixel color at the specified coordinates. */
-		void SetColorAt(const Color& color, u32 x, u32 y, u32 z = 0);
+		B3D_EXPORT void SetColorAt(const Color& color, u32 x, u32 y, u32 z = 0);
 
 		/**
 		 * Converts all the internal data into an array of colors. Array is mapped as such:
 		 * arrayIdx = x + y * width + z * width * height.
 		 */
-		Vector<Color> GetColors() const;
+		B3D_EXPORT Vector<Color> GetColors() const;
 
 		/**
 		 * Initializes the internal buffer with the provided set of colors. The array should be of width * height * depth
 		 * size and mapped as such: arrayIdx = x + y * width + z * width * height.
 		 */
-		void SetColors(const Vector<Color>& colors);
+		B3D_EXPORT void SetColors(const Vector<Color>& colors);
 
 		/**
 		 * Initializes the internal buffer with the provided set of colors. The array should be of
 		 * width * height * depth size and mapped as such: arrayIdx = x + y * width + z * width * height.
 		 */
-		void SetColors(Color* colors, u32 elementCount);
+		B3D_EXPORT void SetColors(Color* colors, u32 elementCount);
 
 		/** Initializes all the pixels with a single color. */
-		void SetColors(const Color& color);
+		B3D_EXPORT void SetColors(const Color& color);
 
 		/**
 		 * Interprets pixel data as depth information as retrieved from the GPU's depth buffer. Converts the device specific
 		 * depth value to range [0, 1] and returns it.
 		 */
-		float GetDepthAt(u32 x, u32 y, u32 z = 0) const;
+		B3D_EXPORT float GetDepthAt(u32 x, u32 y, u32 z = 0) const;
 
 		/**
 		 * Converts all the internal data into an array of floats as if each individual pixel is retrieved with
 		 * getDepthAt(). Array is mapped as such: arrayIdx = x + y * width + z * width * height.
 		 */
-		Vector<float> GetDepths() const;
+		B3D_EXPORT Vector<float> GetDepths() const;
 
 		/**
 		 * Constructs a new object with an internal buffer capable of holding "extents" volume of pixels, where each pixel
 		 * is of the specified pixel format. Extent offsets are also stored, but are not used internally.
 		 */
-		static TShared<PixelData> Create(const PixelVolume& extents, PixelFormat pixelFormat);
+		B3D_EXPORT static TShared<PixelData> Create(const PixelVolume& extents, PixelFormat pixelFormat);
 
 		/**
 		 * Constructs a new object with an internal buffer capable of holding volume of pixels described by provided width,
 		 * height and depth, where each pixel is of the specified pixel format.
 		 */
-		static TShared<PixelData> Create(u32 width, u32 height, u32 depth, PixelFormat pixelFormat);
+		B3D_EXPORT static TShared<PixelData> Create(u32 width, u32 height, u32 depth, PixelFormat pixelFormat);
 
 	private:
 		/**
@@ -412,7 +412,7 @@ namespace b3d
 		void SetColorsInternal(const T& colors, u32 elementCount);
 
 		/**	Returns the needed size of the internal buffer, in bytes. */
-		u32 GetInternalBufferSize() const override;
+		B3D_EXPORT u32 GetInternalBufferSize() const override;
 
 	private:
 		PixelVolume mExtents = PixelVolume(0, 0, 0, 0);
@@ -425,8 +425,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class PixelDataRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

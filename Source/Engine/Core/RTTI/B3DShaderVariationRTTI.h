@@ -72,7 +72,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT ShaderVariationRTTI : public TRTTIType<ShaderVariationParameters, IReflectable, ShaderVariationRTTI>
+	class ShaderVariationRTTI : public TRTTIType<ShaderVariationParameters, IReflectable, ShaderVariationRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS

@@ -13,21 +13,21 @@ namespace b3d
 	 */
 
 	/** Saveable hierarchy of scene objects that can be instantiated into a SceneInstance. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Localization)) Scene : public Resource
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Localization)) Scene : public Resource
 	{
 	public:
-		Scene();
-		~Scene();
+		B3D_EXPORT Scene();
+		B3D_EXPORT ~Scene();
 
 		/** Instantiates a scene by creating an instance of the scene object hierarchy. */
 		B3D_SCRIPT_EXPORT()
-		TShared<SceneInstance> Instantiate() const;
+		B3D_EXPORT TShared<SceneInstance> Instantiate() const;
 
 		bool AllowAsyncLoading() const override { return false; }
 
 		/** Creates a new scene from the provided scene object. The provided scene object and all saveable children will be cloned as part of the scene. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(Scene))
-		static HScene Create(const HSceneObject& sceneObject);
+		B3D_EXPORT static HScene Create(const HSceneObject& sceneObject);
 
 	public: // ***** INTERNAL ******
 		/** @name Internal
@@ -51,10 +51,10 @@ namespace b3d
 		 *								scene instance will be created and output through this parameter.
 		 * @return						Instantiated clone of the scene's scene object hierarchy.
 		 */
-		HSceneObject Instantiate(TShared<SceneInstance>& inOutSceneInstance) const;
+		B3D_EXPORT HSceneObject Instantiate(TShared<SceneInstance>& inOutSceneInstance) const;
 
 		/** Replaces the contents of this scene with new contents from the provided object. */
-		void ReplaceInternalHierarchy(const HSceneObject& sceneObject);
+		B3D_EXPORT void ReplaceInternalHierarchy(const HSceneObject& sceneObject);
 
 		/** @} */
 
@@ -72,8 +72,8 @@ namespace b3d
 
 	public:
 		friend class SceneRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

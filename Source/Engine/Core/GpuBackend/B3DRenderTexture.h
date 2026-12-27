@@ -13,14 +13,14 @@ namespace b3d
 	 */
 
 	/**	Structure that describes a render texture color and depth/stencil surfaces. */
-	struct B3D_EXPORT RenderTextureInformation
+	struct RenderTextureInformation
 	{
 		RenderSurfaceInformation ColorSurfaces[B3D_MAXIMUM_RENDER_TARGET_COUNT];
 		RenderSurfaceInformation DepthStencilSurface;
 	};
 
 	/** Descriptor structure used for initialization of a RenderTexture. */
-	struct B3D_EXPORT RenderTextureCreateInformation : RenderTextureInformation
+	struct RenderTextureCreateInformation : RenderTextureInformation
 	{
 		RenderTextureCreateInformation() = default;
 		RenderTextureCreateInformation(const RenderTextureInformation& other)
@@ -37,16 +37,16 @@ namespace b3d
 	 * Render target specialization that allows you to render into one or multiple textures. Such textures can then be used
 	 * in other operations as GPU program input.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) RenderTexture : public RenderTarget
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) RenderTexture : public RenderTarget
 	{
 	public:
 		virtual ~RenderTexture() = default;
 
 		/** @copydoc TextureManager::CreateRenderTexture(const TextureCreateInformation&, bool, PixelFormat) */
-		static TShared<RenderTexture> Create(const TextureCreateInformation& textureCreateInformation, bool createDepth = true, PixelFormat depthStencilFormat = PF_D32);
+		B3D_EXPORT static TShared<RenderTexture> Create(const TextureCreateInformation& textureCreateInformation, bool createDepth = true, PixelFormat depthStencilFormat = PF_D32);
 
 		/** @copydoc TextureManager::CreateRenderTexture(const RenderTextureCreateInformation&) */
-		static TShared<RenderTexture> Create(const RenderTextureCreateInformation& createInformation);
+		B3D_EXPORT static TShared<RenderTexture> Create(const RenderTextureCreateInformation& createInformation);
 
 		/**
 		 * Returns a color surface texture you may bind as an input to an GPU program.
@@ -67,10 +67,10 @@ namespace b3d
 		friend class render::RenderTexture;
 		struct SyncPacket;
 
-		RenderTexture(const RenderTextureCreateInformation& createInformation);
+		B3D_EXPORT RenderTexture(const RenderTextureCreateInformation& createInformation);
 
-		TShared<render::RenderProxy> CreateRenderProxy() const override;
-		RenderProxySyncPacket* CreateRenderProxySyncPacket(FrameAllocator& allocator, u32 flags) override;
+		B3D_EXPORT TShared<render::RenderProxy> CreateRenderProxy() const override;
+		B3D_EXPORT RenderProxySyncPacket* CreateRenderProxySyncPacket(FrameAllocator& allocator, u32 flags) override;
 
 	protected:
 		HTexture mBindableColorTex[B3D_MAXIMUM_RENDER_TARGET_COUNT];
@@ -83,8 +83,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class RenderTextureRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */
@@ -96,14 +96,14 @@ namespace b3d
 		 */
 
 		/** @copydoc b3d::RenderTextureInformation */
-		struct B3D_EXPORT RenderTextureInformation
+		struct RenderTextureInformation
 		{
 			RenderSurfaceInformation ColorSurfaces[B3D_MAXIMUM_RENDER_TARGET_COUNT];
 			RenderSurfaceInformation DepthStencilSurface;
 		};
 
 		/** @copydoc b3d::RenderTextureCreateInformation */
-		struct B3D_EXPORT RenderTextureCreateInformation : RenderTextureInformation
+		struct RenderTextureCreateInformation : RenderTextureInformation
 		{
 			RenderTextureCreateInformation() = default;
 			RenderTextureCreateInformation(const RenderTextureInformation& other)
@@ -116,17 +116,17 @@ namespace b3d
 		 *
 		 * @note	Render thread only.
 		 */
-		class B3D_EXPORT RenderTexture : public RenderTarget
+		class RenderTexture : public RenderTarget
 		{
 		public:
-			RenderTexture(const RenderTextureCreateInformation& createInformation);
+			B3D_EXPORT RenderTexture(const RenderTextureCreateInformation& createInformation);
 			virtual ~RenderTexture() = default;
 
-			void Initialize() override;
-			TAsyncOp<TShared<PixelData>> ReadAsync(GpuCommandBuffer& commandBuffer, u32 colorSurfaceIndex = 0, u32 mipLevel = 0, u32 arrayLayer = 0) override;
+			B3D_EXPORT void Initialize() override;
+			B3D_EXPORT TAsyncOp<TShared<PixelData>> ReadAsync(GpuCommandBuffer& commandBuffer, u32 colorSurfaceIndex = 0, u32 mipLevel = 0, u32 arrayLayer = 0) override;
 
 			/** @copydoc TextureManager::CreateRenderTexture(const RenderTextureCreateInformation&, u32) */
-			static TShared<RenderTexture> Create(const RenderTextureCreateInformation& createInformation);
+			B3D_EXPORT static TShared<RenderTexture> Create(const RenderTextureCreateInformation& createInformation);
 
 			/**
 			 * Returns the color surface information for the given attachment. You may bind the surface texture as an input to a GPU program.
@@ -139,7 +139,7 @@ namespace b3d
 			const RenderSurfaceInformation& GetDepthStencilSurfaceInformation() const { return mInformation.DepthStencilSurface; }
 
 		protected:
-			void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
+			B3D_EXPORT void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
 
 		private:
 			/**	Throws an exception of the color and depth/stencil buffers aren't compatible. */

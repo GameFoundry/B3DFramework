@@ -14,7 +14,7 @@ namespace b3d
 		 */
 
 		/** Contains all information needed for rendering a single sub-mesh. Closely tied with Renderer. */
-		class B3D_EXPORT DrawCommand
+		class DrawCommand
 		{
 		public:
 			/**	Reference to the mesh to render. */

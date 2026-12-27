@@ -4,9 +4,6 @@
 
 #include "B3DPrerequisites.h"
 #include "Utility/B3DModule.h"
-#include "B3DApplication.h"
-
-#include "ThirdParty/json.hpp"
 
 namespace b3d
 {
@@ -63,11 +60,11 @@ namespace b3d
 	};
 
 	/**	Holds references to built-in resources used by the core engine. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT() BuiltinResources : public Module<BuiltinResources>
+	class B3D_SCRIPT_EXPORT() BuiltinResources : public Module<BuiltinResources>
 	{
 	public:
 		BuiltinResources() = default;
-		~BuiltinResources();
+		B3D_EXPORT ~BuiltinResources();
 
 		/** Returns the default style sheet used by the GUI, if no other style sheet is provided. */
 		const HGUIStyleSheet& GetDefaultGUIStyleSheet() const { return mDefaultGUIStyleSheet; }
@@ -83,54 +80,54 @@ namespace b3d
 		const HTexture& GetDummyTexture() const { return mDummyTexture; }
 
 		/**	Returns image data for an arrow cursor, along with its hotspot. */
-		const PixelData& GetCursorArrow(Vector2I& hotSpot);
+		B3D_EXPORT const PixelData& GetCursorArrow(Vector2I& hotSpot);
 
 		/**	Returns image data for an arrow with dragged object cursor, along with its hotspot. */
-		const PixelData& GetCursorArrowDrag(Vector2I& hotSpot);
+		B3D_EXPORT const PixelData& GetCursorArrowDrag(Vector2I& hotSpot);
 
 		/**	Returns image data for a wait cursor, along with its hotspot. */
-		const PixelData& GetCursorWait(Vector2I& hotSpot);
+		B3D_EXPORT const PixelData& GetCursorWait(Vector2I& hotSpot);
 
 		/**	Returns image data for an "I" beam cursor, along with its hotspot. */
-		const PixelData& GetCursorIBeam(Vector2I& hotSpot);
+		B3D_EXPORT const PixelData& GetCursorIBeam(Vector2I& hotSpot);
 
 		/**	Returns image data for a NESW resize cursor, along with its hotspot. */
-		const PixelData& GetCursorSizeNesw(Vector2I& hotSpot);
+		B3D_EXPORT const PixelData& GetCursorSizeNesw(Vector2I& hotSpot);
 
 		/**	Returns image data for a NS resize cursor, along with its hotspot. */
-		const PixelData& GetCursorSizeNs(Vector2I& hotSpot);
+		B3D_EXPORT const PixelData& GetCursorSizeNs(Vector2I& hotSpot);
 
 		/**	Returns image data for a NWSE resize cursor, along with its hotspot. */
-		const PixelData& GetCursorSizeNwse(Vector2I& hotSpot);
+		B3D_EXPORT const PixelData& GetCursorSizeNwse(Vector2I& hotSpot);
 
 		/**	Returns image data for a WE resize cursor, along with its hotspot. */
-		const PixelData& GetCursorSizeWe(Vector2I& hotSpot);
+		B3D_EXPORT const PixelData& GetCursorSizeWe(Vector2I& hotSpot);
 
 		/**	Returns image data for a deny cursor, along with its hotspot. */
-		const PixelData& GetCursorDeny(Vector2I& hotSpot);
+		B3D_EXPORT const PixelData& GetCursorDeny(Vector2I& hotSpot);
 
 		/**	Returns image data for a move left-right cursor, along with its hotspot. */
-		const PixelData& GetCursorMoveLeftRight(Vector2I& hotSpot);
+		B3D_EXPORT const PixelData& GetCursorMoveLeftRight(Vector2I& hotSpot);
 
 		/**	Returns the default application icon. */
-		const PixelData& GetFrameworkIcon();
+		B3D_EXPORT const PixelData& GetFrameworkIcon();
 
 		/**	Returns one of the builtin shader types. */
 		B3D_SCRIPT_EXPORT()
-		B3D_NO_RREF HShader GetBuiltinShader(BuiltinShader type) const;
+		B3D_NO_RREF B3D_EXPORT HShader GetBuiltinShader(BuiltinShader type) const;
 
 		/**	Creates a material used for textual sprite rendering (for example text in GUI). */
-		HMaterial CreateSpriteTextMaterial() const;
+		B3D_EXPORT HMaterial CreateSpriteTextMaterial() const;
 
 		/**	Creates a material used for image sprite rendering (for example images in GUI). */
-		HMaterial CreateSpriteImageMaterial() const;
+		B3D_EXPORT HMaterial CreateSpriteImageMaterial() const;
 
 		/** Creates a material used for antialiased line rendering (for example curve rendering in GUI). */
-		HMaterial CreateSpriteLineMaterial() const;
+		B3D_EXPORT HMaterial CreateSpriteLineMaterial() const;
 
 		/**	Retrieves one of the builtin meshes. */
 		B3D_SCRIPT_EXPORT()
-		B3D_NO_RREF HMesh GetMesh(BuiltinMesh mesh) const;
+		B3D_NO_RREF B3D_EXPORT HMesh GetMesh(BuiltinMesh mesh) const;
 
 		/**
 		 * Loads a shader at the specified path.
@@ -138,14 +135,14 @@ namespace b3d
 		 * @param[in]	path	Path relative to the default shader folder with no file extension.
 		 */
 		B3D_SCRIPT_EXPORT()
-		B3D_NO_RREF HShader GetShader(const Path& path) const;
+		B3D_NO_RREF B3D_EXPORT HShader GetShader(const Path& path) const;
 
 		/** Attempts to return a font of the given font family. Returns the default font is provided font is not found. */
 		B3D_SCRIPT_EXPORT()
-		B3D_NO_RREF HFont GetFont(const String& font) const; // TODO: This needs to perform a lookup in the project library. See method implementation for more information.
+		B3D_NO_RREF B3D_EXPORT HFont GetFont(const String& font) const; // TODO: This needs to perform a lookup in the project library. See method implementation for more information.
 
 		/** Returns the virtual path of the font file with the provided name, or nothing if no such font is available. */
-		TOptional<Path> TryResolveFontPath(const String& font) const;
+		B3D_EXPORT TOptional<Path> TryResolveFontPath(const String& font) const;
 
 		/**
 		 * Loads the shader with the specified name from the cache if available, or compiles the shader from source if not available.
@@ -154,7 +151,7 @@ namespace b3d
 		 * @return				Valid shader if successful, or null otherwise.
 		 */
 		B3D_SCRIPT_EXPORT()
-		B3D_NO_RREF HShader GetOrCompileShader(const Path& path) const;
+		B3D_NO_RREF B3D_EXPORT HShader GetOrCompileShader(const Path& path) const;
 
 		/** Returns the default font used by the engine. */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(DefaultFont))
@@ -162,23 +159,23 @@ namespace b3d
 
 		/**	Retrieves one of the builtin textures. */
 		B3D_SCRIPT_EXPORT()
-		static HTexture GetTexture(BuiltinTexture type);
+		B3D_EXPORT static HTexture GetTexture(BuiltinTexture type);
 
 		/**	Returns absolute path to the builtin shader folder where raw shader files are located. */
-		static Path GetShaderFolder();
+		B3D_EXPORT static Path GetShaderFolder();
 
 		/** Returns the folder holding unit test resources. */
-		static Path GetUnitTestDataFolder();
+		B3D_EXPORT static Path GetUnitTestDataFolder();
 
 		/**	Returns absolute path to the builtin shader include folder. */
-		static Path GetShaderIncludeFolder();
+		B3D_EXPORT static Path GetShaderIncludeFolder();
 
 		/**	Returns absolute path to the builtin icons folder. */
-		static Path GetIconFolder();
+		B3D_EXPORT static Path GetIconFolder();
 
 #if B3D_WITH_EDITOR
 		/**	Returns absolute path to the editor builtin shader include folder. */
-		static Path GetEditorShaderIncludeFolder();
+		B3D_EXPORT static Path GetEditorShaderIncludeFolder();
 #endif
 
 		/** Virtual path prefix that may be used for accessing all builtin resources managed by this class. */
@@ -225,7 +222,7 @@ namespace b3d
 		static constexpr const char* kGuiSkinFile = "GUISkin";
 
 	private:
-		void OnStartUp() override;
+		B3D_EXPORT void OnStartUp() override;
 
 		/**	Loads a GUI skin texture with the specified filename. */
 		HSpriteTexture GetSkinTexture(const String& name) const;
@@ -309,7 +306,7 @@ namespace b3d
 		 */
 
 		/**	Built-in engine resources available to the render thread. */
-		class B3D_EXPORT BuiltinResources : public Module<BuiltinResources>
+		class BuiltinResources : public Module<BuiltinResources>
 		{
 		public:
 			TShared<Texture> WhiteTexture2D;

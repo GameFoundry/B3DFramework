@@ -16,7 +16,7 @@ namespace b3d
 	 *
 	 * @note Main thread only.
 	 */
-	class B3D_EXPORT MessageHandler : public Module<MessageHandler>
+	class MessageHandler : public Module<MessageHandler>
 	{
 		struct MessageHandlerData
 		{
@@ -28,7 +28,7 @@ namespace b3d
 		MessageHandler() = default;
 
 		/** Sends a message to all subscribed listeners. */
-		void Send(MessageId message);
+		B3D_EXPORT void Send(MessageId message);
 
 		/**
 		 * Subscribes a message listener for the specified message. Provided callback will be triggered whenever that
@@ -36,7 +36,7 @@ namespace b3d
 		 *
 		 * @return	A handle to the message subscription that you can use to unsubscribe from listening.
 		 */
-		HMessage Listen(MessageId message, std::function<void()> callback);
+		B3D_EXPORT HMessage Listen(MessageId message, std::function<void()> callback);
 
 	private:
 		friend class HMessage;

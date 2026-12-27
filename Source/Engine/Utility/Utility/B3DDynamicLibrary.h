@@ -11,7 +11,7 @@ namespace b3d
 	 */
 
 	/** Class that holds data about a dynamic library. */
-	class B3D_EXPORT DynamicLibrary final
+	class DynamicLibrary final
 	{
 	public:
 		/** Platform-specific file extension for a dynamic library (e.g. "dll"). */
@@ -21,23 +21,23 @@ namespace b3d
 		static constexpr const char* kPrefix = B3D_DYNLIB_PREFIX;
 
 		/** Builds the platform-specific file name of a dynamic library from its base name (e.g. "Foo" -> "libFoo.dylib"). */
-		static String GetFileName(const StringView& baseName);
+		B3D_EXPORT static String GetFileName(const StringView& baseName);
 
 		/**
 		 * Normalizes a dynamic library file name, prepending the platform prefix and appending the extension only when
 		 * they are not already present. Idempotent: both "Foo" and "libFoo.dylib" yield "libFoo.dylib".
 		 */
-		static String EnsureFileName(const StringView& name);
+		B3D_EXPORT static String EnsureFileName(const StringView& name);
 
 		/** Constructs the dynamic library object and loads the library with the specified name. */
-		DynamicLibrary(String name);
-		~DynamicLibrary();
+		B3D_EXPORT DynamicLibrary(String name);
+		B3D_EXPORT ~DynamicLibrary();
 
 		/** Loads the library. Does nothing if library is already loaded. */
-		void Load();
+		B3D_EXPORT void Load();
 
 		/** Unloads the library. Does nothing if library is not loaded. */
-		void Unload();
+		B3D_EXPORT void Unload();
 
 		/** Get the name of the library. */
 		const String& GetName() const { return mName; }
@@ -51,13 +51,13 @@ namespace b3d
 		 * @param name		The name of the symbol to search for.
 		 * @return			If the function succeeds, the returned value is a handle to the symbol. Otherwise null.
 		 */
-		void* GetSymbol(const char* name) const;
+		B3D_EXPORT void* GetSymbol(const char* name) const;
 
 	protected:
 		friend class DynamicLibraryManager;
 
 		/** Gets the last loading error. */
-		String DynlibError();
+		B3D_EXPORT String DynlibError();
 
 	protected:
 		const String mName;

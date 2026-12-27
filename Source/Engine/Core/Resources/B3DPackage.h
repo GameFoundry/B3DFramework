@@ -30,7 +30,7 @@ namespace b3d
 	B3D_FLAGS_OPERATORS(PackageResourceFlag);
 
 	/** Contains meta-data for a resource stored in a Package. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT() PackageResourceMetaData final : public IReflectable, public IScriptExportable
+	class B3D_SCRIPT_EXPORT() PackageResourceMetaData final : public IReflectable, public IScriptExportable
 	{
 	public:
 		PackageResourceMetaData() = default;
@@ -91,12 +91,12 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class PackageResourceMetaDataRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Contains user-specified meta-data for a resource stored in a Package. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT() PackageResourceUserMetaData : public IReflectable, public IScriptExportable
+	class B3D_SCRIPT_EXPORT() PackageResourceUserMetaData : public IReflectable, public IScriptExportable
 	{
 	public:
 		PackageResourceUserMetaData() = default;
@@ -106,12 +106,12 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class PackageResourceUserMetaDataRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Contains meta-data for the entirety of a Package (not individual resources). */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT() PackageMetaData : public IReflectable, public IScriptExportable
+	class B3D_SCRIPT_EXPORT() PackageMetaData : public IReflectable, public IScriptExportable
 	{
 	public:
 		PackageMetaData() = default;
@@ -127,12 +127,12 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class PackageMetaDataRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Contains a hierarchy of folders and resources within a package. */
-	struct B3D_EXPORT PackageHierarchy final : INonCopyable
+	struct PackageHierarchy final : INonCopyable
 	{
 		/** Type of entry within the package hierarchy. */
 		enum class EntryType
@@ -152,7 +152,7 @@ namespace b3d
 			Name(std::move(name)), Path(std::move(path)), Type(type), ResourceMetaData(std::move(resourceMetaData))
 			{ }
 
-			~Entry();
+			B3D_EXPORT ~Entry();
 
 			String Name; /**< Name of the entry. */
 			Path Path; /**< Path of the entry in the package. */
@@ -164,29 +164,14 @@ namespace b3d
 
 		PackageHierarchy() = default;
 
-		~PackageHierarchy()
-		{
-			if (Root != nullptr)
-				B3DPoolDelete(Root);
-		}
+		B3D_EXPORT ~PackageHierarchy();
 
 		PackageHierarchy(PackageHierarchy&& other) :
 		Root(std::exchange(other.Root, nullptr))
 		{
 		}
 
-		PackageHierarchy& operator=(PackageHierarchy&& other)
-		{
-			if(&other != this)
-			{
-				if(Root != nullptr)
-					B3DPoolDelete(Root);
-
-				Root = std::exchange(other.Root, nullptr);
-			}
-
-			return *this;
-		}
+		B3D_EXPORT PackageHierarchy& operator=(PackageHierarchy&& other);
 
 		/**
 		 * Searches for an entry at the specified path.
@@ -194,7 +179,7 @@ namespace b3d
 		 * @param	path		Path to search for, relative to the current entry. Case sensitive.
 		 * @return				Found entry, or null if not found.
 		 */
-		Entry* FindEntry(const Path& path) const;
+		B3D_EXPORT Entry* FindEntry(const Path& path) const;
 
 		Entry* Root = nullptr;
 	};
@@ -250,7 +235,7 @@ namespace b3d
 	 *
 	 * @note Thread safe.
 	 */
-	class B3D_EXPORT Package final : public IReflectable, public INonCopyable
+	class Package final : public IReflectable, public INonCopyable
 	{
 		/** Runtime information about a resource stored in the package. */
 		struct ResourceInformation
@@ -272,7 +257,7 @@ namespace b3d
 	public:
 		static constexpr const char* kPackageExtension = ".b3d";
 
-		Package(String name, const UUID& id);
+		B3D_EXPORT Package(String name, const UUID& id);
 
 		/**
 		 * @name Package information
@@ -283,38 +268,38 @@ namespace b3d
 		const String& GetPackageName() const { return mName; }
 
 		/** @copydoc GetPackageName() */
-		void SetPackageName(const String& name);
+		B3D_EXPORT void SetPackageName(const String& name);
 
 		/** Globally unique identifier of the package. */
 		const UUID& GetPackageId() const { return mId; }
 
 		/** @copydoc GetPackageId() */
-		void SetPackageId(const UUID& id);
+		B3D_EXPORT void SetPackageId(const UUID& id);
 
 		/** User-settable meta-data for the package as a whole. */
-		const TShared<PackageMetaData>& GetPackageMetaData() const;
+		B3D_EXPORT const TShared<PackageMetaData>& GetPackageMetaData() const;
 
 		/** @copydoc GetPackageMetaData(). */
-		void SetPackageMetaData(const TShared<PackageMetaData>& metaData);
+		B3D_EXPORT void SetPackageMetaData(const TShared<PackageMetaData>& metaData);
 
 		/** Returns the total number of resources in the package. */
 		u32 GetResourceCount() const { return (u32)mResourceInformationByUUID.size(); }
 
 		/** Returns true if the package contains no resources. */
-		bool IsEmpty() const;
+		B3D_EXPORT bool IsEmpty() const;
 
 		/** Creates a list of unique identifiers for all resources within the package. */
-		Vector<UUID> CreateResourceIdList() const;
+		B3D_EXPORT Vector<UUID> CreateResourceIdList() const;
 
 		/** Creates an object containing the folder hierarchy of all the resources within the package. */
-		PackageHierarchy CreateHierarchy() const;
+		B3D_EXPORT PackageHierarchy CreateHierarchy() const;
 
 		/**
 		 * Breaks a combined path to a package and a resource in that package into a separate path pointing
 		 * to the package, and a separate path for the resource. e.g. 'D:/path/to/package.b3d/path/to/resource' will
 		 * be broken into 'D:/path/to/package.b3d' and '/path/to/resource'.
 		 */
-		static bool BreakCombinedPackagePath(const Path& combinedPath, Path& outPathToPackage, Path& outPathToResource);
+		B3D_EXPORT static bool BreakCombinedPackagePath(const Path& combinedPath, Path& outPathToPackage, Path& outPathToResource);
 
 		/** @} */
 
@@ -324,28 +309,28 @@ namespace b3d
 		 */
 
 		/** Returns true if the package contains a resource with the specified identifier. */
-		bool Contains(const UUID& id) const;
+		B3D_EXPORT bool Contains(const UUID& id) const;
 
 		/** Returns true if the package contains a resource at the specified path. Paths are case sensitive. */
-		bool Contains(const Path& path) const;
+		B3D_EXPORT bool Contains(const Path& path) const;
 
 		/** Returns resource meta-data for resource with the specified identifier. Returns null if not found. */
-		TShared<const PackageResourceMetaData> GetResourceMetaData(const UUID& id) const;
+		B3D_EXPORT TShared<const PackageResourceMetaData> GetResourceMetaData(const UUID& id) const;
 
 		/** Returns resource meta-data for resource at the specified path. Returns null if not found. Paths are case sensitive. */
-		TShared<const PackageResourceMetaData> GetResourceMetaData(const Path& path) const;
+		B3D_EXPORT TShared<const PackageResourceMetaData> GetResourceMetaData(const Path& path) const;
 
 		/** Assigns additional meta-data for the resource with the specified identifier. */
-		void SetResourceMetaData(const UUID& id, const TShared<PackageResourceUserMetaData>& data);
+		B3D_EXPORT void SetResourceMetaData(const UUID& id, const TShared<PackageResourceUserMetaData>& data);
 
 		/** Assigns additional meta-data for the resource at the specified path. Paths are case sensitive. */
-		void SetResourceMetaData(const Path& path, const TShared<PackageResourceUserMetaData>& data);
+		B3D_EXPORT void SetResourceMetaData(const Path& path, const TShared<PackageResourceUserMetaData>& data);
 
 		/** Check if the resource is unloaded, loaded or in progress of being loaded. */
-		PackageResourceLoadState GetResourceLoadState(const UUID& id) const;
+		B3D_EXPORT PackageResourceLoadState GetResourceLoadState(const UUID& id) const;
 
 		/** Returns the load progress of the resource. Only relevant of GetResourceLoadState returns the in-progress state. */
-		float GetResourceLoadProgress(const UUID& id) const;
+		B3D_EXPORT float GetResourceLoadProgress(const UUID& id) const;
 
 		/**
 		 * Registers a new resource with the package at the specified path. Paths are case sensitive. Empty entries are treated as folders.
@@ -357,16 +342,16 @@ namespace b3d
 		 * @param	parentDataVersion	PackageResourceMetaData::DataVersion of the parent's entry that the subresource belongs to. Set exactly
 		 *								when @p parentId is.
 		 */
-		void AddResource(const Path& path, const HResource& resource, const UUID& parentId = UUID::kEmpty, const UUID& parentDataVersion = UUID::kEmpty);
+		B3D_EXPORT void AddResource(const Path& path, const HResource& resource, const UUID& parentId = UUID::kEmpty, const UUID& parentDataVersion = UUID::kEmpty);
 
 		/** @copydoc AddResource(const Path&, const HResource&, const UUID&, const UUID&) */
-		void AddResource(const Path& path, const TShared<Resource>& resource, const UUID& parentId = UUID::kEmpty, const UUID& parentDataVersion = UUID::kEmpty);
+		B3D_EXPORT void AddResource(const Path& path, const TShared<Resource>& resource, const UUID& parentId = UUID::kEmpty, const UUID& parentDataVersion = UUID::kEmpty);
 
 		/** Removes one or multiple resources from the provided path. Paths are case sensitive. If the path represents a folder and @p recursive is true, all resources within the folder will be removed. */
-		void RemoveResource(const Path& path, bool recursive);
+		B3D_EXPORT void RemoveResource(const Path& path, bool recursive);
 
 		/** Removes a resource with the specified id. If the id represents a folder and @p recursive is true, all resources within the folder will be removed. */
-		void RemoveResource(const UUID& id, bool recursive);
+		B3D_EXPORT void RemoveResource(const UUID& id, bool recursive);
 
 		/**
 		 * Changes a resource instance associated with a particular ID. Resource must have already been registered with the package.
@@ -375,7 +360,7 @@ namespace b3d
 		 * @param	markAsDirty		If true the resource will be serialized during the next SerializePackage call, and its entry gets a new
 		 *							PackageResourceMetaData::DataVersion. Non-dirty resources will just have their source data copied without re-serializing.
 		 */
-		void SetResource( const TShared<Resource>& resource, bool markAsDirty = true);
+		B3D_EXPORT void SetResource( const TShared<Resource>& resource, bool markAsDirty = true);
 
 		/**
 		 * Changes the path of one or multiple resources within the package.
@@ -387,7 +372,7 @@ namespace b3d
 		 *						@p recursive), or if a resource's new path is taken. Resources whose new paths are free are renamed
 		 *						either way.
 		 */
-		bool SetResourcePath(const Path& path, const Path& newPath, bool recursive);
+		B3D_EXPORT bool SetResourcePath(const Path& path, const Path& newPath, bool recursive);
 
 		/**
 		 * Changes the path of one or multiple resources within the package.
@@ -398,7 +383,7 @@ namespace b3d
 		 * @return				True if the path was successfully changed. False if the package has no resource with @p id, or if a
 		 *						resource's new path is taken.
 		 */
-		bool SetResourcePath(const UUID& id, const Path& newPath, bool recursive);
+		B3D_EXPORT bool SetResourcePath(const UUID& id, const Path& newPath, bool recursive);
 
 		/**
 		 * Loads the resource with the specified id into memory, or returns an already loaded resource if previously loaded. Resource will remain loaded for future calls, unless explicitly unloaded or destroyed.
@@ -406,7 +391,7 @@ namespace b3d
 		 * @param	id			Unique id of the resource.
 		 * @return				Resource if successful, or null otherwise.
 		 */
-		TShared<Resource> LoadResource(const UUID& id);
+		B3D_EXPORT TShared<Resource> LoadResource(const UUID& id);
 
 		/**
 		 * Loads the resource with the specified id into memory, or returns an already loaded resource if previously loaded. Resource will remain loaded for future calls, unless explicitly unloaded or destroyed.
@@ -414,7 +399,7 @@ namespace b3d
 		 * @param	path		Path to the resource. Paths are case sensitive.
 		 * @return				Resource if successful, or null otherwise.
 		 */
-		TShared<Resource> LoadResource(const Path& path);
+		B3D_EXPORT TShared<Resource> LoadResource(const Path& path);
 
 		/**
 		 * Deserializes a new instance of the resource with the specified id. This is similar to LoadResource(), but it does not cache the loaded resource internally, instead it always returns a fresh instance.
@@ -422,7 +407,7 @@ namespace b3d
 		 * @param	id			Unique id of the resource.
 		 * @return				Resource if successful, or null otherwise.
 		 */
-		TShared<Resource> DeserializeResource(const UUID& id) const;
+		B3D_EXPORT TShared<Resource> DeserializeResource(const UUID& id) const;
 
 		/**
 		 * Deserializes a new instance of the resource with the specified path. This is similar to LoadResource(), but it does not cache the loaded resource internally, instead it always returns a fresh instance.
@@ -430,7 +415,7 @@ namespace b3d
 		 * @param	path		Path to the resource. Paths are case sensitive.
 		 * @return				Resource if successful, or null otherwise.
 		 */
-		TShared<Resource> DeserializeResource(const Path& path) const;
+		B3D_EXPORT TShared<Resource> DeserializeResource(const Path& path) const;
 
 		/**
 		 * Returns a previously loaded resource.
@@ -438,7 +423,7 @@ namespace b3d
 		 * @param	id			Unique id of the resource.
 		 * @return				Resource if present and loaded, null otherwise.
 		 */
-		TShared<Resource> GetResource(const UUID& id) const;
+		B3D_EXPORT TShared<Resource> GetResource(const UUID& id) const;
 
 		/**
 		 * Returns a previously loaded resource.
@@ -446,19 +431,19 @@ namespace b3d
 		 * @param	path		Path to the resource. Paths are case sensitive.
 		 * @return				Resource if present and loaded, null otherwise.
 		 */
-		TShared<Resource> GetResource(const Path& path) const;
+		B3D_EXPORT TShared<Resource> GetResource(const Path& path) const;
 
 		/** Unloads the resource with specified id. */
-		void UnloadResource(const UUID& id);
+		B3D_EXPORT void UnloadResource(const UUID& id);
 
 		/** Unloads all resources loaded with LoadResource(). */
-		void UnloadAllResources();
+		B3D_EXPORT void UnloadAllResources();
 
 		/**
 		 * Returns the size of the resource when serialized to the data stream, in bytes. Returns 0 if resource has not yet been serialized, or if resource was not found.
 		 * Might return an out of date value if runtime resource changed but hasn't been serialized yet.
 		 */
-		u64 GetResourceSizeInDataStream(const UUID& id) const;
+		B3D_EXPORT u64 GetResourceSizeInDataStream(const UUID& id) const;
 
 		/**
 		 * Returns where the package's file stores the bytes of the StreamingData with the specified ID, without loading it. The location is valid while the
@@ -467,7 +452,7 @@ namespace b3d
 		 * @param	id	ID of the StreamingData.
 		 * @return		Location, or no value if the package has no such StreamingData, or if it changed or was added since the package was last saved.
 		 */
-		TOptional<StreamingDataLocation> TryGetStreamingDataLocation(const UUID& id) const;
+		B3D_EXPORT TOptional<StreamingDataLocation> TryGetStreamingDataLocation(const UUID& id) const;
 
 		/** @} */
 
@@ -485,7 +470,7 @@ namespace b3d
 		 *						Resources that were encoded, recompressed or decompressed have no entry, and neither do folders. The package is
 		 *						left as it was on failure, but whatever got written to the stream is not usable.
 		 */
-		TResult<Vector<PackageResourceChange>> Save(const TShared<DataStream>& stream, const SavePackageOptions& options);
+		B3D_EXPORT TResult<Vector<PackageResourceChange>> Save(const TShared<DataStream>& stream, const SavePackageOptions& options);
 
 		/**
 		 * Overwrites the meta-data of the package's file, without writing the resource data. This is only possible if the new
@@ -496,16 +481,16 @@ namespace b3d
 		 * @param	stream		Stream of the package's file, positioned at its start.
 		 * @return 				True if successful. If false nothing was written, and the whole package needs to be saved using Save().
 		 */
-		bool SaveMetaData(const TShared<DataStream>& stream);
+		B3D_EXPORT bool SaveMetaData(const TShared<DataStream>& stream);
 
 		/** Creates a new empty package. */
-		static TShared<Package> Create(const String& name = StringUtility::kBlank, const UUID& id = UUID::kEmpty);
+		B3D_EXPORT static TShared<Package> Create(const String& name = StringUtility::kBlank, const UUID& id = UUID::kEmpty);
 
 		/** Loads the package from the provided path. */
-		static TShared<Package> Load(const Path& path);
+		B3D_EXPORT static TShared<Package> Load(const Path& path);
 
 		/** Loads the package from the provided data stream. */
-		static TShared<Package> Load(const TShared<DataStream>& strean);
+		B3D_EXPORT static TShared<Package> Load(const TShared<DataStream>& strean);
 
 		/** @} */
 
@@ -514,7 +499,7 @@ namespace b3d
 		 */
 
 		/** Associates a file with the package. Any resource load attempts will be done from this file. A file will be automatically associated with the package once the package is saved to a file, or when a package is loaded from a file. */
-		void AssociateFileWithPackage(const Path& path);
+		B3D_EXPORT void AssociateFileWithPackage(const Path& path);
 
 		/**
 		 * Creates a clone of the package, with all the meta-data deep copied into the new package. Loaded resources are not copied and the cloned
@@ -528,10 +513,10 @@ namespace b3d
 		 *
 		 * Note that in this scenario it's important to call CopyResourceLoadStatesFrom() before the package is replaced, as the original package's resource load states could have been modified.
 		 */
-		TShared<Package> Clone() const;
+		B3D_EXPORT TShared<Package> Clone() const;
 
 		/** Copies the resource load states from a clone of this package. Caller must ensure no in-progress loads are happening in @p otherPackage. See @p Clone(). */
-		void CopyResourceLoadStatesFromClone(const Package& otherPackage);
+		B3D_EXPORT void CopyResourceLoadStatesFromClone(const Package& otherPackage);
 
 		/**
 		 * Marks the package as tracked by the package manager. A tracked package rejects changes to its ID, to its list of resources, to
@@ -564,7 +549,7 @@ namespace b3d
 		TShared<Resource> LoadAndDeserializeResource(const UUID& id, u64 offsetInStream, u64 sizeInStream, CompressionType compressionType, std::atomic<float>& outProgress) const;
 
 		/** Unloads the resource with the associated resource information. */
-		void UnloadResource(ResourceInformation* resourceInfo);
+		B3D_EXPORT void UnloadResource(ResourceInformation* resourceInfo);
 
 		/**
 		 * Returns package internal information about the resource with specified id.
@@ -606,8 +591,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class PackageRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 
 		Package() = default;
 	};

@@ -21,7 +21,7 @@ using namespace b3d;
 
 namespace b3d
 {
-	class B3D_EXPORT GUIScrollAreaRTTI : public TRTTIType<GUIScrollArea, GUIElementContainer, GUIScrollAreaRTTI>
+	class GUIScrollAreaRTTI : public TRTTIType<GUIScrollArea, GUIElementContainer, GUIScrollAreaRTTI>
 	{
 	public:
 		const String& GetRttiName() override

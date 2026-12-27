@@ -14,7 +14,7 @@ namespace b3d
 	 *  @{
 	 */
 
-	class B3D_EXPORT GUIWidgetRTTI : public TRTTIType<GUIWidget, Component, GUIWidgetRTTI>
+	class GUIWidgetRTTI : public TRTTIType<GUIWidget, Component, GUIWidgetRTTI>
 	{
 	public:
 		const String& GetRttiName() override

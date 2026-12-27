@@ -39,7 +39,7 @@ namespace b3d
 	constexpr GUIElementState kGUIInteractionStates = (GUIElementState)((u32)GUIElementState::Hover | (u32)GUIElementState::Active | (u32)GUIElementState::Focus);
 
 	/**	Contains separate GUI content images for every possible GUI element state. */
-	struct B3D_EXPORT B3D_SCRIPT_EXPORT(ExportAsStruct(true), DocumentationGroup(GUI)) GUIContentImages
+	struct B3D_SCRIPT_EXPORT(ExportAsStruct(true), DocumentationGroup(GUI)) GUIContentImages
 	{
 		GUIContentImages() = default;
 
@@ -61,7 +61,7 @@ namespace b3d
 	 * Holds data used for displaying content in a GUIElement. Content can consist of a string, image, a tooltip or none
 	 * of those.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(ExportAsStruct(true), DocumentationGroup(GUI)) GUIContent
+	class B3D_SCRIPT_EXPORT(ExportAsStruct(true), DocumentationGroup(GUI)) GUIContent
 	{
 	public:
 		/**	Constructs an empty content. */
@@ -98,10 +98,10 @@ namespace b3d
 		{}
 
 		/**	Returns image content (if any) for the provided combination of element states. */
-		B3D_NO_RREF const HSpriteImage& GetImage(GUIElementStates state = GUIElementState::Normal) const;
+		B3D_NO_RREF B3D_EXPORT const HSpriteImage& GetImage(GUIElementStates state = GUIElementState::Normal) const;
 
 		/**	Determines the spacing between text and image content in pixels. */
-		static const GUILogicalUnit kImageTextSpacing;
+		B3D_EXPORT static const GUILogicalUnit kImageTextSpacing;
 
 		HString Text;
 		GUIContentImages Images;

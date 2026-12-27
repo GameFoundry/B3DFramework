@@ -13,7 +13,7 @@ namespace b3d
 	 */
 
 	/** Contains import options you may use to control how an audio clip is imported. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Importer), Assembly(Engine), Assembly(Editor), API(FrameworkOnly)) AudioClipImportOptions : public ImportOptions
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Importer), Assembly(Engine), Assembly(Editor), API(FrameworkOnly)) AudioClipImportOptions : public ImportOptions
 	{
 	public:
 		AudioClipImportOptions() = default;
@@ -41,15 +41,15 @@ namespace b3d
 
 		/** Creates a new import options object that allows you to customize how are audio clips imported. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<AudioClipImportOptions> Create();
+		B3D_EXPORT static TShared<AudioClipImportOptions> Create();
 
 		/************************************************************************/
 		/* 								SERIALIZATION                      		*/
 		/************************************************************************/
 	public:
 		friend class AudioClipImportOptionsRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const;
 	};
 
 	/** @} */

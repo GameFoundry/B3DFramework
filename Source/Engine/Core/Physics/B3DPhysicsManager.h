@@ -13,7 +13,7 @@ namespace b3d
 	 */
 
 	/** Creates and destroys a specific physics implementation. */
-	class B3D_EXPORT PhysicsFactory
+	class PhysicsFactory
 	{
 	public:
 		virtual ~PhysicsFactory() = default;
@@ -26,7 +26,7 @@ namespace b3d
 	};
 
 	/** Takes care of loading, initializing and shutting down of a particular physics implementation. */
-	class B3D_EXPORT PhysicsManager : public Module<PhysicsManager>
+	class PhysicsManager : public Module<PhysicsManager>
 	{
 	public:
 		/**
@@ -36,8 +36,8 @@ namespace b3d
 		 * @param	cooking		Should the physics cooking library be initialized (normally only needed during
 		 *							development).
 		 */
-		PhysicsManager(const String& pluginName, bool cooking);
-		~PhysicsManager();
+		B3D_EXPORT PhysicsManager(const String& pluginName, bool cooking);
+		B3D_EXPORT ~PhysicsManager();
 
 	private:
 		LoadedPlugin mPlugin;

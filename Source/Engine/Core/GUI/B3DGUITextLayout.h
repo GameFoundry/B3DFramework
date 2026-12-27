@@ -35,14 +35,14 @@ namespace b3d
 	 * top left of the text bounds. The text must be anchored to the top left, and use only the newline character as a line
 	 * break.
 	 */
-	class B3D_EXPORT GUITextLayout
+	class GUITextLayout
 	{
 	public:
 		/** Rebuilds the layout, unless @p information would result in the same layout as the existing one. */
-		void Update(const TextSpriteInformation& information);
+		B3D_EXPORT void Update(const TextSpriteInformation& information);
 
 		/** Releases the layout. Queries behave as for an empty text until the next Update(). */
-		void Clear();
+		B3D_EXPORT void Clear();
 
 		/** Returns the number of lines in the text. */
 		u32 GetLineCount() const { return (u32)mLines.size(); }
@@ -51,25 +51,25 @@ namespace b3d
 		u32 GetCharacterCount() const { return mCharacterCount; }
 
 		/** Returns the index of the line that @p position is displayed on. */
-		u32 GetLineIndex(const GUITextPosition& position) const;
+		B3D_EXPORT u32 GetLineIndex(const GUITextPosition& position) const;
 
 		/**
 		 * Returns the position nearest to @p point. Points above the text resolve to the start of the text, and points below
 		 * it to the end of the text.
 		 */
-		GUITextPosition FindPosition(const GUIPhysicalPoint& point) const;
+		B3D_EXPORT GUITextPosition FindPosition(const GUIPhysicalPoint& point) const;
 
 		/** Returns the position on the line with index @p lineIndex that is nearest to the horizontal coordinate @p x. */
-		GUITextPosition FindPositionOnLine(u32 lineIndex, float x) const;
+		B3D_EXPORT GUITextPosition FindPositionOnLine(u32 lineIndex, float x) const;
 
 		/** Returns the position one step to the left of @p position. Moves to the previous line from the start of a line. */
-		GUITextPosition GetPositionLeftOf(const GUITextPosition& position) const;
+		B3D_EXPORT GUITextPosition GetPositionLeftOf(const GUITextPosition& position) const;
 
 		/** Returns the position one step to the right of @p position. Moves to the next line from the end of a line. */
-		GUITextPosition GetPositionRightOf(const GUITextPosition& position) const;
+		B3D_EXPORT GUITextPosition GetPositionRightOf(const GUITextPosition& position) const;
 
 		/** Returns the area in which to display a one pixel wide caret located at @p position. */
-		GUIPhysicalArea GetCaretBounds(const GUITextPosition& position) const;
+		B3D_EXPORT GUIPhysicalArea GetCaretBounds(const GUITextPosition& position) const;
 
 		/**
 		 * Calculates the areas that cover a range of characters, with one area per line. Lines without any visible characters
@@ -79,7 +79,7 @@ namespace b3d
 		 * @param	endCharacterIndex		Index of the character after the last one in the range.
 		 * @param	outAreas				Receives the areas. Existing contents are replaced.
 		 */
-		void GetSelectionAreas(u32 startCharacterIndex, u32 endCharacterIndex, Vector<Area2I>& outAreas) const;
+		B3D_EXPORT void GetSelectionAreas(u32 startCharacterIndex, u32 endCharacterIndex, Vector<Area2I>& outAreas) const;
 
 	private:
 		/** Describes a single line of text. */

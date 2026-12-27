@@ -13,7 +13,7 @@ namespace b3d
 	 */
 
 	/** Contains import options you may use to control how is a file containing script source code importer. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Importer), Assembly(Engine), Assembly(Editor), API(FrameworkOnly)) ScriptCodeImportOptions : public ImportOptions
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Importer), Assembly(Engine), Assembly(Editor), API(FrameworkOnly)) ScriptCodeImportOptions : public ImportOptions
 	{
 	public:
 		ScriptCodeImportOptions() = default;
@@ -24,15 +24,15 @@ namespace b3d
 
 		/** Creates a new import options object that allows you to customize how is script code imported. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ScriptCodeImportOptions> Create();
+		B3D_EXPORT static TShared<ScriptCodeImportOptions> Create();
 
 		/************************************************************************/
 		/* 								SERIALIZATION                      		*/
 		/************************************************************************/
 	public:
 		friend class ScriptCodeImportOptionsRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const;
 	};
 
 	/** @} */

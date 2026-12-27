@@ -18,7 +18,7 @@ namespace b3d
 	 */
 
 	/** Flag used for creating async operations signaling that we want to create an empty AsyncOp with no internal memory storage. */
-	struct B3D_EXPORT AsyncOpEmpty
+	struct AsyncOpEmpty
 	{};
 
 	/**
@@ -34,7 +34,7 @@ namespace b3d
 	 * @note NO virtual functions - uses type-erased callback for scripting compatibility.
 	 *       Proper cleanup is handled via custom shared_ptr deleter.
 	 */
-	struct B3D_EXPORT AsyncOpDataBase
+	struct AsyncOpDataBase
 	{
 		bool IsCompleted = false;
 		WaitGroup ContinuationWaitGroup;
@@ -80,7 +80,7 @@ namespace b3d
 	 */
 
 	/** Common base for all TAsyncOp specializations. */
-	class B3D_EXPORT AsyncOp
+	class AsyncOp
 	{
 	public:
 		AsyncOp(AsyncOpEmpty empty)

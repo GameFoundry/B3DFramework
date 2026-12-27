@@ -38,7 +38,7 @@ namespace b3d
 	 * On initialization this class must register itself with the Importer module, which delegates asset import calls to a
 	 * specific importer.
 	 */
-	class B3D_EXPORT SpecificImporter
+	class SpecificImporter
 	{
 	public:
 		SpecificImporter() {}
@@ -77,20 +77,20 @@ namespace b3d
 		 * @return						Empty array if it fails, otherwise the loaded objects. First element is always the
 		 *								primary resource.
 		 */
-		virtual Vector<SubResourceRaw> ImportAll(const Path& filePath, TShared<const ImportOptions> importOptions);
+		B3D_EXPORT virtual Vector<SubResourceRaw> ImportAll(const Path& filePath, TShared<const ImportOptions> importOptions);
 
 		/**
 		 * Creates import options specific for this importer. Import options are provided when calling import() in order
 		 * to customize the import, and provide additional information.
 		 */
-		virtual TShared<ImportOptions> CreateImportOptions() const;
+		B3D_EXPORT virtual TShared<ImportOptions> CreateImportOptions() const;
 
 		/**
 		 * Gets the default import options.
 		 *
 		 * @return	The default import options.
 		 */
-		TShared<const ImportOptions> GetDefaultImportOptions() const;
+		B3D_EXPORT TShared<const ImportOptions> GetDefaultImportOptions() const;
 
 	private:
 		mutable TShared<const ImportOptions> mDefaultImportOptions;

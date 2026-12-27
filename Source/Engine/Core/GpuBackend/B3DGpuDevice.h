@@ -15,7 +15,6 @@
 #include "B3DGpuWorkContext.h"
 
 #include "B3DGpuSplitBarrier.h"
-#include "B3DGpuBindlessHeap.h"
 #include "B3DGpuMemoryDefragmenter.h"
 #include "B3DGpuMemoryManager.h"
 
@@ -78,10 +77,10 @@ namespace b3d
 	 *
 	 * @note	Thread safe.
 	 */
-	class B3D_EXPORT GpuDevice
+	class GpuDevice
 	{
 	public:
-		virtual ~GpuDevice();
+		B3D_EXPORT virtual ~GpuDevice();
 
 		/** Initializes the GpuDevice. Should be called after construction but before any other operations. */
 		virtual bool Initialize() = 0;
@@ -96,7 +95,7 @@ namespace b3d
 		 * traced in the vertex, fragment and compute shader stages without RSC_RAY_QUERY, and the acceleration structure build stages
 		 * without RSC_ACCELERATION_STRUCTURES.
 		 */
-		render::GpuStageFlags GetSupportedStageFlags() const;
+		B3D_EXPORT render::GpuStageFlags GetSupportedStageFlags() const;
 
 		/** Returns information about available output devices and their video modes. */
 		virtual const VideoModeInfo& GetVideoModeInfo() const = 0;
@@ -111,7 +110,7 @@ namespace b3d
 		virtual TShared<GpuQueue> GetQueue(GpuQueueType type, u32 index) const = 0;
 
 		/** Invokes the callback for every queue on the device, across all queue types. */
-		void DoForEachQueue(const std::function<void(GpuQueue&)>&& callback) const;
+		B3D_EXPORT void DoForEachQueue(const std::function<void(GpuQueue&)>&& callback) const;
 
 		/**
 		 * Presents the back-buffer image from the provided window onto the window, on the first graphics queue. See
@@ -123,7 +122,7 @@ namespace b3d
 		 *
 		 * @note	Render thread only.
 		 */
-		void PresentRenderWindow(const TShared<render::RenderWindow>& renderWindow, GpuQueueMask syncMask = GpuQueueMask::kAll);
+		B3D_EXPORT void PresentRenderWindow(const TShared<render::RenderWindow>& renderWindow, GpuQueueMask syncMask = GpuQueueMask::kAll);
 
 		/** Blocks the calling thread until all operations on the device finish. */
 		virtual void WaitUntilIdle() = 0;
@@ -171,7 +170,7 @@ namespace b3d
 		 * Starts a new frame. Call before recording the frame's GPU work and pair with EndFrame(). Render thread only.
 		 * Backend overrides must call the base implementation.
 		 */
-		virtual void BeginFrame();
+		B3D_EXPORT virtual void BeginFrame();
 
 		/**
 		 * Ends the frame started by BeginFrame(). Call once all command buffers for the frame are queued for submission, including those
@@ -179,7 +178,7 @@ namespace b3d
 		 * May block until the GPU finishes the previous frame. Flushes virtual memory mappings, transfer operations and async uploads. 
 		 * Textures and buffers may move due to defragmentation unless protected by a GpuRelocationLock. Render thread only.
 		 */
-		void EndFrame();
+		B3D_EXPORT void EndFrame();
 
 		/** Returns the subsystem that moves textures and buffers in persistent GPU memory. */
 		GpuMemoryDefragmenter& GetMemoryDefragmenter() { return mMemoryDefragmenter; }
@@ -195,7 +194,7 @@ namespace b3d
 		 * Compiles the GPU program to an intermediate bytecode format. The bytecode can be cached and used for
 		 * quicker compilation/creation of GPU programs. 
 		 */
-		virtual TShared<GpuProgramBytecode> CompileGpuProgramBytecode(const GpuProgramCreateInformation& createInformation) const;
+		B3D_EXPORT virtual TShared<GpuProgramBytecode> CompileGpuProgramBytecode(const GpuProgramCreateInformation& createInformation) const;
 
 		/** Creates a command buffer pool that may be used for allocating command buffers. */
 		virtual TShared<render::GpuCommandBufferPool> CreateGpuCommandBufferPool(const render::GpuCommandBufferPoolCreateInformation& createInformation) = 0;
@@ -206,7 +205,7 @@ namespace b3d
 		 * @param	createInformation	Object describing the texture to create.
 		 * @param	flags				Creation flags. @see GpuObjectCreateFlag
 		 */
-		TShared<render::Texture> CreateTexture(const TextureCreateInformation& createInformation, GpuObjectCreateFlags flags = GpuObjectCreateFlag::None);
+		B3D_EXPORT TShared<render::Texture> CreateTexture(const TextureCreateInformation& createInformation, GpuObjectCreateFlags flags = GpuObjectCreateFlag::None);
 
 		/**
 		 * Creates a new GPU texture at the provided allocation.
@@ -220,7 +219,7 @@ namespace b3d
 		 * @param	flags				Creation flags. @see GpuObjectCreateFlag
 		 * @return						Created texture, or null if @p allocation is not valid for @p createInformation.
 		 */
-		TShared<render::Texture> CreateTexture(const TextureCreateInformation& createInformation, const GpuAllocation& allocation, GpuObjectCreateFlags flags = GpuObjectCreateFlag::None);
+		B3D_EXPORT TShared<render::Texture> CreateTexture(const TextureCreateInformation& createInformation, const GpuAllocation& allocation, GpuObjectCreateFlags flags = GpuObjectCreateFlag::None);
 
 		/**
 		 * Creates a new GPU buffer whose memory comes from the device's persistent allocator for its memory type. Use
@@ -229,7 +228,7 @@ namespace b3d
 		 * @param	createInformation	Object describing the buffer to create.
 		 * @param	flags				Creation flags. @see GpuObjectCreateFlag
 		 */
-		TShared<render::GpuBuffer> CreateGpuBuffer(const GpuBufferCreateInformation& createInformation, GpuObjectCreateFlags flags = GpuObjectCreateFlag::None);
+		B3D_EXPORT TShared<render::GpuBuffer> CreateGpuBuffer(const GpuBufferCreateInformation& createInformation, GpuObjectCreateFlags flags = GpuObjectCreateFlag::None);
 
 		/**
 		 * Creates a new GPU buffer at the provided allocation. Allocation rules match
@@ -240,7 +239,7 @@ namespace b3d
 		 * @param	flags				Creation flags. @see GpuObjectCreateFlag
 		 * @return						Created buffer, or null if @p allocation is not valid for @p createInformation.
 		 */
-		TShared<render::GpuBuffer> CreateGpuBuffer(const GpuBufferCreateInformation& createInformation, const GpuAllocation& allocation, GpuObjectCreateFlags flags = GpuObjectCreateFlag::None);
+		B3D_EXPORT TShared<render::GpuBuffer> CreateGpuBuffer(const GpuBufferCreateInformation& createInformation, const GpuAllocation& allocation, GpuObjectCreateFlags flags = GpuObjectCreateFlag::None);
 
 		/**
 		 * Creates an acceleration structure whose memory comes from the device's persistent allocator. Build it with
@@ -250,7 +249,7 @@ namespace b3d
 		 * @return						Created structure, or null, with the reason logged, if the device doesn't support acceleration
 		 *								structures or @p createInformation is invalid.
 		 */
-		TShared<render::GpuAccelerationStructure> CreateGpuAccelerationStructure(const GpuAccelerationStructureCreateInformation& createInformation);
+		B3D_EXPORT TShared<render::GpuAccelerationStructure> CreateGpuAccelerationStructure(const GpuAccelerationStructureCreateInformation& createInformation);
 
 		/**
 		 * Returns the memory an acceleration structure with @p inputs needs, and the scratch memory its build needs. Thread safe.
@@ -259,7 +258,7 @@ namespace b3d
 		 * @param	outSizes	Receives the sizes. Zero if the call fails.
 		 * @return				False, with the reason logged, if the device doesn't support acceleration structures or the inputs are invalid.
 		 */
-		virtual bool GetAccelerationStructureSizes(const GpuAccelerationStructureInputs& inputs, GpuAccelerationStructureSizes& outSizes) const;
+		B3D_EXPORT virtual bool GetAccelerationStructureSizes(const GpuAccelerationStructureInputs& inputs, GpuAccelerationStructureSizes& outSizes) const;
 
 		/**
 		 * Reads the description of serialized acceleration structure data (see render::GpuCommandBuffer::SerializeAccelerationStructure()),
@@ -271,7 +270,7 @@ namespace b3d
 		 * @return					True if this device can deserialize the data. False if it can't, and False, with the reason logged, if the
 		 *							device doesn't support serialization or @p data is smaller than its header reports.
 		 */
-		virtual bool GetSerializedAccelerationStructureInformation(TArrayView<const u8> data, GpuSerializedAccelerationStructureInformation& outInformation) const;
+		B3D_EXPORT virtual bool GetSerializedAccelerationStructureInformation(TArrayView<const u8> data, GpuSerializedAccelerationStructureInformation& outInformation) const;
 
 		/**
 		 * Converts @p instances to the layout top level acceleration structure builds read, see GpuAccelerationStructureInputs::InstanceBuffer.
@@ -282,7 +281,7 @@ namespace b3d
 		 * @return					False, with the reason logged, if the device doesn't support acceleration structures or an instance is
 		 *							invalid. Nothing is written then.
 		 */
-		virtual bool WriteRayTracingInstances(TArrayView<const GpuRayTracingInstance> instances, void* destination) const;
+		B3D_EXPORT virtual bool WriteRayTracingInstances(TArrayView<const GpuRayTracingInstance> instances, void* destination) const;
 
 		/**
 		 * Writes the native reference of each structure in @p bottomLevels to @p destination, 8 bytes each, in order. A shader passes a
@@ -295,14 +294,14 @@ namespace b3d
 		 * @return					False, with the reason logged, if the device doesn't support acceleration structures or a structure is
 		 *							not a bottom level structure. Nothing is written then.
 		 */
-		virtual bool WriteAccelerationStructureReferences(TArrayView<const render::GpuAccelerationStructure* const> bottomLevels, void* destination) const;
+		B3D_EXPORT virtual bool WriteAccelerationStructureReferences(TArrayView<const render::GpuAccelerationStructure* const> bottomLevels, void* destination) const;
 
 		/**
 		 * Creates a new sampler state, or returns an existing one if one with the same create information was already created.
 		 *
 		 * @param	createInformation		Object describing the sampler state to create.
 		 */
-		virtual TShared<SamplerState> FindOrCreateSamplerState(const SamplerStateCreateInformation& createInformation);
+		B3D_EXPORT virtual TShared<SamplerState> FindOrCreateSamplerState(const SamplerStateCreateInformation& createInformation);
 
 		/** Returns the cache of the vertex input objects created on this device. */
 		render::GpuVertexInputManager& GetVertexInputManager() const { return *mVertexInputManager; }
@@ -358,7 +357,7 @@ namespace b3d
 		 * @return							Created pipeline, or null, with the reason logged, if the device doesn't support ray tracing
 		 *									pipelines or @p createInformation is invalid.
 		 */
-		TShared<GpuRayTracingPipelineState> CreateGpuRayTracingPipelineState(const GpuRayTracingPipelineStateCreateInformation& createInformation, GpuObjectCreateFlags flags = GpuObjectCreateFlag::None);
+		B3D_EXPORT TShared<GpuRayTracingPipelineState> CreateGpuRayTracingPipelineState(const GpuRayTracingPipelineStateCreateInformation& createInformation, GpuObjectCreateFlags flags = GpuObjectCreateFlag::None);
 
 		/**
 		 * Creates a shader binding table, the records that pick the programs of a ray tracing pipeline that run for each ray. Run it with
@@ -368,7 +367,7 @@ namespace b3d
 		 * @return							Created table, or null, with the reason logged, if the device doesn't support ray tracing pipelines
 		 *									or @p createInformation is invalid.
 		 */
-		TShared<render::GpuShaderBindingTable> CreateGpuShaderBindingTable(const GpuShaderBindingTableCreateInformation& createInformation);
+		B3D_EXPORT TShared<render::GpuShaderBindingTable> CreateGpuShaderBindingTable(const GpuShaderBindingTableCreateInformation& createInformation);
 
 		/**
 		 * Creates a pipeline layout from a set of GPU program parameter descriptions.
@@ -423,7 +422,7 @@ namespace b3d
 		 * @param	acquireQueue	Type of the queue the acquire is recorded for. Empty if it matches @p releaseQueue. If both are
 		 *							empty, the halves are recorded for one queue of any type, which is the common case.
 		 */
-		virtual TShared<render::GpuSplitBarrier> CreateSplitBarrier(TOptional<GpuQueueType> releaseQueue = {}, TOptional<GpuQueueType> acquireQueue = {});
+		B3D_EXPORT virtual TShared<render::GpuSplitBarrier> CreateSplitBarrier(TOptional<GpuQueueType> releaseQueue = {}, TOptional<GpuQueueType> acquireQueue = {});
 
 		/** Returns the index of the current frame, as advanced by EndFrame(). Thread safe. */
 		u64 GetFrameIndex() const { return mFrameCompletionTracker.GetCurrentMarker(); }
@@ -435,10 +434,10 @@ namespace b3d
 		 * Keeps @p resource alive until a matching UnpinResource() completes, even if it is destroyed. For native resources that GPU
 		 * reads without command buffers tracking them, (e.g. through a bindless heap). Thread safe.
 		 */
-		void PinResource(IGpuResource& resource);
+		B3D_EXPORT void PinResource(IGpuResource& resource);
 
 		/** Releases a pin taken by PinResource(), once the current frame completes on the GPU. Thread safe. */
-		void UnpinResource(IGpuResource& resource);
+		B3D_EXPORT void UnpinResource(IGpuResource& resource);
 
 		/************************************************************************/
 		/* 								UTILITY METHODS                    		*/
@@ -511,29 +510,29 @@ namespace b3d
 		 *						Backends pass true during destruction, once the bindless heaps are destroyed and while their resource
 		 *						manager is still alive.
 		 */
-		void ReleaseUnpinnedResources(bool isGpuIdle);
+		B3D_EXPORT void ReleaseUnpinnedResources(bool isGpuIdle);
 
 		/** @} */
 
 	protected:
 		friend class render::GpuVertexInputManager;
 
-		GpuDevice();
+		B3D_EXPORT GpuDevice();
 
 		/** Creates the transfer queue and async uploader. Call after creating the submit thread. */
-		void CreateTransferQueue();
+		B3D_EXPORT void CreateTransferQueue();
 
 		/**
 		 * Shuts down the async uploader and discards transfers still queued on the transfer queue. Call once the device is idle,
 		 * before destroying the submit thread.
 		 */
-		void DestroyTransferQueue();
+		B3D_EXPORT void DestroyTransferQueue();
 
 		/**
 		 * Creates the loader that the async uploader offers each upload to before the generic loader. Null, the default, if the backend has
 		 * none.
 		 */
-		virtual TUnique<IGpuLoader> CreateNativeLoader();
+		B3D_EXPORT virtual TUnique<IGpuLoader> CreateNativeLoader();
 
 		/**
 		 * Creates a new GPU texture at @p allocation, which is pending or has memory that satisfies the texture's memory
@@ -551,19 +550,19 @@ namespace b3d
 		 * Creates an acceleration structure described by @p createInformation, which is valid for the device. See
 		 * CreateGpuAccelerationStructure(). Returns null by default: backends with RSC_ACCELERATION_STRUCTURES override it.
 		 */
-		virtual TShared<render::GpuAccelerationStructure> CreateGpuAccelerationStructureInternal(const GpuAccelerationStructureCreateInformation& createInformation);
+		B3D_EXPORT virtual TShared<render::GpuAccelerationStructure> CreateGpuAccelerationStructureInternal(const GpuAccelerationStructureCreateInformation& createInformation);
 
 		/**
 		 * Creates a ray tracing pipeline described by @p createInformation, which is valid for the device. See
 		 * CreateGpuRayTracingPipelineState(). Returns null by default: backends with RSC_RAY_TRACING_PIPELINE override it.
 		 */
-		virtual TShared<GpuRayTracingPipelineState> CreateGpuRayTracingPipelineStateInternal(const GpuRayTracingPipelineStateCreateInformation& createInformation, GpuObjectCreateFlags flags);
+		B3D_EXPORT virtual TShared<GpuRayTracingPipelineState> CreateGpuRayTracingPipelineStateInternal(const GpuRayTracingPipelineStateCreateInformation& createInformation, GpuObjectCreateFlags flags);
 
 		/**
 		 * Creates a shader binding table described by @p createInformation, which is valid for the device. See
 		 * CreateGpuShaderBindingTable(). Returns null by default: backends with RSC_RAY_TRACING_PIPELINE override it.
 		 */
-		virtual TShared<render::GpuShaderBindingTable> CreateGpuShaderBindingTableInternal(const GpuShaderBindingTableCreateInformation& createInformation);
+		B3D_EXPORT virtual TShared<render::GpuShaderBindingTable> CreateGpuShaderBindingTableInternal(const GpuShaderBindingTableCreateInformation& createInformation);
 
 		/**
 		 * Creates the object mapping the vertex buffer elements of @p layout onto the inputs of a vertex shader, identified by @p id.
@@ -576,16 +575,16 @@ namespace b3d
 		 * samplers. Must be called once during device initialization, after the device can create sampler states. Returns false and
 		 * destroys the heaps if initialization fails.
 		 */
-		bool CreateBindlessHeaps(TUnique<GpuBindlessHeaps> heaps);
+		B3D_EXPORT bool CreateBindlessHeaps(TUnique<GpuBindlessHeaps> heaps);
 
 		/**
 		 * Returns the initial and maximum resource heap capacities the backend should create the bindless heaps with, from the
 		 * configuration and @p deviceMaximumCapacity, the most the device supports.
 		 */
-		static void GetBindlessResourceCapacities(u32 deviceMaximumCapacity, u32& outCapacity, u32& outMaximumCapacity);
+		B3D_EXPORT static void GetBindlessResourceCapacities(u32 deviceMaximumCapacity, u32& outCapacity, u32& outMaximumCapacity);
 
 		/** Removes cached sampler states that nothing outside the cache references. Returns the number of removed sampler states. */
-		u32 EvictUnusedSamplerStates();
+		B3D_EXPORT u32 EvictUnusedSamplerStates();
 
 		friend class GpuBindlessHeaps;
 

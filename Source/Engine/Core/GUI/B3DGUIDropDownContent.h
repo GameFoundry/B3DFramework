@@ -13,7 +13,7 @@ namespace b3d
 	 */
 
 	/**	GUI element that is used for representing entries in a drop down menu. */
-	class B3D_EXPORT GUIDropDownContent : public GUIElementContainer
+	class GUIDropDownContent : public GUIElementContainer
 	{
 		/**	Contains various GUI elements used for displaying a single menu entry. */
 		struct VisibleElement
@@ -27,7 +27,7 @@ namespace b3d
 
 	public:
 		/** Returns type name of the GUI element used for finding GUI element styles.  */
-		static const String& GetGuiTypeName();
+		B3D_EXPORT static const String& GetGuiTypeName();
 
 		/**
 		 * Creates a new drop down contents element.
@@ -37,7 +37,7 @@ namespace b3d
 		 * @param	style			Optional style to use for the element. Style will be retrieved from GUISkin of the
 		 *							GUIWidget the element is used on. If not specified default button style is used.
 		 */
-		static GUIDropDownContent* Create(GUIDropDownMenu::DropDownSubMenu* parent, const GUIDropDownData& dropDownData, const String& style = StringUtility::kBlank);
+		B3D_EXPORT static GUIDropDownContent* Create(GUIDropDownMenu::DropDownSubMenu* parent, const GUIDropDownData& dropDownData, const String& style = StringUtility::kBlank);
 
 		/**
 		 * Creates a new drop down contents element.
@@ -49,22 +49,22 @@ namespace b3d
 		 * @param	style			Optional style to use for the element. Style will be retrieved from GUISkin of the
 		 *							GUIWidget the element is used on. If not specified default button style is used.
 		 */
-		static GUIDropDownContent* Create(GUIDropDownMenu::DropDownSubMenu* parent, const GUIDropDownData& dropDownData, const GUIOptions& options, const String& style = StringUtility::kBlank);
+		B3D_EXPORT static GUIDropDownContent* Create(GUIDropDownMenu::DropDownSubMenu* parent, const GUIDropDownData& dropDownData, const GUIOptions& options, const String& style = StringUtility::kBlank);
 
 		/**
 		 * Changes the range of the displayed elements.
 		 *
 		 * @note	This must be called at least once after creation.
 		 */
-		void SetRange(u32 start, u32 end);
+		B3D_EXPORT void SetRange(u32 start, u32 end);
 
 		/**	Returns height of a menu element at the specified index, in pixels. */
-		GUILogicalUnit GetElementHeight(u32 index) const;
+		B3D_EXPORT GUILogicalUnit GetElementHeight(u32 index) const;
 
 		/**
 		 * Enables or disables keyboard focus. When keyboard focus is enabled the contents will respond to keyboard events.
 		 */
-		void SetKeyboardFocus(bool focus);
+		B3D_EXPORT void SetKeyboardFocus(bool focus);
 
 		static constexpr const char* kToggleStyleClass = "Toggle";
 		static constexpr const char* kButtonStyleClass = "DropDownEntryButton";
@@ -73,36 +73,36 @@ namespace b3d
 		static constexpr const char* kUnderlayStyleClass = "DropDownEntryUnderlay";
 
 	protected:
-		GUIDropDownContent(GUIDropDownMenu::DropDownSubMenu* parent, const GUIDropDownData& dropDownData, const String& style, const GUISizeConstraints& dimensions);
+		B3D_EXPORT GUIDropDownContent(GUIDropDownMenu::DropDownSubMenu* parent, const GUIDropDownData& dropDownData, const String& style, const GUISizeConstraints& dimensions);
 
 		/**	Get localized name of a menu item element with the specified index. */
-		HString GetElementLocalizedName(u32 index) const;
+		B3D_EXPORT HString GetElementLocalizedName(u32 index) const;
 
-		GUILogicalSize CalculateUnconstrainedOptimalSize() const override;
-		void UpdateLayoutForChildren() override;
-		bool DoOnCommandEvent(const GUICommandEvent& ev) override;
-		bool DoOnMouseEvent(const GUIMouseEvent& ev) override;
+		B3D_EXPORT GUILogicalSize CalculateUnconstrainedOptimalSize() const override;
+		B3D_EXPORT void UpdateLayoutForChildren() override;
+		B3D_EXPORT bool DoOnCommandEvent(const GUICommandEvent& ev) override;
+		B3D_EXPORT bool DoOnMouseEvent(const GUIMouseEvent& ev) override;
 
 		/**
 		 * Marks the element with the specified index as selected.
 		 *
 		 * @param	index	Index of the displayed element (indexing visible elements).
 		 */
-		void SetSelected(u32 index);
+		B3D_EXPORT void SetSelected(u32 index);
 
 		/**
 		 * Selects the next available non-separator entry.
 		 *
 		 * @param	startIndex	Index of the menu element.
 		 */
-		void SelectNext(u32 startIndex);
+		B3D_EXPORT void SelectNext(u32 startIndex);
 
 		/**
 		 * Selects the previous available non-separator entry.
 		 *
 		 * @param	startIndex	Index of the menu element.
 		 */
-		void SelectPrevious(u32 startIndex);
+		B3D_EXPORT void SelectPrevious(u32 startIndex);
 
 		GUIDropDownData mDropDownData;
 		Vector<bool> mStates;

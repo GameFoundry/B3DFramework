@@ -12,7 +12,7 @@ namespace b3d
 	 */
 
 	/**	GUI widget that renders a tooltip overlaid over other GUI elements. */
-	class B3D_EXPORT GUITooltip : public GUIWidget
+	class GUITooltip : public GUIWidget
 	{
 	public:
 		/**
@@ -23,11 +23,11 @@ namespace b3d
 		 * @param	position		Position of the tooltip, relative to the overlaid widget position.
 		 * @param	text			Text to display in the tooltip.
 		 */
-		GUITooltip(const HSceneObject& parent, const GUIWidget& overlaidWidget, const GUIPhysicalPoint& position, const String& text);
+		B3D_EXPORT GUITooltip(const HSceneObject& parent, const GUIWidget& overlaidWidget, const GUIPhysicalPoint& position, const String& text);
 		~GUITooltip() = default;
 
 	protected:
-		void OnCreated() override;
+		B3D_EXPORT void OnCreated() override;
 
 	private:
 		static constexpr const char* kBackgroundStyleClass = "TooltipFrame";

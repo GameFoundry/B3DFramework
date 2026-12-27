@@ -11,9 +11,33 @@ namespace b3d
 	 *  @{
 	 */
 
+	/** Lifetime state of a single module, shared by all libraries in the process. Can only be accessed through Module. */
+	class ModuleState
+	{
+		template <class T>
+		friend class Module;
+
+		/**
+		 * Returns the state of the module with the specified name. If the name wasn't used before, the returned state is that of a module that
+		 * was never started. The reference remains valid until the process exits.
+		 *
+		 * @param	moduleName	Name that identifies the module. Must be the same in all libraries, and unique to the module.
+		 *
+		 * @note	Thread safe.
+		 */
+		B3D_EXPORT static ModuleState& FindOrCreate(const char* moduleName);
+
+		void* mInstance = nullptr;
+		bool mIsStartedUp = false; /**< True once the module was started. Stays true after it is shut down. */
+		bool mIsDestroyed = false; /**< True while the module is shut down. Reset when it is started again. */
+	};
+
 	/**
 	 * Represents one engine module. Essentially it is a specialized type of singleton. Module must be manually started up
 	 * and shut down before and after use.
+	 *
+	 * @note	Modules are identified by the full name of @p T, which must be unique in the process. Types with the same name in different
+	 *			libraries share one instance, so don't use types from anonymous namespaces.
 	 */
 	template <class T>
 	class Module
@@ -25,13 +49,7 @@ namespace b3d
 		 */
 		static T& Instance()
 		{
-			if(!IsStartedUp())
-				B3D_LOG(Fatal, LogGeneric, "Trying to access a module but it hasn't been started up yet.");
-
-			if(IsDestroyed())
-				B3D_LOG(Fatal, LogGeneric, "Trying to access a destroyed module.");
-
-			return *InstanceInternal();
+			return *InstancePtr();
 		}
 
 		/**
@@ -40,65 +58,75 @@ namespace b3d
 		 */
 		static T* InstancePtr()
 		{
-			if(!IsStartedUp())
+			const ModuleState& state = GetState();
+			if(!state.mIsStartedUp)
 				B3D_LOG(Fatal, LogGeneric, "Trying to access a module but it hasn't been started up yet.");
 
-			if(IsDestroyed())
+			if(state.mIsDestroyed)
 				B3D_LOG(Fatal, LogGeneric, "Trying to access a destroyed module.");
 
-			return InstanceInternal();
+			return static_cast<T*>(state.mInstance);
 		}
 
-		/** Constructs and starts the module using the specified parameters. */
+		/** Constructs and starts the module using the specified parameters. A module that was shut down can be started again. */
 		template <class... Args>
 		static void StartUp(Args&&... args)
 		{
-			if(IsStartedUp())
+			ModuleState& state = GetState();
+			if(state.mIsStartedUp && !state.mIsDestroyed)
 				B3D_LOG(Fatal, LogGeneric, "Trying to start an already started module.");
 
-			InstanceInternal() = B3DNew<T>(std::forward<Args>(args)...);
-			IsStartedUp() = true;
+			T* const instance = B3DNew<T>(std::forward<Args>(args)...);
+			state.mInstance = instance;
+			state.mIsStartedUp = true;
+			state.mIsDestroyed = false;
 
-			((Module*)InstanceInternal())->OnStartUp();
+			((Module*)instance)->OnStartUp();
 		}
 
 		/**
 		 * Constructs and starts a specialized type of the module. Provided type must derive from type the Module is
-		 * initialized with.
+		 * initialized with. A module that was shut down can be started again.
 		 */
 		template <class SubType, class... Args>
 		static void StartUp(Args&&... args)
 		{
 			static_assert(std::is_base_of<T, SubType>::value, "Provided type is not derived from type the Module is initialized with.");
 
-			if(IsStartedUp())
+			ModuleState& state = GetState();
+			if(state.mIsStartedUp && !state.mIsDestroyed)
 				B3D_LOG(Fatal, LogGeneric, "Trying to start an already started module.");
 
-			InstanceInternal() = B3DNew<SubType>(std::forward<Args>(args)...);
-			IsStartedUp() = true;
+			T* const instance = B3DNew<SubType>(std::forward<Args>(args)...);
+			state.mInstance = instance;
+			state.mIsStartedUp = true;
+			state.mIsDestroyed = false;
 
-			((Module*)InstanceInternal())->OnStartUp();
+			((Module*)instance)->OnStartUp();
 		}
 
 		/** Shuts down this module and frees any resources it is using. */
 		static void ShutDown()
 		{
-			if(IsDestroyed())
+			ModuleState& state = GetState();
+			if(state.mIsDestroyed)
 				B3D_LOG(Fatal, LogGeneric, "Trying to shut down an already shut down module.");
 
-			if(!IsStartedUp())
+			if(!state.mIsStartedUp)
 				B3D_LOG(Fatal, LogGeneric, "Trying to shut down a module which was never started.");
 
-			((Module*)InstanceInternal())->OnShutDown();
+			T* const instance = static_cast<T*>(state.mInstance);
+			((Module*)instance)->OnShutDown();
 
-			B3DDelete(InstanceInternal());
-			IsDestroyed() = true;
+			B3DDelete(instance);
+			state.mIsDestroyed = true;
 		}
 
 		/** Query if the module has been started. */
 		static bool IsStarted()
 		{
-			return IsStartedUp() && !IsDestroyed();
+			const ModuleState& state = GetState();
+			return state.mIsStartedUp && !state.mIsDestroyed;
 		}
 
 	protected:
@@ -130,29 +158,28 @@ namespace b3d
 		 */
 		virtual void OnShutDown() {}
 
-		/** Returns a singleton instance of this module. */
-		static T*& InstanceInternal()
-		{
-			static T* inst = nullptr;
-			return inst;
-		}
-
 		/**
 		 * Checks has the Module been shut down.
 		 *
 		 * @note	If module was never even started, this will return false.
 		 */
-		static bool& IsDestroyed()
-		{
-			static bool inst = false;
-			return inst;
-		}
+		static bool IsDestroyed() { return GetState().mIsDestroyed; }
 
-		/** Checks has the Module been started up. */
-		static bool& IsStartedUp()
+	private:
+		/** Returns the state of this module. */
+		static ModuleState& GetState()
 		{
-			static bool inst = false;
-			return inst;
+			// Every library that uses the module has its own copy of this variable, so it only caches a pointer to the shared state
+			static std::atomic<ModuleState*> cachedState{nullptr};
+
+			ModuleState* state = cachedState.load(std::memory_order_acquire);
+			if(state == nullptr)
+			{
+				state = &ModuleState::FindOrCreate(__PRETTY_FUNCTION__);
+				cachedState.store(state, std::memory_order_release);
+			}
+
+			return *state;
 		}
 	};
 

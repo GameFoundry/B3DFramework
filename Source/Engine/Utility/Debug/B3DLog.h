@@ -36,13 +36,13 @@ namespace b3d
 	};
 
 	/** A single log entry, containing a message and a channel the message was recorded on. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(ExportAsStruct(true), DocumentationGroup(Debug)) LogEntry
+	class B3D_SCRIPT_EXPORT(ExportAsStruct(true), DocumentationGroup(Debug)) LogEntry
 	{
 	public:
 		LogEntry() = default;
 
 		B3D_SCRIPT_EXPORT(Exclude(true))
-		LogEntry(String message, LogVerbosity verbosity, String categoryName);
+		B3D_EXPORT LogEntry(String message, LogVerbosity verbosity, String categoryName);
 
 		String Message;
 		LogVerbosity Verbosity = LogVerbosity::Info;
@@ -56,11 +56,11 @@ namespace b3d
 	};
 
 	/** Base class for all log categories. */
-	struct B3D_EXPORT LogCategoryBase
+	struct LogCategoryBase
 	{
 	public:
-		LogCategoryBase(const char* name, LogVerbosity defaultMaximumVerbosity);
-		~LogCategoryBase();
+		B3D_EXPORT LogCategoryBase(const char* name, LogVerbosity defaultMaximumVerbosity);
+		B3D_EXPORT ~LogCategoryBase();
 
 		/** Returns the name of the category. */
 		const char* GetName() const { return mName; }
@@ -101,11 +101,11 @@ namespace b3d
 	 *
 	 * @note	Thread safe.
 	 */
-	class B3D_EXPORT Log
+	class Log
 	{
 	public:
 		Log() = default;
-		~Log();
+		B3D_EXPORT ~Log();
 
 		/**
 		 * Logs a new message.
@@ -114,13 +114,13 @@ namespace b3d
 		 * @param	verbosity		Verbosity of the message, determining its importance.
 		 * @param	categoryName	Category of the message, determining which system is it relevant to.
 		 */
-		void LogMessage(String message, LogVerbosity verbosity, String categoryName);
+		B3D_EXPORT void LogMessage(String message, LogVerbosity verbosity, String categoryName);
 
 		/** Publishes queued entries to output destinations. Main-thread callbacks remain deferred until the next frame. */
-		void Flush();
+		B3D_EXPORT void Flush();
 
 		/** Removes all log entries. */
-		void Clear();
+		B3D_EXPORT void Clear();
 
 		/**
 		 * Removes all log entries for a specific category and/or verbosity level.
@@ -128,10 +128,10 @@ namespace b3d
 		 * @param	categoryName	Name of the category to clear. Specify empty string to clear all categories.
 		 * @param	verbosity		Verbosity level to clear.
 		 */
-		void Clear(const String& categoryName, LogVerbosity verbosity = LogVerbosity::Any);
+		B3D_EXPORT void Clear(const String& categoryName, LogVerbosity verbosity = LogVerbosity::Any);
 
 		/** Returns all existing log entries. */
-		Vector<LogEntry> GetEntries() const;
+		B3D_EXPORT Vector<LogEntry> GetEntries() const;
 
 		/**
 		 * Returns the latest unread entry from the log queue, and removes the entry from the unread entries list.
@@ -139,7 +139,7 @@ namespace b3d
 		 * @param	outEntry	Entry that was retrieved, or undefined if no entries exist.
 		 * @return				True if an unread entry was retrieved, false otherwise.
 		 */
-		bool GetUnreadEntry(LogEntry& outEntry);
+		B3D_EXPORT bool GetUnreadEntry(LogEntry& outEntry);
 
 		/**
 		 * Returns the last available log entry.
@@ -147,7 +147,7 @@ namespace b3d
 		 * @param	outEntry	Entry that was retrieved, or undefined if no entries exist.
 		 * @return				True if an entry was retrieved, false otherwise.
 		 */
-		bool GetLastEntry(LogEntry& outEntry);
+		B3D_EXPORT bool GetLastEntry(LogEntry& outEntry);
 
 		/**
 		 * Returns a hash value that is modified whenever entries in the log change. This can be used for
@@ -156,7 +156,7 @@ namespace b3d
 		u64 GetHash() const { return mHash; }
 
 		/** Changes the maximum verbosity for a particular log category. Verbosity levels higher than specified verbosity will not be logged. */
-		static void SetCategoryMaximumVerbosity(const char* name, LogVerbosity maximumVerbosity);
+		B3D_EXPORT static void SetCategoryMaximumVerbosity(const char* name, LogVerbosity maximumVerbosity);
 
 		/**
 		 * @name Internal
@@ -167,10 +167,10 @@ namespace b3d
 		mutable Event<void(const LogEntry&)> OnEntryCollected;
 
 		/** Registers the new category object. */
-		static void RegisterCategory(LogCategoryBase& category);
+		B3D_EXPORT static void RegisterCategory(LogCategoryBase& category);
 
 		/** Unregisters an existing category object. */
-		static void UnregisterCategory(LogCategoryBase& category);
+		B3D_EXPORT static void UnregisterCategory(LogCategoryBase& category);
 
 		/** @} */
 

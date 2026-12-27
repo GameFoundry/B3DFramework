@@ -15,7 +15,7 @@ namespace b3d
 	 * for sampling that function at arbitrary time intervals. The sampling is fast but precision is limited to the number
 	 * of samples.
 	 */
-	class B3D_EXPORT LookupTable
+	class LookupTable
 	{
 	public:
 		/**
@@ -30,7 +30,7 @@ namespace b3d
 		 * @param	sampleSize	Number of 'float's each sample requires. This number must divide the number of elements
 		 *						in the @p values buffer.
 		 */
-		LookupTable(Vector<float> values, float startTime = 0.0f, float endTime = 1.0f, uint32_t sampleSize = 1);
+		B3D_EXPORT LookupTable(Vector<float> values, float startTime = 0.0f, float endTime = 1.0f, uint32_t sampleSize = 1);
 
 		/**
 		 * Evaluates the lookup table at the specified time.
@@ -42,10 +42,10 @@ namespace b3d
 		 *							0 corresponds to the @p outLeft value, 1 to the @p outRight value and values in-between
 		 *							interpolate linearly between the two.
 		 */
-		void Evaluate(float t, const float*& outLeft, const float*& outRight, float& outFraction) const;
+		B3D_EXPORT void Evaluate(float t, const float*& outLeft, const float*& outRight, float& outFraction) const;
 
 		/** Returns a sample at the specified index. Returns last available sample if index is out of range. */
-		const float* GetSample(uint32_t index) const;
+		B3D_EXPORT const float* GetSample(uint32_t index) const;
 
 	private:
 		Vector<float> mValues;

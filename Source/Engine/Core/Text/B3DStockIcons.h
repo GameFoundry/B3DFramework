@@ -21,7 +21,7 @@ namespace b3d
 	};
 
 	/** Provides easy access to variety of icons for use in the engine. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Text)) StockIcons : public Module<StockIcons>
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Text)) StockIcons : public Module<StockIcons>
 	{
 	public:
 		/**
@@ -31,23 +31,23 @@ namespace b3d
 		 * @param	size		Size of the icon in points.
 		 */
 		B3D_SCRIPT_EXPORT()
-		B3D_NO_RREF HSpriteImage GetIcon(StockIcon icon, float size = 8.0f) const;
+		B3D_NO_RREF B3D_EXPORT HSpriteImage GetIcon(StockIcon icon, float size = 8.0f) const;
 
 		/** Returns the unicode character corresponding to an icon. */
 		B3D_SCRIPT_EXPORT()
-		u32 GetUnicode(StockIcon icon) const;
+		B3D_EXPORT u32 GetUnicode(StockIcon icon) const;
 
 		/** Returns the font in which the provided icon is stored in. */
 		B3D_SCRIPT_EXPORT()
-		B3D_NO_RREF HFont GetFont(StockIcon icon) const;
+		B3D_NO_RREF B3D_EXPORT HFont GetFont(StockIcon icon) const;
 
 		/** Parses an icon name and returns the corresponding enum entry if found. */
 		B3D_SCRIPT_EXPORT()
-		StockIcon ParseIconName(const String& name);
+		B3D_EXPORT StockIcon ParseIconName(const String& name);
 
 	protected:
-		void OnStartUp() override;
-		void OnShutDown() override;
+		B3D_EXPORT void OnStartUp() override;
+		B3D_EXPORT void OnShutDown() override;
 		
 	private:
 		/** Key for cache lookup. */

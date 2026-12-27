@@ -17,10 +17,10 @@ namespace b3d
 	 * Represents a listener that hears audio sources. For spatial audio the volume and pitch of played audio is determined
 	 * by the distance, orientation and velocity differences between the source and the listener.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Audio)) AudioListener : public Component
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Audio)) AudioListener : public Component
 	{
 	public:
-		AudioListener(const HSceneObject& parent);
+		B3D_EXPORT AudioListener(const HSceneObject& parent);
 		virtual ~AudioListener() = default;
 
 		/************************************************************************/
@@ -29,24 +29,24 @@ namespace b3d
 	protected:
 		friend class SceneObject;
 
-		void OnDestroyed() override;
-		void OnDisabled() override;
-		void OnEnabled() override;
-		void OnTransformChanged(TransformChangedFlags flags) override;
-		void Update() override;
+		B3D_EXPORT void OnDestroyed() override;
+		B3D_EXPORT void OnDisabled() override;
+		B3D_EXPORT void OnEnabled() override;
+		B3D_EXPORT void OnTransformChanged(TransformChangedFlags flags) override;
+		B3D_EXPORT void Update() override;
 
 	protected:
 		/** Creates the internal representation of the AudioListener and restores the values saved by the Component. */
-		void RestoreInternal();
+		B3D_EXPORT void RestoreInternal();
 
 		/** Destroys the internal AudioListener representation. */
-		void DestroyInternal();
+		B3D_EXPORT void DestroyInternal();
 
 		/**
 		 * Updates the transform of the internal AudioListener representation from the transform of the component's scene
 		 * object.
 		 */
-		void UpdateTransform();
+		B3D_EXPORT void UpdateTransform();
 
 		TShared<IAudioListenerImplementation> mImplementation;
 		Vector3 mLastPosition = Vector3::kZero;
@@ -57,11 +57,11 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class AudioListenerRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 
 	protected:
-		AudioListener(); // Serialization only
+		B3D_EXPORT AudioListener(); // Serialization only
 	};
 
 	/** @} */
@@ -71,7 +71,7 @@ namespace b3d
 	 */
 
 	/** Low-level interface for an audio source. Should be implemented by the audio plugin. */
-	class B3D_EXPORT IAudioListenerImplementation
+	class IAudioListenerImplementation
 	{
 	public:
 		virtual ~IAudioListenerImplementation() = default;

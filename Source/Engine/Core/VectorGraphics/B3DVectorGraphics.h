@@ -494,12 +494,12 @@ namespace b3d
 	};
 
 	/** Represents a vector path containing curves and geometric shapes that can be rasterized to any dimension. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(VectorGraphics)) VectorPath : public Resource
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(VectorGraphics)) VectorPath : public Resource
 	{
 	public:
 		static constexpr Size2 kDefaultCanvasSize = Size2(512.0f, 512.0f);
 
-		VectorPath(const Size2& canvasSize = kDefaultCanvasSize);
+		B3D_EXPORT VectorPath(const Size2& canvasSize = kDefaultCanvasSize);
 
 		 /** Determines the size of the coordinate system in which to draw the path. This will be used for scaling/offset when rasterizing the path and for bounds testing. */
 		void SetCanvasSize(const Size2& canvasSize) { mCanvasSize = canvasSize; }
@@ -508,52 +508,52 @@ namespace b3d
 		const Size2& GetCanvasSize() const { return mCanvasSize; }
 
 		/** Changes the current location of the draw cursor. Any command using a draw cursor will use this value as the starting point. */
-		VectorPath& SetDrawCursor(const Vector2& cursor);
+		B3D_EXPORT VectorPath& SetDrawCursor(const Vector2& cursor);
 
 		/**
 		 * Sets the solidity of the drawn path. By default paths will draw solid shapes, but changing the solidity to Hole allows you to create
 		 * holes in previously drawn paths. Solidity should be set /after/ recording a path, and will be applied to the last recorded path.
 		 */
-		VectorPath& SetSolidity(VectorGraphicsPathSolidity solidity);
+		B3D_EXPORT VectorPath& SetSolidity(VectorGraphicsPathSolidity solidity);
 
 		/** Closes a path by connecting the first and last path points. This should be called before starting a new path. */
-		VectorPath& ClosePath();
+		B3D_EXPORT VectorPath& ClosePath();
 
 		/** Draws a line from the current cursor position to the target position. Advances the cursor to the target position. */
-		VectorPath& DrawLineTo(const Vector2& target);
+		B3D_EXPORT VectorPath& DrawLineTo(const Vector2& target);
 
 		/**
 		 * Draws an arc using three points on the arc (last cursor position, and two provided points), and a radius of the
 		 * circle that the arc would be a part of.. Advances the cursor to the arc end point.
 		 */
-		VectorPath& DrawArcTo(const Vector2& middlePoint, const Vector2& endPoint, float radius);
+		B3D_EXPORT VectorPath& DrawArcTo(const Vector2& middlePoint, const Vector2& endPoint, float radius);
 
 		/**
 		 * Draws a quadratic bezier curve using the current cursor position as the starting point. Advanced the cursor to the
 		 * curve end point.
 		 */
-		VectorPath& DrawQuadraticBezierTo(const Vector2& controlPoint, const Vector2& endPoint);
+		B3D_EXPORT VectorPath& DrawQuadraticBezierTo(const Vector2& controlPoint, const Vector2& endPoint);
 
 		/**
 		 * Draws a cubic bezier curve using the current cursor position as the starting point. Advanced the cursor to the
 		 * curve end point.
 		 */
-		VectorPath& DrawCubicBezierTo(const Vector2& controlPoint1, const Vector2& controlPoint2, const Vector2& endPoint);
+		B3D_EXPORT VectorPath& DrawCubicBezierTo(const Vector2& controlPoint1, const Vector2& controlPoint2, const Vector2& endPoint);
 
 		/** Draws a rectangle. */
-		VectorPath& DrawRectangle(const Area2& area);
+		B3D_EXPORT VectorPath& DrawRectangle(const Area2& area);
 
 		/** Draws a rectangle with rounded corners, all corners having the same radius. */
-		VectorPath& DrawRoundedRectangle(const Area2& area, float cornerRadius);
+		B3D_EXPORT VectorPath& DrawRoundedRectangle(const Area2& area, float cornerRadius);
 
 		/** Draws a rectangle with rounded corners, with explicit radius for each corner. */
-		VectorPath& DrawRoundedRectangle(const Area2& area, float topLeftCornerRadius, float topRightCornerRadius, float bottomLeftCornerRadius, float bottomRightCornerRadius);
+		B3D_EXPORT VectorPath& DrawRoundedRectangle(const Area2& area, float topLeftCornerRadius, float topRightCornerRadius, float bottomLeftCornerRadius, float bottomRightCornerRadius);
 
 		/** Draws a circle. */
-		VectorPath& DrawCircle(const Vector2& origin, float radius);
+		B3D_EXPORT VectorPath& DrawCircle(const Vector2& origin, float radius);
 
 		/** Draws an ellipse. */
-		VectorPath& DrawEllipse(const Vector2& origin, const Vector2& radius);
+		B3D_EXPORT VectorPath& DrawEllipse(const Vector2& origin, const Vector2& radius);
 
 		/**
 		 * Draws an arc. Note if the start of the arc doesn't correspond to the last drawn cursor position, and line will be drawn between the
@@ -569,46 +569,46 @@ namespace b3d
 		 * @note	Note the underlying NVG backend is using non-conventional angle coordinates, where 90 degrees in on negative Y, and 270 on positive Y
 		 *			(angles map to clockwise XY coordinates on the graph).
 		 */
-		VectorPath& DrawArc(const Vector2& center, float radius, Radian startAngle, Radian endAngle, VectorGraphicsPathWinding direction = VectorGraphicsPathWinding::Clockwise);
+		B3D_EXPORT VectorPath& DrawArc(const Vector2& center, float radius, Radian startAngle, Radian endAngle, VectorGraphicsPathWinding direction = VectorGraphicsPathWinding::Clockwise);
 
 		/** Sets the paint to use when calling DrawFill(). */
-		VectorPath& SetFillPaint(const VectorGraphicsPaint& paint);
+		B3D_EXPORT VectorPath& SetFillPaint(const VectorGraphicsPaint& paint);
 
 		/** Sets the paint to use when calling DrawStroke(). */
-		VectorPath& SetStrokePaint(const VectorGraphicsPaint& paint);
+		B3D_EXPORT VectorPath& SetStrokePaint(const VectorGraphicsPaint& paint);
 
 		/** Sets the width of the stroke to draw. */
-		VectorPath& SetStrokeWidth(float strokeWidth);
+		B3D_EXPORT VectorPath& SetStrokeWidth(float strokeWidth);
 
 		/** Sets the limit that controls when is sharp stroke corner beveled. */
-		VectorPath& SetMiterLimit(float miterLimit);
+		B3D_EXPORT VectorPath& SetMiterLimit(float miterLimit);
 
 		/** Sets the style that controls how is the line end rendered. */
-		VectorPath& SetLineCapType(VectorGraphicsLineCapType lineCap);
+		B3D_EXPORT VectorPath& SetLineCapType(VectorGraphicsLineCapType lineCap);
 
 		/** Sets the style that controls how are line bends rendered. */
-		VectorPath& SetLineJoinType(VectorGraphicsLineJoinStyle lineJoin);
+		B3D_EXPORT VectorPath& SetLineJoinType(VectorGraphicsLineJoinStyle lineJoin);
 
 		/** Sets the transparency of the drawn shape. */
-		VectorPath& SetAlpha(float alpha);
+		B3D_EXPORT VectorPath& SetAlpha(float alpha);
 
 		/** Sets the blend mode that determines how a shape blends with existing shapes in the path. */
-		VectorPath& SetBlendMode(VectorGraphicsBlendMode blendMode);
+		B3D_EXPORT VectorPath& SetBlendMode(VectorGraphicsBlendMode blendMode);
 
 		/** Enables or disables antialiasing for the shape. */
-		VectorPath& SetAntialiasShapes(bool antialiasShapes);
+		B3D_EXPORT VectorPath& SetAntialiasShapes(bool antialiasShapes);
 
 		/** Sets a rectangle to clip shape rendering to. */
-		VectorPath& SetScissorRectangle(const Area2& scissorArea);
+		B3D_EXPORT VectorPath& SetScissorRectangle(const Area2& scissorArea);
 
 		/** Clears a previously set scissor rectangle. */
-		VectorPath& ClearScissor();
+		B3D_EXPORT VectorPath& ClearScissor();
 
 		/** Draws the fill for the recorded shape. */
-		VectorPath& DrawFill();
+		B3D_EXPORT VectorPath& DrawFill();
 
 		/** Draws the stroke for the recorded shape. */
-		VectorPath& DrawStroke();
+		B3D_EXPORT VectorPath& DrawStroke();
 
 		/** Returns all the currently recorded commands. */
 		const Vector<VectorPathCommand>& GetCommands() const { return mCommands; }
@@ -617,7 +617,7 @@ namespace b3d
 		const Vector<VectorPathState>& GetCommandStates() const { return mCommandStates; }
 
 		/** Creates a renderable object that can be used for rasterizing the vector path into pixels. */
-		TShared<render::VectorPathRenderable> CreateRenderable(const VectorGraphicsSettings& settings) const;
+		B3D_EXPORT TShared<render::VectorPathRenderable> CreateRenderable(const VectorGraphicsSettings& settings) const;
 
 		/**
 		 * Creates a new empty vector path.
@@ -626,10 +626,10 @@ namespace b3d
 		 *							when rasterizing the path and for bounds testing. 
 		 * @return					Newly created path.
 		 */
-		static TShared<VectorPath> CreateShared(const Size2& canvasSize = kDefaultCanvasSize);
+		B3D_EXPORT static TShared<VectorPath> CreateShared(const Size2& canvasSize = kDefaultCanvasSize);
 
 		/** @copydoc CreateShared() */
-		static HVectorPath Create(const Size2& canvasSize = kDefaultCanvasSize);
+		B3D_EXPORT static HVectorPath Create(const Size2& canvasSize = kDefaultCanvasSize);
 
 	private:
 		Size2 mCanvasSize;
@@ -642,8 +642,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class VectorPathRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */
@@ -655,7 +655,7 @@ namespace b3d
 		 */
 
 		/** Allows a vector path to be rasterized into pixels. */
-		class B3D_EXPORT VectorPathRenderable : public IReflectable
+		class VectorPathRenderable : public IReflectable
 		{
 		public:
 			VectorPathRenderable(const b3d::VectorPath& vectorPath, const VectorGraphicsSettings& settings)
@@ -685,8 +685,8 @@ namespace b3d
 			VectorPathRenderable() = default; // Deserialization only
 
 			friend class b3d::VectorPathRenderableRTTI;
-			static RTTIType* GetRttiStatic();
-			RTTIType* GetRtti() const override;
+			B3D_EXPORT static RTTIType* GetRttiStatic();
+			B3D_EXPORT RTTIType* GetRtti() const override;
 		};
 
 		/** @} */

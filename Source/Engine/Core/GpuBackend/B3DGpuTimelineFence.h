@@ -17,7 +17,7 @@ namespace b3d
 	 *
 	 * @note Read-only methods are safe to call from any thread.
 	 */
-	class B3D_EXPORT GpuTimelineFence
+	class GpuTimelineFence
 	{
 	public:
 		virtual ~GpuTimelineFence() = default;
@@ -29,7 +29,7 @@ namespace b3d
 		bool IsSignaled(u64 value) const { return value <= GetCompletedValue(); }
 
 		/** Blocks until @p value has been signaled by the GPU. Returns immediately if it is already signaled. */
-		void Wait(u64 value);
+		B3D_EXPORT void Wait(u64 value);
 
 	protected:
 		GpuTimelineFence() = default;
@@ -42,7 +42,7 @@ namespace b3d
 		 * The default implementation polls GetCompletedValue() with a short sleep; backends with a 
 		 * native blocking primitive (e.g. vkWaitSemaphores) should override it for efficiency.
 		 */
-		virtual void WaitInternal(u64 value);
+		B3D_EXPORT virtual void WaitInternal(u64 value);
 
 	private:
 		friend class GpuQueue;

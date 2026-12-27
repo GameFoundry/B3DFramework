@@ -19,17 +19,17 @@ namespace b3d
 	 * Iterates all active scenes each frame and triggers their synchronization. Manages ring-buffered frame allocators
 	 * to ensure data survives until the render thread consumes it.
 	 */
-	class B3D_EXPORT RendererSyncManager : public Module<RendererSyncManager>
+	class RendererSyncManager : public Module<RendererSyncManager>
 	{
 	public:
-		RendererSyncManager();
-		~RendererSyncManager();
+		B3D_EXPORT RendererSyncManager();
+		B3D_EXPORT ~RendererSyncManager();
 
 		/**
 		 * Run the full sync pipeline: for each active scene, reads dirty data on the main thread and posts a command
 		 * to apply it on the render thread. If @p swapBuffers is true, rotate the frame allocator ring buffer.
 		 */
-		void SyncToRenderThread(bool swapBuffers);
+		B3D_EXPORT void SyncToRenderThread(bool swapBuffers);
 
 	private:
 		FrameAllocator* mSyncAllocators[RenderThread::kSyncBufferCount + 1];

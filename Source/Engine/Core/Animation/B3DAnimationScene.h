@@ -68,13 +68,13 @@ namespace b3d
 	 * Keeps track of all active animations in a single scene instance. Queues animation thread tasks and synchronizes data
 	 * between main, render and animation threads.
 	 */
-	class B3D_EXPORT AnimationScene
+	class AnimationScene
 	{
 	public:
 		AnimationScene() = default;
 
 		/** Pauses or resumes the animation evaluation. */
-		void SetPaused(bool paused);
+		B3D_EXPORT void SetPaused(bool paused);
 
 		/**
 		 * Determines how often to evaluate animations. If rendering is not running at adequate framerate the animation
@@ -82,7 +82,7 @@ namespace b3d
 		 *
 		 * @param	fps		Number of frames per second to evaluate the animation. Default is 60.
 		 */
-		void SetUpdateRate(u32 fps);
+		B3D_EXPORT void SetUpdateRate(u32 fps);
 
 		/**
 		 * Evaluates animations for all animated objects, and returns the evaluated skeleton bone poses and morph shape
@@ -98,7 +98,7 @@ namespace b3d
 		 *					This is enough to have one buffer be processed by the render thread, one queued
 		 *					for future rendering and one that's being written to.
 		 */
-		const EvaluatedAnimationData* Update(bool async = true);
+		B3D_EXPORT const EvaluatedAnimationData* Update(bool async = true);
 
 		/** Creates a new empty animation scene. */
 		static TShared<AnimationScene> Create() { return B3DMakeShared<AnimationScene>(); }

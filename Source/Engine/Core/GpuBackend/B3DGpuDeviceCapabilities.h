@@ -102,7 +102,7 @@ namespace b3d
 	};
 
 	/** Conventions used for a specific render backend. */
-	struct B3D_EXPORT GpuBackendConventions
+	struct GpuBackendConventions
 	{
 		enum class Axis : u8
 		{
@@ -127,7 +127,7 @@ namespace b3d
 	};
 
 	/** Holds data about render system driver version. */
-	struct B3D_EXPORT GpuDriverVersion
+	struct GpuDriverVersion
 	{
 		GpuDriverVersion() = default;
 
@@ -165,7 +165,7 @@ namespace b3d
 	 * Limits and layout requirements of ray tracing. Values that describe ray tracing pipelines and their shader tables are zero on
 	 * devices without RSC_RAY_TRACING_PIPELINE, and the remaining values are zero on devices without RSC_ACCELERATION_STRUCTURES.
 	 */
-	struct B3D_EXPORT GpuRayTracingCapabilities
+	struct GpuRayTracingCapabilities
 	{
 		/**
 		 * Size in bytes of the handle that identifies a ray tracing program group in a shader table record. Zero if the device's shader
@@ -229,7 +229,7 @@ namespace b3d
 	};
 
 	/** Limits of virtual buffers and textures. Zero or false on devices without RSC_VIRTUAL_BUFFERS and RSC_VIRTUAL_TEXTURES. */
-	struct B3D_EXPORT GpuVirtualMemoryCapabilities
+	struct GpuVirtualMemoryCapabilities
 	{
 		u64 MaximumVirtualSize = 0; /**< Total address range all virtual resources may reserve, in bytes. */
 		bool SupportsVolumeTextures = false; /**< Virtual 3D textures. */
@@ -252,7 +252,7 @@ namespace b3d
 	};
 
 	/** Information about hardware (GPU) and driver capabilities, such as supported features, limits and conventions. */
-	class B3D_EXPORT GpuDeviceCapabilities final
+	class GpuDeviceCapabilities final
 	{
 	public:
 		/** The identifier associated with the GPU backend. */
@@ -386,10 +386,10 @@ namespace b3d
 		}
 
 		/** Parses a vendor string and returns an enum with the vendor if parsed succesfully. */
-		static GPUVendor VendorFromString(const String& vendorString);
+		B3D_EXPORT static GPUVendor VendorFromString(const String& vendorString);
 
 		/** Converts a vendor enum to a string. */
-		static String VendorToString(GPUVendor vendor);
+		B3D_EXPORT static String VendorToString(GPUVendor vendor);
 
 	private:
 		static char const* const kGpuVendorStrings[GPU_VENDOR_COUNT];

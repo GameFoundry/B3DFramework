@@ -30,17 +30,17 @@ namespace b3d
 	};
 
 	/** Provides an easy access to draw basic 2D and 3D shapes, primarily meant for debugging purposes. */
-	class B3D_EXPORT DebugDraw : public Module<DebugDraw>
+	class DebugDraw : public Module<DebugDraw>
 	{
 	public:
-		DebugDraw();
-		~DebugDraw();
+		B3D_EXPORT DebugDraw();
+		B3D_EXPORT ~DebugDraw();
 
 		/**	Changes the color of any further draw calls. */
-		void SetColor(const Color& color);
+		B3D_EXPORT void SetColor(const Color& color);
 
 		/**	Changes the transform that will be applied to meshes of any further draw calls.  */
-		void SetTransform(const Matrix4& transform);
+		B3D_EXPORT void SetTransform(const Matrix4& transform);
 
 		/**
 		 * Draws an axis aligned cuboid.
@@ -48,10 +48,10 @@ namespace b3d
 		 * @param	position	Center of the cuboid.
 		 * @param	extents		Radius of the cuboid in each axis.
 		 */
-		void DrawCube(const Vector3& position, const Vector3& extents);
+		B3D_EXPORT void DrawCube(const Vector3& position, const Vector3& extents);
 
 		/** Draws a sphere. */
-		void DrawSphere(const Vector3& position, float radius);
+		B3D_EXPORT void DrawSphere(const Vector3& position, float radius);
 
 		/**
 		 * Draws a solid cone.
@@ -62,7 +62,7 @@ namespace b3d
 		 * @param	radius		Radius of the base of the cone.
 		 * @param	scale		Scale applied to cone's disc width & height. Allows you to create elliptical cones.
 		 */
-		void DrawCone(const Vector3& base, const Vector3& normal, float height, float radius, const Vector2& scale = Vector2::kOne);
+		B3D_EXPORT void DrawCone(const Vector3& base, const Vector3& normal, float height, float radius, const Vector2& scale = Vector2::kOne);
 
 		/**
 		 * Draws a solid disc.
@@ -71,7 +71,7 @@ namespace b3d
 		 * @param	normal		Orientation of the disc, pointing in the direction the disc is visible in.
 		 * @param	radius		Radius of the disc.
 		 */
-		void DrawDisc(const Vector3& position, const Vector3& normal, float radius);
+		B3D_EXPORT void DrawDisc(const Vector3& position, const Vector3& normal, float radius);
 
 		/**
 		 * Draws a wireframe axis aligned cuboid.
@@ -79,10 +79,10 @@ namespace b3d
 		 * @param	position	Center of the cuboid.
 		 * @param	extents		Radius of the cuboid in each axis.
 		 */
-		void DrawWireCube(const Vector3& position, const Vector3& extents);
+		B3D_EXPORT void DrawWireCube(const Vector3& position, const Vector3& extents);
 
 		/** Draws a wireframe sphere represented by three discs. */
-		void DrawWireSphere(const Vector3& position, float radius);
+		B3D_EXPORT void DrawWireSphere(const Vector3& position, float radius);
 
 		/**
 		 * Draws a wireframe cone.
@@ -93,15 +93,15 @@ namespace b3d
 		 * @param	radius		Radius of the base of the cone.
 		 * @param	scale		Scale applied to cone's disc width & height. Allows you to create elliptical cones.
 		 */
-		void DrawWireCone(const Vector3& base, const Vector3& normal, float height, float radius, const Vector2& scale = Vector2::kOne);
+		B3D_EXPORT void DrawWireCone(const Vector3& base, const Vector3& normal, float height, float radius, const Vector2& scale = Vector2::kOne);
 
 		/** Draws a line between two points. */
-		void DrawLine(const Vector3& start, const Vector3& end);
+		B3D_EXPORT void DrawLine(const Vector3& start, const Vector3& end);
 
 		/**
 		 * Draws a list of lines. Provided array must contain pairs of the line start point followed by an end point.
 		 */
-		void DrawLineList(const Vector<Vector3>& linePoints);
+		B3D_EXPORT void DrawLineList(const Vector<Vector3>& linePoints);
 
 		/**
 		 * Draws a wireframe disc.
@@ -110,7 +110,7 @@ namespace b3d
 		 * @param	normal		Orientation of the disc, pointing in the direction the disc is visible in.
 		 * @param	radius		Radius of the disc.
 		 */
-		void DrawWireDisc(const Vector3& position, const Vector3& normal, float radius);
+		B3D_EXPORT void DrawWireDisc(const Vector3& position, const Vector3& normal, float radius);
 
 		/**
 		 * Draws a wireframe arc.
@@ -121,7 +121,7 @@ namespace b3d
 		 * @param	startAngle	Angle at which to start the arc.
 		 * @param	amountAngle	Length of the arc.
 		 */
-		void DrawWireArc(const Vector3& position, const Vector3& normal, float radius, Degree startAngle, Degree amountAngle);
+		B3D_EXPORT void DrawWireArc(const Vector3& position, const Vector3& normal, float radius, Degree startAngle, Degree amountAngle);
 
 		/**
 		 * Draws a wireframe mesh.
@@ -129,7 +129,7 @@ namespace b3d
 		 * @param	meshData	Object containing mesh vertices and indices. Vertices must be Vertex3 and indices
 		 *							32-bit.
 		 */
-		void DrawWireMesh(const TShared<MeshData>& meshData);
+		B3D_EXPORT void DrawWireMesh(const TShared<MeshData>& meshData);
 
 		/**
 		 * Draws a wireframe frustum.
@@ -140,15 +140,15 @@ namespace b3d
 		 * @param	near		Distance to the near frustum plane.
 		 * @param	far			Distance to the far frustum plane.
 		 */
-		void DrawFrustum(const Vector3& position, float aspect, Degree FOV, float near, float far);
+		B3D_EXPORT void DrawFrustum(const Vector3& position, float aspect, Degree FOV, float near, float far);
 
 		/**
 		 * Clears any objects that are currently drawing. All objects must be re-queued.
 		 */
-		void Clear();
+		B3D_EXPORT void Clear();
 
 		/** Performs per-frame operations. */
-		void Update();
+		B3D_EXPORT void Update();
 
 	private:
 		friend class render::DebugDrawRenderer;

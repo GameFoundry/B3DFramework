@@ -22,7 +22,7 @@ namespace b3d
 	};
 
 	/** Information about how to split an AnimationClip into multiple separate clips. */
-	struct B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Importer), Assembly(Engine), Assembly(Editor), API(FrameworkOnly)) AnimationSplitInfo : IReflectable, IScriptExportable
+	struct B3D_SCRIPT_EXPORT(DocumentationGroup(Importer), Assembly(Engine), Assembly(Editor), API(FrameworkOnly)) AnimationSplitInfo : IReflectable, IScriptExportable
 	{
 		B3D_SCRIPT_EXPORT()
 		AnimationSplitInfo() = default;
@@ -50,12 +50,12 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class AnimationSplitInfoRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** A set of animation events that will be added to an animation clip during animation import. */
-	struct B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Importer), Assembly(Engine), Assembly(Editor), API(FrameworkOnly)) ImportedAnimationEvents : IReflectable, IScriptExportable
+	struct B3D_SCRIPT_EXPORT(DocumentationGroup(Importer), Assembly(Engine), Assembly(Editor), API(FrameworkOnly)) ImportedAnimationEvents : IReflectable, IScriptExportable
 	{
 		B3D_SCRIPT_EXPORT()
 		ImportedAnimationEvents() = default;
@@ -71,14 +71,14 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ImportedAnimationEventsRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/**
 	 * Contains import options you may use to control how is a mesh imported from some external format into engine format.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Importer), Assembly(Engine), Assembly(Editor), API(FrameworkOnly)) MeshImportOptions : public ImportOptions
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Importer), Assembly(Engine), Assembly(Editor), API(FrameworkOnly)) MeshImportOptions : public ImportOptions
 	{
 	public:
 		MeshImportOptions() = default;
@@ -152,15 +152,15 @@ namespace b3d
 
 		/** Creates a new import options object that allows you to customize how are meshes imported. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<MeshImportOptions> Create();
+		B3D_EXPORT static TShared<MeshImportOptions> Create();
 
 		/************************************************************************/
 		/* 								SERIALIZATION                      		*/
 		/************************************************************************/
 	public:
 		friend class MeshImportOptionsRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

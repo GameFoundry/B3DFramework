@@ -19,7 +19,7 @@ namespace b3d
 	 * Used by the submit thread at acquire back buffer images and present acquired images. Used by the
 	 * render thread so the command buffer can retrieve the active back buffer index.
 	 */
-	class B3D_EXPORT GpuSwapChain : public IGpuSwapChainResource
+	class GpuSwapChain : public IGpuSwapChainResource
 	{
 	public:
 		GpuSwapChain(GpuResourceManager* owner, const StringView& name)

@@ -44,7 +44,7 @@ namespace b3d
 	 * Each scene object can have one or multiple Component%s attached to it, where the components inherit the scene
 	 * object's transform, and receive updates about transform and hierarchy changes.
 	 */
-	class B3D_EXPORT SceneObject : public GameObject
+	class SceneObject : public GameObject
 	{
 		friend class SceneManager;
 		friend class Scene;
@@ -53,7 +53,7 @@ namespace b3d
 		friend class PrefabUtility;
 
 	public:
-		~SceneObject();
+		B3D_EXPORT ~SceneObject();
 
 		/**
 		 * Creates a new SceneObject with the specified name. Object will be placed in the top of the scene hierarchy.
@@ -61,7 +61,7 @@ namespace b3d
 		 * @param	name	Name of the scene object.
 		 * @param	flags	Optional flags that control object behavior. See SceneObjectFlags.
 		 */
-		static HSceneObject Create(const String& name, u32 flags = 0);
+		B3D_EXPORT static HSceneObject Create(const String& name, u32 flags = 0);
 
 		/**
 		 * Destroys this object and any of its held components.
@@ -69,7 +69,7 @@ namespace b3d
 		 * @param	immediate	If true, the object will be deallocated and become unusable right away. Otherwise the
 		 *						deallocation will be delayed to the end of frame (preferred method).
 		 */
-		void Destroy(bool immediate = false);
+		B3D_EXPORT void Destroy(bool immediate = false);
 
 		/**	Returns a handle to this object. */
 		HSceneObject GetHandle() const { return B3DStaticGameObjectCast<SceneObject>(mThisHandle); }
@@ -84,33 +84,33 @@ namespace b3d
 		 * Returns true if this object is linked to a prefab (See IsPrefabInstance()), and is the root of the prefab instance hierarchy (i.e. its parent is
 		 * either not linked to a prefab, or linked to a different prefab). 
 		 */
-		bool IsPrefabInstanceRoot() const;
+		B3D_EXPORT bool IsPrefabInstanceRoot() const;
 
 		/**
 		 * Returns the root object of the prefab instance that this object belongs to, if any. Returns null if the object
 		 * is not a prefab instance.
 		 */
-		HSceneObject GetPrefabInstanceRoot() const;
+		B3D_EXPORT HSceneObject GetPrefabInstanceRoot() const;
 
 		/**
 		 * Breaks the link between this prefab instance and its prefab. Object will retain all current values but will no
 		 * longer be influenced by modifications to its parent prefab, nor will you be able to apply changes from this object
 		 * to the prefab resource.
 		 */
-		void BreakPrefabLink();
+		B3D_EXPORT void BreakPrefabLink();
 
 		/**	Checks if the scene object has a specific bit flag set. */
-		bool HasFlag(SceneObjectFlag flag) const;
+		B3D_EXPORT bool HasFlag(SceneObjectFlag flag) const;
 
 	public: // ***** INTERNAL ******
 		/** @name Internal
 		 *  @{
 		 */
 
-		void SetOwnerCollection(const TShared<GameObjectCollection>& collection) override;
+		B3D_EXPORT void SetOwnerCollection(const TShared<GameObjectCollection>& collection) override;
 
 		/** Register the scene object and its children with the scene manager, and initialize all of their components. */
-		void Initialize();
+		B3D_EXPORT void Initialize();
 
 		/** @copydoc GetPrefabResourceId */
 		void SetPrefabResourceId(const UUID& id) { mPrefabResourceId = id; }
@@ -128,13 +128,13 @@ namespace b3d
 		void SetPrefabVersion(const UUID& version) { mPrefabVersion = version; }
 
 		/** Recursively enables the provided set of flags on this object and all children. */
-		void SetFlags(SceneObjectFlags flags);
+		B3D_EXPORT void SetFlags(SceneObjectFlags flags);
 
 		/** Recursively disables the provided set of flags on this object and all children. */
-		void UnsetFlags(SceneObjectFlags flags);
+		B3D_EXPORT void UnsetFlags(SceneObjectFlags flags);
 
 		/** Sets the current scene parent to null. Only useful if an object is replacing an existing scene instance root. */
-		void ClearParent();
+		B3D_EXPORT void ClearParent();
 
 		/** @} */
 
@@ -163,8 +163,8 @@ namespace b3d
 		 */
 		static HSceneObject CreateInternal(const TShared<GameObjectCollection>& ownerCollection, const TShared<SceneObject>& sceneObject);
 
-		void DestroyImmediate() override;
-		void QueueForDestroy() override;
+		B3D_EXPORT void DestroyImmediate() override;
+		B3D_EXPORT void QueueForDestroy() override;
 
 	private:
 		friend class Component;
@@ -179,67 +179,67 @@ namespace b3d
 		/************************************************************************/
 	public:
 		/** Gets the transform object representing object's position/rotation/scale in world space. */
-		const Transform& GetTransform() const;
+		B3D_EXPORT const Transform& GetTransform() const;
 
 		/** Updates the world transform if it is dirty. */
-		void UpdateWorldTransformIfDirty() const;
+		B3D_EXPORT void UpdateWorldTransformIfDirty() const;
 
 		/** Gets the transform object representing object's position/rotation/scale relative to its parent. */
-		const Transform& GetLocalTransform() const;
+		B3D_EXPORT const Transform& GetLocalTransform() const;
 
 		/** Sets a new transform for the object, relative to the parent. */
-		void SetLocalTransform(const Transform& transform);
+		B3D_EXPORT void SetLocalTransform(const Transform& transform);
 
 		/**	Sets the local position of the object. */
-		void SetPosition(const Vector3& position);
+		B3D_EXPORT void SetPosition(const Vector3& position);
 
 		/**	Sets the world position of the object. */
-		void SetWorldPosition(const Vector3& position);
+		B3D_EXPORT void SetWorldPosition(const Vector3& position);
 
 		/**	Sets the local rotation of the object. */
-		void SetRotation(const Quaternion& rotation);
+		B3D_EXPORT void SetRotation(const Quaternion& rotation);
 
 		/**	Sets the world rotation of the object. */
-		void SetWorldRotation(const Quaternion& rotation);
+		B3D_EXPORT void SetWorldRotation(const Quaternion& rotation);
 
 		/**	Sets the local scale of the object. */
-		void SetScale(const Vector3& scale);
+		B3D_EXPORT void SetScale(const Vector3& scale);
 
 		/**
 		 * Sets the world scale of the object.
 		 *
 		 * @note	This will not work properly if this object or any of its parents have non-affine transform matrices.
 		 */
-		void SetWorldScale(const Vector3& scale);
+		B3D_EXPORT void SetWorldScale(const Vector3& scale);
 
 		/**
 		 * Orients the object so it is looking at the provided @p location (world space) where @p up is used for
 		 * determining the location of the object's Y axis.
 		 */
-		void LookAt(const Vector3& location, const Vector3& up = Vector3::kUnitY);
+		B3D_EXPORT void LookAt(const Vector3& location, const Vector3& up = Vector3::kUnitY);
 
 		/**
 		 * Gets the objects world transform matrix.
 		 *
 		 * @note	Performance warning: This might involve updating the transforms if the transform is dirty.
 		 */
-		Matrix4 GetWorldMatrix() const;
+		B3D_EXPORT Matrix4 GetWorldMatrix() const;
 
 		/**
 		 * Gets the objects inverse world transform matrix.
 		 *
 		 * @note	Performance warning: This might involve updating the transforms if the transform is dirty.
 		 */
-		Matrix4 GetInvWorldMatrix() const;
+		B3D_EXPORT Matrix4 GetInvWorldMatrix() const;
 
 		/** Gets the objects local transform matrix. */
-		Matrix4 GetLocalMatrix() const;
+		B3D_EXPORT Matrix4 GetLocalMatrix() const;
 
 		/**	Moves the object's position by the vector offset provided along world axes. */
-		void Move(const Vector3& vec);
+		B3D_EXPORT void Move(const Vector3& vec);
 
 		/**	Moves the object's position by the vector offset provided along it's own axes (relative to orientation). */
-		void MoveRelative(const Vector3& vec);
+		B3D_EXPORT void MoveRelative(const Vector3& vec);
 
 		/**
 		 * Rotates the game object so it's forward axis faces the provided direction.
@@ -248,34 +248,34 @@ namespace b3d
 		 *
 		 * @note	Local forward axis is considered to be negative Z.
 		 */
-		void SetForward(const Vector3& forwardDir);
+		B3D_EXPORT void SetForward(const Vector3& forwardDir);
 
 		/**	Rotate the object around an arbitrary axis. */
-		void Rotate(const Vector3& axis, const Radian& angle);
+		B3D_EXPORT void Rotate(const Vector3& axis, const Radian& angle);
 
 		/**	Rotate the object around an arbitrary axis using a Quaternion. */
-		void Rotate(const Quaternion& q);
+		B3D_EXPORT void Rotate(const Quaternion& q);
 
 		/**
 		 * Rotates around local Z axis.
 		 *
 		 * @param[in]	angle	Angle to rotate by.
 		 */
-		void Roll(const Radian& angle);
+		B3D_EXPORT void Roll(const Radian& angle);
 
 		/**
 		 * Rotates around Y axis.
 		 *
 		 * @param[in]	angle	Angle to rotate by.
 		 */
-		void Yaw(const Radian& angle);
+		B3D_EXPORT void Yaw(const Radian& angle);
 
 		/**
 		 * Rotates around X axis
 		 *
 		 * @param[in]	angle	Angle to rotate by.
 		 */
-		void Pitch(const Radian& angle);
+		B3D_EXPORT void Pitch(const Radian& angle);
 
 		/**
 		 * Returns a hash value that changes whenever a scene objects transform gets updated. It allows you to detect
@@ -285,7 +285,7 @@ namespace b3d
 
 	public:
 		// IECSEntityOwner interface
-		void CreateECSEntity(ecs::Registry* registry) override;
+		B3D_EXPORT void CreateECSEntity(ecs::Registry* registry) override;
 
 	private:
 		mutable u32 mDirtyHash = 0;
@@ -334,7 +334,7 @@ namespace b3d
 		 * @param[in]	keepWorldTransform	Determines should the current transform be maintained even after the parent is
 		 *									changed (this means the local transform will be modified accordingly).
 		 */
-		void SetParent(const HSceneObject& parent, bool keepWorldTransform = true);
+		B3D_EXPORT void SetParent(const HSceneObject& parent, bool keepWorldTransform = true);
 
 		/**
 		 * Gets the parent of this object.
@@ -349,7 +349,7 @@ namespace b3d
 		 * @param[in]	idx	The zero based index of the child.
 		 * @return		SceneObject of the child.
 		 */
-		HSceneObject GetChild(u32 idx) const;
+		B3D_EXPORT HSceneObject GetChild(u32 idx) const;
 
 		/**
 		 * Find the index of the specified child. Don't persist this value as it may change whenever you add/remove children.
@@ -357,7 +357,7 @@ namespace b3d
 		 * @param[in]	child	The child to look for.
 		 * @return				The zero-based index of the found child, or -1 if no match was found.
 		 */
-		int IndexOfChild(const HSceneObject& child) const;
+		B3D_EXPORT int IndexOfChild(const HSceneObject& child) const;
 
 		/**	Gets the number of all child scene objects. */
 		u32 GetChildCount() const { return (u32)mChildren.size(); }
@@ -371,7 +371,7 @@ namespace b3d
 		 * @param	onComponentFound		Called for every component. May be null.
 		 * @param	visitSelf				If true, @p onSceneObjectFound will be called for the root object.
 		 */
-		void IterateHierarchy(const Function<bool(const HSceneObject&)>& onSceneObjectFound, const Function<void(const HComponent&)>& onComponentFound, bool visitSelf = true) const;
+		B3D_EXPORT void IterateHierarchy(const Function<bool(const HSceneObject&)>& onSceneObjectFound, const Function<void(const HComponent&)>& onComponentFound, bool visitSelf = true) const;
 
 		/** Returns the scene this object is part of. Can be null if scene object hasn't been instantiated. */
 		TShared<SceneInstance> GetScene() const { return mParentScene.lock(); }
@@ -382,7 +382,7 @@ namespace b3d
 		 * @param[in]	path	Path to the property, where each element of the path is separated with "/" Path elements signify
 		 *						names of child scene objects (first one relative to this object).
 		 */
-		HSceneObject FindPath(const String& path) const;
+		B3D_EXPORT HSceneObject FindPath(const String& path) const;
 
 		/**
 		 * Searches the child objects for an object matching the specified name.
@@ -392,7 +392,7 @@ namespace b3d
 		 *							children.
 		 * @return					First found scene object, or empty handle if none found.
 		 */
-		HSceneObject FindChild(const String& name, bool recursive = true);
+		B3D_EXPORT HSceneObject FindChild(const String& name, bool recursive = true);
 
 		/**
 		 * Searches the child objects for objects matching the specified name.
@@ -402,13 +402,13 @@ namespace b3d
 		 *							children.
 		 * @return					All scene objects matching the specified name.
 		 */
-		Vector<HSceneObject> FindChildren(const String& name, bool recursive = true);
+		B3D_EXPORT Vector<HSceneObject> FindChildren(const String& name, bool recursive = true);
 
 		/**
 		 * Enables or disables this object. Disabled objects also implicitly disable all their child objects. No components
 		 * on the disabled object are updated.
 		 */
-		void SetActive(bool active); // TODO - Active -> Enabled, to match Component and OnEnabled/OnDisabled
+		B3D_EXPORT void SetActive(bool active); // TODO - Active -> Enabled, to match Component and OnEnabled/OnDisabled
 
 		/**
 		 * Returns whether or not an object is active.
@@ -416,7 +416,7 @@ namespace b3d
 		 * @param[in]	self	If true, the method will only check if this particular object was activated or deactivated
 		 *						directly via SetActive. If false we we also check if any of the objects parents are inactive.
 		 */
-		bool GetActive(bool self = false) const;
+		B3D_EXPORT bool GetActive(bool self = false) const;
 
 		/**
 		 * Determines the mobility of a scene object. This is used primarily as a performance hint to engine systems. Objects
@@ -424,13 +424,13 @@ namespace b3d
 		 * the engine itself, while for others the caller must be sure not to break the promise he made when mobility was
 		 * set. By default scene object's mobility is unrestricted.
 		 */
-		void SetMobility(ObjectMobility mobility);
+		B3D_EXPORT void SetMobility(ObjectMobility mobility);
 
 		/** @copydoc SetMobility */
-		ObjectMobility GetMobility() const;
+		B3D_EXPORT ObjectMobility GetMobility() const;
 
 		/** Makes a deep copy of this object (including all its children). Cloned object will be parented to the same parent as this object. */
-		HSceneObject Clone();
+		B3D_EXPORT HSceneObject Clone();
 
 		/** @name Internal
 		 *  @{
@@ -447,7 +447,7 @@ namespace b3d
 		 *										the ID of the original game objects will be preserved.
 		 * @return								Cloned scene object hierarchy.
 		 */
-		HSceneObject Clone(const TShared<GameObjectCollection>& cloneOwnerCollection, bool preserveIds = false);
+		B3D_EXPORT HSceneObject Clone(const TShared<GameObjectCollection>& cloneOwnerCollection, bool preserveIds = false);
 
 		/**
 		 * Makes a deep copy of this object (including all its children). Cloned object will be parented to the root of the
@@ -462,7 +462,7 @@ namespace b3d
 		 *										the ID of the original game objects will be preserved. 
 		 * @return								Cloned scene object hierarchy.
 		 */
-		HSceneObject Clone(const TShared<SceneInstance>& cloneSceneInstance, bool initialize = true, bool preserveIds = false);
+		B3D_EXPORT HSceneObject Clone(const TShared<SceneInstance>& cloneSceneInstance, bool initialize = true, bool preserveIds = false);
 
 		/** @} */
 
@@ -524,7 +524,7 @@ namespace b3d
 		 * Constructs a new component of the specified type id and adds it to the internal component list. Component must
 		 * have a parameterless constructor.
 		 */
-		HComponent AddComponent(u32 typeId);
+		B3D_EXPORT HComponent AddComponent(u32 typeId);
 
 		/**
 		 * Searches for a component with the specific type and returns the first one it finds. Will also return components
@@ -604,7 +604,7 @@ namespace b3d
 		 * Don't call this too often as it is relatively slow. It is more efficient to call it once and store the result
 		 * for further use.
 		 */
-		HComponent GetComponent(RTTIType* type) const;
+		B3D_EXPORT HComponent GetComponent(RTTIType* type) const;
 
 		/**	Returns all components on this object. */
 		const Vector<HComponent>& GetComponents() const { return mComponents; }
@@ -631,21 +631,21 @@ namespace b3d
 		Vector<HComponent>& GetMutableComponents() { return mComponents; }
 
 		/** Removes the component from the internal component list. This shouldn't be called externally, use Component::Destroy() instead. */
-		void RemoveComponent(const HComponent& component);
+		B3D_EXPORT void RemoveComponent(const HComponent& component);
 
 		/** @} */
 	private:
 		/** Registers the provided component with the owner game object collection and returns the component handle. */
-		HComponent RegisterComponentWithOwnerCollection(const TShared<Component>& component);
+		B3D_EXPORT HComponent RegisterComponentWithOwnerCollection(const TShared<Component>& component);
 
 		/**
 		 *	Adds the component to the internal component array, and optionally initialized it. Note the component will only
 		 *	be initialized if this scene object is initialized and @p initialize flag is true.
 		 */
-		void InternalAddComponent(const HComponent& component, bool initialize);
+		B3D_EXPORT void InternalAddComponent(const HComponent& component, bool initialize);
 
 		/** Equivalent to AddComponent(const HComponent&, bool), but internally looks up the component handle from the game object collection. */
-		void InternalAddComponent(const TShared<Component>& component, bool initialize);
+		B3D_EXPORT void InternalAddComponent(const TShared<Component>& component, bool initialize);
 
 		Vector<HComponent> mComponents;
 
@@ -655,8 +655,8 @@ namespace b3d
 	public:
 		friend class GameObjectRTTI;
 		friend class SceneObjectRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

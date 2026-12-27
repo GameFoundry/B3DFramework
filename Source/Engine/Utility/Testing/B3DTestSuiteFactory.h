@@ -40,10 +40,10 @@ namespace b3d
 	 * Application startup/shutdown if required. Implementations should be provided for different
 	 * application types (Framework vs Editor).
 	 */
-	class B3D_EXPORT ITestSuiteFactory
+	class ITestSuiteFactory
 	{
 	public:
-		virtual ~ITestSuiteFactory();
+		B3D_EXPORT virtual ~ITestSuiteFactory();
 
 		/**
 		 * Runs tests for the specified layers. Handles all Application lifecycle internally.

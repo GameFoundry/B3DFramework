@@ -80,7 +80,7 @@ namespace b3d
 	 * One sprite image may have one or multiple such allocations, resulting from different scale/size requirements.
 	 */
 	template<bool IsRenderProxy>
-	class B3D_EXPORT TSpriteImageAllocation
+	class TSpriteImageAllocation
 	{
 	public:
 		using SpriteImageType = CoreVariantType<SpriteImage, IsRenderProxy>;
@@ -92,7 +92,7 @@ namespace b3d
 		const TextureType& GetTexture() const { return mTexture; }
 
 		/**	Returns the pixel size of the UV subrange covered in the texture atlas. If the image includes animation, this will return the size of the entire animation grid. */
-		Size2I GetSize() const;
+		B3D_EXPORT Size2I GetSize() const;
 
 		/** Determines the UV range that the image is referencing. */
 		Area2 GetUVRange() const { return mUVRange; }
@@ -122,18 +122,18 @@ namespace b3d
 	public:
 		struct SyncPacket;
 
-		virtual ~SpriteImageAllocation();
+		B3D_EXPORT virtual ~SpriteImageAllocation();
 
 		/** Creates a new sprite image allocation. */
-		static TShared<SpriteImageAllocation> Create(const WeakSPtr<SpriteImage>& owner, const HTexture& atlasTexture, const Area2& uvRange);
+		B3D_EXPORT static TShared<SpriteImageAllocation> Create(const WeakSPtr<SpriteImage>& owner, const HTexture& atlasTexture, const Area2& uvRange);
 
 	protected:
 		friend class render::SpriteImageAllocation;
 
 		using TSpriteImageAllocation::TSpriteImageAllocation;
 
-		TShared<render::RenderProxy> CreateRenderProxy() const override;
-		RenderProxySyncPacket* CreateRenderProxySyncPacket(FrameAllocator& allocator, u32 flags) override;
+		B3D_EXPORT TShared<render::RenderProxy> CreateRenderProxy() const override;
+		B3D_EXPORT RenderProxySyncPacket* CreateRenderProxySyncPacket(FrameAllocator& allocator, u32 flags) override;
 	};
 
 	/** Descriptor structure used for initialization of a SpriteImage. */
@@ -146,7 +146,7 @@ namespace b3d
 	};
 
 	/** Base class for both render and main thread counterparts of SpriteImage. */
-	class B3D_EXPORT SpriteImageBase
+	class SpriteImageBase
 	{
 	public:
 		SpriteImageBase(const SpriteImageCreateInformation& createInformation)
@@ -161,7 +161,7 @@ namespace b3d
 		 * @param	outRow		Row containing the animation frame at time @p t.
 		 * @param	outColumn	Column containing the animation frame at time @p t.
 		 */
-		void GetAnimationFrame(float t, u32& outRow, u32& outColumn) const;
+		B3D_EXPORT void GetAnimationFrame(float t, u32& outRow, u32& outColumn) const;
 
 		/**
 		 * Sets properties describing sprite animation. The animation splits the sprite area into a grid of sub-images
@@ -199,7 +199,7 @@ namespace b3d
 
 	/** Templated base class for both render and main thread counterparts of SpriteImage. */
 	template<bool IsRenderProxy>
-	class B3D_EXPORT TSpriteImage : public SpriteImageBase
+	class TSpriteImage : public SpriteImageBase
 	{
 	public:
 		using TextureType = CoreVariantHandleType<Texture, IsRenderProxy>;
@@ -219,7 +219,7 @@ namespace b3d
 		 * @param	t			Time to evaluate the animation at.
 		 * @return 				UV range of the animation frame at the specified time.
 		 */
-		Area2 EvaluateAnimation(const SpriteImageAllocationType& allocation, float t) const;
+		B3D_EXPORT Area2 EvaluateAnimation(const SpriteImageAllocationType& allocation, float t) const;
 
 		/** Returns the default (unscaled) image allocation, using the image size as provided on the sprite image construction. */
 		const SpriteImageAllocationType& GetDefaultAllocatedImage() const { return *mDefaultAllocatedImage; }
@@ -229,7 +229,7 @@ namespace b3d
 
 		/** Returns the size of a single animation frame in logical pixel units. If the texture has no animation this is the same as GetLogicalSize(). */
 		B3D_SCRIPT_EXPORT(ExportName(AnimationFrameSize), Property(Getter))
-		Size2UI GetAnimationFrameSize() const;
+		B3D_EXPORT Size2UI GetAnimationFrameSize() const;
 
 	protected:
 		TShared<SpriteImageAllocationType> mDefaultAllocatedImage;
@@ -242,7 +242,7 @@ namespace b3d
 	 *
 	 * Sprite images also allow you to specify sprite sheet animation by varying which portion of the UV is selected over time. 
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) SpriteImage : public Resource, public TSpriteImage<false>
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) SpriteImage : public Resource, public TSpriteImage<false>
 	{
 	public:
 		struct SyncPacket;
@@ -282,7 +282,7 @@ namespace b3d
 		virtual TShared<SpriteImageAllocation> FindOrAllocateScaledImage(float scale) = 0;
 
 		/** Frees any data associated with the provided allocation. */
-		virtual void DeallocateImage(SpriteImageAllocation* allocation);
+		B3D_EXPORT virtual void DeallocateImage(SpriteImageAllocation* allocation);
 
 		/** Returns true if the color stored in the image's allocations is premultiplied by alpha. */
 		virtual bool HasPremultipliedAlpha() const { return false; }
@@ -291,7 +291,7 @@ namespace b3d
 		 *  @{
 		 */
 
-		void MarkRenderProxyDataDirtyInternal() override;
+		B3D_EXPORT void MarkRenderProxyDataDirtyInternal() override;
 
 		/** @} */
 	protected:
@@ -301,17 +301,17 @@ namespace b3d
 			: TSpriteImage(createInformation)
 		{ }
 
-		void Destroy() override;
-		TShared<render::RenderProxy> CreateRenderProxy() const override;
-		RenderProxySyncPacket* CreateRenderProxySyncPacket(FrameAllocator& allocator, u32 flags) override;
+		B3D_EXPORT void Destroy() override;
+		B3D_EXPORT TShared<render::RenderProxy> CreateRenderProxy() const override;
+		B3D_EXPORT RenderProxySyncPacket* CreateRenderProxySyncPacket(FrameAllocator& allocator, u32 flags) override;
 
 		/************************************************************************/
 		/* 								RTTI		                     		*/
 		/************************************************************************/
 	public:
 		friend class SpriteImageRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */
@@ -328,8 +328,8 @@ namespace b3d
 		protected:
 			friend class b3d::SpriteImageAllocation;
 
-			SpriteImageAllocation(const WeakSPtr<SpriteImageType>& owner, const TextureType& atlasTexture, const Area2& uvRange);
-			void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
+			B3D_EXPORT SpriteImageAllocation(const WeakSPtr<SpriteImageType>& owner, const TextureType& atlasTexture, const Area2& uvRange);
+			B3D_EXPORT void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
 		};
 
 		/**
@@ -337,7 +337,7 @@ namespace b3d
 		 *
 		 * @note	Render thread.
 		 */
-		class B3D_EXPORT SpriteImage : public RenderProxy, public TSpriteImage<true>
+		class SpriteImage : public RenderProxy, public TSpriteImage<true>
 		{
 		protected:
 			friend class b3d::SpriteImage;
@@ -346,7 +346,7 @@ namespace b3d
 				: TSpriteImage(createInformation, defaultAllocatedImage)
 			{ }
 
-			void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
+			B3D_EXPORT void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
 		};
 
 		/** @} */

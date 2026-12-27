@@ -11,7 +11,7 @@ namespace b3d
 	 */
 
 	/** Abstract interface used for outputting unit test results. */
-	class B3D_EXPORT TestOutput
+	class TestOutput
 	{
 	public:
 		virtual ~TestOutput() {}

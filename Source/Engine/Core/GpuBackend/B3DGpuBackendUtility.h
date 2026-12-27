@@ -43,7 +43,7 @@ namespace b3d
 	};
 
 	/** Collection of static utility methods shared between GPU backend implementations. */
-	class B3D_EXPORT GpuBackendUtility
+	class GpuBackendUtility
 	{
 	public:
 		/**
@@ -55,7 +55,7 @@ namespace b3d
 		 * @param	hasFullSpeedMappableGpuMemory	True if the CPU can map the device's GPU memory and the GPU still reads that memory at full speed:
 		 *											Resizable BAR on discrete GPUs, unified memory that isn't slower to read where the CPU can see it.
 		 */
-		static GpuBufferPlacement GetBufferPlacement(GpuBufferMemory memory, GpuBufferFlags flags, bool hasFullSpeedMappableGpuMemory);
+		B3D_EXPORT static GpuBufferPlacement GetBufferPlacement(GpuBufferMemory memory, GpuBufferFlags flags, bool hasFullSpeedMappableGpuMemory);
 
 		/**
 		 * Calculates the size and alignment of a single element within a shader interface block using the std140 layout.
@@ -96,60 +96,60 @@ namespace b3d
 		}
 
 		/** Maps resource usage flags to the stages describing on which pipeline stage and how the resource is accessed. */
-		static render::GpuStageFlags GetStageFlags(render::GpuResourceUseFlags usage);
+		B3D_EXPORT static render::GpuStageFlags GetStageFlags(render::GpuResourceUseFlags usage);
 
 		/**
 		 * Maps the program stages using a shader binding to the shader stage flags used by resource tracking. Returns
 		 * GpuResourceUseFlag::Undefined if @p stages contains no shader stages.
 		 */
-		static render::GpuResourceUseFlags GetShaderResourceUseFlags(GpuProgramStageBits stages);
+		B3D_EXPORT static render::GpuResourceUseFlags GetShaderResourceUseFlags(GpuProgramStageBits stages);
 
 		/** Returns the stages that queues of @p queueType can execute. */
-		static render::GpuStageFlags GetQueueStageFlags(GpuQueueType queueType);
+		B3D_EXPORT static render::GpuStageFlags GetQueueStageFlags(GpuQueueType queueType);
 
 		/**
 		 * Returns true if textures created with @p usage are sampleable only: not render targets, depth-stencil targets, UAVs or
 		 * CPU-writable. Backends share such textures between queues.
 		 */
-		static bool IsSampleableOnly(TextureUsageFlags usage);
+		B3D_EXPORT static bool IsSampleableOnly(TextureUsageFlags usage);
 
 		/**
 		 * Returns true if textures created with @p usage can be read on several queues at once: they allow concurrent queue reads, or are
 		 * sampleable only. Backends create such textures so that no queue owns them. Other textures rest on the graphics queue, and must
 		 * be transferred to be accessed on another queue.
 		 */
-		static bool IsConcurrentlyReadable(TextureUsageFlags usage);
+		B3D_EXPORT static bool IsConcurrentlyReadable(TextureUsageFlags usage);
 
 		/** Converts a single GpuStageFlag into a readable string representing the access and stage. */
-		static const char* GetAccessStageName(render::GpuStageFlag flag);
+		B3D_EXPORT static const char* GetAccessStageName(render::GpuStageFlag flag);
 
 		/** Appends every bit set in @p flags to @p output as readable stage names, using "|" as separator. */
-		static void GetAccessStageNames(render::GpuStageFlags flags, StringStream& output);
+		B3D_EXPORT static void GetAccessStageNames(render::GpuStageFlags flags, StringStream& output);
 
 		/** Checks if the two image subresource ranges have any overlapping subresources. */
-		static bool RangeOverlaps(const GpuTextureSubresourceRange& a, const GpuTextureSubresourceRange& b);
+		B3D_EXPORT static bool RangeOverlaps(const GpuTextureSubresourceRange& a, const GpuTextureSubresourceRange& b);
 
 		/** Checks if the two image subresource ranges cover the same aspects, mip levels and array layers. */
-		static bool RangeEquals(const GpuTextureSubresourceRange& a, const GpuTextureSubresourceRange& b);
+		B3D_EXPORT static bool RangeEquals(const GpuTextureSubresourceRange& a, const GpuTextureSubresourceRange& b);
 
 		/** Returns the smallest range that contains both @p a and @p b, including the aspects of both. */
-		static GpuTextureSubresourceRange GetBoundingRange(const GpuTextureSubresourceRange& a, const GpuTextureSubresourceRange& b);
+		B3D_EXPORT static GpuTextureSubresourceRange GetBoundingRange(const GpuTextureSubresourceRange& a, const GpuTextureSubresourceRange& b);
 
 		/** Returns true if @p outer contains every subresource of @p inner. */
-		static bool RangeContains(const GpuTextureSubresourceRange& outer, const GpuTextureSubresourceRange& inner);
+		B3D_EXPORT static bool RangeContains(const GpuTextureSubresourceRange& outer, const GpuTextureSubresourceRange& inner);
 
 		/** Returns the aspects of an image with the engine pixel @p format: depth, depth and stencil, or color. */
-		static GpuTextureAspectFlags GetFormatAspects(PixelFormat format);
+		B3D_EXPORT static GpuTextureAspectFlags GetFormatAspects(PixelFormat format);
 
 		/** Returns @p range with "remaining" counts resolved and aspects limited to those of @p imageRange, the full range of the image. */
-		static GpuTextureSubresourceRange ClampRange(GpuTextureSubresourceRange range, const GpuTextureSubresourceRange& imageRange);
+		B3D_EXPORT static GpuTextureSubresourceRange ClampRange(GpuTextureSubresourceRange range, const GpuTextureSubresourceRange& imageRange);
 
 		/**
 		 * Returns the subresource range covering the faces and mip levels described by @p surface, over every aspect of
 		 * @p imageRange, the full range of the image. A zero face or mip count covers everything from the first face or mip
 		 * onward, and explicit counts are clamped to the subresources that remain.
 		 */
-		static GpuTextureSubresourceRange GetSurfaceRange(const GpuTextureSubresourceRange& imageRange, const TextureSurface& surface);
+		B3D_EXPORT static GpuTextureSubresourceRange GetSurfaceRange(const GpuTextureSubresourceRange& imageRange, const TextureSurface& surface);
 
 		/**
 		 * Subdivides an image subresource range by cutting it with another range. If the ranges don't overlap, or the
@@ -160,35 +160,35 @@ namespace b3d
 		 * @param[out]	output		Pieces of the range that was cut.
 		 * @param[out]	numAreas	Number of pieces in the @p output array.
 		 */
-		static void CutRange(const GpuTextureSubresourceRange& toCut, const GpuTextureSubresourceRange& cutWith, std::array<GpuTextureSubresourceRange, 5>& output, u32& numAreas);
+		B3D_EXPORT static void CutRange(const GpuTextureSubresourceRange& toCut, const GpuTextureSubresourceRange& cutWith, std::array<GpuTextureSubresourceRange, 5>& output, u32& numAreas);
 
 		/** Converts a GpuImageLayout enum value to a readable string representing the layout name. */
-		static const char* GetImageLayoutName(render::GpuImageLayout layout);
+		B3D_EXPORT static const char* GetImageLayoutName(render::GpuImageLayout layout);
 
 		/**
 		 * Records a copy of a subresource of @p texture into @p stagingBuffer, which the host can read once @p commandBuffer completes. The
 		 * subresource and @p stagingBuffer leave their resting states for the copy and return to them.
 		 */
-		static void CopyToStagingBuffer(render::GpuCommandBuffer& commandBuffer, const TShared<render::Texture>& texture, u32 mipLevel, u32 arrayLayer, const TShared<render::GpuBuffer>& stagingBuffer);
+		B3D_EXPORT static void CopyToStagingBuffer(render::GpuCommandBuffer& commandBuffer, const TShared<render::Texture>& texture, u32 mipLevel, u32 arrayLayer, const TShared<render::GpuBuffer>& stagingBuffer);
 
 		/**
 		 * Records a copy of @p length bytes of @p buffer, starting at @p offset, to the start of @p stagingBuffer, which the host can read
 		 * once @p commandBuffer completes. @p buffer and @p stagingBuffer leave their resting states for the copy and return to them.
 		 */
-		static void CopyToStagingBuffer(render::GpuCommandBuffer& commandBuffer, const TShared<render::GpuBuffer>& buffer, u32 offset, u32 length, const TShared<render::GpuBuffer>& stagingBuffer);
+		B3D_EXPORT static void CopyToStagingBuffer(render::GpuCommandBuffer& commandBuffer, const TShared<render::GpuBuffer>& buffer, u32 offset, u32 length, const TShared<render::GpuBuffer>& stagingBuffer);
 
 		/**
 		 * Records a copy of the back-buffer image a window's surface holds into @p stagingBuffer (see GpuCommandBuffer::CopyWindowToBuffer()),
 		 * which the host can read once @p commandBuffer completes. The image and @p stagingBuffer leave their resting states for the copy
 		 * and return to them.
 		 */
-		static void CopyToStagingBuffer(render::GpuCommandBuffer& commandBuffer, const TShared<render::RenderWindow>& window, const TShared<render::GpuBuffer>& stagingBuffer);
+		B3D_EXPORT static void CopyToStagingBuffer(render::GpuCommandBuffer& commandBuffer, const TShared<render::RenderWindow>& window, const TShared<render::GpuBuffer>& stagingBuffer);
 
 		/** Returns the read scope of a non-staging buffer, empty on a transfer-only queue. */
-		static render::GpuAccessState GetDeviceBufferRestingState(GpuQueueType queueType);
+		B3D_EXPORT static render::GpuAccessState GetDeviceBufferRestingState(GpuQueueType queueType);
 
 		/** Returns the resting state of a sample-only texture. A transfer-only queue sets the layout with an empty read scope. */
-		static render::GpuAccessState GetSampledTextureRestingState(GpuQueueType queueType);
+		B3D_EXPORT static render::GpuAccessState GetSampledTextureRestingState(GpuQueueType queueType);
 
 		/**
 		 * Returns the resting state of a buffer on queues of @p queueType. A resource outside of the work that declares its state is at
@@ -199,13 +199,13 @@ namespace b3d
 		 * to the host. Upload buffers (GpuBufferType::StagingWrite) rest readable by copies, the only GPU work that reads them.
 		 * Non-staging buffers have an empty access scope on transfer-only queues.
 		 */
-		static render::GpuAccessState GetRestingState(const render::GpuBuffer& buffer, GpuQueueType queueType);
+		B3D_EXPORT static render::GpuAccessState GetRestingState(const render::GpuBuffer& buffer, GpuQueueType queueType);
 
 		/**
 		 * Returns the resting state of an acceleration structure on queues of @p queueType: readable in the stages
 		 * GetAccelerationStructureStageFlags() returns. See GetRestingState(const render::GpuBuffer&, GpuQueueType).
 		 */
-		static render::GpuAccessState GetRestingState(const render::GpuAccelerationStructure& accelerationStructure, GpuQueueType queueType);
+		B3D_EXPORT static render::GpuAccessState GetRestingState(const render::GpuAccelerationStructure& accelerationStructure, GpuQueueType queueType);
 
 		/**
 		 * Returns the resting state of a texture on queues of @p queueType: sampled from every shader stage, including ray tracing
@@ -214,28 +214,28 @@ namespace b3d
 		 * markers. Other textures rest with GpuCompressionHint::Unknown. On transfer-only queues only the layout and compression hint apply. See
 		 * GetRestingState(const render::GpuBuffer&, GpuQueueType).
 		 */
-		static render::GpuAccessState GetRestingState(const render::Texture& texture, GpuQueueType queueType);
+		B3D_EXPORT static render::GpuAccessState GetRestingState(const render::Texture& texture, GpuQueueType queueType);
 
 		/**
 		 * Returns the resting state of the single-bit @p surface of @p target, on queues of @p queueType. A render texture surface rests
 		 * like its texture. A window surface can only be accessed as an attachment: its color surface rests as returned by
 		 * GetWindowColorRestingState(), and its depth and stencil surfaces in GpuImageLayout::DepthStencilAttachment.
 		 */
-		static render::GpuAccessState GetRestingState(const render::RenderTarget& target, RenderSurfaceMaskBits surface, GpuQueueType queueType);
+		B3D_EXPORT static render::GpuAccessState GetRestingState(const render::RenderTarget& target, RenderSurfaceMaskBits surface, GpuQueueType queueType);
 
 		/**
 		 * Returns the resting state of the color surface of a window on queues of @p queueType: read and written by color attachments, in
 		 * GpuImageLayout::ColorAttachment. Presentation takes the surface out of rest into GpuImageLayout::Present, and the next
 		 * submission that uses it brings it back (see IGpuImageResource::RequestRestingTransition()).
 		 */
-		static render::GpuAccessState GetWindowColorRestingState(GpuQueueType queueType);
+		B3D_EXPORT static render::GpuAccessState GetWindowColorRestingState(GpuQueueType queueType);
 
 		/**
 		 * Returns the only stages that can access an acceleration structure: rays traced against it in any shader stage, builds, and
 		 * copies and size queries (GpuStageFlag::AllShaderAccelerationStructure, GpuStageFlag::AccelerationStructureBuild and
 		 * GpuStageFlag::AccelerationStructureCopy).
 		 */
-		static render::GpuStageFlags GetAccelerationStructureStageFlags();
+		B3D_EXPORT static render::GpuStageFlags GetAccelerationStructureStageFlags();
 
 		/**
 		 * Returns the layout of an attachment during a render pass, given the surfaces of the render pass that are read-only. Explicit
@@ -244,17 +244,17 @@ namespace b3d
 		 *  - Depth and stencil: GpuImageLayout::DepthStencilAttachment, GpuImageLayout::DepthReadOnlyStencilAttachment,
 		 *    GpuImageLayout::DepthAttachmentStencilReadOnly or GpuImageLayout::DepthStencilReadOnly, depending on which aspects are read-only.
 		 */
-		static render::GpuImageLayout GetRenderPassAttachmentLayout(RenderSurfaceMaskBits surface, RenderSurfaceMask readOnlyMask);
+		B3D_EXPORT static render::GpuImageLayout GetRenderPassAttachmentLayout(RenderSurfaceMaskBits surface, RenderSurfaceMask readOnlyMask);
 
 		/** Finds the attachment among @p attachments overlapping @p range of @p image, or returns null. */
-		static const render::GpuRenderPassAttachmentUsage* FindRenderPassAttachment(TArrayView<const render::GpuRenderPassAttachmentUsage> attachments,
+		B3D_EXPORT static const render::GpuRenderPassAttachmentUsage* FindRenderPassAttachment(TArrayView<const render::GpuRenderPassAttachmentUsage> attachments,
 			IGpuImageResource* image, const GpuTextureSubresourceRange& range);
 
 		/**
 		 * Returns the layout a shader read of the specified image range is performed in, in a render pass with @p attachments. Reads of an
 		 * attachment use the attachment's layout, all other reads use @p requestedLayout.
 		 */
-		static render::GpuImageLayout ResolveShaderImageLayout(TArrayView<const render::GpuRenderPassAttachmentUsage> attachments, IGpuImageResource* image,
+		B3D_EXPORT static render::GpuImageLayout ResolveShaderImageLayout(TArrayView<const render::GpuRenderPassAttachmentUsage> attachments, IGpuImageResource* image,
 			const GpuTextureSubresourceRange& subresourceRange, render::GpuImageLayout requestedLayout);
 
 		/**
@@ -264,7 +264,7 @@ namespace b3d
 		 * color to magenta, depth and stencil to 0. Backends load depth and stencil together, so neither is cleared if the pass loads either.
 		 * Read-only surfaces are never cleared, and must be loaded.
 		 */
-		static RenderSurfaceMask GetRenderPassClears(const render::RenderPassCreateInformation& createInformation, RenderTargetClearValues& clearValues);
+		B3D_EXPORT static RenderSurfaceMask GetRenderPassClears(const render::RenderPassCreateInformation& createInformation, RenderTargetClearValues& clearValues);
 
 		/**
 		 * Returns the surfaces that development builds clear right before a render pass ends, and writes the values to clear them to into
@@ -272,7 +272,7 @@ namespace b3d
 		 * RenderPassCreateInformation::StoreMask), cleared like the surfaces of GetRenderPassClears(), so passes that read what an earlier
 		 * pass discarded show it on GPUs that keep discarded contents. Returns RT_NONE otherwise.
 		 */
-		static RenderSurfaceMask GetRenderPassDiscardClears(const render::RenderPassCreateInformation& createInformation, RenderTargetClearValues& clearValues);
+		B3D_EXPORT static RenderSurfaceMask GetRenderPassDiscardClears(const render::RenderPassCreateInformation& createInformation, RenderTargetClearValues& clearValues);
 	};
 
 	/** @} */

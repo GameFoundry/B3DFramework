@@ -97,7 +97,7 @@ namespace b3d
 	 * As may be seen from examples above, if an object within internal prefab hierarchy is not part of a nested prefab, its prefab object ID will be equal to its game object ID,
 	 * and resource ID point to the prefab resource it is contained in.
 	 */
-	class B3D_EXPORT PrefabIdRemapper
+	class PrefabIdRemapper
 	{
 	public:
 		struct SceneObjectInformation
@@ -124,7 +124,7 @@ namespace b3d
 			PrefabLinkInformation LinkInformation;
 		};
 
-		PrefabIdRemapper(const HSceneObject& originalPrefabHierarchy, const UUID& rootPrefabId, const TShared<GameObjectCollection>& newGameObjectCollection);
+		B3D_EXPORT PrefabIdRemapper(const HSceneObject& originalPrefabHierarchy, const UUID& rootPrefabId, const TShared<GameObjectCollection>& newGameObjectCollection);
 
 		/**
 		 * Updates all objects in @p hierarchyRoot with IDs so they match previously stored prefab hierarchy.
@@ -132,7 +132,7 @@ namespace b3d
 		 * Returns a map containing a remapping from instance game object IDs to prefab game object IDs, which may be used for updating the original
 		 * scene object hierarchy, so it links to the created/updated prefab hierarchy.
 		 */
-		UnorderedMap<UUID, UUID> RestoreOriginalPrefabIds(const HSceneObject& hierarchyRoot);
+		B3D_EXPORT UnorderedMap<UUID, UUID> RestoreOriginalPrefabIds(const HSceneObject& hierarchyRoot);
 
 	private:
 		/**

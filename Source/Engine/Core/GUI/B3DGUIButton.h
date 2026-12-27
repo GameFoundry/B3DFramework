@@ -14,11 +14,11 @@ namespace b3d
 	 */
 
 	/** GUI button that can be clicked. Has normal, hover and active states with an optional label. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIButton : public GUIClickable, public TGUIConstructionMethods<GUIButton, GUIContent>
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIButton : public GUIClickable, public TGUIConstructionMethods<GUIButton, GUIContent>
 	{
 	public:
 		/** Returns type name of the GUI element used for finding GUI element styles. */
-		static const String& GetGuiTypeName();
+		B3D_EXPORT static const String& GetGuiTypeName();
 
 	public: // ***** INTERNAL ******
 		/** @name Internal
@@ -26,11 +26,11 @@ namespace b3d
 		 */
 
 		struct PrivatelyConstruct { };
-		GUIButton(PrivatelyConstruct, const GUIContent& content, const String& styleClass, const GUISizeConstraints& dimensions);
+		B3D_EXPORT GUIButton(PrivatelyConstruct, const GUIContent& content, const String& styleClass, const GUISizeConstraints& dimensions);
 
 		/** @} */
 	private:
-		bool DoOnCommandEvent(const GUICommandEvent& ev) override;
+		B3D_EXPORT bool DoOnCommandEvent(const GUICommandEvent& ev) override;
 	};
 
 	/** @} */

@@ -13,14 +13,14 @@ namespace b3d
 	/**
 	 * Contains a set of elements that can be navigated between using keyboard or gamepad buttons (i.e. the 'Tab' button)
 	 */
-	class B3D_EXPORT GUINavGroup
+	class GUINavGroup
 	{
 	public:
 		/** Creates a new navigation group. */
-		static TShared<GUINavGroup> Create();
+		B3D_EXPORT static TShared<GUINavGroup> Create();
 
 		/** Sets the focus to the first element in the group. */
-		void FocusFirst();
+		B3D_EXPORT void FocusFirst();
 
 		/**
 		 * Sets the focus to the next element in the navigation order.
@@ -28,7 +28,7 @@ namespace b3d
 		 * @param	anchor	Element relative to which to determine the navigation. This is usually the currently
 		 *					focused element.
 		 */
-		void FocusNext(GUIInteractable* anchor);
+		B3D_EXPORT void FocusNext(GUIInteractable* anchor);
 
 	private:
 		friend class GUIInteractable;

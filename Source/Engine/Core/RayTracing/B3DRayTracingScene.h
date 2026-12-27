@@ -54,30 +54,30 @@ namespace b3d::render
 	 *
 	 * @note	Render thread.
 	 */
-	class B3D_EXPORT RayTracingScene
+	class RayTracingScene
 	{
 	public:
 		/**
 		 * @param	device	Device to create the structures on. Must have RSC_ACCELERATION_STRUCTURES.
 		 * @param	name	Name of the top level structure, for debugging purposes.
 		 */
-		RayTracingScene(GpuDevice& device, const StringView& name);
-		~RayTracingScene();
+		B3D_EXPORT RayTracingScene(GpuDevice& device, const StringView& name);
+		B3D_EXPORT ~RayTracingScene();
 
 		RayTracingScene(const RayTracingScene&) = delete;
 		RayTracingScene& operator=(const RayTracingScene&) = delete;
 
 		/** Adds @p instance to the scene, and returns a slot that identifies it until RemoveInstance(). */
-		u32 AddInstance(const RayTracingGeometryInstance& instance);
+		B3D_EXPORT u32 AddInstance(const RayTracingGeometryInstance& instance);
 
 		/** Replaces the instance in @p slot with @p instance. */
-		void UpdateInstance(u32 slot, const RayTracingGeometryInstance& instance);
+		B3D_EXPORT void UpdateInstance(u32 slot, const RayTracingGeometryInstance& instance);
 
 		/** Moves the instance in @p slot to @p transform. */
-		void SetInstanceTransform(u32 slot, const Matrix4& transform);
+		B3D_EXPORT void SetInstanceTransform(u32 slot, const Matrix4& transform);
 
 		/** Removes the instance in @p slot. The slot may be returned by a later AddInstance(). */
-		void RemoveInstance(u32 slot);
+		B3D_EXPORT void RemoveInstance(u32 slot);
 
 		/** Returns the number of instances in the scene. */
 		u32 GetInstanceCount() const { return mInstanceCount; }
@@ -91,7 +91,7 @@ namespace b3d::render
 		 * GetAccelerationStructure() without declaring it. The scene and the geometries of its instances must stay alive until the graph
 		 * executes, and the scene must not be built again before then.
 		 */
-		void Build(FrameGraph& graph);
+		B3D_EXPORT void Build(FrameGraph& graph);
 
 		/**
 		 * Returns the top level structure, or null before the first Build(). It is replaced when the scene outgrows it, so read it after
@@ -109,7 +109,7 @@ namespace b3d::render
 		 * or its structure is replaced. The next Build() builds the geometry if it isn't built, and rebuilds the top level structure over
 		 * the geometry's current structure.
 		 */
-		void NotifyGeometryChanged(RayTracingGeometry& geometry);
+		B3D_EXPORT void NotifyGeometryChanged(RayTracingGeometry& geometry);
 
 		/** @} */
 

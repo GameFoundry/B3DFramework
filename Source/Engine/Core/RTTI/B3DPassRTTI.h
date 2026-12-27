@@ -16,7 +16,7 @@ namespace b3d
 	 *  @{
 	 */
 
-	class B3D_EXPORT PassInformationRTTI : public TRTTIType<PassInformation, IReflectable, PassInformationRTTI>
+	class PassInformationRTTI : public TRTTIType<PassInformation, IReflectable, PassInformationRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -46,7 +46,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT PassRTTI : public TRTTIType<Pass, IReflectable, PassRTTI>
+	class PassRTTI : public TRTTIType<Pass, IReflectable, PassRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -77,7 +77,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT PassRenderProxyRTTI : public TRTTIType<render::Pass, IReflectable, PassRenderProxyRTTI>
+	class PassRenderProxyRTTI : public TRTTIType<render::Pass, IReflectable, PassRenderProxyRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS

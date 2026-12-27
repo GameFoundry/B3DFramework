@@ -140,7 +140,7 @@ TArea2<PositionType, SizeType> TDropDownAreaPlacement<PositionType, SizeType>::G
 
 namespace b3d
 {
-	template class B3D_EXPORT TDropDownAreaPlacement<i32, u32>;
-	template class B3D_EXPORT TDropDownAreaPlacement<GUIPhysicalUnit>;
-	template class B3D_EXPORT TDropDownAreaPlacement<GUILogicalUnit>;
+	template class TDropDownAreaPlacement<i32, u32>;
+	template class TDropDownAreaPlacement<GUIPhysicalUnit>;
+	template class TDropDownAreaPlacement<GUILogicalUnit>;
 } // namespace b3d

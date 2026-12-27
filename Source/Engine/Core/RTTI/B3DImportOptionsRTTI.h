@@ -13,7 +13,7 @@ namespace b3d
 	 *  @{
 	 */
 
-	class B3D_EXPORT ImportOptionsRTTI : public TRTTIType<ImportOptions, IReflectable, ImportOptionsRTTI>
+	class ImportOptionsRTTI : public TRTTIType<ImportOptions, IReflectable, ImportOptionsRTTI>
 	{
 	public:
 		const String& GetRttiName() override

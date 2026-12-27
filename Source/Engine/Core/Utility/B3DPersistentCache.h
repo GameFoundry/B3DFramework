@@ -64,7 +64,7 @@ namespace b3d
 	};
 
 	/** Meta-data associated with each cache entry. */
-	class B3D_EXPORT PersistentCacheMetaData : public PackageResourceUserMetaData
+	class PersistentCacheMetaData : public PackageResourceUserMetaData
 	{
 	public:
 		PersistentCachePriority Priority = PersistentCachePriority::Normal;
@@ -76,8 +76,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class PersistentCacheMetaDataRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */
@@ -87,7 +87,7 @@ namespace b3d
 	 */
 
 	/** Cache that will persist between application runs. */
-	class B3D_EXPORT PersistentCache : public std::enable_shared_from_this<PersistentCache>
+	class PersistentCache : public std::enable_shared_from_this<PersistentCache>
 	{
 		/** Information about a single entry in the cache. */
 		struct CacheEntry
@@ -143,7 +143,7 @@ namespace b3d
 		 */
 		static constexpr u32 kVersion = 2;
 
-		PersistentCache(PrivatelyConstruct);
+		B3D_EXPORT PersistentCache(PrivatelyConstruct);
 		~PersistentCache() = default;
 
 		/**
@@ -152,23 +152,23 @@ namespace b3d
 		 *
 		 * @param cacheFolder			Absolute path to folder in which the cache will store its contents.
 		 */
-		void Initialize(const Path& cacheFolder);
+		B3D_EXPORT void Initialize(const Path& cacheFolder);
 
 		/**
 		 * Changes the maximum size of the cache. May trigger eviction.
 		 *
 		 * @param	sizeLimitInMb		Cache size limit in megabytes. The cache will attempt to stay below this number, but may exceed it momentarily if there are a lot of operations in progress and entries cannot be evicted in time.
 		 */
-		void SetMaximumCacheSize(u64 sizeLimitInMb = 2048);
+		B3D_EXPORT void SetMaximumCacheSize(u64 sizeLimitInMb = 2048);
 
 		/** To be called every frame. */
-		void Update();
+		B3D_EXPORT void Update();
 
 		/** Evicts cache entries if the cache contains more data than it can hold. */
-		void RunEvictionIfRequired();
+		B3D_EXPORT void RunEvictionIfRequired();
 
 		/** Evicts files from the cache until adequate amount of space has been acquired. */
-		void RunEviction(u64 targetSizeInMb);
+		B3D_EXPORT void RunEviction(u64 targetSizeInMb);
 
 		/**
 		 * Adds a new entry to the cache, or overrides an existing one.
@@ -180,7 +180,7 @@ namespace b3d
 		 *						Otherwise we will block the calling until the locks are released, and then update the entry.
 		 * @return				True if the entry was added to the cache, or false if the operation failed. Failure can happen if the entry exceeds the size of the cache.
 		 */
-		bool SetEntry(const Path& path, const TShared<IReflectable>& data, PersistentCachePriority priority = PersistentCachePriority::Normal, bool blocking = true);
+		B3D_EXPORT bool SetEntry(const Path& path, const TShared<IReflectable>& data, PersistentCachePriority priority = PersistentCachePriority::Normal, bool blocking = true);
 
 		/**
 		 * Attempts to retrieve an entry at the specified path.
@@ -188,7 +188,7 @@ namespace b3d
 		 * @param	path		Path of the entry relative to the cache folder.
 		 * @return				Data at the provided path if found or null otherwise.
 		 */
-		TShared<IReflectable> TryGetEntry(const Path& path);
+		B3D_EXPORT TShared<IReflectable> TryGetEntry(const Path& path);
 
 		/** @copydoc TryGetEntry */
 		template<typename T>
@@ -198,7 +198,7 @@ namespace b3d
 		}
 
 		/** Creates a new persistent cache object. */
-		static TShared<PersistentCache> Create();
+		B3D_EXPORT static TShared<PersistentCache> Create();
 
 	private:
 		static constexpr const char* kCacheRootFolderName = "PersistentCache";

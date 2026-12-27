@@ -27,7 +27,7 @@ namespace b3d
 	 * Controls GUI element layout options, possibly by overriding the default options specified in GUI element style.
 	 * These options control GUI element placement and size in a GUI layout.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(ExportAsStruct(true), DocumentationGroup(GUI)) GUIOption
+	class B3D_SCRIPT_EXPORT(ExportAsStruct(true), DocumentationGroup(GUI)) GUIOption
 	{
 
 	public:
@@ -37,43 +37,43 @@ namespace b3d
 		 * Constructs a GUI option notifying the GUI layout that this element should be positioned at this offset from the
 		 * parent GUI panel. This option is ignored if element is part of a layout since it controls its placement.
 		 */
-		static GUIOption Position(GUILogicalUnit x, GUILogicalUnit y);
+		B3D_EXPORT static GUIOption Position(GUILogicalUnit x, GUILogicalUnit y);
 
 		/**
 		 * Constructs a GUI option notifying the GUI layout that this element has a fixed width. This will override the
 		 * width property set in element style.
 		 */
-		static GUIOption FixedWidth(GUILogicalUnit value);
+		B3D_EXPORT static GUIOption FixedWidth(GUILogicalUnit value);
 
 		/**
 		 * Constructs a GUI option notifying the GUI layout that this element has a flexible width with optional min/max
 		 * constraints (value of 0 means no constraint). This will override the width property set in element style.
 		 */
-		static GUIOption FlexibleWidth(GUILogicalUnit minimum = 0, GUILogicalUnit maximum = 0);
+		B3D_EXPORT static GUIOption FlexibleWidth(GUILogicalUnit minimum = 0, GUILogicalUnit maximum = 0);
 
 		/**
 		 * Same as FlexibleWidth, but the width will attempt to expand to the maximum available space, rather than
 		 * using the optimal width.
 		 */
-		static GUIOption ExpandingWidth(GUILogicalUnit minimum = 0, GUILogicalUnit maximum = 0);
+		B3D_EXPORT static GUIOption ExpandingWidth(GUILogicalUnit minimum = 0, GUILogicalUnit maximum = 0);
 
 		/**
 		 * Constructs a GUI option notifying the GUI layout that this element has a fixed height. This will override the
 		 * height property set in element style.
 		 */
-		static GUIOption FixedHeight(GUILogicalUnit value);
+		B3D_EXPORT static GUIOption FixedHeight(GUILogicalUnit value);
 
 		/**
 		 * Constructs a GUI option notifying the GUI layout that this element has a flexible height with optional min/max
 		 * constraints (value of 0 means no constraint). This will override the height property set in element style.
 		 */
-		static GUIOption FlexibleHeight(GUILogicalUnit minimum = 0, GUILogicalUnit maximum = 0);
+		B3D_EXPORT static GUIOption FlexibleHeight(GUILogicalUnit minimum = 0, GUILogicalUnit maximum = 0);
 
 		/**
 		 * Same as FlexibleHeight, but the height will attempt to expand to the maximum available space, rather than
 		 * using the optimal height.
 		 */
-		static GUIOption ExpandingHeight(GUILogicalUnit minimum = 0, GUILogicalUnit maximum = 0);
+		B3D_EXPORT static GUIOption ExpandingHeight(GUILogicalUnit minimum = 0, GUILogicalUnit maximum = 0);
 
 	private:
 		friend struct GUISizeConstraints;
@@ -85,7 +85,7 @@ namespace b3d
 	};
 
 	/**	Container for a list of options used for controlling GUI element properties. */
-	class B3D_EXPORT GUIOptions
+	class GUIOptions
 	{
 	public:
 		GUIOptions() = default;

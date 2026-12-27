@@ -25,11 +25,11 @@ namespace b3d
 	 *
 	 * @note Thread safe.
 	 */
-	class B3D_EXPORT GpuResourceManager
+	class GpuResourceManager
 	{
 	public:
-		GpuResourceManager(GpuDevice& device);
-		virtual ~GpuResourceManager();
+		B3D_EXPORT GpuResourceManager(GpuDevice& device);
+		B3D_EXPORT virtual ~GpuResourceManager();
 
 		/** Returns the device that owns this manager. */
 		GpuDevice& GetDevice() const { return mDevice; }
@@ -38,14 +38,14 @@ namespace b3d
 		 * Frees the given resource and removes it from the leak-tracking set. Callers should not invoke this
 		 * directly — use IGpuResource::Destroy instead, which routes through the deferred-destroy path.
 		 */
-		void Destroy(IGpuResource* resource);
+		B3D_EXPORT void Destroy(IGpuResource* resource);
 
 	protected:
 		/**
 		 * Registers a freshly constructed resource for leak tracking (debug builds only). Backend managers
 		 * call this from their Create<T> templates after construction.
 		 */
-		void RegisterResource(IGpuResource* resource);
+		B3D_EXPORT void RegisterResource(IGpuResource* resource);
 
 		GpuDevice& mDevice;
 

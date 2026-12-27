@@ -12,7 +12,7 @@ namespace b3d
 	 */
 
 	/** A line in 2D space represented with an origin and direction. */
-	class B3D_EXPORT Line2
+	class Line2
 	{
 	public:
 		Line2() = default;
@@ -42,7 +42,7 @@ namespace b3d
 		}
 
 		/** Line/Line intersection, returns boolean result and distance to intersection point. */
-		std::pair<bool, float> Intersects(const Line2& line) const;
+		B3D_EXPORT std::pair<bool, float> Intersects(const Line2& line) const;
 
 	protected:
 		Vector2 mOrigin = Vector2::kZero;

@@ -14,41 +14,41 @@ namespace b3d
 	 */
 
 	/** Handles creation and internal updates relating to render windows. */
-	class B3D_EXPORT RenderWindowManager : public Module<RenderWindowManager>
+	class RenderWindowManager : public Module<RenderWindowManager>
 	{
 	public:
 		RenderWindowManager() = default;
 		~RenderWindowManager() = default;
 
 		/** Creates a new render window using the specified options. Optionally makes the created window a child of another window. */
-		TShared<RenderWindow> CreateRenderWindow(const RenderWindowCreateInformation& createInformation, const TShared<RenderWindow>& parentWindow);
+		B3D_EXPORT TShared<RenderWindow> CreateRenderWindow(const RenderWindowCreateInformation& createInformation, const TShared<RenderWindow>& parentWindow);
 
 		/** Creates a render window surface that is appropriate for the currently active platform & GPU backend combination. Thread safe. */
 		virtual TShared<render::IRenderWindowSurface> CreateRenderWindowSurface(const render::RenderWindowSurfaceCreateInformation& createInformation) = 0;
 
 		/** Called once per frame. Dispatches events. */
-		void Update();
+		B3D_EXPORT void Update();
 
 		/** Called by the main thread when window is destroyed. */
-		void NotifyWindowDestroyed(RenderWindow& window);
+		B3D_EXPORT void NotifyWindowDestroyed(RenderWindow& window);
 
 		/**	Called by the main thread when window receives focus. */
-		void NotifyFocusReceived(RenderWindow& window);
+		B3D_EXPORT void NotifyFocusReceived(RenderWindow& window);
 
 		/**	Called by the main thread when window loses focus. */
-		void NotifyFocusLost(RenderWindow& window);
+		B3D_EXPORT void NotifyFocusLost(RenderWindow& window);
 
 		/**	Called by the main thread when mouse leaves a window. */
-		void NotifyMouseLeft(RenderWindow& window);
+		B3D_EXPORT void NotifyMouseLeft(RenderWindow& window);
 
 		/** Requests a window to be shown or hidden. Expected to be called from non-main thread, otherwise you can call this directly on the render window. */
-		void RequestShowWindow(u32 windowId, bool show);
+		B3D_EXPORT void RequestShowWindow(u32 windowId, bool show);
 
 		/**	Returns a list of all open render windows. */
-		Vector<RenderWindow*> GetRenderWindows() const;
+		B3D_EXPORT Vector<RenderWindow*> GetRenderWindows() const;
 
 		/** Returns the window that is currently the top-most modal window. Returns null if no modal windows are active. */
-		RenderWindow* GetTopMostModal() const;
+		B3D_EXPORT RenderWindow* GetTopMostModal() const;
 
 		/** Event that is triggered when a window gains focus. */
 		Event<void(RenderWindow&)> OnFocusGained;

@@ -15,7 +15,7 @@ namespace b3d
 	 * Provides access to command-line arguments passed to the application. Supports parsing parameters in various
 	 * formats: -param, --param, /param, -param=value, --param=value, /param:value.
 	 */
-	class B3D_EXPORT CommandLine
+	class CommandLine
 	{
 	public:
 		/**
@@ -24,14 +24,14 @@ namespace b3d
 		 * @param	argc	Argument count.
 		 * @param	argv	Argument values.
 		 */
-		static void Initialize(int argc, char* argv[]);
+		B3D_EXPORT static void Initialize(int argc, char* argv[]);
 
 		/**
 		 * Initialize the command-line from a single string (Windows-style).
 		 *
 		 * @param	commandLine	The full command-line string including executable path.
 		 */
-		static void Initialize(const String& commandLine);
+		B3D_EXPORT static void Initialize(const String& commandLine);
 
 		/** Gets the full command-line string (excluding executable path). */
 		static const String& Get() { return sCommandLine; }
@@ -56,7 +56,7 @@ namespace b3d
 		 * @param	index	The argument index (0-based).
 		 * @return			The argument string, or empty string if index is out of bounds.
 		 */
-		static const String& GetArgument(u32 index);
+		B3D_EXPORT static const String& GetArgument(u32 index);
 
 		/**
 		 * Check if a parameter exists on the command-line.
@@ -65,7 +65,7 @@ namespace b3d
 		 * @param	name	The parameter name.
 		 * @return			True if the parameter exists, false otherwise.
 		 */
-		static bool HasParameter(const String& name);
+		B3D_EXPORT static bool HasParameter(const String& name);
 
 		/**
 		 * Get parameter value as string.
@@ -75,7 +75,7 @@ namespace b3d
 		 * @param	defaultValue	The default value if parameter doesn't exist.
 		 * @return					The parameter value, or default value if not found.
 		 */
-		static String GetParameterValue(const String& name, const String& defaultValue = StringUtility::kBlank);
+		B3D_EXPORT static String GetParameterValue(const String& name, const String& defaultValue = StringUtility::kBlank);
 
 		/**
 		 * Get parameter value as integer.
@@ -84,7 +84,7 @@ namespace b3d
 		 * @param	defaultValue	The default value if parameter doesn't exist or isn't a valid integer.
 		 * @return					The parameter value as integer.
 		 */
-		static i32 GetParameterValueAsInt(const String& name, i32 defaultValue = 0);
+		B3D_EXPORT static i32 GetParameterValueAsInt(const String& name, i32 defaultValue = 0);
 
 		/**
 		 * Get parameter value as float.
@@ -93,7 +93,7 @@ namespace b3d
 		 * @param	defaultValue	The default value if parameter doesn't exist or isn't a valid float.
 		 * @return					The parameter value as float.
 		 */
-		static float GetParameterValueAsFloat(const String& name, float defaultValue = 0.0f);
+		B3D_EXPORT static float GetParameterValueAsFloat(const String& name, float defaultValue = 0.0f);
 
 		/**
 		 * Get parameter value as boolean.
@@ -104,7 +104,7 @@ namespace b3d
 		 * @param	defaultValue	The default value if parameter doesn't exist.
 		 * @return					The parameter value as boolean.
 		 */
-		static bool GetParameterValueAsBool(const String& name, bool defaultValue = false);
+		B3D_EXPORT static bool GetParameterValueAsBool(const String& name, bool defaultValue = false);
 
 		/**
 		 * Get all command-line parameters as a map.
@@ -118,10 +118,10 @@ namespace b3d
 		/** Parse the command-line with proper quote and escape character handling. Populates sArguments and sParameters. */
 		static void Parse(const TArray<String>& tokens);
 
-		static Path sExecutablePath;
-		static String sCommandLine;
-		static TArray<String> sArguments;
-		static UnorderedMap<String, String> sParameters;
+		B3D_EXPORT static Path sExecutablePath;
+		B3D_EXPORT static String sCommandLine;
+		B3D_EXPORT static TArray<String> sArguments;
+		B3D_EXPORT static UnorderedMap<String, String> sParameters;
 	};
 
 	/** @} */

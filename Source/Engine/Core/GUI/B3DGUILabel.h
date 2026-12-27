@@ -17,15 +17,15 @@ namespace b3d
 	 */
 
 	/**	GUI element that displays text and optionally a content image. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUILabel : public GUIInteractable, public TGUIConstructionMethods<GUILabel, GUIContent>
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUILabel : public GUIInteractable, public TGUIConstructionMethods<GUILabel, GUIContent>
 	{
 	public:
 		/** Returns type name of the GUI element used for finding GUI element styles.  */
-		static const String& GetGuiTypeName();
+		B3D_EXPORT static const String& GetGuiTypeName();
 
 		/** Changes the active content of the label. */
 		B3D_SCRIPT_EXPORT()
-		void SetContent(const GUIContent& content);
+		B3D_EXPORT void SetContent(const GUIContent& content);
 
 		static constexpr const char* kStyleSheetElementType = "label";
 	public: // ***** INTERNAL ******
@@ -34,17 +34,17 @@ namespace b3d
 		 */
 
 		struct PrivatelyConstruct {};
-		GUILabel(PrivatelyConstruct, const GUIContent& content, const String& styleClass, const GUISizeConstraints& dimensions);
+		B3D_EXPORT GUILabel(PrivatelyConstruct, const GUIContent& content, const String& styleClass, const GUISizeConstraints& dimensions);
 
-		GUILogicalSize CalculateUnconstrainedOptimalSize() const override;
+		B3D_EXPORT GUILogicalSize CalculateUnconstrainedOptimalSize() const override;
 		StringView GetStyleSheetElement() const override { return kStyleSheetElementType; }
 
 		/** @} */
 	protected:
-		~GUILabel();
+		B3D_EXPORT ~GUILabel();
 
-		u32 GetRenderElementDepthRange() const override;
-		void UpdateRenderElements() override;
+		B3D_EXPORT u32 GetRenderElementDepthRange() const override;
+		B3D_EXPORT void UpdateRenderElements() override;
 
 	private:
 

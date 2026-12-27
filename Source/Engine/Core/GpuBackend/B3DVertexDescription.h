@@ -61,14 +61,14 @@ namespace b3d
 	};
 
 	/**	Describes a single vertex element in a vertex declaration. */
-	class B3D_EXPORT VertexElement
+	class VertexElement
 	{
 	public:
 		VertexElement() = default;
-		VertexElement(VertexElementType type, VertexElementSemantic semantic, u16 semanticIndex = 0, u32 streamIndex = 0, u32 instanceStepRate = 0, u32 offset = 0);
+		B3D_EXPORT VertexElement(VertexElementType type, VertexElementSemantic semantic, u16 semanticIndex = 0, u32 streamIndex = 0, u32 instanceStepRate = 0, u32 offset = 0);
 
-		bool operator==(const VertexElement& rhs) const;
-		bool operator!=(const VertexElement& rhs) const;
+		B3D_EXPORT bool operator==(const VertexElement& rhs) const;
+		B3D_EXPORT bool operator!=(const VertexElement& rhs) const;
 
 		/**	Returns index of the vertex buffer from which this element is stored. */
 		u16 GetStreamIndex() const { return mStreamIndex; }
@@ -92,7 +92,7 @@ namespace b3d
 		u16 GetSemanticIndex() const { return mIndex; }
 
 		/** Returns the size of this element in bytes. */
-		u32 GetSize() const;
+		B3D_EXPORT u32 GetSize() const;
 
 		/**
 		 * Returns at what rate do the vertex elements advance during instanced rendering. Provide zero for default
@@ -104,13 +104,13 @@ namespace b3d
 		u32 GetInstanceStepRate() const { return mInstanceStepRate; }
 
 		/**	Returns the size of a base element type. */
-		static u32 GetSizeForType(VertexElementType type);
+		B3D_EXPORT static u32 GetSizeForType(VertexElementType type);
 
 		/** Returns the number of values in the provided base element type. For example float4 has four values. */
-		static u16 GetComponentCountForType(VertexElementType type);
+		B3D_EXPORT static u16 GetComponentCountForType(VertexElementType type);
 
 		/**	Gets packed color vertex element type used by the active render system. */
-		static VertexElementType GetBestColorVertexElementType();
+		B3D_EXPORT static VertexElementType GetBestColorVertexElementType();
 
 	protected:
 		friend class VertexDescription;
@@ -128,34 +128,34 @@ namespace b3d
 	 *
 	 * @note Thread safe (Immutable).
 	 */
-	class B3D_EXPORT VertexDescription : public IReflectable
+	class VertexDescription : public IReflectable
 	{
 	public:
-		VertexDescription(const TArrayView<VertexElement>& elements, bool calculateOffsets = true);
+		B3D_EXPORT VertexDescription(const TArrayView<VertexElement>& elements, bool calculateOffsets = true);
 
-		bool operator==(const VertexDescription& rhs) const;
+		B3D_EXPORT bool operator==(const VertexDescription& rhs) const;
 		bool operator!=(const VertexDescription& rhs) const { return !operator==(rhs); }
 
 		/** Returns a unique identifier of this combination of vertex elements. All vertex descriptions sharing the same set of vertex elements will have the same ID. */
 		u32 GetId() const { return mId; }
 
 		/**	Query if we have vertex data for the specified semantic. */
-		bool HasElement(VertexElementSemantic semantic, u32 semanticIndex = 0, u32 streamIndex = 0) const;
+		B3D_EXPORT bool HasElement(VertexElementSemantic semantic, u32 semanticIndex = 0, u32 streamIndex = 0) const;
 
 		/**	Returns the size in bytes of the vertex element with the specified semantic. */
-		u32 GetElementSize(VertexElementSemantic semantic, u32 semanticIndex = 0, u32 streamIndex = 0) const;
+		B3D_EXPORT u32 GetElementSize(VertexElementSemantic semantic, u32 semanticIndex = 0, u32 streamIndex = 0) const;
 
 		/**	Returns offset of the vertex from start of the stream in bytes. */
-		u32 GetElementOffsetFromStream(VertexElementSemantic semantic, u32 semanticIndex = 0, u32 streamIndex = 0) const;
+		B3D_EXPORT u32 GetElementOffsetFromStream(VertexElementSemantic semantic, u32 semanticIndex = 0, u32 streamIndex = 0) const;
 
 		/**	Gets vertex stride in bytes (offset from one vertex to another) in the specified stream. */
-		u32 GetVertexStride(u32 streamIndex) const;
+		B3D_EXPORT u32 GetVertexStride(u32 streamIndex) const;
 
 		/**	Gets vertex stride in bytes (offset from one vertex to another) in all the streams. */
-		u32 GetVertexStride() const;
+		B3D_EXPORT u32 GetVertexStride() const;
 
 		/**	Gets offset in bytes from the start of the internal buffer to the start of the specified stream. */
-		u32 GetStreamOffset(u32 streamIndex) const;
+		B3D_EXPORT u32 GetStreamOffset(u32 streamIndex) const;
 
 		/**	Returns the number of vertex elements. */
 		u32 GetElementCount() const { return (u32)mVertexElements.size(); }
@@ -164,19 +164,19 @@ namespace b3d
 		const VertexElement& GetElement(u32 index) const { return mVertexElements[index]; }
 
 		/**	Returns the vertex element with the specified semantic. */
-		const VertexElement* GetElement(VertexElementSemantic semantic, u32 semanticIndex = 0, u32 streamIndex = 0) const;
+		B3D_EXPORT const VertexElement* GetElement(VertexElementSemantic semantic, u32 semanticIndex = 0, u32 streamIndex = 0) const;
 
 		/** Returns the first element with @p semantic and @p semanticIndex in any stream, or null if there is none. */
-		const VertexElement* FindElement(VertexElementSemantic semantic, u32 semanticIndex = 0) const;
+		B3D_EXPORT const VertexElement* FindElement(VertexElementSemantic semantic, u32 semanticIndex = 0) const;
 
 		/** Returns all the elements of the definition. */
 		const TInlineArray<VertexElement, 8>& GetElements() const { return mVertexElements; }
 
 		/* Checks can a vertex buffer declared with the provided vertex elements be bound to a shader defined with the provided vertex element inputs. */
-		static bool IsCompatibleWithShaderInputs(const VertexDescription& vertexBufferDescription, const VertexDescription& shaderInputDescription);
+		B3D_EXPORT static bool IsCompatibleWithShaderInputs(const VertexDescription& vertexBufferDescription, const VertexDescription& shaderInputDescription);
 
 		/** Returns a list of vertex elements that the provided shader expects as inputs, but aren't provided in the list of vertex buffer elements. */
-		static TInlineArray<VertexElement, 8> GetMissingElementsForShaderInput(const VertexDescription& vertexBufferDescription, const VertexDescription& shaderInputDescription);
+		B3D_EXPORT static TInlineArray<VertexElement, 8> GetMissingElementsForShaderInput(const VertexDescription& vertexBufferDescription, const VertexDescription& shaderInputDescription);
 
 	private:
 		friend class Mesh;
@@ -202,8 +202,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class VertexDescriptionRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const;
 	};
 
 	/** @} */

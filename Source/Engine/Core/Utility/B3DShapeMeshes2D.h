@@ -13,7 +13,7 @@ namespace b3d
 	 */
 
 	/**	Helper class for easily creating common 2D shapes. */
-	class B3D_EXPORT ShapeMeshes2D
+	class ShapeMeshes2D
 	{
 	public:
 		/**
@@ -32,7 +32,7 @@ namespace b3d
 		 * @note
 		 * Primitives are output in the form of a triangle list.
 		 */
-		static void SolidQuad(const Area2& area, const TShared<MeshData>& meshData, u32 vertexOffset, u32 indexOffset);
+		B3D_EXPORT static void SolidQuad(const Area2& area, const TShared<MeshData>& meshData, u32 vertexOffset, u32 indexOffset);
 
 		/**
 		 * Fills the mesh data with vertices representing a per-pixel line.
@@ -51,7 +51,7 @@ namespace b3d
 		 * @note
 		 * Primitives are output in the form of a line list.
 		 */
-		static void PixelLine(const Vector2& a, const Vector2& b, const TShared<MeshData>& meshData, u32 vertexOffset, u32 indexOffset);
+		B3D_EXPORT static void PixelLine(const Vector2& a, const Vector2& b, const TShared<MeshData>& meshData, u32 vertexOffset, u32 indexOffset);
 
 		/**
 		 * Fills the mesh data with vertices representing a line of specific width as a quad.
@@ -76,7 +76,7 @@ namespace b3d
 		 * @note
 		 * Primitives are output in the form of a triangle list.
 		 */
-		static void QuadLine(const Vector2& a, const Vector2& b, float width, float border, const Color& color, const TShared<MeshData>& meshData, u32 vertexOffset, u32 indexOffset);
+		B3D_EXPORT static void QuadLine(const Vector2& a, const Vector2& b, float width, float border, const Color& color, const TShared<MeshData>& meshData, u32 vertexOffset, u32 indexOffset);
 
 		/**
 		 * Fills the mesh data with vertices representing per-pixel lines.
@@ -94,7 +94,7 @@ namespace b3d
 		 * @note
 		 * Primitives are output in the form of a line list.
 		 */
-		static void PixelLineList(const Vector<Vector2>& linePoints, const TShared<MeshData>& meshData, u32 vertexOffset, u32 indexOffset);
+		B3D_EXPORT static void PixelLineList(const Vector<Vector2>& linePoints, const TShared<MeshData>& meshData, u32 vertexOffset, u32 indexOffset);
 
 		/**
 		 * Fills the mesh data with vertices representing a polyline of specific width as a set of quads.
@@ -118,7 +118,7 @@ namespace b3d
 		 * @note
 		 * Primitives are output in the form of a triangle list.
 		 */
-		static void QuadLineList(const Vector<Vector2>& linePoints, float width, float border, const Color& color, const TShared<MeshData>& meshData, u32 vertexOffset, u32 indexOffset);
+		B3D_EXPORT static void QuadLineList(const Vector<Vector2>& linePoints, float width, float border, const Color& color, const TShared<MeshData>& meshData, u32 vertexOffset, u32 indexOffset);
 
 		/**
 		 * Fills the provided buffers with vertices representing a polyline of specific width as a set of quads
@@ -137,10 +137,10 @@ namespace b3d
 		 *								buffer will be used for rendering. If false then (numLines * 6) vertices will be
 		 *								generated.
 		 */
-		static void QuadLineList(const Vector2* linePoints, u32 numPoints, float width, float border, u8* outVertices, u32 vertexStride, bool indexed);
+		B3D_EXPORT static void QuadLineList(const Vector2* linePoints, u32 numPoints, float width, float border, u8* outVertices, u32 vertexStride, bool indexed);
 
-		static const u32 kNumVerticesAaLine;
-		static const u32 kNumIndicesAaLine;
+		B3D_EXPORT static const u32 kNumVerticesAaLine;
+		B3D_EXPORT static const u32 kNumIndicesAaLine;
 
 	protected:
 		/**
@@ -154,7 +154,7 @@ namespace b3d
 		 * @param[out]	outIndices		Output buffer that will store the index data. Indices are 32bit.
 		 * @param[in]	indexOffset 	Offset in number of indices from the start of the buffer to start writing at.
 		 */
-		static void PixelLine(const Vector2& a, const Vector2& b, u8* outVertices, u32 vertexOffset, u32 vertexStride, u32* outIndices, u32 indexOffset);
+		B3D_EXPORT static void PixelLine(const Vector2& a, const Vector2& b, u8* outVertices, u32 vertexOffset, u32 vertexStride, u32* outIndices, u32 indexOffset);
 
 		/**
 		 * Fills the provided buffers with position data and indices representing an inner
@@ -167,7 +167,7 @@ namespace b3d
 		 * @param[out]	outIndices		Output buffer that will store the index data. Indices are 32bit.
 		 * @param[in]	indexOffset 	Offset in number of indices from the start of the buffer to start writing at.
 		 */
-		static void PixelSolidPolygon(const Vector<Vector2>& points, u8* outVertices, u32 vertexOffset, u32 vertexStride, u32* outIndices, u32 indexOffset);
+		B3D_EXPORT static void PixelSolidPolygon(const Vector<Vector2>& points, u8* outVertices, u32 vertexOffset, u32 vertexStride, u32* outIndices, u32 indexOffset);
 	};
 
 	/** @} */

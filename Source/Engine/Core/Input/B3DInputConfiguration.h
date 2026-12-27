@@ -15,7 +15,7 @@ namespace b3d
 	 * Describes a virtual button. Virtual buttons allow you to map custom actions without needing to know about what
 	 * physical buttons trigger those actions.
 	 */
-	struct B3D_EXPORT VirtualButtonInformation
+	struct VirtualButtonInformation
 	{
 		VirtualButtonInformation() = default;
 
@@ -27,7 +27,7 @@ namespace b3d
 		 * @param	repeatable	If true, the virtual button events will be sent continually while the physical button
 		 *						is being held.
 		 */
-		VirtualButtonInformation(ButtonCode buttonCode, ButtonModifier modifiers = ButtonModifier::None, bool repeatable = false);
+		B3D_EXPORT VirtualButtonInformation(ButtonCode buttonCode, ButtonModifier modifiers = ButtonModifier::None, bool repeatable = false);
 
 		ButtonCode ButtonCode = ButtonCode::Key0;
 		ButtonModifier Modifiers = ButtonModifier::None;
@@ -35,13 +35,13 @@ namespace b3d
 	};
 
 	/** Information used for initializing a virtual button. */
-	struct B3D_EXPORT VirtualButtonCreateInformation : VirtualButtonInformation { };
+	struct VirtualButtonCreateInformation : VirtualButtonInformation { };
 
 	/**
 	 * Describes a virtual axis. Virtual axes allow you to map custom axes without needing to know the actual physical
 	 * device handling those axes.
 	 */
-	struct B3D_EXPORT VirtualAxisInformation
+	struct VirtualAxisInformation
 	{
 		VirtualAxisInformation() = default;
 
@@ -50,7 +50,7 @@ namespace b3d
 		 *
 		 * @param	type	@copydoc VirtualAxisInformation::Type
 		 */
-		VirtualAxisInformation(u32 type);
+		B3D_EXPORT VirtualAxisInformation(u32 type);
 
 		/** Type of physical axis to map to. See InputAxis type for common types, but you are not limited to those values. */
 		u32 Type = (u32)InputAxis::MouseX;
@@ -73,7 +73,7 @@ namespace b3d
 	};
 
 	/** Information used for initializing a virtual axis. */
-	struct B3D_EXPORT B3D_SCRIPT_EXPORT(ExportAsStruct(true), DocumentationGroup(Input)) VirtualAxisCreateInformation : VirtualAxisInformation
+	struct B3D_SCRIPT_EXPORT(ExportAsStruct(true), DocumentationGroup(Input)) VirtualAxisCreateInformation : VirtualAxisInformation
 	{
 		using VirtualAxisInformation::VirtualAxisInformation;
 	};
@@ -89,7 +89,7 @@ namespace b3d
 	 *
 	 * @see		VirtualButtonInformation
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(ExportAsStruct(true), DocumentationGroup(Input)) VirtualButton
+	class B3D_SCRIPT_EXPORT(ExportAsStruct(true), DocumentationGroup(Input)) VirtualButton
 	{
 	public:
 		VirtualButton() = default;
@@ -119,7 +119,7 @@ namespace b3d
 	 *
 	 * @see		VirtualAxisCreateInformation
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(ExportAsStruct(true), DocumentationGroup(Input)) VirtualAxis
+	class B3D_SCRIPT_EXPORT(ExportAsStruct(true), DocumentationGroup(Input)) VirtualAxis
 	{
 	public:
 		VirtualAxis() = default;
@@ -138,7 +138,7 @@ namespace b3d
 	};
 
 	/**	Contains virtual <-> physical key mappings. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Input)) InputConfiguration : public IScriptExportable
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Input)) InputConfiguration : public IScriptExportable
 	{
 		static const int kMaxDeviceCountPerType = 8;
 		static const int kMaxNumDevices = (u32)InputDevice::Count * kMaxDeviceCountPerType;
@@ -179,11 +179,11 @@ namespace b3d
 		 *							is being held.
 		 */
 		B3D_SCRIPT_EXPORT()
-		void RegisterButton(const String& name, ButtonCode buttonCode, ButtonModifier modifiers = ButtonModifier::None, bool repeatable = false);
+		B3D_EXPORT void RegisterButton(const String& name, ButtonCode buttonCode, ButtonModifier modifiers = ButtonModifier::None, bool repeatable = false);
 
 		/**	Unregisters a virtual button with the specified name. Events will no longer be generated for that button. */
 		B3D_SCRIPT_EXPORT()
-		void UnregisterButton(const String& name);
+		B3D_EXPORT void UnregisterButton(const String& name);
 
 		/**
 		 * Registers a new virtual axis.
@@ -192,14 +192,14 @@ namespace b3d
 		 * @param	createInformation	Descriptor structure containing virtual axis creation parameters.
 		 */
 		B3D_SCRIPT_EXPORT()
-		void RegisterAxis(const String& name, const VirtualAxisCreateInformation& createInformation);
+		B3D_EXPORT void RegisterAxis(const String& name, const VirtualAxisCreateInformation& createInformation);
 
 		/**
 		 * Unregisters a virtual axis with the specified name. You will no longer be able to retrieve valid values for that
 		 * axis.
 		 */
 		B3D_SCRIPT_EXPORT()
-		void UnregisterAxis(const String& name);
+		B3D_EXPORT void UnregisterAxis(const String& name);
 
 		/**
 		 * Repeat interval for held virtual buttons. Buttons will be continously triggered in interval increments as
@@ -219,10 +219,10 @@ namespace b3d
 		/**
 		 * Returns data about virtual buttons that are triggered by the specified physical button code and modifier flags.
 		 */
-		bool GetButtons(ButtonCode code, u32 modifiers, Vector<VirtualButton>& buttons, Vector<VirtualButtonInformation>& buttonDescriptions) const;
+		B3D_EXPORT bool GetButtons(ButtonCode code, u32 modifiers, Vector<VirtualButton>& buttons, Vector<VirtualButtonInformation>& buttonDescriptions) const;
 
 		/**	Retrieves virtual axis descriptor for the provided axis. */
-		bool GetAxis(const VirtualAxis& axis, VirtualAxisInformation& axisDescription) const;
+		B3D_EXPORT bool GetAxis(const VirtualAxis& axis, VirtualAxisInformation& axisDescription) const;
 
 		/** @} */
 

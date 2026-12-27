@@ -12,22 +12,22 @@ namespace b3d
 	 */
 
 	/** Base for GUI elements that combine multiple GUI elements into one more complex element. */
-	class B3D_EXPORT GUIElementContainer : public GUIInteractable
+	class GUIElementContainer : public GUIInteractable
 	{
 	public:
 		virtual ~GUIElementContainer() = default;
 
 		/** @copydoc GUIElement::SetFocus */
-		void SetFocus(bool enabled, bool clear = false) override;
+		B3D_EXPORT void SetFocus(bool enabled, bool clear = false) override;
 
 		StringView GetStyleSheetElement() const override { return "container"; }
 
 	protected:
-		GUIElementContainer(const GUISizeConstraints& dimensions, const char* style, GUIElementOptions options = GUIElementOptions(0));
-		GUIElementContainer(const GUISizeConstraints& dimensions, const String& style = StringUtility::kBlank, GUIElementOptions options = GUIElementOptions(0));
+		B3D_EXPORT GUIElementContainer(const GUISizeConstraints& dimensions, const char* style, GUIElementOptions options = GUIElementOptions(0));
+		B3D_EXPORT GUIElementContainer(const GUISizeConstraints& dimensions, const String& style = StringUtility::kBlank, GUIElementOptions options = GUIElementOptions(0));
 
-		GUILogicalSize CalculateUnconstrainedOptimalSize() const override;
-		bool DoOnCommandEvent(const GUICommandEvent& ev) override;
+		B3D_EXPORT GUILogicalSize CalculateUnconstrainedOptimalSize() const override;
+		B3D_EXPORT bool DoOnCommandEvent(const GUICommandEvent& ev) override;
 
 		GUIInteractable* mFocusElement = nullptr;
 
@@ -37,8 +37,8 @@ namespace b3d
 	public:
 		friend class GUIElementContainerRTTI;
 
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

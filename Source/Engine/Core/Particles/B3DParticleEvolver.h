@@ -38,7 +38,7 @@ namespace b3d
 	};
 
 	/** Updates properties of all active particles in a particle system in some way. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleEvolver : public ParticleModule
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleEvolver : public ParticleModule
 	{
 	public:
 		ParticleEvolver() = default;
@@ -86,11 +86,11 @@ namespace b3d
 	 * Provides functionality for particle texture animation. Uses the sprite texture assigned to the particle's material
 	 * to determine animation properties.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleTextureAnimation : public ParticleEvolver
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleTextureAnimation : public ParticleEvolver
 	{
 	public:
 		ParticleTextureAnimation() = default;
-		ParticleTextureAnimation(const ParticleTextureAnimationSettings& settings);
+		B3D_EXPORT ParticleTextureAnimation(const ParticleTextureAnimationSettings& settings);
 
 		/** Options describing the evolver. */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(Settings))
@@ -108,14 +108,14 @@ namespace b3d
 
 		/** Creates a new particle texture animation evolver. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleTextureAnimation> Create(const ParticleTextureAnimationSettings& settings);
+		B3D_EXPORT static TShared<ParticleTextureAnimation> Create(const ParticleTextureAnimationSettings& settings);
 
 		/** Creates a new particle texture animation evolver. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleTextureAnimation> Create();
+		B3D_EXPORT static TShared<ParticleTextureAnimation> Create();
 
 	private:
-		void Evolve(Random& random, const ParticleSystemState& state, ParticleSet& set, u32 startIdx, u32 count, bool spacing, float spacingOffset) const override;
+		B3D_EXPORT void Evolve(Random& random, const ParticleSystemState& state, ParticleSet& set, u32 startIdx, u32 count, bool spacing, float spacingOffset) const override;
 
 		ParticleTextureAnimationSettings mSettings;
 
@@ -124,8 +124,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ParticleTextureAnimationRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Structure used for initializing a ParticleOrbit object. */
@@ -148,11 +148,11 @@ namespace b3d
 	};
 
 	/** Moves particles so that their sprites orbit their center according to the provided offset and rotation values. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleOrbit : public ParticleEvolver
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleOrbit : public ParticleEvolver
 	{
 	public:
 		ParticleOrbit() = default;
-		ParticleOrbit(const ParticleOrbitSettings& settings);
+		B3D_EXPORT ParticleOrbit(const ParticleOrbitSettings& settings);
 
 		/** Options describing the evolver. */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(Settings))
@@ -170,14 +170,14 @@ namespace b3d
 
 		/** Creates a new particle orbit evolver. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleOrbit> Create(const ParticleOrbitSettings& settings);
+		B3D_EXPORT static TShared<ParticleOrbit> Create(const ParticleOrbitSettings& settings);
 
 		/** Creates a new particle orbit evolver. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleOrbit> Create();
+		B3D_EXPORT static TShared<ParticleOrbit> Create();
 
 	private:
-		void Evolve(Random& random, const ParticleSystemState& state, ParticleSet& set, u32 startIdx, u32 count, bool spacing, float spacingOffset) const override;
+		B3D_EXPORT void Evolve(Random& random, const ParticleSystemState& state, ParticleSet& set, u32 startIdx, u32 count, bool spacing, float spacingOffset) const override;
 
 		ParticleOrbitSettings mSettings;
 
@@ -186,8 +186,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ParticleOrbitRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Structure used for initializing a ParticleVelocity object. */
@@ -201,11 +201,11 @@ namespace b3d
 	};
 
 	/** Applies linear velocity to the particles. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleVelocity : public ParticleEvolver
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleVelocity : public ParticleEvolver
 	{
 	public:
 		ParticleVelocity() = default;
-		ParticleVelocity(const ParticleVelocitySettings& settings);
+		B3D_EXPORT ParticleVelocity(const ParticleVelocitySettings& settings);
 
 		/** Options describing the evolver. */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(Settings))
@@ -223,14 +223,14 @@ namespace b3d
 
 		/** Creates a new particle velocity evolver. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleVelocity> Create(const ParticleVelocitySettings& settings);
+		B3D_EXPORT static TShared<ParticleVelocity> Create(const ParticleVelocitySettings& settings);
 
 		/** Creates a new particle velocity evolver. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleVelocity> Create();
+		B3D_EXPORT static TShared<ParticleVelocity> Create();
 
 	private:
-		void Evolve(Random& random, const ParticleSystemState& state, ParticleSet& set, u32 startIdx, u32 count, bool spacing, float spacingOffset) const override;
+		B3D_EXPORT void Evolve(Random& random, const ParticleSystemState& state, ParticleSet& set, u32 startIdx, u32 count, bool spacing, float spacingOffset) const override;
 
 		ParticleVelocitySettings mSettings;
 
@@ -239,8 +239,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ParticleVelocityRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Structure used for initializing a ParticleForce object. */
@@ -254,11 +254,11 @@ namespace b3d
 	};
 
 	/** Applies an arbitrary force to the particles. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleForce : public ParticleEvolver
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleForce : public ParticleEvolver
 	{
 	public:
 		ParticleForce() = default;
-		ParticleForce(const ParticleForceSettings& settings);
+		B3D_EXPORT ParticleForce(const ParticleForceSettings& settings);
 
 		/** Options describing the evolver. */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(Settings))
@@ -276,14 +276,14 @@ namespace b3d
 
 		/** Creates a new particle force evolver. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleForce> Create(const ParticleForceSettings& settings);
+		B3D_EXPORT static TShared<ParticleForce> Create(const ParticleForceSettings& settings);
 
 		/** Creates a new particle force evolver. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleForce> Create();
+		B3D_EXPORT static TShared<ParticleForce> Create();
 
 	private:
-		void Evolve(Random& random, const ParticleSystemState& state, ParticleSet& set, u32 startIdx, u32 count, bool spacing, float spacingOffset) const override;
+		B3D_EXPORT void Evolve(Random& random, const ParticleSystemState& state, ParticleSet& set, u32 startIdx, u32 count, bool spacing, float spacingOffset) const override;
 
 		ParticleForceSettings mSettings;
 
@@ -292,8 +292,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ParticleForceRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Structure used for initializing a ParticleGravity object. */
@@ -304,11 +304,11 @@ namespace b3d
 	};
 
 	/** Applies gravity to the particles. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleGravity : public ParticleEvolver
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleGravity : public ParticleEvolver
 	{
 	public:
 		ParticleGravity() = default;
-		ParticleGravity(const ParticleGravitySettings& settings);
+		B3D_EXPORT ParticleGravity(const ParticleGravitySettings& settings);
 
 		/** Options describing the evolver. */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(Settings))
@@ -326,14 +326,14 @@ namespace b3d
 
 		/** Creates a new particle gravity evolver. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleGravity> Create(const ParticleGravitySettings& settings);
+		B3D_EXPORT static TShared<ParticleGravity> Create(const ParticleGravitySettings& settings);
 
 		/** Creates a new particle gravity evolver. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleGravity> Create();
+		B3D_EXPORT static TShared<ParticleGravity> Create();
 
 	private:
-		void Evolve(Random& random, const ParticleSystemState& state, ParticleSet& set, u32 startIdx, u32 count, bool spacing, float spacingOffset) const override;
+		B3D_EXPORT void Evolve(Random& random, const ParticleSystemState& state, ParticleSet& set, u32 startIdx, u32 count, bool spacing, float spacingOffset) const override;
 
 		ParticleGravitySettings mSettings;
 
@@ -342,8 +342,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ParticleGravityRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Structure used for initializing a ParticleColor object. */
@@ -354,11 +354,11 @@ namespace b3d
 	};
 
 	/** Changes the color of the particles over the particle lifetime. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleColor : public ParticleEvolver
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleColor : public ParticleEvolver
 	{
 	public:
 		ParticleColor() = default; // RTTI only
-		ParticleColor(const ParticleColorSettings& settings);
+		B3D_EXPORT ParticleColor(const ParticleColorSettings& settings);
 
 		/** Options describing the evolver. */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(Settings))
@@ -376,14 +376,14 @@ namespace b3d
 
 		/** Creates a new particle color evolver. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleColor> Create(const ParticleColorSettings& settings);
+		B3D_EXPORT static TShared<ParticleColor> Create(const ParticleColorSettings& settings);
 
 		/** Creates a new particle color evolver. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleColor> Create();
+		B3D_EXPORT static TShared<ParticleColor> Create();
 
 	private:
-		void Evolve(Random& random, const ParticleSystemState& state, ParticleSet& set, u32 startIdx, u32 count, bool spacing, float spacingOffset) const override;
+		B3D_EXPORT void Evolve(Random& random, const ParticleSystemState& state, ParticleSet& set, u32 startIdx, u32 count, bool spacing, float spacingOffset) const override;
 
 		ParticleColorSettings mSettings;
 
@@ -392,8 +392,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ParticleColorRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Structure used for initializing a ParticleSize object. */
@@ -418,11 +418,11 @@ namespace b3d
 	};
 
 	/** Changes the size of the particles over the particle lifetime. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleSize : public ParticleEvolver
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleSize : public ParticleEvolver
 	{
 	public:
 		ParticleSize() = default;
-		ParticleSize(const ParticleSizeSettings& settings);
+		B3D_EXPORT ParticleSize(const ParticleSizeSettings& settings);
 
 		/** Options describing the evolver. */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(Settings))
@@ -440,14 +440,14 @@ namespace b3d
 
 		/** Creates a new particle size evolver. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleSize> Create(const ParticleSizeSettings& settings);
+		B3D_EXPORT static TShared<ParticleSize> Create(const ParticleSizeSettings& settings);
 
 		/** Creates a new particle size evolver. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleSize> Create();
+		B3D_EXPORT static TShared<ParticleSize> Create();
 
 	private:
-		void Evolve(Random& random, const ParticleSystemState& state, ParticleSet& set, u32 startIdx, u32 count, bool spacing, float spacingOffset) const override;
+		B3D_EXPORT void Evolve(Random& random, const ParticleSystemState& state, ParticleSet& set, u32 startIdx, u32 count, bool spacing, float spacingOffset) const override;
 
 		ParticleSizeSettings mSettings;
 
@@ -456,8 +456,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ParticleSizeRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Structure used for initializing a ParticleRotation object. */
@@ -480,11 +480,11 @@ namespace b3d
 	};
 
 	/** Rotates the particles over the particle lifetime. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleRotation : public ParticleEvolver
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleRotation : public ParticleEvolver
 	{
 	public:
 		ParticleRotation() = default;
-		ParticleRotation(const ParticleRotationSettings& settings);
+		B3D_EXPORT ParticleRotation(const ParticleRotationSettings& settings);
 
 		/** Options describing the evolver. */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(Settings))
@@ -502,14 +502,14 @@ namespace b3d
 
 		/** Creates a new particle rotation evolver. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleRotation> Create(const ParticleRotationSettings& settings);
+		B3D_EXPORT static TShared<ParticleRotation> Create(const ParticleRotationSettings& settings);
 
 		/** Creates a new particle rotation evolver. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleRotation> Create();
+		B3D_EXPORT static TShared<ParticleRotation> Create();
 
 	private:
-		void Evolve(Random& random, const ParticleSystemState& state, ParticleSet& set, u32 startIdx, u32 count, bool spacing, float spacingOffset) const override;
+		B3D_EXPORT void Evolve(Random& random, const ParticleSystemState& state, ParticleSet& set, u32 startIdx, u32 count, bool spacing, float spacingOffset) const override;
 
 		ParticleRotationSettings mSettings;
 
@@ -518,8 +518,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ParticleRotationRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Types of collision modes that ParticleCollisions evolver can operate in. */
@@ -567,11 +567,11 @@ namespace b3d
 	};
 
 	/** Particle evolver that allows particles to collide with the world. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleCollisions : public ParticleEvolver
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleCollisions : public ParticleEvolver
 	{
 	public:
 		ParticleCollisions() = default;
-		ParticleCollisions(const ParticleCollisionSettings& settings);
+		B3D_EXPORT ParticleCollisions(const ParticleCollisionSettings& settings);
 
 		/**
 		 * Determines a set of planes to use when using the Plane collision mode. Planes are expected to be in world
@@ -611,15 +611,15 @@ namespace b3d
 
 		/** Creates a new particle collision evolver. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleCollisions> Create(const ParticleCollisionSettings& settings);
+		B3D_EXPORT static TShared<ParticleCollisions> Create(const ParticleCollisionSettings& settings);
 
 		/** Creates a new particle collision evolver. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleCollisions> Create();
+		B3D_EXPORT static TShared<ParticleCollisions> Create();
 
 	private:
 		/** @copydoc ParticleEvolver::Evolve */
-		void Evolve(Random& random, const ParticleSystemState& state, ParticleSet& set, u32 startIdx, u32 count, bool spacing, float spacingOffset) const override;
+		B3D_EXPORT void Evolve(Random& random, const ParticleSystemState& state, ParticleSet& set, u32 startIdx, u32 count, bool spacing, float spacingOffset) const override;
 
 		ParticleCollisionSettings mSettings;
 
@@ -631,8 +631,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ParticleCollisionsRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

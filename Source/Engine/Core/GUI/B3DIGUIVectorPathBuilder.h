@@ -14,7 +14,7 @@ namespace b3d
 	 */
 
 	/** Provides an interface that allows you to customize how GUIElement vector paths are constructed. */
-	class B3D_EXPORT IGUIVectorPathBuilder
+	class IGUIVectorPathBuilder
 	{
 	public:
 		virtual ~IGUIVectorPathBuilder() = default;

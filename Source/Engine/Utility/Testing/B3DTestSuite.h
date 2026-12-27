@@ -27,7 +27,7 @@ namespace b3d
 	 * Primary class for unit testing. Override and register unit tests in constructor then run the tests using the
 	 * desired method of output.
 	 */
-	class B3D_EXPORT TestSuite
+	class TestSuite
 	{
 	public:
 		typedef void (TestSuite::*Func)();
@@ -50,11 +50,11 @@ namespace b3d
 		 * RAII scope for managing expected/ignored logs during a test section.
 		 * When the scope exits, expected logs are verified and all registrations are cleaned up.
 		 */
-		class B3D_EXPORT LoggingScope
+		class LoggingScope
 		{
 		public:
-			LoggingScope(TestSuite& suite);
-			~LoggingScope();
+			B3D_EXPORT LoggingScope(TestSuite& suite);
+			B3D_EXPORT ~LoggingScope();
 
 			// Non-copyable, non-movable
 			LoggingScope(const LoggingScope&) = delete;
@@ -64,25 +64,25 @@ namespace b3d
 			 * Declare that a log with given verbosity and pattern MUST occur.
 			 * Test fails if the expected log is not found when scope exits.
 			 */
-			void ExpectLog(LogVerbosity verbosity, const String& pattern);
+			B3D_EXPORT void ExpectLog(LogVerbosity verbosity, const String& pattern);
 
 			/** Convenience for expecting warnings, see ExpectLog. */
-			void ExpectWarning(const String& pattern);
+			B3D_EXPORT void ExpectWarning(const String& pattern);
 
 			/** Convenience for expecting errors, see ExpectLog. */
-			void ExpectError(const String& pattern);
+			B3D_EXPORT void ExpectError(const String& pattern);
 
 			/**
 			 * Declare that a log with given verbosity and pattern MAY occur.
 			 * Test passes whether or not the log actually occurs.
 			 */
-			void IgnoreLog(LogVerbosity verbosity, const String& pattern);
+			B3D_EXPORT void IgnoreLog(LogVerbosity verbosity, const String& pattern);
 
 			/** Convenience for ignoring warnings, see IgnoreLog. */
-			void IgnoreWarning(const String& pattern);
+			B3D_EXPORT void IgnoreWarning(const String& pattern);
 
 			/** Convenience for ignoring errors, see IgnoreLog. */
-			void IgnoreError(const String& pattern);
+			B3D_EXPORT void IgnoreError(const String& pattern);
 
 		private:
 			friend class TestSuite;
@@ -131,10 +131,10 @@ namespace b3d
 		virtual ~TestSuite() = default;
 
 		/** Runs all the tests in the suite (and sub-suites). Tests results are reported to the provided output class. */
-		void Run(TestOutput& output);
+		B3D_EXPORT void Run(TestOutput& output);
 
 		/** Adds a new child suite to this suite. This method allows you to group suites and execute them all at once. */
-		void Add(const TShared<TestSuite>& suite);
+		B3D_EXPORT void Add(const TShared<TestSuite>& suite);
 
 		/**	Creates a new suite of a particular type. */
 		template <class T>
@@ -158,7 +158,7 @@ namespace b3d
 		 * @param	file	Name of the source code file the assert originates from.
 		 * @param	line	Line number at which the assert was triggered at.
 		 */
-		void Assertment(bool success, const String& desc, const String& file, long line);
+		B3D_EXPORT void Assertment(bool success, const String& desc, const String& file, long line);
 
 		/** @} */
 
@@ -184,7 +184,7 @@ namespace b3d
 		 * @param	test	Function to call in order to execute the test.
 		 * @param	name	Name of the test we can use for referencing it later.
 		 */
-		void AddTest(Func test, const String& name);
+		B3D_EXPORT void AddTest(Func test, const String& name);
 
 	private:
 		String mSuiteName;

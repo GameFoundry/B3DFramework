@@ -45,7 +45,7 @@ namespace b3d
 
 	/** Templated common base class for both main and render thread implementations of Camera. */
 	template <bool IsRenderProxy>
-	class B3D_EXPORT TCamera : public CoreVariantType<CoreObject, IsRenderProxy>
+	class TCamera : public CoreVariantType<CoreObject, IsRenderProxy>
 	{
 		using ViewportType = CoreVariantType<Viewport, IsRenderProxy>;
 		using RenderSettingsType = CoreVariantType<RenderSettings, IsRenderProxy>;
@@ -53,12 +53,12 @@ namespace b3d
 		using Super = CoreVariantType<CoreObject, IsRenderProxy>;
 
 	public:
-		TCamera();
+		B3D_EXPORT TCamera();
 		virtual ~TCamera() = default;
 
 		/** Determines flags used for controlling the camera behaviour. */
 		B3D_SCRIPT_EXPORT(ExportName(Flags), Property(Setter))
-		void SetFlags(CameraFlags flags);
+		B3D_EXPORT void SetFlags(CameraFlags flags);
 
 		/** @copydoc SetFlags */
 		B3D_SCRIPT_EXPORT(ExportName(Flags), Property(Getter))
@@ -69,7 +69,7 @@ namespace b3d
 		 * horizontal axis. Vertical FOV is calculated from the horizontal FOV and the aspect ratio.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(FieldOfView), Property(Setter), UIValueRange([ 1, 360 ]), UI(AsSlider), UIOrder(-1))
-		void SetHorizontalFOV(const Radian& fovy);
+		B3D_EXPORT void SetHorizontalFOV(const Radian& fovy);
 
 		/** @copydoc SetHorizontalFOV */
 		B3D_SCRIPT_EXPORT(ExportName(FieldOfView), Property(Getter), UIValueRange([ 1, 360 ]), UI(AsSlider), UIOrder(-1))
@@ -80,7 +80,7 @@ namespace b3d
 		 * not be rendered. Decreasing this value decreases depth buffer precision.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(NearClipPlane), Property(Setter))
-		void SetNearClipDistance(float nearDist);
+		B3D_EXPORT void SetNearClipDistance(float nearDist);
 
 		/** @copydoc SetNearClipDistance */
 		B3D_SCRIPT_EXPORT(ExportName(NearClipPlane), Property(Getter))
@@ -91,7 +91,7 @@ namespace b3d
 		 * not be rendered. Increasing this value decreases depth buffer precision.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(FarClipPlane), Property(Setter))
-		void SetFarClipDistance(float farDist);
+		B3D_EXPORT void SetFarClipDistance(float farDist);
 
 		/** @copydoc SetFarClipDistance */
 		B3D_SCRIPT_EXPORT(ExportName(FarClipPlane), Property(Getter))
@@ -99,11 +99,11 @@ namespace b3d
 
 		/**	Determines the current viewport aspect ratio (width / height). */
 		B3D_SCRIPT_EXPORT(ExportName(AspectRatio), Property(Setter))
-		void SetAspectRatio(float ratio);
+		B3D_EXPORT void SetAspectRatio(float ratio);
 
 		/** @copydoc SetAspectRatio */
 		B3D_SCRIPT_EXPORT(ExportName(AspectRatio), Property(Getter))
-		float GetAspectRatio() const;
+		B3D_EXPORT float GetAspectRatio() const;
 
 		/**
 		 * Manually set the extents of the frustum that will be used when calculating the projection matrix. This will
@@ -115,41 +115,41 @@ namespace b3d
 		 * @param	top	The position where the top clip plane intersect the near clip plane, in view space.
 		 * @param	bottom	The position where the bottom clip plane intersect the near clip plane, in view space.
 		 */
-		void SetFrustumExtents(float left, float right, float top, float bottom);
+		B3D_EXPORT void SetFrustumExtents(float left, float right, float top, float bottom);
 
 		/**
 		 * Resets frustum extents so they are automatically derived from other values. This is only relevant if you have
 		 * previously set custom extents.
 		 */
-		void ResetFrustumExtents();
+		B3D_EXPORT void ResetFrustumExtents();
 
 		/** Returns the extents of the frustum in view space at the near plane. */
-		void GetFrustumExtents(float& outLeft, float& outRight, float& outTop, float& outBottom) const;
+		B3D_EXPORT void GetFrustumExtents(float& outLeft, float& outRight, float& outTop, float& outBottom) const;
 
 		/**
 		 * Returns the standard projection matrix that determines how are 3D points projected to two dimensions. The layout
 		 * of this matrix depends on currently used GPU backend.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(ProjMatrix), Property(Getter))
-		const Matrix4& GetProjectionMatrix() const;
+		B3D_EXPORT const Matrix4& GetProjectionMatrix() const;
 
 		/**
 		 * Returns the standard projection matrix that determines how are 3D points projected to two dimensions. Returned
 		 * matrix is standard following right-hand rules and depth range of [-1, 1]. Note that currently used GPU backend
 		 * might expect different rules, in which case use GetProjectionMatrix() to retrieve an adjusted matrix.
 		 */
-		const Matrix4& GetUnadjustedProjectionMatrix() const;
+		B3D_EXPORT const Matrix4& GetUnadjustedProjectionMatrix() const;
 
 		/** Gets the camera view matrix. Used for positioning/orienting the camera. */
 		B3D_SCRIPT_EXPORT(ExportName(ViewMatrix), Property(Getter))
-		const Matrix4& GetViewMatrix() const;
+		B3D_EXPORT const Matrix4& GetViewMatrix() const;
 
 		/**
 		 * Sets whether the camera should use the custom projection matrix. When this is enabled camera will no longer
 		 * calculate its projection matrix based on field of view, aspect and other parameters and caller will be resonsible
 		 * to keep the projection matrix up to date.
 		 */
-		void SetCustomProjectionMatrix(bool enable, const Matrix4& projectionMatrix = Matrix4::kIdentity);
+		B3D_EXPORT void SetCustomProjectionMatrix(bool enable, const Matrix4& projectionMatrix = Matrix4::kIdentity);
 
 		/** Returns the extents of the frustum in view space at the near plane. */
 		bool IsCustomProjectionMatrixEnabled() const { return mCustomProjMatrix; }
@@ -158,30 +158,30 @@ namespace b3d
 		 * Sets whether the camera should use the custom view matrix. When this is enabled camera will no longer calculate
 		 * its view matrix based on position/orientation and caller will be resonsible to keep the view matrix up to date.
 		 */
-		void SetCustomViewMatrix(bool enable, const Matrix4& viewMatrix = Matrix4::kIdentity);
+		B3D_EXPORT void SetCustomViewMatrix(bool enable, const Matrix4& viewMatrix = Matrix4::kIdentity);
 
 		/** Returns true if a custom view matrix is used. */
 		bool IsCustomViewMatrixEnabled() const { return mCustomViewMatrix; }
 
 		/** Returns a convex volume representing the visible area of the camera, in local space. */
-		const ConvexVolume& GetFrustum() const;
+		B3D_EXPORT const ConvexVolume& GetFrustum() const;
 
 		/** Returns a convex volume representing the visible area of the camera, in world space. */
-		ConvexVolume GetWorldFrustum() const;
+		B3D_EXPORT ConvexVolume GetWorldFrustum() const;
 
 		/**	Returns the bounding of the frustum. */
-		const AABox& GetBoundingBox() const;
+		B3D_EXPORT const AABox& GetBoundingBox() const;
 
 		/**
 		 * Determines the type of projection used by the camera. Projection type controls how is 3D geometry projected onto a
 		 * 2D plane.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(ProjectionType), Property(Setter), UIOrder(-2))
-		void SetProjectionType(ProjectionType pt);
+		B3D_EXPORT void SetProjectionType(ProjectionType pt);
 
 		/** @copydoc SetProjectionType */
 		B3D_SCRIPT_EXPORT(ExportName(ProjectionType), Property(Getter), UIOrder(-2))
-		ProjectionType GetProjectionType() const;
+		B3D_EXPORT ProjectionType GetProjectionType() const;
 
 		/**
 		 * Sets the orthographic window size, for use with orthographic rendering only.
@@ -193,29 +193,29 @@ namespace b3d
 		 * Calling this method will recalculate the aspect ratio, use SetOrthographicHeight() or SetOrthographicWidth() alone
 		 * if you wish to preserve the aspect ratio but just fit one or other dimension to a particular size.
 		 */
-		void SetOrthographicSize(float width, float height);
+		B3D_EXPORT void SetOrthographicSize(float width, float height);
 
 		/**
 		 * Determines the type of projection used by the camera. Projection type controls how is 3D geometry projected onto a
 		 * 2D plane.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(OrthographicHeight), Property(Setter), UIOrder(-1))
-		void SetOrthographicHeight(float height);
+		B3D_EXPORT void SetOrthographicHeight(float height);
 
 		/** @copydoc SetOrthographicHeight */
 		B3D_SCRIPT_EXPORT(ExportName(OrthographicHeight), Property(Getter), UIOrder(-1))
-		float GetOrthographicHeight() const;
+		B3D_EXPORT float GetOrthographicHeight() const;
 
 		/**
 		 * Determines the orthographic window width, for use with orthographic rendering only. The height of the window
 		 * will be calculated from the aspect ratio. Value is specified in world units.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(OrthographicWidth), Property(Setter), UI(Hide))
-		void SetOrthographicWidth(float width);
+		B3D_EXPORT void SetOrthographicWidth(float width);
 
 		/** @copydoc GetOrthographicWidth */
 		B3D_SCRIPT_EXPORT(ExportName(OrthographicWidth), Property(Getter), UI(Hide))
-		float GetOrthographicWidth() const;
+		B3D_EXPORT float GetOrthographicWidth() const;
 
 		/**
 		 * Determines a priority that determines in which orders the cameras are rendered. This only applies to cameras rendering
@@ -292,7 +292,7 @@ namespace b3d
 		 * @return	2D point on the render target attached to the camera's viewport, in pixels.
 		 */
 		B3D_SCRIPT_EXPORT()
-		Vector2I WorldToScreenPoint(const Vector3& worldPoint) const;
+		B3D_EXPORT Vector2I WorldToScreenPoint(const Vector3& worldPoint) const;
 
 		/**
 		 * Converts a point in world space to normalized device coordinates.
@@ -301,7 +301,7 @@ namespace b3d
 		 * @return	2D point in normalized device coordinates ([-1, 1] range), relative to the camera's viewport.
 		 */
 		B3D_SCRIPT_EXPORT()
-		Vector2 WorldToNDCPoint(const Vector3& worldPoint) const;
+		B3D_EXPORT Vector2 WorldToNDCPoint(const Vector3& worldPoint) const;
 
 		/**
 		 * Converts a point in world space to view space coordinates.
@@ -310,7 +310,7 @@ namespace b3d
 		 * @return	3D point relative to the camera's coordinate system.
 		 */
 		B3D_SCRIPT_EXPORT()
-		Vector3 WorldToViewPoint(const Vector3& worldPoint) const;
+		B3D_EXPORT Vector3 WorldToViewPoint(const Vector3& worldPoint) const;
 
 		/**
 		 * Converts a point in screen space to a point in world space.
@@ -321,7 +321,7 @@ namespace b3d
 		 * @return	3D point in world space.
 		 */
 		B3D_SCRIPT_EXPORT()
-		Vector3 ScreenToWorldPoint(const Vector2I& screenPoint, float depth = 0.5f) const;
+		B3D_EXPORT Vector3 ScreenToWorldPoint(const Vector2I& screenPoint, float depth = 0.5f) const;
 
 		/**
 		 * Converts a point in screen space (pixels corresponding to render target attached to the camera) to a point in
@@ -331,7 +331,7 @@ namespace b3d
 		 * @param	deviceDepth	Depth to place the world point at, in normalized device coordinates.
 		 * @return	3D point in world space.
 		 */
-		Vector3 ScreenToWorldPointDeviceDepth(const Vector2I& screenPoint, float deviceDepth = 0.5f) const;
+		B3D_EXPORT Vector3 ScreenToWorldPointDeviceDepth(const Vector2I& screenPoint, float deviceDepth = 0.5f) const;
 
 		/**
 		 * Converts a point in screen space to a point in view space.
@@ -342,7 +342,7 @@ namespace b3d
 		 * @return	3D point relative to the camera's coordinate system.
 		 */
 		B3D_SCRIPT_EXPORT()
-		Vector3 ScreenToViewPoint(const Vector2I& screenPoint, float depth = 0.5f) const;
+		B3D_EXPORT Vector3 ScreenToViewPoint(const Vector2I& screenPoint, float depth = 0.5f) const;
 
 		/**
 		 * Converts a point in screen space to normalized device coordinates.
@@ -352,7 +352,7 @@ namespace b3d
 		 *	the camera's viewport.
 		 */
 		B3D_SCRIPT_EXPORT()
-		Vector2 ScreenToNDCPoint(const Vector2I& screenPoint) const;
+		B3D_EXPORT Vector2 ScreenToNDCPoint(const Vector2I& screenPoint) const;
 
 		/**
 		 * Converts a point in view space to world space.
@@ -361,7 +361,7 @@ namespace b3d
 		 * @return	3D point in world space.
 		 */
 		B3D_SCRIPT_EXPORT()
-		Vector3 ViewToWorldPoint(const Vector3& viewPoint) const;
+		B3D_EXPORT Vector3 ViewToWorldPoint(const Vector3& viewPoint) const;
 
 		/**
 		 * Converts a point in view space to screen space.
@@ -370,7 +370,7 @@ namespace b3d
 		 * @return	2D point on the render target attached to the camera's viewport, in pixels.
 		 */
 		B3D_SCRIPT_EXPORT()
-		Vector2I ViewToScreenPoint(const Vector3& viewPoint) const;
+		B3D_EXPORT Vector2I ViewToScreenPoint(const Vector3& viewPoint) const;
 
 		/**
 		 * Converts a point in view space to normalized device coordinates.
@@ -380,7 +380,7 @@ namespace b3d
 		 *	the camera's viewport.
 		 */
 		B3D_SCRIPT_EXPORT()
-		Vector2 ViewToNDCPoint(const Vector3& viewPoint) const;
+		B3D_EXPORT Vector2 ViewToNDCPoint(const Vector3& viewPoint) const;
 
 		/**
 		 * Converts a point in normalized device coordinates to world space.
@@ -392,7 +392,7 @@ namespace b3d
 		 * @return	3D point in world space.
 		 */
 		B3D_SCRIPT_EXPORT()
-		Vector3 NDCToWorldPoint(const Vector2& ndcPoint, float depth = 0.5f) const;
+		B3D_EXPORT Vector3 NDCToWorldPoint(const Vector2& ndcPoint, float depth = 0.5f) const;
 
 		/**
 		 * Converts a point in normalized device coordinates to view space.
@@ -404,7 +404,7 @@ namespace b3d
 		 * @return	3D point relative to the camera's coordinate system.
 		 */
 		B3D_SCRIPT_EXPORT()
-		Vector3 NDCToViewPoint(const Vector2& ndcPoint, float depth = 0.5f) const;
+		B3D_EXPORT Vector3 NDCToViewPoint(const Vector2& ndcPoint, float depth = 0.5f) const;
 
 		/**
 		 * Converts a point in normalized device coordinates to screen space.
@@ -414,7 +414,7 @@ namespace b3d
 		 * @return	2D point on the render target attached to the camera's viewport, in pixels.
 		 */
 		B3D_SCRIPT_EXPORT()
-		Vector2I NDCToScreenPoint(const Vector2& ndcPoint) const;
+		B3D_EXPORT Vector2I NDCToScreenPoint(const Vector2& ndcPoint) const;
 
 		/**
 		 * Converts a point in screen space to a ray in world space.
@@ -423,7 +423,7 @@ namespace b3d
 		 * @return	Ray in world space, originating at the selected point on the camera near plane.
 		 */
 		B3D_SCRIPT_EXPORT()
-		Ray ScreenPointToRay(const Vector2I& screenPoint) const;
+		B3D_EXPORT Ray ScreenPointToRay(const Vector2I& screenPoint) const;
 
 		/**
 		 * Projects a point in view space to normalized device coordinates. Similar to ViewToNDCPoint() but preserves
@@ -434,7 +434,7 @@ namespace b3d
 		 *	camera's viewport. Z value range depends on active render API.
 		 */
 		B3D_SCRIPT_EXPORT()
-		Vector3 ProjectPoint(const Vector3& point) const;
+		B3D_EXPORT Vector3 ProjectPoint(const Vector3& point) const;
 
 		/**
 		 * Un-projects a point in normalized device space to view space.
@@ -444,33 +444,33 @@ namespace b3d
 		 * @return	3D point relative to the camera's coordinate system.
 		 */
 		B3D_SCRIPT_EXPORT()
-		Vector3 UnprojectPoint(const Vector3& point) const;
+		B3D_EXPORT Vector3 UnprojectPoint(const Vector3& point) const;
 
-		static const float kInfiniteFarPlaneAdjust; /**< Small constant used to reduce far plane projection to avoid inaccuracies. */
+		B3D_EXPORT static const float kInfiniteFarPlaneAdjust; /**< Small constant used to reduce far plane projection to avoid inaccuracies. */
 	protected:
 		/** @copydoc CoreObject::MarkRenderProxyDataDirty */
-		void MarkRenderProxyDataDirty(ComponentDirtyFlag flag = ComponentDirtyFlag::Everything);
+		B3D_EXPORT void MarkRenderProxyDataDirty(ComponentDirtyFlag flag = ComponentDirtyFlag::Everything);
 
 		/** Returns the world space transform of the object. */
-		const Transform& GetTransform() const;
+		B3D_EXPORT const Transform& GetTransform() const;
 
 		/**	Calculate projection parameters that are used when constructing the projection matrix. */
-		void CalculateProjectionParameters(float& left, float& right, float& bottom, float& top) const;
+		B3D_EXPORT void CalculateProjectionParameters(float& left, float& right, float& bottom, float& top) const;
 
 		/**	Recalculate frustum if dirty. */
-		void UpdateFrustum() const;
+		B3D_EXPORT void UpdateFrustum() const;
 
 		/**	Recalculate frustum planes if dirty. */
-		void UpdateFrustumPlanes() const;
+		B3D_EXPORT void UpdateFrustumPlanes() const;
 
 		/**	Checks if the frustum requires updating. */
-		bool IsFrustumOutOfDate() const;
+		B3D_EXPORT bool IsFrustumOutOfDate() const;
 
 		/**	Notify camera that the frustum requires to be updated. */
-		void InvalidateFrustum() const;
+		B3D_EXPORT void InvalidateFrustum() const;
 
 		/**	Returns a rectangle that defines the viewport position and size, in pixels. */
-		Area2I GetViewportArea() const;
+		B3D_EXPORT Area2I GetViewportArea() const;
 
 		u64 mLayers = 0xFFFFFFFFFFFFFFFF; /**< Bitfield that can be used for filtering what objects the camera sees. */
 
@@ -515,10 +515,10 @@ namespace b3d
 	 * Camera determines how is world geometry projected onto a 2D surface. You may position and orient it in space, set
 	 * options like aspect ratio and field or view and it outputs view and projection matrices required for rendering.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) Camera : public Component, public TCamera<false>
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) Camera : public Component, public TCamera<false>
 	{
 	public:
-		Camera(const HSceneObject& parent);
+		B3D_EXPORT Camera(const HSceneObject& parent);
 		virtual ~Camera() = default;
 
 		/**
@@ -526,7 +526,7 @@ namespace b3d
 		 * displayed to the user.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(Main), Property(Setter))
-		void SetMain(bool main);
+		B3D_EXPORT void SetMain(bool main);
 
 		/** @copydoc SetMain */
 		B3D_SCRIPT_EXPORT(ExportName(Main), Property(Getter))
@@ -539,7 +539,7 @@ namespace b3d
 		 * @return	Async operation with captured pixel data, or nullptr if camera is inactive.
 		 */
 		B3D_SCRIPT_EXPORT()
-		TAsyncOp<TShared<PixelData>> RequestCapture();
+		B3D_EXPORT TAsyncOp<TShared<PixelData>> RequestCapture();
 
 		/************************************************************************/
 		/* 						COMPONENT OVERRIDES                      		*/
@@ -547,13 +547,13 @@ namespace b3d
 	protected:
 		friend class SceneObject;
 
-		void Initialize() override;
-		void OnCreated() override;
-		void OnBeginPlay() override;
-		void OnEnabled() override;
-		void OnDisabled() override;
-		void OnDestroyed() override;
-		void OnTransformChanged(TransformChangedFlags flags) override;
+		B3D_EXPORT void Initialize() override;
+		B3D_EXPORT void OnCreated() override;
+		B3D_EXPORT void OnBeginPlay() override;
+		B3D_EXPORT void OnEnabled() override;
+		B3D_EXPORT void OnDisabled() override;
+		B3D_EXPORT void OnDestroyed() override;
+		B3D_EXPORT void OnTransformChanged(TransformChangedFlags flags) override;
 
 	protected:
 		struct FullSyncPacket;
@@ -562,20 +562,20 @@ namespace b3d
 
 		friend class render::Camera;
 
-		TShared<render::RenderProxy> CreateRenderProxy() const override;
-		RenderProxySyncPacket* CreateRenderProxySyncPacket(FrameAllocator& allocator, u32 flags) override;
-		void GetCoreDependencies(Vector<CoreObject*>& dependencies) override;
+		B3D_EXPORT TShared<render::RenderProxy> CreateRenderProxy() const override;
+		B3D_EXPORT RenderProxySyncPacket* CreateRenderProxySyncPacket(FrameAllocator& allocator, u32 flags) override;
+		B3D_EXPORT void GetCoreDependencies(Vector<CoreObject*>& dependencies) override;
 
 		/************************************************************************/
 		/* 								RTTI		                     		*/
 		/************************************************************************/
 	public:
 		friend class CameraRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 
 	protected:
-		Camera(); // Serialization only
+		B3D_EXPORT Camera(); // Serialization only
 	};
 
 	/** @} */
@@ -587,10 +587,10 @@ namespace b3d
 	namespace render
 	{
 		/** @copydoc b3d::Camera */
-		class B3D_EXPORT Camera : public TCamera<true>
+		class Camera : public TCamera<true>
 		{
 		public:
-			~Camera();
+			B3D_EXPORT ~Camera();
 
 			/** @copydoc b3d::Camera::SetMain() */
 			bool IsMain() const { return mMain; }
@@ -607,11 +607,11 @@ namespace b3d
 		protected:
 			friend class b3d::Camera;
 
-			Camera(const TShared<SceneInstance>& scene, const TShared<RenderTarget>& target = nullptr, float left = 0.0f, float top = 0.0f, float width = 1.0f, float height = 1.0f);
-			Camera(const TShared<SceneInstance>& scene, const TShared<Viewport>& viewport);
+			B3D_EXPORT Camera(const TShared<SceneInstance>& scene, const TShared<RenderTarget>& target = nullptr, float left = 0.0f, float top = 0.0f, float width = 1.0f, float height = 1.0f);
+			B3D_EXPORT Camera(const TShared<SceneInstance>& scene, const TShared<Viewport>& viewport);
 
-			void Initialize() override;
-			void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
+			B3D_EXPORT void Initialize() override;
+			B3D_EXPORT void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
 
 			u32 mRendererId;
 			Transform mTransform;

@@ -75,7 +75,7 @@ namespace b3d
 	 * Type of object that can be referenced by a GameObject handle. Each object has an unique ID and is registered with
 	 * the GameObjectManager.
 	 */
-	class B3D_EXPORT GameObject : public IReflectable, public IScriptExportable, public ecs::IECSEntityOwner
+	class GameObject : public IReflectable, public IScriptExportable, public ecs::IECSEntityOwner
 	{
 	public:
 		GameObject() = default;
@@ -137,7 +137,7 @@ namespace b3d
 		 * @note
 		 * No alive objects should ever be sharing the same instance data. This can be used for restoring dead handles.
 		 */
-		void SetInstanceData(const TShared<GameObjectInstanceData>& other);
+		B3D_EXPORT void SetInstanceData(const TShared<GameObjectInstanceData>& other);
 
 		/** Returns instance data that identifies this GameObject and is used for referencing by game object handles. */
 		virtual const TShared<GameObjectInstanceData>& GetInstanceData() const { return mInstanceData; }
@@ -149,19 +149,19 @@ namespace b3d
 		 * Changes the collection the game object is part of. Game object will be unregistered with the
 		 * old collection (if any) and registered with the new collection.
 		 */
-		virtual void SetOwnerCollection(const TShared<GameObjectCollection>& collection);
+		B3D_EXPORT virtual void SetOwnerCollection(const TShared<GameObjectCollection>& collection);
 
 		/**
 		 * Destroys the game object without delay. Object will be removed from its game object collection, and reference to the object
 		 * in all active handles will become null. If the object contains any child objects or components, those will be destroyed as well.
 		 */
-		virtual void DestroyImmediate();
+		B3D_EXPORT virtual void DestroyImmediate();
 
 		/**
 		 * Queues the provided game object to be destroyed at the end of the frame. If the object contains any child objects or components,
 		 * those will be queued for destroy as well. Object will not be removed from any parent's child or component list.
 		 */
-		virtual void QueueForDestroy();
+		B3D_EXPORT virtual void QueueForDestroy();
 
 		/** @} */
 
@@ -173,7 +173,7 @@ namespace b3d
 		friend class PrefabUtility;
 
 		/**	Initializes instance data and assigns the GameObject after construction. */
-		void InitializeInstanceData(const TShared<GameObject>& object);
+		B3D_EXPORT void InitializeInstanceData(const TShared<GameObject>& object);
 
 	protected:
 		String mName;
@@ -201,8 +201,8 @@ namespace b3d
 
 	public:
 		friend class GameObjectRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

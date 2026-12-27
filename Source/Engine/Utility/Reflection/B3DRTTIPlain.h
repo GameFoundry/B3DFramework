@@ -81,7 +81,7 @@ namespace b3d
 	B3D_FLAGS_OPERATORS(RTTIFieldFlag)
 
 	/** Provides various optional information regarding a RTTI field. */
-	struct B3D_EXPORT RTTIFieldInfo
+	struct RTTIFieldInfo
 	{
 		RTTIFieldFlags Flags;
 
@@ -91,7 +91,7 @@ namespace b3d
 			: Flags(flags)
 		{}
 
-		static RTTIFieldInfo DEFAULT;
+		B3D_EXPORT static RTTIFieldInfo DEFAULT;
 	};
 
 	/** @} */

@@ -17,14 +17,14 @@ namespace b3d
 	 *
 	 * @note	Main thread only.
 	 */
-	class B3D_EXPORT GameObjectManager : public Module<GameObjectManager>
+	class GameObjectManager : public Module<GameObjectManager>
 	{
 	public:
 		GameObjectManager() = default;
-		~GameObjectManager();
+		B3D_EXPORT ~GameObjectManager();
 
 		/**	Destroys any GameObjects that were queued for destruction. */
-		void DestroyQueuedObjects();
+		B3D_EXPORT void DestroyQueuedObjects();
 
 	private:
 		friend class GameObjectCollection;

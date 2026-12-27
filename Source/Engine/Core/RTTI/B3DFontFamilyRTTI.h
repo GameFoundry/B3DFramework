@@ -15,7 +15,7 @@ namespace b3d
 	 *  @{
 	 */
 
-	class B3D_EXPORT FontFamilyFaceRTTI : public TRTTIType<FontFamilyFace, IReflectable, FontFamilyFaceRTTI>
+	class FontFamilyFaceRTTI : public TRTTIType<FontFamilyFace, IReflectable, FontFamilyFaceRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -41,7 +41,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT FontFamilyRTTI : public TRTTIType<FontFamily, Resource, FontFamilyRTTI>
+	class FontFamilyRTTI : public TRTTIType<FontFamily, Resource, FontFamilyRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS

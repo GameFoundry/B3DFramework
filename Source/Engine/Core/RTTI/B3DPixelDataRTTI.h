@@ -15,7 +15,7 @@ namespace b3d
 	 *  @{
 	 */
 
-	class B3D_EXPORT PixelDataRTTI : public TRTTIType<PixelData, GpuResourceData, PixelDataRTTI>
+	class PixelDataRTTI : public TRTTIType<PixelData, GpuResourceData, PixelDataRTTI>
 	{
 		static constexpr u32 kVersion = 1;
 

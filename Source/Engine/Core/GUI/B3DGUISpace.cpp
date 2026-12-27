@@ -14,7 +14,7 @@ using namespace b3d;
 
 namespace b3d
 {
-	class B3D_EXPORT GUIFixedSpaceRTTI : public TRTTIType<GUIFixedSpace, GUIElement, GUIFixedSpaceRTTI>
+	class GUIFixedSpaceRTTI : public TRTTIType<GUIFixedSpace, GUIElement, GUIFixedSpaceRTTI>
 	{
 	public:
 		const String& GetRttiName() override
@@ -28,7 +28,7 @@ namespace b3d
 		TShared<IReflectable> NewRttiObject() override { return nullptr; }
 	};
 
-	class B3D_EXPORT GUIFlexibleSpaceRTTI : public TRTTIType<GUIFlexibleSpace, GUIElement, GUIFlexibleSpaceRTTI>
+	class GUIFlexibleSpaceRTTI : public TRTTIType<GUIFlexibleSpace, GUIElement, GUIFlexibleSpaceRTTI>
 	{
 	public:
 		const String& GetRttiName() override

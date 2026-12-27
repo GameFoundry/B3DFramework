@@ -24,7 +24,7 @@ namespace b3d
 	 */
 
 	/** Options that may be used to customize resource load operation. */
-	struct B3D_EXPORT B3D_SCRIPT_EXPORT(ExportAsStruct(true), API(EngineOnly)) ResourceLoadOptions
+	struct B3D_SCRIPT_EXPORT(ExportAsStruct(true), API(EngineOnly)) ResourceLoadOptions
 	{
 		ResourceLoadOptions(bool asynchronousLoad = true, bool loadDependencies = true, bool keepInternalReference = true)
 			: AsynchronousLoad(asynchronousLoad), LoadDependencies(loadDependencies), KeepInternalReference(keepInternalReference)
@@ -47,7 +47,7 @@ namespace b3d
 		 */
 		bool KeepInternalReference;
 
-		static const ResourceLoadOptions kDefault;
+		B3D_EXPORT static const ResourceLoadOptions kDefault;
 	};
 
 	/** Options that control resource save operation. */
@@ -71,7 +71,7 @@ namespace b3d
 	 *
 	 * @note	Main thread only.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Resources), API(EngineOnly)) Resources : public Module<Resources>
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Resources), API(EngineOnly)) Resources : public Module<Resources>
 	{
 		/** Information about a loaded resource. */
 		struct LoadedResourceInformation
@@ -129,8 +129,8 @@ namespace b3d
 		using LoadStartFlags = Flags<LoadStartFlag>;
 
 	public:
-		Resources();
-		~Resources();
+		B3D_EXPORT Resources();
+		B3D_EXPORT ~Resources();
 
 		/**
 		 * Loads a resource at the specified path. Resources are searched in all currently loaded packages within the PackageManager,
@@ -144,7 +144,7 @@ namespace b3d
 		 *								the resource may not yet be loaded. Returns null if resource cannot be loaded, and logs why it failed.
 		 */
 		B3D_SCRIPT_EXPORT(InteropOnly(true))
-		HResource Load(const Path& resourcePath, const ResourceLoadOptions& loadOptions);
+		B3D_EXPORT HResource Load(const Path& resourcePath, const ResourceLoadOptions& loadOptions);
 
 		/**
 		 * Loads a resource with the specified ID. Resources are searched in all currently loaded packages within the PackageManager,
@@ -156,7 +156,7 @@ namespace b3d
 		 *								the resource may not yet be loaded. Returns null if resource cannot be loaded, and logs why it failed.
 		 */
 		B3D_SCRIPT_EXPORT(InteropOnly(true))
-		HResource Load(const UUID& resourceId, const ResourceLoadOptions& loadOptions);
+		B3D_EXPORT HResource Load(const UUID& resourceId, const ResourceLoadOptions& loadOptions);
 
 		/** @copydoc Load(const Path&, const ResourceLoadOptions&) */
 		template <class T>
@@ -181,7 +181,7 @@ namespace b3d
 		 * @return						True if the resource can be located, false otherwise.
 		 */
 		B3D_SCRIPT_EXPORT()
-		bool Exists(const Path& resourcePath) const;
+		B3D_EXPORT bool Exists(const Path& resourcePath) const;
 
 		/**
 		 * Checks if the resource with the provided ID exists. 
@@ -190,7 +190,7 @@ namespace b3d
 		 * @return						True if the resource can be located, false otherwise.
 		 */
 		B3D_SCRIPT_EXPORT()
-		bool Exists(const UUID& resourceId) const;
+		B3D_EXPORT bool Exists(const UUID& resourceId) const;
 
 		/**
 		 * Releases an internal reference to the resource held by the resources system. This allows the resource to be
@@ -204,7 +204,7 @@ namespace b3d
 		void ReleaseInternalReference(const HResource& resource) { ReleaseInternalReference((ResourceHandle&)resource); }
 
 		/** @copydoc ReleaseInternalReference(const HResource&) */
-		void ReleaseInternalReference(ResourceHandle& resource);
+		B3D_EXPORT void ReleaseInternalReference(ResourceHandle& resource);
 
 		/**
 		 * Finds all resources that aren't being referenced outside of the resources system and unloads them.
@@ -214,7 +214,7 @@ namespace b3d
 		 * @see		ReleaseInternalReference(const HResource&)
 		 */
 		B3D_SCRIPT_EXPORT()
-		void UnloadAllUnused();
+		B3D_EXPORT void UnloadAllUnused();
 
 		/**
 		 * Forces unload of all resources, whether they are being used or not.
@@ -222,7 +222,7 @@ namespace b3d
 		 * @note	Main thread only. See reason why in Resource::Destroy().
 		 */
 		B3D_SCRIPT_EXPORT()
-		void UnloadAll();
+		B3D_EXPORT void UnloadAll();
 
 		/**
 		 * Saves a resource into its own package. The package will be created in @p folder, with @p name as the package name. There will
@@ -237,7 +237,7 @@ namespace b3d
 		 * @return					True if the package was saved, false if it wasn't. The failure is logged.
 		 */
 		//B3D_SCRIPT_EXPORT()
-		bool SaveAsSinglePackage(const HResource& resource, const Path& folder, const String& name, const ResourceSaveOptions& saveOptions = ResourceSaveOptions());
+		B3D_EXPORT bool SaveAsSinglePackage(const HResource& resource, const Path& folder, const String& name, const ResourceSaveOptions& saveOptions = ResourceSaveOptions());
 
 		/**
 		 * Checks is the resource with the specified UUID loaded.
@@ -248,7 +248,7 @@ namespace b3d
 		 * @return						True if loaded or loading in progress, false otherwise.
 		 */
 		B3D_SCRIPT_EXPORT()
-		bool IsLoaded(const UUID& uuid, bool checkInProgress = true);
+		B3D_EXPORT bool IsLoaded(const UUID& uuid, bool checkInProgress = true);
 
 		/**
 		 * Returns the loading progress of a resource that's being loaded, and of the dependencies being loaded with it. This is the share of
@@ -258,7 +258,7 @@ namespace b3d
 		 * @return				Load progress in range [0, 1].
 		 */
 		B3D_SCRIPT_EXPORT()
-		float GetLoadProgress(const HResource& resource);
+		B3D_EXPORT float GetLoadProgress(const HResource& resource);
 
 		/**
 		 * Called when the resource has been successfully loaded.
@@ -296,26 +296,26 @@ namespace b3d
 		 *
 		 * @note	Internal method used primarily be resource factory methods.
 		 */
-		HResource CreateResourceHandle(const TShared<Resource>& resource);
+		B3D_EXPORT HResource CreateResourceHandle(const TShared<Resource>& resource);
 
 		/**
 		 * Creates a new resource handle from a resource pointer, with a user defined UUID.
 		 *
 		 * @note	Internal method used primarily be resource factory methods.
 		 */
-		HResource CreateResourceHandle(const TShared<Resource>& resource, const UUID& resourceId);
+		B3D_EXPORT HResource CreateResourceHandle(const TShared<Resource>& resource, const UUID& resourceId);
 
 		/** Returns an existing handle for the specified UUID if one exists, or creates a new one. */
-		HResource GetOrCreateResourceHandle(const UUID& resourceId);
+		B3D_EXPORT HResource GetOrCreateResourceHandle(const UUID& resourceId);
 
 		/** Triggered when the last resource handle for a particular resource goes out of scope. */
-		void DestroyHandleData(ResourceHandleData& handleData);
+		B3D_EXPORT void DestroyHandleData(ResourceHandleData& handleData);
 
 		/**
 		 * Sets the formats, other than the generic one, in which loads can use StreamingData. Most preferred first. A load uses the generic
 		 * format for the parts of a resource that have no data in any of them. Not thread safe: call it while no resource is loading.
 		 */
-		void SetSupportedStreamingDataFormats(Vector<StreamingDataFormat> formats);
+		B3D_EXPORT void SetSupportedStreamingDataFormats(Vector<StreamingDataFormat> formats);
 
 		/** Returns the formats set with SetSupportedStreamingDataFormats(). */
 		const Vector<StreamingDataFormat>& GetSupportedStreamingDataFormats() const { return mSupportedStreamingDataFormats; }

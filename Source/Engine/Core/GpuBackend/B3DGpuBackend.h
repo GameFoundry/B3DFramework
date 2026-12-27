@@ -114,7 +114,7 @@ namespace b3d
 	 *
 	 * @note	Thread safe.
 	 */
-	class B3D_EXPORT GpuBackend : public Module<GpuBackend>
+	class GpuBackend : public Module<GpuBackend>
 	{
 	public:
 		~GpuBackend() override = default;
@@ -130,10 +130,10 @@ namespace b3d
 		/************************************************************************/
 
 		/** Captures all GPU commands following this point for analysis by an external tool (e.g. RenderDoc or nSight). */
-		virtual void StartGPUCommandCapture();
+		B3D_EXPORT virtual void StartGPUCommandCapture();
 
 		/** Stops capture started by StartGPUCommandCapture() and makes the captured commands ready for analysis. */
-		virtual void StopGPUCommandCapture();
+		B3D_EXPORT virtual void StopGPUCommandCapture();
 
 	protected:
 		TShared<GpuCommandCapture> mGPUCommandCapture;

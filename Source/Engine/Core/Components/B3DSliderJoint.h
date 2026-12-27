@@ -30,18 +30,18 @@ namespace b3d
 	};
 
 	/** Joint that removes all but a single translational degree of freedom. Bodies are allowed to move along a single axis. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) SliderJoint : public Joint
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) SliderJoint : public Joint
 	{
 	public:
-		SliderJoint(const HSceneObject& parent);
+		B3D_EXPORT SliderJoint(const HSceneObject& parent);
 
 		/** Returns the current position of the slider. */
 		B3D_SCRIPT_EXPORT(ExportName(Position), Property(Getter))
-		float GetPosition() const;
+		B3D_EXPORT float GetPosition() const;
 
 		/** Returns the current speed of the slider. */
 		B3D_SCRIPT_EXPORT(ExportName(Speed), Property(Getter))
-		float GetSpeed() const;
+		B3D_EXPORT float GetSpeed() const;
 
 		/**
 		 * Determines a limit that constrains the movement of the joint to a specific minimum and maximum distance. You must
@@ -50,7 +50,7 @@ namespace b3d
 		 * @see LimitLinearRange
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(Limit), Property(Setter))
-		void SetLimit(const LimitLinearRange& limit);
+		B3D_EXPORT void SetLimit(const LimitLinearRange& limit);
 
 		/** @copydoc SetLimit */
 		B3D_SCRIPT_EXPORT(ExportName(Limit), Property(Getter))
@@ -58,7 +58,7 @@ namespace b3d
 
 		/** Enables or disables a flag that controls the joint's behaviour. */
 		B3D_SCRIPT_EXPORT(ExportName(SetFlag))
-		void SetFlag(SliderJointFlag flag, bool enabled);
+		B3D_EXPORT void SetFlag(SliderJointFlag flag, bool enabled);
 
 		/** Checks is the specified flag enabled. */
 		B3D_SCRIPT_EXPORT(ExportName(HasFlag))
@@ -69,7 +69,7 @@ namespace b3d
 		 */
 
 		/** Returns the low level joint implementation. */
-		ISliderJointImplementation& GetImplementation() const;
+		B3D_EXPORT ISliderJointImplementation& GetImplementation() const;
 
 		/** @} */
 
@@ -79,8 +79,8 @@ namespace b3d
 	protected:
 		friend class SceneObject;
 
-		TUnique<IJointImplementation> CreateImplementation() override;
-		void CalculateLocalBodyTransform(JointBody body, Vector3& position, Quaternion& rotation) override;
+		B3D_EXPORT TUnique<IJointImplementation> CreateImplementation() override;
+		B3D_EXPORT void CalculateLocalBodyTransform(JointBody body, Vector3& position, Quaternion& rotation) override;
 
 		SliderJointCreateInformation mInformation;
 
@@ -89,11 +89,11 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class SliderJointRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 
 	protected:
-		SliderJoint(); // Serialization only
+		B3D_EXPORT SliderJoint(); // Serialization only
 	};
 
 	/** @} */
@@ -104,7 +104,7 @@ namespace b3d
 	 */
 
 	/** Low-level interface for a joint used by the SliderJoint component. Should be implemented by the physics plugin to provide joint functionality. */
-	class B3D_EXPORT ISliderJointImplementation : public IJointImplementation
+	class ISliderJointImplementation : public IJointImplementation
 	{
 	public:
 		using IJointImplementation::GetPosition;

@@ -15,7 +15,7 @@ namespace b3d
 
 	/** Shared code between render and main thread versions of MaterialParameterAdapter. */
 	template <bool IsRenderProxy>
-	class B3D_EXPORT TMaterialParameterAdapter
+	class TMaterialParameterAdapter
 	{
 		using GpuParametersType = CoreVariantType<GpuParameterSet, IsRenderProxy>;
 		using MaterialParametersType = CoreVariantType<MaterialParameters, IsRenderProxy>;
@@ -66,8 +66,8 @@ namespace b3d
 
 	public:
 		TMaterialParameterAdapter() = default;
-		TMaterialParameterAdapter(const TShared<VariationType>& variation, const ShaderType& shader, const TShared<MaterialParametersType>& materialParameters);
-		~TMaterialParameterAdapter();
+		B3D_EXPORT TMaterialParameterAdapter(const TShared<VariationType>& variation, const ShaderType& shader, const TShared<MaterialParametersType>& materialParameters);
+		B3D_EXPORT ~TMaterialParameterAdapter();
 
 		/**
 		 * Returns a set of GPU parameters for the specified pass and descriptor set.
@@ -77,13 +77,13 @@ namespace b3d
 		 * @return				GPU parameters object that can be used for setting parameters of all GPU programs
 		 *						in a pass. Returns null if pass or set doesn't exist.
 		 */
-		TShared<GpuParametersType> GetGpuParameterSet(u32 passIndex = 0, u32 setIndex = 0);
+		B3D_EXPORT TShared<GpuParametersType> GetGpuParameterSet(u32 passIndex = 0, u32 setIndex = 0);
 
 		/**
 		 * Searches for a parameter uniform buffer with the specified name, and returns an index you can use for accessing it.
 		 * Returns ~0u if buffer was not found.
 		 */
-		u32 GetUniformBufferIndex(const String& name) const;
+		B3D_EXPORT u32 GetUniformBufferIndex(const String& name) const;
 
 		/**
 		 * Assign a uniform buffer with the specified index to all the relevant child GpuParameterSet objects.
@@ -94,7 +94,7 @@ namespace b3d
 		 *							if the caller wishes to manually update the buffer contents externally, to prevent
 		 *							overwriting manually written data during update.
 		 */
-		void SetUniformBuffer(u32 index, const UniformBufferPointerType& buffer, bool ignoreInUpdate = false);
+		B3D_EXPORT void SetUniformBuffer(u32 index, const UniformBufferPointerType& buffer, bool ignoreInUpdate = false);
 
 		/**
 		 * Assign a uniform buffer with the specified name to all the relevant child GpuParameterSet objects.
@@ -105,13 +105,13 @@ namespace b3d
 		 *							if the caller wishes to manually update the buffer contents externally, to prevent
 		 *							overwriting manually written data during update.
 		 */
-		void SetUniformBuffer(const String& name, const UniformBufferPointerType& buffer, bool ignoreInUpdate = false);
+		B3D_EXPORT void SetUniformBuffer(const String& name, const UniformBufferPointerType& buffer, bool ignoreInUpdate = false);
 
 		/** Returns the number of passes the set contains the parameters for. */
 		u32 GetPassCount() const { return (u32)mGpuParametersPerPass.size(); }
 
 		/** Returns the number of sets in the specified pass. */
-		u32 GetSetCount(u32 passIndex);
+		B3D_EXPORT u32 GetSetCount(u32 passIndex);
 
 		/**
 		 * Updates parameter data in underlying GpuParameter objects from the provided material parameters object.
@@ -123,9 +123,9 @@ namespace b3d
 		 *								and only update the dirty ones. Set this to true if you want to force all parameters
 		 *								to update, regardless of their dirty state.
 		 */
-		void Update(const MaterialType& material, float t = 0.0f, bool updateAll = false);
+		B3D_EXPORT void Update(const MaterialType& material, float t = 0.0f, bool updateAll = false);
 
-		static const u32 kNumStages;
+		B3D_EXPORT static const u32 kNumStages;
 
 	protected:
 		template <bool IsRenderProxy2>
@@ -173,7 +173,7 @@ namespace b3d
 	};
 
 	/** Used for transferring material parameters to GpuParameterSet. */
-	class B3D_EXPORT MaterialParameterAdapter : public TMaterialParameterAdapter<false>
+	class MaterialParameterAdapter : public TMaterialParameterAdapter<false>
 	{
 	public:
 		MaterialParameterAdapter() = default;
@@ -186,7 +186,7 @@ namespace b3d
 	namespace render
 	{
 		/** Render thread version of MaterialParameterAdapter. */
-		class B3D_EXPORT MaterialParameterAdapter : public TMaterialParameterAdapter<true>
+		class MaterialParameterAdapter : public TMaterialParameterAdapter<true>
 		{
 		public:
 			MaterialParameterAdapter() = default;
@@ -206,7 +206,7 @@ namespace b3d
 			 *								if the caller wishes to manually update the buffer contents externally, to prevent
 			 *								overwriting manually written data during update.
 			 */
-			void SetUniformBuffer(u32 index, const GpuBufferSuballocation& bufferSuballocation, bool ignoreInUpdate = false);
+			B3D_EXPORT void SetUniformBuffer(u32 index, const GpuBufferSuballocation& bufferSuballocation, bool ignoreInUpdate = false);
 
 			/**
 			 * Assign a uniform buffer with the specified name to all the relevant child GpuParameterSet objects.
@@ -217,7 +217,7 @@ namespace b3d
 			 *								if the caller wishes to manually update the buffer contents externally, to prevent
 			 *								overwriting manually written data during update.
 			 */
-			void SetUniformBuffer(const String& name, const GpuBufferSuballocation& bufferSuballocation, bool ignoreInUpdate = false);
+			B3D_EXPORT void SetUniformBuffer(const String& name, const GpuBufferSuballocation& bufferSuballocation, bool ignoreInUpdate = false);
 		};
 	} // namespace render
 

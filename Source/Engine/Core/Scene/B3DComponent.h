@@ -70,7 +70,7 @@ namespace b3d
 	 *    inactive, then the component is considered to be in Stopped state, regardless whether the ComponentFlag::AlwaysRun
 	 *    flag is set or not.
 	 **/
-	class B3D_EXPORT Component : public GameObject
+	class Component : public GameObject
 	{
 	public:
 		virtual ~Component() = default;
@@ -100,7 +100,7 @@ namespace b3d
 		 * @param[in]	bounds	Bounds of the contents in world space coordinates.
 		 * @return				True if the component has bounds with non-zero volume, otherwise false.
 		 */
-		virtual bool CalculateBounds(Bounds& bounds);
+		B3D_EXPORT virtual bool CalculateBounds(Bounds& bounds);
 
 		/**
 		 * Checks if this and the provided component represent the same type.
@@ -109,7 +109,7 @@ namespace b3d
 		 * RTTI type cannot be checked directly since components can be further specialized internally for scripting
 		 * purposes.
 		 */
-		virtual bool TypeEquals(const Component& other);
+		B3D_EXPORT virtual bool TypeEquals(const Component& other);
 
 		/**
 		 * Removes the component from parent SceneObject and deletes it. All the references to this component will be
@@ -118,10 +118,10 @@ namespace b3d
 		 * @param[in]	immediate	If true the destruction will be performed immediately, otherwise it will be delayed
 		 *							until the end of the current frame (preferred option).
 		 */
-		void Destroy(bool immediate = false);
+		B3D_EXPORT void Destroy(bool immediate = false);
 
 		/** Enables or disables this object. Disabled component is not updated. */
-		void SetEnabled(bool enabled);
+		B3D_EXPORT void SetEnabled(bool enabled);
 
 		/**
 		 * Returns whether or not an object is enabled.
@@ -129,7 +129,7 @@ namespace b3d
 		 * @param	self	If true, the method will only check if this particular object was enabled or disabled
 		 *					directly via SetEnabled. If false we also check if any of the objects parents are disabled.
 		 */
-		bool GetEnabled(bool self = false) const;
+		B3D_EXPORT bool GetEnabled(bool self = false) const;
 
 		// IECSEntityOwner interface
 		void CreateECSEntity(ecs::Registry*) override {} // Components don't create entities
@@ -143,13 +143,13 @@ namespace b3d
 		 * A non-initialized component shouldn't be used in a live scene (i.e. it should not receive any of the
 		 * component logic updates or events).
 		 */
-		virtual void Initialize();
+		B3D_EXPORT virtual void Initialize();
 
 		/** Sets new flags that determine when is onTransformChanged called. */
 		void SetNotifyFlags(TransformChangedFlags flags) { mNotifyFlags = flags; }
 
 		/** Sets or unsets the disable state flag depending on the enabled state of the parent and the component itself. */
-		void RefreshEnabledState(bool triggerEvents = true);
+		B3D_EXPORT void RefreshEnabledState(bool triggerEvents = true);
 
 		/** Gets the currently assigned notify flags. See SetNotifyFlagsInternal(). */
 		TransformChangedFlags GetNotifyFlags() const { return mNotifyFlags; }
@@ -162,7 +162,7 @@ namespace b3d
 		friend class SceneObject;
 		friend class SceneObjectRTTI;
 
-		Component(HSceneObject parent);
+		B3D_EXPORT Component(HSceneObject parent);
 
 		using GameObject::DestroyImmediate;
 		using GameObject::QueueForDestroy;
@@ -211,13 +211,13 @@ namespace b3d
 		 * in all active handles will become null. If @p removeFromParent is specified, the component will be removed from the parent's
 		 * child list, otherwise it's expected the caller to perform the removal.
 		 */
-		void DestroyImmediate(bool removeFromParent);
+		B3D_EXPORT void DestroyImmediate(bool removeFromParent);
 
 		/**
 		 * Queues the component to be destroyed at the end of the frame. If @p removeFromParent is specified, the component
 		 * will be removed from the parent's child list, otherwise it's expected the caller to perform the removal.
 		 */
-		void QueueForDestroy(bool removeFromParent);
+		B3D_EXPORT void QueueForDestroy(bool removeFromParent);
 
 		/** Checks whether the component wants to received the specified transform changed message. */
 		bool SupportsNotify(TransformChangedFlags flags) const { return (mNotifyFlags & flags) != 0; }
@@ -256,8 +256,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ComponentRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 
 	protected:
 		Component() = default; // Serialization only

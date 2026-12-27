@@ -15,14 +15,14 @@ namespace b3d
 	 * Manages display and logic for a context menu. Context menus can be opened anywhere within the GUI and can contain a
 	 * hierarchy of menu items.
 	 */
-	class B3D_EXPORT GUIContextMenu : public GUIMenu, public IScriptExportable
+	class GUIContextMenu : public GUIMenu, public IScriptExportable
 	{
 	public:
 		GUIContextMenu() = default;
-		~GUIContextMenu();
+		B3D_EXPORT ~GUIContextMenu();
 
 		/** Opens a context menu at the specified position relative to the provided widget. */
-		void Open(const GUIPhysicalPoint& position, GUIWidget& widget);
+		B3D_EXPORT void Open(const GUIPhysicalPoint& position, GUIWidget& widget);
 
 	private:
 		/**	Closes the context menu if open. */

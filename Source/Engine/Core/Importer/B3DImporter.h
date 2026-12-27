@@ -43,11 +43,11 @@ namespace b3d
 	};
 
 	/** Module responsible for importing various asset types and converting them to types usable by the engine. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Importer), API(FrameworkOnly)) Importer : public Module<Importer>
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Importer), API(FrameworkOnly)) Importer : public Module<Importer>
 	{
 	public:
-		Importer();
-		~Importer();
+		B3D_EXPORT Importer();
+		B3D_EXPORT ~Importer();
 
 		/**
 		 * Imports a resource at the specified location, and returns the loaded data. If file contains more than one
@@ -65,7 +65,7 @@ namespace b3d
 		 * @note	Thread safe.
 		 */
 		B3D_SCRIPT_EXPORT()
-		B3D_NO_RREF HResource Import(const Path& inputFilePath, TShared<const ImportOptions> importOptions = nullptr, const UUID& UUID = UUID::kEmpty);
+		B3D_NO_RREF B3D_EXPORT HResource Import(const Path& inputFilePath, TShared<const ImportOptions> importOptions = nullptr, const UUID& UUID = UUID::kEmpty);
 
 		/** @copydoc Import */
 		template <class T>
@@ -79,7 +79,7 @@ namespace b3d
 		 * placed in the returned AsyncOp object when the import ends.
 		 */
 		B3D_SCRIPT_EXPORT()
-		TAsyncOp<HResource> ImportAsync(const Path& inputFilePath, TShared<const ImportOptions> importOptions = nullptr, const UUID& UUID = UUID::kEmpty);
+		B3D_EXPORT TAsyncOp<HResource> ImportAsync(const Path& inputFilePath, TShared<const ImportOptions> importOptions = nullptr, const UUID& UUID = UUID::kEmpty);
 
 		/**
 		 * Imports a resource at the specified location, and returns the loaded data. This method returns all imported
@@ -96,14 +96,14 @@ namespace b3d
 		 * @note	Thread safe.
 		 */
 		B3D_SCRIPT_EXPORT()
-		TShared<MultiResource> ImportAll(const Path& inputFilePath, TShared<const ImportOptions> importOptions = nullptr);
+		B3D_EXPORT TShared<MultiResource> ImportAll(const Path& inputFilePath, TShared<const ImportOptions> importOptions = nullptr);
 
 		/**
 		 * Same as importAll(), except it imports a resource without blocking the main thread. The returned AsyncOp will
 		 * contain a list of the imported resources, after the import ends.
 		 */
 		B3D_SCRIPT_EXPORT()
-		TAsyncOp<TShared<MultiResource>> ImportAllAsync(const Path& inputFilePath, TShared<const ImportOptions> importOptions = nullptr);
+		B3D_EXPORT TAsyncOp<TShared<MultiResource>> ImportAllAsync(const Path& inputFilePath, TShared<const ImportOptions> importOptions = nullptr);
 
 		/**
 		 * Automatically detects the importer needed for the provided file and returns valid type of import options for
@@ -119,7 +119,7 @@ namespace b3d
 		 * expect to be used for this file type. If you don't use a proper import options type, an exception will be thrown
 		 * during import.
 		 */
-		TShared<ImportOptions> CreateImportOptions(const Path& inputFilePath);
+		B3D_EXPORT TShared<ImportOptions> CreateImportOptions(const Path& inputFilePath);
 
 		/** @copydoc CreateImportOptions */
 		template <class T>
@@ -134,7 +134,7 @@ namespace b3d
 		 * @param	extension	The extension without the leading dot.
 		 */
 		B3D_SCRIPT_EXPORT()
-		bool SupportsFileType(const String& extension) const;
+		B3D_EXPORT bool SupportsFileType(const String& extension) const;
 
 		/**
 		 * Checks if we can import a file with the specified magic number.
@@ -142,7 +142,7 @@ namespace b3d
 		 * @param	magicNumber			The buffer containing the magic number.
 		 * @param	magicNumberSize		Size of the magic number buffer.
 		 */
-		bool SupportsFileType(const u8* magicNumber, u32 magicNumberSize) const;
+		B3D_EXPORT bool SupportsFileType(const u8* magicNumber, u32 magicNumberSize) const;
 
 		/** @name Internal
 		 *  @{
@@ -157,16 +157,16 @@ namespace b3d
 		 * @note	This method should only be called by asset importers themselves on startup. Importer takes ownership
 		 *			of the provided pointer and will release it. Assumes it is allocated using the general allocator.
 		 */
-		void RegisterAssetImporter(SpecificImporter* importer);
+		B3D_EXPORT void RegisterAssetImporter(SpecificImporter* importer);
 
 		/** Alternative to import() which doesn't create a resource handle, but instead returns a raw resource pointer. */
-		TShared<Resource> ImportInternal(const Path& inputFilePath, TShared<const ImportOptions> importOptions = nullptr);
+		B3D_EXPORT TShared<Resource> ImportInternal(const Path& inputFilePath, TShared<const ImportOptions> importOptions = nullptr);
 
 		/** Alternative to ImportAll() which doesn't create resource handles, but instead returns raw resource pointers. */
-		Vector<SubResourceRaw> ImportAllInternal(const Path& inputFilePath, TShared<const ImportOptions> importOptions = nullptr);
+		B3D_EXPORT Vector<SubResourceRaw> ImportAllInternal(const Path& inputFilePath, TShared<const ImportOptions> importOptions = nullptr);
 
 		/** Alternative to ImportAllAsync() which doesn't create resource handles, but instead returns raw resource pointers. */
-		TAsyncOp<Vector<SubResourceRaw>> ImportAllAsyncInternal(const Path& inputFilePath, TShared<const ImportOptions> importOptions = nullptr);
+		B3D_EXPORT TAsyncOp<Vector<SubResourceRaw>> ImportAllAsyncInternal(const Path& inputFilePath, TShared<const ImportOptions> importOptions = nullptr);
 
 		/** @} */
 	private:

@@ -24,7 +24,7 @@ namespace b3d
 	class GUIVectorSpriteAtlas;
 
 	/** Manages lifetime of an allocation in a sprite atlas. When this object goes out of scope the atlas will be notified so it may free the allocation. */
-	struct B3D_EXPORT GUIVectorSpriteAtlasAllocationHandle : public std::enable_shared_from_this<GUIVectorSpriteAtlasAllocationHandle>
+	struct GUIVectorSpriteAtlasAllocationHandle : public std::enable_shared_from_this<GUIVectorSpriteAtlasAllocationHandle>
 	{
 		GUIVectorSpriteAtlasAllocationHandle(GUIVectorSpriteAtlas* owner, const UUID& vectorPathId, const TOptional<TreeTextureAtlasLayout::Allocation>& layoutAllocation, u32 textureId, const TShared<render::VectorPathRenderable>& renderable)
 			: mVectorPathId(vectorPathId), mOwner(owner), mLayoutAllocation(layoutAllocation), mTextureId(textureId), mRenderable(renderable)
@@ -65,7 +65,7 @@ namespace b3d
 	};
 
 	/** Represents a single allocation in a GUIVectorSpriteAtlas. */
-	class B3D_EXPORT GUIVectorSpriteAtlasAllocation : public std::enable_shared_from_this<GUIVectorSpriteAtlasAllocation>
+	class GUIVectorSpriteAtlasAllocation : public std::enable_shared_from_this<GUIVectorSpriteAtlasAllocation>
 	{
 	public:
 		GUIVectorSpriteAtlasAllocation() = default;
@@ -87,24 +87,24 @@ namespace b3d
 	};
 
 	/** Manages a cache of all VectorPath objects used by the GUI and maintains an atlas containing their rasterized representation for use by GUI. */
-	class B3D_EXPORT GUIVectorSpriteAtlas
+	class GUIVectorSpriteAtlas
 	{
 	public:
-		GUIVectorSpriteAtlas(const GUIVectorSpriteAtlasSettings& settings);
-		~GUIVectorSpriteAtlas();
+		B3D_EXPORT GUIVectorSpriteAtlas(const GUIVectorSpriteAtlasSettings& settings);
+		B3D_EXPORT ~GUIVectorSpriteAtlas();
 
 		/**
 		 * Allocates a new sprite entry in the atlas. If the entry with the same path & settings combination already exists, an existing entry
 		 * will be returned instead. Note that before using the texture that is part of the allocation you must call RenderDirtySprites() on the
 		 * render thread.
 		 */
-		GUIVectorSpriteAtlasAllocation Allocate(const VectorPath& vectorPath, const VectorGraphicsSettings& settings);
+		B3D_EXPORT GUIVectorSpriteAtlasAllocation Allocate(const VectorPath& vectorPath, const VectorGraphicsSettings& settings);
 
 		/** To be called once per frame on the main thread. */
-		void Update();
+		B3D_EXPORT void Update();
 
 		/** Render any sprites that are newly allocated. Render thread only. */
-		void RenderDirtySprites(u32 bufferIndex);
+		B3D_EXPORT void RenderDirtySprites(u32 bufferIndex);
 		
 	private:
 		friend struct GUIVectorSpriteAtlasAllocationHandle;

@@ -13,12 +13,12 @@ namespace b3d
 	 */
 
 	/**	GUI element representing a toggle (on/off) button. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIToggle : public GUIToggleable, public TGUIConstructionMethods<GUIToggle, GUIToggleContent>
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIToggle : public GUIToggleable, public TGUIConstructionMethods<GUIToggle, GUIToggleContent>
 	{
 		using Super = GUIToggleable;
 	public:
 		/** Returns type name of the GUI element used for finding GUI element styles.  */
-		static const String& GetGuiTypeName();
+		B3D_EXPORT static const String& GetGuiTypeName();
 
 	public: // ***** INTERNAL ******
 		/** @name Internal
@@ -26,7 +26,7 @@ namespace b3d
 		 */
 
 		struct PrivatelyConstruct {};
-		GUIToggle(PrivatelyConstruct, const GUIToggleContent& contents, const String& styleName, const GUISizeConstraints& sizeConstraints);
+		B3D_EXPORT GUIToggle(PrivatelyConstruct, const GUIToggleContent& contents, const String& styleName, const GUISizeConstraints& sizeConstraints);
 
 		/** @} */
 	protected:

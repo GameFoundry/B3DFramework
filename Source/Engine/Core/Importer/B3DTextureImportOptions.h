@@ -13,7 +13,7 @@ namespace b3d
 	 */
 
 	/** Contains import options you may use to control how is a texture imported. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Importer), Assembly(Engine), Assembly(Editor), API(FrameworkOnly)) TextureImportOptions : public ImportOptions
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Importer), Assembly(Engine), Assembly(Editor), API(FrameworkOnly)) TextureImportOptions : public ImportOptions
 	{
 	public:
 		TextureImportOptions() = default;
@@ -59,15 +59,15 @@ namespace b3d
 
 		/** Creates a new import options object that allows you to customize how are textures imported. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<TextureImportOptions> Create();
+		B3D_EXPORT static TShared<TextureImportOptions> Create();
 
 		/************************************************************************/
 		/* 								SERIALIZATION                      		*/
 		/************************************************************************/
 	public:
 		friend class TextureImportOptionsRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

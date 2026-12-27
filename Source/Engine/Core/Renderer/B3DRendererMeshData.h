@@ -43,7 +43,7 @@ namespace b3d
 	};
 
 	/** Contains mesh vertex and index data used for initializing, updating and reading mesh data from Mesh. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) RendererMeshData : public IScriptExportable
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) RendererMeshData : public IScriptExportable
 	{
 	public:
 		/**
@@ -54,7 +54,7 @@ namespace b3d
 		 * @param[in]	size	Size of the pre-allocated buffer. Must be big enough to fit all contents (numVertices *
 		 *						sizeof(Vector3)).
 		 */
-		void GetPositions(Vector3* buffer, u32 size);
+		B3D_EXPORT void GetPositions(Vector3* buffer, u32 size);
 
 		/**
 		 * Writes the vertex positions from the provided output buffer. Data will be copied and potentially compressed to
@@ -63,7 +63,7 @@ namespace b3d
 		 * @param[in]	buffer	Pre-allocated buffer to read the position data from.
 		 * @param[in]	size	Size of the input buffer. Must be (numVertices * sizeof(Vector3)).
 		 */
-		void SetPositions(Vector3* buffer, u32 size);
+		B3D_EXPORT void SetPositions(Vector3* buffer, u32 size);
 
 		/**
 		 * Reads the vertex normals into the provided output buffer. Data will be copied and potentially uncompressed to
@@ -73,7 +73,7 @@ namespace b3d
 		 * @param[in]	size	Size of the pre-allocated buffer. Must be big enough to fit all contents (numVertices *
 		 *						sizeof(Vector3)).
 		 */
-		void GetNormals(Vector3* buffer, u32 size);
+		B3D_EXPORT void GetNormals(Vector3* buffer, u32 size);
 
 		/**
 		 * Writes the vertex normals from the provided output buffer. Data will be copied and potentially compressed to
@@ -82,7 +82,7 @@ namespace b3d
 		 * @param[in]	buffer	Pre-allocated buffer to read the normal data from.
 		 * @param[in]	size	Size of the input buffer. Must be (numVertices * sizeof(Vector3)).
 		 */
-		void SetNormals(Vector3* buffer, u32 size);
+		B3D_EXPORT void SetNormals(Vector3* buffer, u32 size);
 
 		/**
 		 * Reads the vertex tangents into the provided output buffer. Data will be copied and potentially uncompressed to
@@ -92,7 +92,7 @@ namespace b3d
 		 * @param[in]	size	Size of the pre-allocated buffer. Must be big enough to fit all contents (numVertices *
 		 *						sizeof(Vector4)).
 		 */
-		void GetTangents(Vector4* buffer, u32 size);
+		B3D_EXPORT void GetTangents(Vector4* buffer, u32 size);
 
 		/**
 		 * Writes the vertex tangents from the provided output buffer. Data will be copied and potentially compressed to
@@ -101,7 +101,7 @@ namespace b3d
 		 * @param[in]	buffer	Pre-allocated buffer to read the tangent data from.
 		 * @param[in]	size	Size of the input buffer. Must be (numVertices * sizeof(Vector4)).
 		 */
-		void SetTangents(Vector4* buffer, u32 size);
+		B3D_EXPORT void SetTangents(Vector4* buffer, u32 size);
 
 		/**
 		 * Reads the vertex colors into the provided output buffer. Data will be copied and potentially uncompressed to
@@ -111,7 +111,7 @@ namespace b3d
 		 * @param[in]	size	Size of the pre-allocated buffer. Must be big enough to fit all contents (numVertices *
 		 *						sizeof(Color)).
 		 */
-		void GetColors(Color* buffer, u32 size);
+		B3D_EXPORT void GetColors(Color* buffer, u32 size);
 
 		/**
 		 * Writes the vertex colors from the provided output buffer. Data will be copied and potentially compressed to
@@ -120,7 +120,7 @@ namespace b3d
 		 * @param[in]	buffer	Pre-allocated buffer to read the color data from.
 		 * @param[in]	size	Size of the input buffer. Must be (numVertices * sizeof(Color)).
 		 */
-		void SetColors(Color* buffer, u32 size);
+		B3D_EXPORT void SetColors(Color* buffer, u32 size);
 
 		/**
 		 * Writes the vertex colors from the provided output buffer. Data will be copied and potentially compressed to
@@ -129,7 +129,7 @@ namespace b3d
 		 * @param[in]	buffer	Pre-allocated buffer to read the color data from. Colors should be in RGBA format.
 		 * @param[in]	size	Size of the input buffer. Must be (numVertices * sizeof(u32)).
 		 */
-		void SetColors(u32* buffer, u32 size);
+		B3D_EXPORT void SetColors(u32* buffer, u32 size);
 
 		/**
 		 * Reads the first UV channel coordinates into the provided output buffer. Data will be copied and potentially
@@ -139,7 +139,7 @@ namespace b3d
 		 * @param[in]	size	Size of the pre-allocated buffer. Must be big enough to fit all contents (numVertices *
 		 *						sizeof(Vector2)).
 		 */
-		void GetUV0(Vector2* buffer, u32 size);
+		B3D_EXPORT void GetUV0(Vector2* buffer, u32 size);
 
 		/**
 		 * Writes the first UV channel coordinates from the provided output buffer. Data will be copied and potentially
@@ -148,7 +148,7 @@ namespace b3d
 		 * @param[in]	buffer	Pre-allocated buffer to read the coordinate data from.
 		 * @param[in]	size	Size of the input buffer. Must be (numVertices * sizeof(Vector2)).
 		 */
-		void SetUV0(Vector2* buffer, u32 size);
+		B3D_EXPORT void SetUV0(Vector2* buffer, u32 size);
 
 		/**
 		 * Reads the second UV channel coordinates into the provided output buffer. Data will be copied and potentially
@@ -158,7 +158,7 @@ namespace b3d
 		 * @param[in]	size	Size of the pre-allocated buffer. Must be big enough to fit all contents (numVertices *
 		 *						sizeof(Vector2)).
 		 */
-		void GetUV1(Vector2* buffer, u32 size);
+		B3D_EXPORT void GetUV1(Vector2* buffer, u32 size);
 
 		/**
 		 * Writes the second UV channel coordinates from the provided output buffer. Data will be copied and potentially
@@ -167,7 +167,7 @@ namespace b3d
 		 * @param[in]	buffer	Pre-allocated buffer to read the coordinate data from.
 		 * @param[in]	size	Size of the input buffer. Must be (numVertices * sizeof(Vector2)).
 		 */
-		void SetUV1(Vector2* buffer, u32 size);
+		B3D_EXPORT void SetUV1(Vector2* buffer, u32 size);
 
 		/**
 		 * Reads the bone weights and indices into the provided output buffer. Data will be copied and potentially
@@ -177,7 +177,7 @@ namespace b3d
 		 * @param[in]	size	Size of the pre-allocated buffer. Must be big enough to fit all contents (numVertices *
 		 *						sizeof(BoneWeight)).
 		 */
-		void GetBoneWeights(BoneWeight* buffer, u32 size);
+		B3D_EXPORT void GetBoneWeights(BoneWeight* buffer, u32 size);
 
 		/**
 		 * Writes the bone weights and indices from the provided output buffer. Data will be copied and potentially
@@ -186,7 +186,7 @@ namespace b3d
 		 * @param[in]	buffer	Pre-allocated buffer to read the bone weight data from.
 		 * @param[in]	size	Size of the input buffer. Must be (numVertices * sizeof(BoneWeight)).
 		 */
-		void SetBoneWeights(BoneWeight* buffer, u32 size);
+		B3D_EXPORT void SetBoneWeights(BoneWeight* buffer, u32 size);
 
 		/**
 		 * Reads the indices into the provided output buffer. Data will be copied and potentially uncompressed to fit the
@@ -196,7 +196,7 @@ namespace b3d
 		 * @param[in]	size	Size of the pre-allocated buffer. Must be big enough to fit all contents (numVertices *
 		 *						sizeof(i32)).
 		 */
-		void GetIndices(u32* buffer, u32 size);
+		B3D_EXPORT void GetIndices(u32* buffer, u32 size);
 
 		/**
 		 * Writes the indices from the provided output buffer. Data will be copied and potentially compressed to fit the
@@ -205,23 +205,23 @@ namespace b3d
 		 * @param[in]	buffer	Pre-allocated buffer to read the index data from.
 		 * @param[in]	size	Size of the input buffer. Must be (numVertices * sizeof(i32)).
 		 */
-		void SetIndices(u32* buffer, u32 size);
+		B3D_EXPORT void SetIndices(u32* buffer, u32 size);
 
 		/**	Returns the underlying MeshData structure. */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(Data))
 		TShared<MeshData> GetData() const { return mMeshData; }
 
 		/**	Creates a new empty mesh data structure. */
-		static TShared<RendererMeshData> Create(u32 numVertices, u32 numIndices, VertexLayout layout, IndexType indexType = IT_32BIT);
+		B3D_EXPORT static TShared<RendererMeshData> Create(u32 numVertices, u32 numIndices, VertexLayout layout, IndexType indexType = IT_32BIT);
 
 		/**	Creates a new mesh data structure using an existing mesh data buffer. */
-		static TShared<RendererMeshData> Create(const TShared<MeshData>& meshData);
+		B3D_EXPORT static TShared<RendererMeshData> Create(const TShared<MeshData>& meshData);
 
 		/** Creates a vertex descriptor from a vertex layout enum. See VertexLayout for how attributes are split into streams. */
-		static TShared<VertexDescription> VertexLayoutVertexDesc(VertexLayout type);
+		B3D_EXPORT static TShared<VertexDescription> VertexLayoutVertexDesc(VertexLayout type);
 
 		/** Converts a generic mesh data into mesh data format expected by the renderer. */
-		static TShared<MeshData> Convert(const TShared<MeshData>& meshData);
+		B3D_EXPORT static TShared<MeshData> Convert(const TShared<MeshData>& meshData);
 
 	private:
 		friend class render::Renderer;

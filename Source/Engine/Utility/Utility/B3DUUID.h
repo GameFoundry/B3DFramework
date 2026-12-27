@@ -14,7 +14,7 @@ namespace b3d
 	 */
 
 	/** Represents a universally unique identifier. */
-	struct B3D_EXPORT UUID
+	struct UUID
 	{
 		/** Initializes an empty UUID. */
 		constexpr UUID() = default;
@@ -25,7 +25,7 @@ namespace b3d
 		{}
 
 		/** Initializes an UUID using its string representation. */
-		explicit UUID(const String& uuid);
+		B3D_EXPORT explicit UUID(const String& uuid);
 
 		constexpr bool operator==(const UUID& rhs) const
 		{
@@ -60,9 +60,9 @@ namespace b3d
 		}
 
 		/** Converts the UUID into its string representation. */
-		String ToString() const;
+		B3D_EXPORT String ToString() const;
 
-		static const UUID kEmpty;
+		B3D_EXPORT static const UUID kEmpty;
 
 	private:
 		friend struct std::hash<UUID>;
@@ -75,11 +75,11 @@ namespace b3d
 	 *
 	 * @note	Thread safe.
 	 */
-	class B3D_EXPORT UUIDGenerator
+	class UUIDGenerator
 	{
 	public:
 		/**	Generate a new random universally unique identifier. */
-		static UUID GenerateRandom();
+		B3D_EXPORT static UUID GenerateRandom();
 	};
 
 	/** @} */

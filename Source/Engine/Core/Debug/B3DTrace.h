@@ -69,7 +69,7 @@ namespace b3d
 	};
 
 	/** Receives the same ordered batches as every other registered consumer. */
-	class B3D_EXPORT ITraceConsumer
+	class ITraceConsumer
 	{
 	public:
 		virtual ~ITraceConsumer() = default;
@@ -82,20 +82,20 @@ namespace b3d
 	};
 
 	/** Collects CPU, GPU, memory and log events while at least one consumer is registered. */
-	class B3D_EXPORT Trace : public Module<Trace>
+	class Trace : public Module<Trace>
 	{
 	public:
-		Trace();
-		~Trace() override;
+		B3D_EXPORT Trace();
+		B3D_EXPORT ~Trace() override;
 
 		/** Starts delivery of subsequent batches. Register and remove consumers on the main thread. */
-		void AddConsumer(const TShared<ITraceConsumer>& consumer);
+		B3D_EXPORT void AddConsumer(const TShared<ITraceConsumer>& consumer);
 
 		/** Stops delivery and waits for any ongoing callback to return. */
-		void RemoveConsumer(const TShared<ITraceConsumer>& consumer);
+		B3D_EXPORT void RemoveConsumer(const TShared<ITraceConsumer>& consumer);
 
 		/** Waits for events already published to reach all current consumers. Do not call from a consumer. */
-		void Flush();
+		B3D_EXPORT void Flush();
 
 		/** Returns whether samples are currently being collected. Thread safe. */
 		bool IsRecording() const { return mRecording.load(std::memory_order_relaxed); }
@@ -105,7 +105,7 @@ namespace b3d
 		 */
 
 		/** Publishes a completed event from any thread. */
-		void Record(TraceEvent event);
+		B3D_EXPORT void Record(TraceEvent event);
 
 		/** Sets the frame used by producers that start work on the application thread. */
 		void SetFrame(u64 frame) { mFrame.store(frame, std::memory_order_relaxed); }

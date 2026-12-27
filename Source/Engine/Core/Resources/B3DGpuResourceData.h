@@ -17,17 +17,17 @@ namespace b3d
 	 * Copying a data object creates a non-owning view. Keep the original storage alive and synchronize access across views.
 	 * To keep an independently editable copy, allocate a new buffer and copy the bytes.
 	 */
-	class B3D_EXPORT GpuResourceData : public IReflectable
+	class GpuResourceData : public IReflectable
 	{
 	public:
 		/** How a pending operation uses the CPU buffer. */
 		enum class Access { Read, Write };
 
 		GpuResourceData() = default;
-		GpuResourceData(const GpuResourceData& copy);
-		virtual ~GpuResourceData();
+		B3D_EXPORT GpuResourceData(const GpuResourceData& copy);
+		B3D_EXPORT virtual ~GpuResourceData();
 
-		GpuResourceData& operator=(const GpuResourceData& rhs);
+		B3D_EXPORT GpuResourceData& operator=(const GpuResourceData& rhs);
 
 		/**
 		 * Returns the storage without acquiring a lock. Only the writer may access it while a write lock is held.
@@ -40,13 +40,13 @@ namespace b3d
 		 *
 		 * @note If any internal data is allocated, it is freed.
 		 */
-		void SetData(TUnique<u8[]>& data);
+		B3D_EXPORT void SetData(TUnique<u8[]>& data);
 
 		/**
 		 * Allocates an internal buffer of a certain size. If there is another buffer already allocated, it will be freed
 		 * and new one will be allocated. Buffer size is determined based on parameters used for initializing the class.
 		 */
-		void AllocateInternalBuffer();
+		B3D_EXPORT void AllocateInternalBuffer();
 
 		/**
 		 * Allocates an internal buffer of a certain size. If there is another buffer already allocated, it will be freed
@@ -54,13 +54,13 @@ namespace b3d
 		 *
 		 * @param[in]	size	The size of the buffer in bytes.
 		 */
-		void AllocateInternalBuffer(u32 size);
+		B3D_EXPORT void AllocateInternalBuffer(u32 size);
 
 		/**
 		 * Frees the internal buffer that was allocated using allocateInternalBuffer(). Called automatically when the
 		 * instance of the class is destroyed.
 		 */
-		void FreeInternalBuffer();
+		B3D_EXPORT void FreeInternalBuffer();
 
 		/**
 		 * Makes the internal data pointer point to some external data. No copying is done, so you must ensure that external
@@ -69,7 +69,7 @@ namespace b3d
 		 *
 		 * @note	If any internal data is allocated, it is freed.
 		 */
-		void SetExternalBuffer(u8* data);
+		B3D_EXPORT void SetExternalBuffer(u8* data);
 
 		/** Returns true while any operation is using this instance. */
 		bool IsLocked() const { return mAccessCount.load() != 0; }
@@ -78,10 +78,10 @@ namespace b3d
 		 * Reserves the buffer without blocking. Multiple readers can share a buffer, but a writer needs exclusive access.
 		 * Returns false on a conflict. Pair each successful lock with one Unlock(), which may run on another thread.
 		 */
-		[[nodiscard]] bool Lock(Access access) const;
+		[[nodiscard]] B3D_EXPORT bool Lock(Access access) const;
 
 		/** Releases one reservation. The last reader or the sole writer makes the buffer available for writing. */
-		void Unlock() const;
+		B3D_EXPORT void Unlock() const;
 
 	protected:
 		/**
@@ -102,8 +102,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class GpuResourceDataRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

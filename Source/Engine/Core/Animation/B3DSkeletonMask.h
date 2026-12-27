@@ -14,17 +14,17 @@ namespace b3d
 	 * Contains a bitfield that determines which skeleton bones are enabled or disabled during skeletal animation. Use
 	 * SkeletonMaskBuilder to create a mask for a specific skeleton.
 	 */
-	class B3D_EXPORT SkeletonMask
+	class SkeletonMask
 	{
 	public:
 		SkeletonMask() = default;
-		SkeletonMask(u32 boneCount);
+		B3D_EXPORT SkeletonMask(u32 boneCount);
 
 		/**
 		 * Checks is the bone at the specified index enabled. Caller is expected to know which skeleton is the skeleton
 		 * mask tied with, in order to determine the bone index.
 		 */
-		bool IsEnabled(u32 boneIndex) const;
+		B3D_EXPORT bool IsEnabled(u32 boneIndex) const;
 
 	private:
 		friend class SkeletonMaskBuilder;
@@ -33,13 +33,13 @@ namespace b3d
 	};
 
 	/** Builds a SkeletonMask for a specific skeleton. */
-	class B3D_EXPORT SkeletonMaskBuilder
+	class SkeletonMaskBuilder
 	{
 	public:
-		SkeletonMaskBuilder(const TShared<Skeleton>& skeleton);
+		B3D_EXPORT SkeletonMaskBuilder(const TShared<Skeleton>& skeleton);
 
 		/** Enables or disables a bone with the specified name. */
-		void SetBoneState(const String& name, bool enabled);
+		B3D_EXPORT void SetBoneState(const String& name, bool enabled);
 
 		/** Teturns the built skeleton mask. */
 		SkeletonMask GetMask() const { return mMask; }

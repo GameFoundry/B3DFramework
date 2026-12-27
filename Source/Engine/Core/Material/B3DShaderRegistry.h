@@ -17,14 +17,14 @@ namespace b3d
 	 */
 
 	/** Resource wrapper that holds a single cooked shader artifact (e.g PrecompiledShaderData, PrecompiledVariationData). */
-	class B3D_EXPORT PrebuiltShader final : public Resource
+	class PrebuiltShader final : public Resource
 	{
 	public:
 		/** Returns the wrapped shader object, or null if none is present. */
 		TShared<IReflectable> GetObject() const { return mObjects.Empty() ? nullptr : mObjects[0]; }
 
 		/** Creates a wrapper holding the provided shader object. */
-		static TShared<PrebuiltShader> Create(const TShared<IReflectable>& object);
+		B3D_EXPORT static TShared<PrebuiltShader> Create(const TShared<IReflectable>& object);
 
 	private:
 		explicit PrebuiltShader(const TShared<IReflectable>& object)
@@ -38,20 +38,20 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class PrebuiltShaderRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Identifies the serialized shader format of a cooked store without loading its shader resources. */
-	class B3D_EXPORT ShaderRegistryMetaData final : public PackageMetaData
+	class ShaderRegistryMetaData final : public PackageMetaData
 	{
 	public:
 		ShaderRegistryMetaData() = default;
 
 		u32 Version = 0; /**< ShaderRegistry::kCacheVersion used when cooking the store. Zero denotes an unversioned store. */
 
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/**
@@ -62,20 +62,20 @@ namespace b3d
 	 *
 	 * @note	Non-development builds check store format compatibility but do not check shader sources for changes.
 	 */
-	class B3D_EXPORT ShaderRegistry : public Module<ShaderRegistry>
+	class ShaderRegistry : public Module<ShaderRegistry>
 	{
 	public:
 		/** Increment to invalidate cooked shader stores. Also increment PersistentCache::kVersion when changing serialized shader data incompatibly. */
 		static constexpr u32 kCacheVersion = 1;
 
-		ShaderRegistry();
-		~ShaderRegistry() override;
+		B3D_EXPORT ShaderRegistry();
+		B3D_EXPORT ~ShaderRegistry() override;
 
 		/** Returns false if the store package has missing or incompatible version metadata. */
-		static bool DoesPrebuiltStoreVersionMatch(const Package& package);
+		B3D_EXPORT static bool DoesPrebuiltStoreVersionMatch(const Package& package);
 
 		/** Registers a path that will be used for looking for shader source files. Thread safe. */
-		void RegisterSearchPath(const Path& folder);
+		B3D_EXPORT void RegisterSearchPath(const Path& folder);
 
 		/**
 		 * Resolves a Shader object, retrieving it from the prebuilt shader store or the application cache if available, or
@@ -116,10 +116,10 @@ namespace b3d
 		 * Returns the store directory for a shader, of the form "<cachePrefix><shaderName>/". This is the value stored
 		 * in ShaderCompilerMetaData::NameInCache and forms the root of every per-language entry for that shader.
 		 */
-		static String GetShaderCacheName(const String& cachePrefix, const String& shaderName);
+		B3D_EXPORT static String GetShaderCacheName(const String& cachePrefix, const String& shaderName);
 
 		/** Returns the virtual path of a shader's metadata entry: "<shaderCacheName><language>/MetaData". */
-		static Path GetShaderMetaDataPath(const String& shaderCacheName, const String& language);
+		B3D_EXPORT static Path GetShaderMetaDataPath(const String& shaderCacheName, const String& language);
 
 		/**
 		 * Returns the virtual path of a shader variation entry: "<NameInCache><language>/<hash>". The hash folds in the
@@ -128,19 +128,19 @@ namespace b3d
 		 * includes is edited or the shader compiler itself changes, and stale entries are then simply not found. The
 		 * application cache, the prebuilt store, and the cook all key variations through here so the three can never drift.
 		 */
-		static Path GetVariationPath(const ShaderCompilerMetaData& metadata, const String& language, const String& variationName);
+		B3D_EXPORT static Path GetVariationPath(const ShaderCompilerMetaData& metadata, const String& language, const String& variationName);
 
 		/**
 		 * Returns the absolute path of the prebuilt shader store - the package this module loads at start-up and the
 		 * offline shader cook tool writes by default.
 		 */
-		static Path GetPrebuiltStorePath();
+		B3D_EXPORT static Path GetPrebuiltStorePath();
 
 		/** @} */
 
 	protected:
-		void OnStartUp() override;
-		void OnShutDown() override;
+		B3D_EXPORT void OnStartUp() override;
+		B3D_EXPORT void OnShutDown() override;
 
 	private:
 		TShared<Package> mPrebuiltStore; /**< Read-only store of prebuilt shaders located next to the executable. Null when no store was found. */

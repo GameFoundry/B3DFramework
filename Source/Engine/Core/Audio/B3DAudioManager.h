@@ -13,7 +13,7 @@ namespace b3d
 	 */
 
 	/** Creates and destroys a specific audio system implementation. */
-	class B3D_EXPORT AudioFactory
+	class AudioFactory
 	{
 	public:
 		virtual ~AudioFactory() = default;
@@ -26,7 +26,7 @@ namespace b3d
 	};
 
 	/** Takes care of loading, initializing and shutting down of a particular audio system implementation. */
-	class B3D_EXPORT AudioManager : public Module<AudioManager>
+	class AudioManager : public Module<AudioManager>
 	{
 	public:
 		/**
@@ -34,8 +34,8 @@ namespace b3d
 		 *
 		 * @param	pluginName	Name of the plugin containing an audio system implementation.
 		 */
-		AudioManager(const String& pluginName);
-		~AudioManager();
+		B3D_EXPORT AudioManager(const String& pluginName);
+		B3D_EXPORT ~AudioManager();
 
 	private:
 		LoadedPlugin mPlugin;

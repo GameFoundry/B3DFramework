@@ -11,7 +11,7 @@ namespace b3d
 	 */
 
 	/** Provides various utility functionality relating to audio. */
-	class B3D_EXPORT AudioUtility
+	class AudioUtility
 	{
 	public:
 		/**
@@ -26,7 +26,7 @@ namespace b3d
 		 * @param	sampleCount		Number of samples per a single channel.
 		 * @param	channelCount	Number of channels in the input data.
 		 */
-		static void ConvertToMono(const u8* input, u8* outMono, u32 bitDepth, u32 sampleCount, u32 channelCount);
+		B3D_EXPORT static void ConvertToMono(const u8* input, u8* outMono, u32 bitDepth, u32 sampleCount, u32 channelCount);
 
 		/**
 		 * Converts a set of audio samples of a certain bit depth to a new bit depth.
@@ -39,7 +39,7 @@ namespace b3d
 		 * @param	outputBitDepth	Size of a single sample in the @p outConverted array, in bits.
 		 * @param	sampleCount		Total number of samples to process.
 		 */
-		static void ConvertBitDepth(const u8* input, u32 inputBitDepth, u8* outConverted, u32 outputBitDepth, u32 sampleCount);
+		B3D_EXPORT static void ConvertBitDepth(const u8* input, u32 inputBitDepth, u8* outConverted, u32 outputBitDepth, u32 sampleCount);
 
 		/**
 		 * Converts a set of audio samples of a certain bit depth to a set of floating point samples in range [-1, 1].
@@ -51,7 +51,7 @@ namespace b3d
 		 *							@p sampleCount * sizeof(float).
 		 * @param	sampleCount		Total number of samples to process.
 		 */
-		static void ConvertToFloat(const u8* input, u32 inputBitDepth, float* outFloat, u32 sampleCount);
+		B3D_EXPORT static void ConvertToFloat(const u8* input, u32 inputBitDepth, float* outFloat, u32 sampleCount);
 
 		/**
 		 * Converts a 24-bit signed integer into a 32-bit signed integer.
@@ -59,7 +59,7 @@ namespace b3d
 		 * @param	input	24-bit signed integer as an array of 3 bytes.
 		 * @return			32-bit signed integer.
 		 */
-		static i32 Convert24To32Bits(const u8* input);
+		B3D_EXPORT static i32 Convert24To32Bits(const u8* input);
 
 		/**
 		 * Calculates the volume of a 3D audio source at a certain distance from the listener.
@@ -69,7 +69,7 @@ namespace b3d
 		 * @param	attenuation		Determines how quickly the volume drops off past the minimum distance. Zero for no drop off.
 		 * @return					Volume in range [0, 1].
 		 */
-		static float CalculateDistanceVolume(float distance, float minDistance, float attenuation);
+		B3D_EXPORT static float CalculateDistanceVolume(float distance, float minDistance, float attenuation);
 
 		/**
 		 * Calculates the pitch multiplier due to the Doppler effect, caused by the audio source and the listener moving
@@ -81,7 +81,7 @@ namespace b3d
 		 * @param	listenerVelocity	Velocity of the listener in world space, in meters per second.
 		 * @return						Value to multiply the pitch with. One if both are at the same position. Speeds are limited to just below the speed of sound.
 		 */
-		static float CalculateDopplerPitch(const Vector3& sourcePosition, const Vector3& sourceVelocity, const Vector3& listenerPosition, const Vector3& listenerVelocity);
+		B3D_EXPORT static float CalculateDopplerPitch(const Vector3& sourcePosition, const Vector3& sourceVelocity, const Vector3& listenerPosition, const Vector3& listenerVelocity);
 	};
 
 	/** @} */

@@ -12,31 +12,31 @@ namespace b3d
 	 */
 
 	/** A key combination that is used for triggering keyboard shortcuts. Contains a button code and an optional modifier. */
-	struct B3D_EXPORT ShortcutKey
+	struct ShortcutKey
 	{
-		struct B3D_EXPORT Hash
+		struct Hash
 		{
-			size_t operator()(const ShortcutKey& x) const;
+			B3D_EXPORT size_t operator()(const ShortcutKey& x) const;
 		};
 
-		struct B3D_EXPORT Equals
+		struct Equals
 		{
-			bool operator()(const ShortcutKey& a, const ShortcutKey& b) const;
+			B3D_EXPORT bool operator()(const ShortcutKey& a, const ShortcutKey& b) const;
 		};
 
 		ShortcutKey() = default;
-		ShortcutKey(ButtonModifier modifier, ButtonCode code);
+		B3D_EXPORT ShortcutKey(ButtonModifier modifier, ButtonCode code);
 
 		/**	Checks is the shortcut button and modifier combination valid. */
 		bool IsValid() const { return Button != ButtonCode::Unassigned; }
 
 		/**	Returns a readable name of the shortcut key (for example "Shift + F"). */
-		String GetName() const;
+		B3D_EXPORT String GetName() const;
 
 		ButtonModifier Modifier = ButtonModifier::None;
 		ButtonCode Button = ButtonCode::Unassigned;
 
-		static const ShortcutKey kNone;
+		B3D_EXPORT static const ShortcutKey kNone;
 	};
 
 	/** @} */

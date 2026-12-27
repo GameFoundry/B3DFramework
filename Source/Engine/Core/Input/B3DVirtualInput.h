@@ -16,7 +16,7 @@ namespace b3d
 	 * Handles virtual input that allows you to receive virtual input events that hide the actual physical input, allowing
 	 * you to easily change the input keys while being transparent to the external code.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Input)) VirtualInput : public Module<VirtualInput>
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Input)) VirtualInput : public Module<VirtualInput>
 	{
 		/**	Possible states of virtual buttons. */
 		enum class ButtonState
@@ -53,11 +53,11 @@ namespace b3d
 		};
 
 	public:
-		VirtualInput();
+		B3D_EXPORT VirtualInput();
 
 		/**	Input configuration that determines how physical keys map to virtual buttons. */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(Configuration))
-		void SetConfiguration(const TShared<InputConfiguration>& input);
+		B3D_EXPORT void SetConfiguration(const TShared<InputConfiguration>& input);
 
 		/** @copydoc SetConfiguration */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(Configuration))
@@ -65,11 +65,11 @@ namespace b3d
 
 		/** Creates a new virtual button associated with the name, or returns an existing button if it exists. */
 		B3D_SCRIPT_EXPORT()
-		static VirtualButton GetOrCreateVirtualButton(const String& name);
+		B3D_EXPORT static VirtualButton GetOrCreateVirtualButton(const String& name);
 
 		/** Creates a new virtual axis associated with the name, or returns an existing axis if it exists. */
 		B3D_SCRIPT_EXPORT()
-		static VirtualAxis GetOrCreateVirtualAxis(const String& name);
+		B3D_EXPORT static VirtualAxis GetOrCreateVirtualAxis(const String& name);
 
 		/**
 		 * Check is the virtual button just getting pressed. This state is only active for one frame.
@@ -78,7 +78,7 @@ namespace b3d
 		 * @param	deviceIndex		Optional device index in case multiple input devices are available.
 		 */
 		B3D_SCRIPT_EXPORT()
-		bool IsButtonDown(const VirtualButton& button, u32 deviceIndex = 0) const;
+		B3D_EXPORT bool IsButtonDown(const VirtualButton& button, u32 deviceIndex = 0) const;
 
 		/**
 		 * Check is the virtual button just getting released. This state is only active for one frame.
@@ -87,7 +87,7 @@ namespace b3d
 		 * @param	deviceIndex		Optional device index in case multiple input devices are available.
 		 */
 		B3D_SCRIPT_EXPORT()
-		bool IsButtonUp(const VirtualButton& button, u32 deviceIndex = 0) const;
+		B3D_EXPORT bool IsButtonUp(const VirtualButton& button, u32 deviceIndex = 0) const;
 
 		/**
 		 * Check is the virtual button is being held. This state is active as long as the button is being held down,
@@ -97,7 +97,7 @@ namespace b3d
 		 * @param	deviceIndex		Optional device index in case multiple input devices are available.
 		 */
 		B3D_SCRIPT_EXPORT()
-		bool IsButtonHeld(const VirtualButton& button, u32 deviceIndex = 0) const;
+		B3D_EXPORT bool IsButtonHeld(const VirtualButton& button, u32 deviceIndex = 0) const;
 
 		/**
 		 * Returns normalized value for the specified input axis. Returned value will usually be in [-1.0, 1.0] range, but
@@ -107,7 +107,7 @@ namespace b3d
 		 * @param	deviceIndex		Optional device index in case multiple input devices are available.
 		 */
 		B3D_SCRIPT_EXPORT()
-		float GetAxisValue(const VirtualAxis& axis, u32 deviceIndex = 0) const;
+		B3D_EXPORT float GetAxisValue(const VirtualAxis& axis, u32 deviceIndex = 0) const;
 
 		/**	Triggered when a virtual button is pressed. */
 		B3D_SCRIPT_EXPORT()
@@ -126,7 +126,7 @@ namespace b3d
 		 */
 
 		/** Called once every frame. Triggers button callbacks. */
-		void Update();
+		B3D_EXPORT void Update();
 
 		/** @} */
 	private:

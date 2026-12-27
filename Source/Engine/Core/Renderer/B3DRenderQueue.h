@@ -38,7 +38,7 @@ namespace b3d
 		 * material, and can influence rendering of transparent or opaque objects, or be used to improve performance by grouping
 		 * similar commands together.
 		 */
-		class B3D_EXPORT RenderQueue
+		class RenderQueue
 		{
 			/**	Data used for renderable element sorting. Represents a single material pass for a single mesh. */
 			struct SortableElement
@@ -52,7 +52,7 @@ namespace b3d
 			};
 
 		public:
-			RenderQueue(StateReduction grouping = StateReduction::Distance);
+			B3D_EXPORT RenderQueue(StateReduction grouping = StateReduction::Distance);
 			virtual ~RenderQueue() = default;
 
 			/**
@@ -62,29 +62,29 @@ namespace b3d
 			 * @param	distFromCamera	Distance of this object from the camera. Used for distance sorting.
 			 * @param	variationIndex	Index of the technique within @p element's material that's to be used to render the element with.
 			 */
-			void Add(const DrawCommand* drawCommand, float distFromCamera, u32 variationIndex);
+			B3D_EXPORT void Add(const DrawCommand* drawCommand, float distFromCamera, u32 variationIndex);
 
 			/**	Clears all render operations from the queue. */
-			void Clear();
+			B3D_EXPORT void Clear();
 
 			/**	Sorts all the render operations using user-defined rules. */
-			virtual void Sort();
+			B3D_EXPORT virtual void Sort();
 
 			/** Returns a list of sorted render elements. Caller must ensure Sort() is called before this method. */
-			const Vector<RenderQueueEntry>& GetSortedEntries() const;
+			B3D_EXPORT const Vector<RenderQueueEntry>& GetSortedEntries() const;
 
 			/** Controls if and how a render queue groups draw commands by material in order to reduce number of state changes. */
 			void SetStateReduction(StateReduction mode) { mStateReductionMode = mode; }
 
 		protected:
 			/**	Callback used for sorting commands with no material grouping. */
-			static bool CommandSortNoGroup(u32 aIdx, u32 bIdx, const Vector<SortableElement>& lookup);
+			B3D_EXPORT static bool CommandSortNoGroup(u32 aIdx, u32 bIdx, const Vector<SortableElement>& lookup);
 
 			/**	Callback used for sorting commands with preferred material grouping. */
-			static bool CommandSortPreferGroup(u32 aIdx, u32 bIdx, const Vector<SortableElement>& lookup);
+			B3D_EXPORT static bool CommandSortPreferGroup(u32 aIdx, u32 bIdx, const Vector<SortableElement>& lookup);
 
 			/**	Callback used for sorting commands with material grouping after sorting. */
-			static bool CommandSortPreferDistance(u32 aIdx, u32 bIdx, const Vector<SortableElement>& lookup);
+			B3D_EXPORT static bool CommandSortPreferDistance(u32 aIdx, u32 bIdx, const Vector<SortableElement>& lookup);
 
 			Vector<SortableElement> mSortableElements;
 			Vector<u32> mSortableElementIndex;

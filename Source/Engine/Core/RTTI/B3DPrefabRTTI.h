@@ -16,7 +16,7 @@ namespace b3d
 	 *  @{
 	 */
 
-	class B3D_EXPORT PrefabRTTI : public TRTTIType<Prefab, Resource, PrefabRTTI>
+	class PrefabRTTI : public TRTTIType<Prefab, Resource, PrefabRTTI>
 	{
 		TShared<SceneObject> mRootSceneObject;
 

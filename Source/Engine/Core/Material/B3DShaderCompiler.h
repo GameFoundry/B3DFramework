@@ -34,7 +34,7 @@ namespace b3d
 	};
 
 	/** Meta-data for a shader. Can be used for compiling specific variations of the shader. */
-	struct B3D_EXPORT ShaderCompilerMetaData : public IReflectable
+	struct ShaderCompilerMetaData : public IReflectable
 	{
 		String Source; /**< High level source code of the shader. */
 		String NameInCache; /**< Unique name of this shader in the shader cache. */
@@ -52,12 +52,12 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ShaderCompilerMetaDataRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/**	Interface used for compilers that transform a source file written in a higher level shading language into a Shader and shader variations usable by the engine. */
-	class B3D_EXPORT IShaderCompiler
+	class IShaderCompiler
 	{
 	public:
 		virtual ~IShaderCompiler() = default;
@@ -104,7 +104,7 @@ namespace b3d
 	 * Interface used for compilers that turn a GPU program written in a backend-native high-level shading language (for example "vksl")
 	 * into the intermediate bytecode consumed by the GPU driver (for example SPIR-V).
 	 */
-	class B3D_EXPORT IGpuBytecodeCompiler
+	class IGpuBytecodeCompiler
 	{
 	public:
 		virtual ~IGpuBytecodeCompiler() = default;
@@ -127,7 +127,7 @@ namespace b3d
 		 * @return				Bytecode of each program, in the order of @p programs; null where compilation failed. Empty, with the
 		 *						reason logged, if a program has another type.
 		 */
-		Vector<TShared<GpuProgramBytecode>> CompileBytecodeGroup(TArrayView<const GpuProgramCreateInformation> programs);
+		B3D_EXPORT Vector<TShared<GpuProgramBytecode>> CompileBytecodeGroup(TArrayView<const GpuProgramCreateInformation> programs);
 
 		/**
 		 * Returns true if this compiler can compile programs of @p type. A shader fails to compile for the compiler's
@@ -148,14 +148,14 @@ namespace b3d
 		 * Compiles the programs of CompileBytecodeGroup(), which has validated them and sets the group hash afterwards. The default
 		 * compiles each program with CompileBytecode().
 		 */
-		virtual Vector<TShared<GpuProgramBytecode>> CompileBytecodeGroupInternal(TArrayView<const GpuProgramCreateInformation> programs);
+		B3D_EXPORT virtual Vector<TShared<GpuProgramBytecode>> CompileBytecodeGroupInternal(TArrayView<const GpuProgramCreateInformation> programs);
 	};
 
 	/** Keeps track of all available shader compilers. */
-	class B3D_EXPORT ShaderCompilers : public Module<ShaderCompilers>
+	class ShaderCompilers : public Module<ShaderCompilers>
 	{
 	public:
-		ShaderCompilers();
+		B3D_EXPORT ShaderCompilers();
 
 		/** Registers a new shader compiler for the provided language. Thread safe. */
 		void RegisterCompiler(const String& language, const TShared<IShaderCompiler>& compiler)
@@ -198,13 +198,13 @@ namespace b3d
 		}
 
 		/** Registers a low-level shading language that we can cross-compile to (for example "vksl"). Thread safe. */
-		void RegisterShadingLanguage(const String& language);
+		B3D_EXPORT void RegisterShadingLanguage(const String& language);
 
 		/** Returns the compiler for the specified language. Thread safe. */
-		TShared<IShaderCompiler> GetCompiler(const String& language);
+		B3D_EXPORT TShared<IShaderCompiler> GetCompiler(const String& language);
 
 		/** Returns the GPU bytecode compiler for the specified low-level target shading language, or null if none is registered. Thread safe. */
-		TShared<IGpuBytecodeCompiler> GetBytecodeCompiler(const String& language);
+		B3D_EXPORT TShared<IGpuBytecodeCompiler> GetBytecodeCompiler(const String& language);
 
 		/**
 		 * Compiles a Shader object from high-level (BSL) source. Note this only compiles the shader meta-data, you must
@@ -223,7 +223,7 @@ namespace b3d
 		 * Detects the shading language identifier supported by the current render backend. Returns an empty string
 		 * if no registered language is supported (or no device is available). Thread safe.
 		 */
-		String DetectActiveShadingLanguage() const;
+		B3D_EXPORT String DetectActiveShadingLanguage() const;
 
 	private:
 		UnorderedMap<String, TShared<IShaderCompiler>> mCompilers;

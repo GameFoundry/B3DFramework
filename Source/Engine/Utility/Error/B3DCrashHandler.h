@@ -50,11 +50,11 @@ namespace b3d
 	// appropriate way of doing it should be to resume another process to actually handle the crash.
 	//  - Perhaps an even better option would be to use a private heap for all engine allocations. So when corruptions does
 	//    happen the crash handler can use the default heap with no issues.
-	class B3D_EXPORT CrashHandler
+	class CrashHandler
 	{
 	public:
-		CrashHandler(const CrashHandlerSettings& settings);
-		~CrashHandler();
+		B3D_EXPORT CrashHandler(const CrashHandlerSettings& settings);
+		B3D_EXPORT ~CrashHandler();
 
 		/** Constructs and starts the module. */
 		static void StartUp(const CrashHandlerSettings& settings = CrashHandlerSettings())
@@ -85,7 +85,7 @@ namespace b3d
 		 * @param	file		Optional name of the source code file in which the code that crashed the program exists.
 		 * @param	line		Optional source code line at which the crash was triggered at.
 		 */
-		void ReportCrash(const String& type, const String& description, const String& function = StringUtility::kBlank, const String& file = StringUtility::kBlank, u32 line = 0) const;
+		B3D_EXPORT void ReportCrash(const String& type, const String& description, const String& function = StringUtility::kBlank, const String& file = StringUtility::kBlank, u32 line = 0) const;
 
 #if B3D_PLATFORM_WIN32
 		/**
@@ -96,7 +96,7 @@ namespace b3d
 		 *
 		 * @note	Available in Windows builds only.
 		 */
-		int ReportCrash(void* exceptionData) const;
+		B3D_EXPORT int ReportCrash(void* exceptionData) const;
 #endif
 
 		/**
@@ -105,7 +105,7 @@ namespace b3d
 		 *
 		 * @return	String containing the call stack with each function on its own line.
 		 */
-		static String GetStackTrace();
+		B3D_EXPORT static String GetStackTrace();
 
 	private:
 		/** Does what it says. Internal utility function used by reportCrash(). */
@@ -121,11 +121,7 @@ namespace b3d
 		static String GetCrashTimestamp();
 
 		/** Returns a singleton instance of this module. */
-		static CrashHandler*& InstanceInternal()
-		{
-			static CrashHandler* inst = nullptr;
-			return inst;
-		}
+		B3D_EXPORT static CrashHandler*& InstanceInternal();
 
 		/** Handling customization callbacks */
 		CrashHandlerSettings mSettings;

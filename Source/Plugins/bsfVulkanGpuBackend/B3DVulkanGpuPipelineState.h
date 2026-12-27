@@ -170,13 +170,13 @@ namespace b3d
 		};
 
 		/**	Vulkan implementation of a ray tracing pipeline state. */
-		class B3D_VULKAN_EXPORT VulkanGpuRayTracingPipelineState : public GpuRayTracingPipelineState
+		class VulkanGpuRayTracingPipelineState : public GpuRayTracingPipelineState
 		{
 		public:
-			VulkanGpuRayTracingPipelineState(VulkanGpuDevice& gpuDevice, const GpuRayTracingPipelineStateCreateInformation& createInformation);
-			~VulkanGpuRayTracingPipelineState();
+			B3D_VULKAN_EXPORT VulkanGpuRayTracingPipelineState(VulkanGpuDevice& gpuDevice, const GpuRayTracingPipelineStateCreateInformation& createInformation);
+			B3D_VULKAN_EXPORT ~VulkanGpuRayTracingPipelineState();
 
-			void Initialize() override;
+			B3D_VULKAN_EXPORT void Initialize() override;
 
 			/** Returns the internal pipeline object. Null if a program of the pipeline didn't compile, or the pipeline couldn't be created. */
 			VulkanPipeline* GetVulkanResource() const { return mPipeline; }
@@ -189,13 +189,13 @@ namespace b3d
 			 * ray generation programs, miss programs, hit groups, then callable programs, each in the order of its list in GetInformation().
 			 * Empty if the pipeline has no internal pipeline object.
 			 */
-			TArrayView<const u8> GetShaderGroupHandle(u32 groupIndex) const;
+			B3D_VULKAN_EXPORT TArrayView<const u8> GetShaderGroupHandle(u32 groupIndex) const;
 
 			/**
 			 * Registers any resources used by the pipeline with the provided command buffer resource tracker. This should be called whenever
 			 * a pipeline is bound to a command buffer.
 			 */
-			void RegisterShaderModuleResources(GpuResourceTracker& resourceTracker);
+			B3D_VULKAN_EXPORT void RegisterShaderModuleResources(GpuResourceTracker& resourceTracker);
 
 		protected:
 			VulkanPipeline* mPipeline = nullptr;

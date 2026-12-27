@@ -13,10 +13,10 @@ namespace b3d
 
 	/** Represents a line segment in three dimensional space defined by a start and an end point. */
 	template<typename T>
-	struct B3D_EXPORT TLineSegment3
+	struct TLineSegment3
 	{
 		TLineSegment3() = default;
-		TLineSegment3(const TVector3<T>& start, const TVector3<T>& end);
+		B3D_EXPORT TLineSegment3(const TVector3<T>& start, const TVector3<T>& end);
 
 		/**
 		 * Find the nearest point on the line segment and the provided ray.
@@ -26,7 +26,7 @@ namespace b3d
 		 *
 		 * @note	If segment and ray are parallel the set of points at the segment origin are returned.
 		 */
-		std::pair<std::array<TVector3<T>, 2>, T> GetNearestPoint(const TRay<T>& ray) const;
+		B3D_EXPORT std::pair<std::array<TVector3<T>, 2>, T> GetNearestPoint(const TRay<T>& ray) const;
 
 		/** Returns the length of the line segment. */
 		T GetLength() const { return Start.Distance(End); }

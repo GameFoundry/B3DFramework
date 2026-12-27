@@ -13,7 +13,7 @@ namespace b3d
 	 */
 
 	/** Organizes a set of textures into a single larger texture (an atlas) by minimizing empty space. Does not allow modifications after initial construction. */
-	class B3D_EXPORT StaticTextureAtlasLayout
+	class StaticTextureAtlasLayout
 	{
 		/** Represent a single node in the texture atlas binary tree. */
 		class TexAtlasNode
@@ -61,10 +61,10 @@ namespace b3d
 		 * @param	outY	Vertical position of the new element within the atlas. Only valid if method returns true.
 		 * @return			True if the element was added to the atlas, false if the element doesn't fit.
 		 */
-		bool AddElement(u32 width, u32 height, u32& outX, u32& outY);
+		B3D_EXPORT bool AddElement(u32 width, u32 height, u32& outX, u32& outY);
 
 		/** Removes all entries from the layout. */
-		void Clear();
+		B3D_EXPORT void Clear();
 
 		/** Checks have any elements been added to the layout. */
 		bool IsEmpty() const { return mNodes.size() == 1; }
@@ -115,7 +115,7 @@ namespace b3d
 	 * Organizes a set of textures into a single larger texture (an atlas) by minimizing empty space. Uses a tree structure to minimize wasted space. Elements
 	 * can be dynamically added and removed from the layout.
 	 */
-	class B3D_EXPORT TreeTextureAtlasLayout
+	class TreeTextureAtlasLayout
 	{
 		/** Determines how are child nodes laid out in a container node. */
 		enum class NodeOrientation
@@ -186,7 +186,7 @@ namespace b3d
 			Vector2I Position{kZeroTag};
 		};
 
-		TreeTextureAtlasLayout(const TreeTextureAtlasLayoutSettings& settings = TreeTextureAtlasLayoutSettings());
+		B3D_EXPORT TreeTextureAtlasLayout(const TreeTextureAtlasLayoutSettings& settings = TreeTextureAtlasLayoutSettings());
 
 		/**
 		 * Attempts to add a new element in the layout. 
@@ -194,22 +194,22 @@ namespace b3d
 		 * @param size	Size of the element to add, in pixels.
 		 * @return		Location at which the element was stored, or null if no free space was located.
 		 */
-		TOptional<Allocation> AddElement(const Size2UI& size);
+		B3D_EXPORT TOptional<Allocation> AddElement(const Size2UI& size);
 
 		/** Removes an element from the provided node. */
-		void RemoveElement(u32 pageId, u32 nodeId);
+		B3D_EXPORT void RemoveElement(u32 pageId, u32 nodeId);
 
 		/** Grows the atlas without changing existing allocations. New size cannot be smaller than existing size. */
-		void Grow(const Size2UI& newSize);
+		B3D_EXPORT void Grow(const Size2UI& newSize);
 
 		/** Removes all entries from the layout. */
-		void Clear();
+		B3D_EXPORT void Clear();
 
 		/** Checks have any elements been added to the layout. */
 		bool IsEmpty() const { return mPages.size() == 0; }
 
 		/** Checks is a specific page empty. */
-		bool IsPageEmpty(u32 pageId) const;
+		B3D_EXPORT bool IsPageEmpty(u32 pageId) const;
 
 		/** Returns the size of the atlas texture, in pixels. */
 		const Size2UI& GetSize() const { return mSettings.Size; }
@@ -256,7 +256,7 @@ namespace b3d
 	};
 
 	/** Utility class used for texture atlas layouts. */
-	class B3D_EXPORT TextureAtlasUtility
+	class TextureAtlasUtility
 	{
 	public:
 		/**
@@ -300,7 +300,7 @@ namespace b3d
 		 * @return				One or more descriptors that determine the size of the final atlas textures.
 		 *						Texture elements will reference these pages with their output.page parameter.
 		 */
-		static Vector<Page> CreateAtlasLayout(Vector<Element>& elements, u32 width, u32 height, u32 maxWidth, u32 maxHeight, bool pow2 = false);
+		B3D_EXPORT static Vector<Page> CreateAtlasLayout(Vector<Element>& elements, u32 width, u32 height, u32 maxWidth, u32 maxHeight, bool pow2 = false);
 	};
 
 	/** @} */

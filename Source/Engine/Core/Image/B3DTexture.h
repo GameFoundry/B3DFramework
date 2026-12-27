@@ -140,7 +140,7 @@ namespace b3d
 	};
 
 	/** Descriptor structure used for initialization of a Texture. */
-	struct B3D_EXPORT TextureCreateInformation : TextureInformation
+	struct TextureCreateInformation : TextureInformation
 	{
 		TextureCreateInformation() = default;
 		TextureCreateInformation(const TextureInformation& other)
@@ -148,10 +148,10 @@ namespace b3d
 		{ }
 
 		/** Describes a texture with the dimensions and format of @p pixelData. Pass the pixels separately to Texture::Create() to upload them. */
-		static TextureCreateInformation CreateFromPixelData(const PixelData& pixelData);
+		B3D_EXPORT static TextureCreateInformation CreateFromPixelData(const PixelData& pixelData);
 
 		/** Returns the information of a 2D texture with a single sample and no mipmaps. */
-		static TextureCreateInformation Create2D(PixelFormat format, u32 width, u32 height, TextureUsageFlags usage = TextureUsageFlag::Default);
+		B3D_EXPORT static TextureCreateInformation Create2D(PixelFormat format, u32 width, u32 height, TextureUsageFlags usage = TextureUsageFlag::Default);
 	};
 
 	/** Structure used for specifying information about a texture copy operation. */
@@ -224,20 +224,20 @@ namespace b3d
 	};
 
 	/** Properties of a Texture. Shared between main and render thread counterparts of a Texture. */
-	struct B3D_EXPORT TextureProperties : TextureInformation
+	struct TextureProperties : TextureInformation
 	{
 	public:
 		TextureProperties() = default;
-		TextureProperties(const TextureCreateInformation& createInformation);
+		B3D_EXPORT TextureProperties(const TextureCreateInformation& createInformation);
 
 		/**	Returns true if the texture has an alpha layer. */
-		bool HasAlpha() const;
+		B3D_EXPORT bool HasAlpha() const;
 
 		/**
 		 * Returns the number of faces this texture has. This includes array slices (if texture is an array texture),
 		 * as well as cube-map faces.
 		 */
-		u32 GetFaceCount() const;
+		B3D_EXPORT u32 GetFaceCount() const;
 
 		/** Resolves @p surface of this texture. See ResolveSurface(const TextureSurface&, TextureType, u32, u32, bool). */
 		TextureSurface ResolveSurface(const TextureSurface& surface, bool isStorage) const
@@ -255,7 +255,7 @@ namespace b3d
 		 * @param	mipLevelCount	Number of mip levels of the texture, including the full resolution one.
 		 * @param	isStorage		True if the surface is viewed for storage (unordered access), rather than sampled.
 		 */
-		static TextureSurface ResolveSurface(const TextureSurface& surface, TextureType type, u32 faceCount, u32 mipLevelCount, bool isStorage);
+		B3D_EXPORT static TextureSurface ResolveSurface(const TextureSurface& surface, TextureType type, u32 faceCount, u32 mipLevelCount, bool isStorage);
 
 		/**
 		 * Checks that GPU programs can access @p surface of this texture on every backend, and logs an error if not. The surface must be
@@ -265,7 +265,7 @@ namespace b3d
 		 *  - Cube views must view whole cubes, and cannot be storage views.
 		 *  - Textures with multiple samples can only have 2D views.
 		 */
-		bool ValidateSurface(const TextureSurface& surface, bool isStorage) const;
+		B3D_EXPORT bool ValidateSurface(const TextureSurface& surface, bool isStorage) const;
 
 		/**
 		 * Allocates a buffer that exactly matches the format of the texture described by these properties, for the provided
@@ -274,34 +274,20 @@ namespace b3d
 		 *
 		 * @note	Thread safe.
 		 */
-		TShared<PixelData> AllocBuffer(u32 face, u32 mipLevel) const;
+		B3D_EXPORT TShared<PixelData> AllocBuffer(u32 face, u32 mipLevel) const;
 
 		/**
 		 * Maps a sub-resource index to an exact face and mip level. Sub-resource indexes are used when reading or writing
 		 * to the resource.
 		 */
-		void MapFromSubresourceIndex(u32 subresourceIndex, u32& outFace, u32& outMip) const;
+		B3D_EXPORT void MapFromSubresourceIndex(u32 subresourceIndex, u32& outFace, u32& outMip) const;
 
 		/** Map a face and a mip level to a sub-resource index you can use for updating or reading a specific sub-resource. */
-		u32 MapToSubresourceIndex(u32 face, u32 mip) const;
+		B3D_EXPORT u32 MapToSubresourceIndex(u32 face, u32 mip) const;
 
 	protected:
 		friend class TextureRTTI;
 		friend class Texture;
-	};
-
-	/** Contains the row pitch and slice height for an image subresource. */
-	struct ImageSubresourcePitch
-	{
-		ImageSubresourcePitch(u32 rowPitch = 0, u32 sliceHeight = 0)
-			: RowPitch(rowPitch), SliceHeight(sliceHeight)
-		{ }
-
-		/** Number of pixels before advancing to the next row. */
-		u32 RowPitch = 0;
-
-		/** Number of pixel columns before advancing to the next slice. */
-		u32 SliceHeight = 0;
 	};
 
 	/**
@@ -426,7 +412,7 @@ namespace b3d
 	 *
 	 * @note	Main thread.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) Texture : public Resource, public IStreamable
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) Texture : public Resource, public IStreamable
 	{
 	public:
 		/**
@@ -442,13 +428,13 @@ namespace b3d
 		 * @param	discardEntireBuffer	Allow discarding the previous contents of the texture.
 		 * @return						An operation that completes once the render thread has finished reading the pixels.
 		 */
-		TAsyncOp<void> WriteData(const TShared<const PixelData>& data, u32 face = 0, u32 mipLevel = 0, bool discardEntireBuffer = false);
+		B3D_EXPORT TAsyncOp<void> WriteData(const TShared<const PixelData>& data, u32 face = 0, u32 mipLevel = 0, bool discardEntireBuffer = false);
 
 		/**
 		 * Reads GPU data into @p data. The destination must match the resource and be available for exclusive use.
 		 * Wait for the returned operation before accessing the destination.
 		 */
-		TAsyncOp<void> ReadData(const TShared<PixelData>& data, u32 face = 0, u32 mipLevel = 0);
+		B3D_EXPORT TAsyncOp<void> ReadData(const TShared<PixelData>& data, u32 face = 0, u32 mipLevel = 0);
 
 		/**
 		 * Reads internal texture data into a newly allocated buffer.
@@ -461,16 +447,16 @@ namespace b3d
 		 * @note This is an @ref asyncMethod "asynchronous method".
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(GetGPUPixels))
-		TAsyncOp<TShared<PixelData>> ReadData(u32 face = 0, u32 mipLevel = 0);
+		B3D_EXPORT TAsyncOp<TShared<PixelData>> ReadData(u32 face = 0, u32 mipLevel = 0);
 
 		/**
 		 * Returns the read-only CPU copy of a mip level, or null before its first write or without TextureUsageFlag::CPUCached.
 		 * Writes replace this copy. Use ReadData() to see changes made directly on the render thread or GPU.
 		 */
-		TShared<const PixelData> GetCachedData(u32 face = 0, u32 mipLevel = 0) const;
+		B3D_EXPORT TShared<const PixelData> GetCachedData(u32 face = 0, u32 mipLevel = 0) const;
 
 		/** Copies the cached pixels into a matching buffer. An unwritten mip level reads as zeroes. Requires TextureUsageFlag::CPUCached. */
-		void ReadCachedData(PixelData& data, u32 face = 0, u32 mipLevel = 0) const;
+		B3D_EXPORT void ReadCachedData(PixelData& data, u32 face = 0, u32 mipLevel = 0) const;
 
 		/**	Returns properties that contain information about the texture. */
 		const TextureProperties& GetProperties() const { return mProperties; }
@@ -486,23 +472,23 @@ namespace b3d
 		 * Treat the pixels as read-only during upload. With TextureUsageFlag::CPUCached the texture retains them as its
 		 * CPU copy. Make a deep copy first if you need to edit them independently. See WriteData().
 		 */
-		static HTexture Create(const TextureCreateInformation& createInformation, const TShared<const PixelData>& initialData = nullptr);
+		B3D_EXPORT static HTexture Create(const TextureCreateInformation& createInformation, const TShared<const PixelData>& initialData = nullptr);
 
 		/** Creates a texture matching @p initialData and uploads it. Treat the pixels as read-only until the upload completes. */
-		static HTexture Create(const TShared<const PixelData>& initialData);
+		B3D_EXPORT static HTexture Create(const TShared<const PixelData>& initialData);
 
 		/** @name Internal
 		 *  @{
 		 */
 
 		/** @copydoc Create(const TextureCreateInformation&, const TShared<const PixelData>&) */
-		static TShared<Texture> CreateShared(const TextureCreateInformation& createInformation, const TShared<const PixelData>& initialData = nullptr);
+		B3D_EXPORT static TShared<Texture> CreateShared(const TextureCreateInformation& createInformation, const TShared<const PixelData>& initialData = nullptr);
 
 		/** @copydoc Create(const TShared<const PixelData>&) */
-		static TShared<Texture> CreateShared(const TShared<const PixelData>& initialData);
+		B3D_EXPORT static TShared<Texture> CreateShared(const TShared<const PixelData>& initialData);
 
 		/** Creates an empty texture with default parameters. Requires an explicit call to Initialize() before use. Primarily intended for deserialization. */
-		static TShared<Texture> CreateEmpty();
+		B3D_EXPORT static TShared<Texture> CreateEmpty();
 
 		/**
 		 * @copydoc IStreamable::CreateStreamingData
@@ -511,7 +497,7 @@ namespace b3d
 		 * kStreamingDataMipTailByteCountThreshold bytes share one. Reads the pixels from the CPU copy if the texture keeps one
 		 * (TextureUsageFlag::CPUCached), otherwise from the GPU. Must not be called on the render thread.
 		 */
-		Vector<TShared<StreamingData>> CreateStreamingData(const Vector<StreamingDataPackageEntry>& previousStreamingData) override;
+		B3D_EXPORT Vector<TShared<StreamingData>> CreateStreamingData(const Vector<StreamingDataPackageEntry>& previousStreamingData) override;
 
 		/**
 		 * @copydoc IStreamable::LoadStreamingData
@@ -523,7 +509,7 @@ namespace b3d
 		 * @note	Data that isn't in the generic format only loads with StreamingDataLoadFlag::StreamIn, into a single-sample texture that is only
 		 *			used for sampling and has no CPU copy.
 		 */
-		TAsyncOp<Result> LoadStreamingData(TArrayView<const StreamingDataSource> sources, StreamingDataLoadFlags flags) override;
+		B3D_EXPORT TAsyncOp<Result> LoadStreamingData(TArrayView<const StreamingDataSource> sources, StreamingDataLoadFlags flags) override;
 
 		/** @} */
 
@@ -536,15 +522,15 @@ namespace b3d
 		 */
 		static constexpr u32 kStreamingDataMipTailByteCountThreshold = kGpuPageSize;
 
-		Texture(const TextureCreateInformation& createInformation);
+		B3D_EXPORT Texture(const TextureCreateInformation& createInformation);
 
-		TShared<render::RenderProxy> CreateRenderProxy() const override;
+		B3D_EXPORT TShared<render::RenderProxy> CreateRenderProxy() const override;
 
 		/** Calculates the size of the texture, in bytes. */
-		u32 CalculateSize() const;
+		B3D_EXPORT u32 CalculateSize() const;
 
 		/** Retains the latest CPU copy of a face and mip level. */
-		void CacheCPUPixelData(const TShared<const PixelData>& data, u32 face, u32 mipLevel);
+		B3D_EXPORT void CacheCPUPixelData(const TShared<const PixelData>& data, u32 face, u32 mipLevel);
 
 		Vector<TShared<const PixelData>> mCPUSubresourceData;
 		TextureProperties mProperties;
@@ -556,16 +542,16 @@ namespace b3d
 		Texture() = default; // Serialization only
 
 		friend class TextureRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** StreamingData of a Texture: the pixels of one face's consecutive mip levels. Its TextureStreamingMetaData describes which. */
-	class B3D_EXPORT TextureStreamingData : public StreamingData
+	class TextureStreamingData : public StreamingData
 	{
 	public:
 		/** Creates StreamingData that holds @p data, which @p metaData describes. */
-		static TShared<TextureStreamingData> CreateShared(TShared<TextureStreamingMetaData> metaData, TShared<MemoryDataStream> data);
+		B3D_EXPORT static TShared<TextureStreamingData> CreateShared(TShared<TextureStreamingMetaData> metaData, TShared<MemoryDataStream> data);
 
 	private:
 		TextureStreamingData(TShared<TextureStreamingMetaData> metaData, TShared<MemoryDataStream> data);
@@ -575,19 +561,19 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class TextureStreamingDataRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/**
 	 * Describes one TextureStreamingData: consecutive mip levels of one face of a texture. Its bytes are those mip levels in order, largest
 	 * first, each laid out as a PixelData of that level's size in PixelFormat, with no padding between them.
 	 */
-	class B3D_EXPORT TextureStreamingMetaData : public StreamingMetaData
+	class TextureStreamingMetaData : public StreamingMetaData
 	{
 	public:
 		TextureStreamingMetaData() = default;
-		TextureStreamingMetaData(u32 face, u32 firstMipLevel, u32 mipLevelCount, b3d::PixelFormat pixelFormat);
+		B3D_EXPORT TextureStreamingMetaData(u32 face, u32 firstMipLevel, u32 mipLevelCount, b3d::PixelFormat pixelFormat);
 
 		u32 Face = 0; /**< Face of the texture, numbered as Texture::ReadData() and Texture::WriteData() number them. */
 		u32 FirstMipLevel = 0; /**< Largest mip level held. */
@@ -601,8 +587,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class TextureStreamingMetaDataRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */
@@ -622,24 +608,24 @@ namespace b3d
 		 *
 		 * @note	Render thread.
 		 */
-		class B3D_EXPORT Texture : public RenderProxy
+		class Texture : public RenderProxy
 		{
 		public:
 			/**
 			 * Constructs a texture whose native resource is created at @p allocation, with the creation @p flags. See
 			 * GpuDevice::CreateTexture(const TextureCreateInformation&, const GpuAllocation&, GpuObjectCreateFlags).
 			 */
-			Texture(const TextureCreateInformation& createInformation, const GpuAllocation& allocation, GpuObjectCreateFlags flags);
+			B3D_EXPORT Texture(const TextureCreateInformation& createInformation, const GpuAllocation& allocation, GpuObjectCreateFlags flags);
 			virtual ~Texture() {}
 
 			/**
 			 * Creates a texture on the primary GPU device with the dimensions and format of @p initialData.
 			 * The pixels can be reused on return. Returns null if the device is unavailable or creation fails.
 			 */
-			static TShared<Texture> Create(const PixelData& initialData);
+			B3D_EXPORT static TShared<Texture> Create(const PixelData& initialData);
 
-			void Initialize() override;
-			void Destroy() override;
+			B3D_EXPORT void Initialize() override;
+			B3D_EXPORT void Destroy() override;
 
 			/** Assigns an name to the image, primarily used for easier debugging. */
 			virtual void SetName(const StringView& name) { mName = name; }
@@ -711,7 +697,7 @@ namespace b3d
 			GpuPageTable* GetPageTable() const { return mPageTable.get(); }
 
 			/** Returns how the pages of a virtual texture map to its mip levels, array layers and tiles, or null if the texture isn't virtual or initialized. */
-			const GpuVirtualTextureLayout* GetVirtualLayout() const;
+			B3D_EXPORT const GpuVirtualTextureLayout* GetVirtualLayout() const;
 
 			/** Returns the finest mip level shaders sample, see SetResidentMipLevel(). */
 			u32 GetResidentMipLevel() const { return mResidentMipLevel; }
@@ -728,7 +714,7 @@ namespace b3d
 			 * before then reads with the previous level, so the pages of a mip level this call stops sampling may be decommitted in the same
 			 * frame (see GpuPageMappingQueue::Decommit()).
 			 */
-			void SetResidentMipLevel(u32 mipLevel);
+			B3D_EXPORT void SetResidentMipLevel(u32 mipLevel);
 
 			/**
 			 * Returns the finest mip level that work of the current frame may sample. Same as GetResidentMipLevel(), except in a frame in which
@@ -736,7 +722,7 @@ namespace b3d
 			 *
 			 * @note Render thread only.
 			 */
-			u32 GetFinestSampledMipLevel() const;
+			B3D_EXPORT u32 GetFinestSampledMipLevel() const;
 
 			/**
 			 * Returns true if the texture is fixed to the memory it was created at. Such a texture never recreates its native resource or
@@ -781,7 +767,7 @@ namespace b3d
 			 *						const GpuAllocation&, GpuObjectCreateFlags), except that the memory requirements are not checked.
 			 * @param	flags		GpuObjectCreateFlag::Aliased if the memory is shared with other resources over time. Other flags are ignored.
 			 */
-			void SetAllocation(const GpuAllocation& allocation, GpuObjectCreateFlags flags);
+			B3D_EXPORT void SetAllocation(const GpuAllocation& allocation, GpuObjectCreateFlags flags);
 
 			/**
 			 * Returns a number that changes whenever native descriptors created from the texture go out of date: its native resource is
@@ -829,7 +815,7 @@ namespace b3d
 			 * CopyTextureToBuffer. Defaults to tightly packed rows; backends whose copy operations mandate padded row
 			 * placement override this.
 			 */
-			virtual ImageSubresourcePitch GetStagingBufferPitchForSubresource(u32 face, u32 mipLevel) const;
+			B3D_EXPORT virtual ImageSubresourcePitch GetStagingBufferPitchForSubresource(u32 face, u32 mipLevel) const;
 
 			/************************************************************************/
 			/* 								TEXTURE VIEW                      		*/
@@ -844,19 +830,19 @@ namespace b3d
 			 *
 			 * @note	Render thread only.
 			 */
-			TShared<TextureView> RequestView(const TextureSurface& surface, GpuViewUsage usage);
+			B3D_EXPORT TShared<TextureView> RequestView(const TextureSurface& surface, GpuViewUsage usage);
 
 			/** Returns a plain white texture. */
-			static TShared<Texture> kWhite;
+			B3D_EXPORT static TShared<Texture> kWhite;
 
 			/** Returns a plain black texture. */
-			static TShared<Texture> kBlack;
+			B3D_EXPORT static TShared<Texture> kBlack;
 
 			/** Returns a plain pink texture. */
-			static TShared<Texture> kPink;
+			B3D_EXPORT static TShared<Texture> kPink;
 
 			/** Returns a plain normal map texture with normal pointing up (in Y direction). */
-			static TShared<Texture> kNormal;
+			B3D_EXPORT static TShared<Texture> kNormal;
 
 		protected:
 			friend class b3d::GpuTransferQueue;
@@ -873,7 +859,7 @@ namespace b3d
 			 * one. If the texture can move (see HasFixedLocation()) and the allocator supports defragmentation, registers the texture as the
 			 * allocation's owner, see GpuMemoryDefragmenter.
 			 */
-			void SetCurrentAllocation(const GpuAllocation& allocation);
+			B3D_EXPORT void SetCurrentAllocation(const GpuAllocation& allocation);
 
 			/**
 			 * Changes the change stamp (see GetChangeStamp()) and updates the bindless slots, after the native descriptors created from the
@@ -884,24 +870,24 @@ namespace b3d
 			 *									bindless slots should move from it to the current one. Null leaves the slots as they are, which
 			 *									is only valid for a texture without bindless slots.
 			 */
-			void NotifyDescriptorsChanged(GpuDescriptorChangeFlags flags, IGpuResource* previousNativeResource = nullptr);
+			B3D_EXPORT void NotifyDescriptorsChanged(GpuDescriptorChangeFlags flags, IGpuResource* previousNativeResource = nullptr);
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
 			/**
 			 * Returns true if the texels of @p volume, in mip level @p mipLevel of @p arrayLayerCount array layers from @p firstArrayLayer,
 			 * have memory. Always true for a texture that isn't virtual. Logs an error if it returns false.
 			 */
-			bool ValidateCommitted(u32 mipLevel, u32 firstArrayLayer, u32 arrayLayerCount, const PixelVolume& volume) const;
+			B3D_EXPORT bool ValidateCommitted(u32 mipLevel, u32 firstArrayLayer, u32 arrayLayerCount, const PixelVolume& volume) const;
 
 			/** Same as ValidateCommitted(u32, u32, u32, const PixelVolume&), for the whole mip level @p mipLevel of array layer @p arrayLayer. */
-			bool ValidateCommitted(u32 mipLevel, u32 arrayLayer) const;
+			B3D_EXPORT bool ValidateCommitted(u32 mipLevel, u32 arrayLayer) const;
 
 			/**
 			 * Logs an error if no mip level of @p surface is resident (see SetResidentMipLevel()), so its sampled views read mip levels without
 			 * memory. Backends call it when they resolve a sampled view. @p surface must be resolved (see TextureProperties::ResolveSurface()).
 			 * Development builds only.
 			 */
-			void ValidateResidentMipLevel(const TextureSurface& surface) const;
+			B3D_EXPORT void ValidateResidentMipLevel(const TextureSurface& surface) const;
 #endif
 
 			/************************************************************************/
@@ -909,10 +895,10 @@ namespace b3d
 			/************************************************************************/
 
 			/**	Creates a view of a specific subresource in a texture. */
-			virtual TShared<TextureView> CreateView(const TextureViewInformation& desc);
+			B3D_EXPORT virtual TShared<TextureView> CreateView(const TextureViewInformation& desc);
 
 			/** Releases all internal texture view references. */
-			void ClearBufferViews();
+			B3D_EXPORT void ClearBufferViews();
 
 			UnorderedMap<TextureViewInformation, TShared<TextureView>, TextureView::HashFunction, TextureView::EqualFunction> mTextureViews;
 			GpuBindlessResourceSlots mBindlessSlots;
@@ -943,7 +929,7 @@ namespace b3d
 			 * places them, and images created while the texture is a frame graph resource (see SetFrameGraphResourceIndex()) from the
 			 * graph's first barrier of it, so they never start at rest.
 			 */
-			bool StartsAtRest() const;
+			B3D_EXPORT bool StartsAtRest() const;
 
 			u32 mFrameGraphResourceIndex = ~0u; /**< See SetFrameGraphResourceIndex(). */
 			TUnique<GpuPageTable> mPageTable; /**< See GetPageTable(). */
@@ -1003,7 +989,7 @@ namespace b3d
 		B3D_FLAGS_OPERATORS(TextureWriteFlag)
 
 		/** Render-thread helpers for texture memory, staging and data transfers. */
-		struct B3D_EXPORT TextureUtility
+		struct TextureUtility
 		{
 			/**
 			 * Returns pixel data without a buffer, laid out as a staging buffer holding one subresource of @p texture: in the texture's supported
@@ -1013,7 +999,7 @@ namespace b3d
 			 * @param mipLevel		Mip level of the subresource.
 			 * @param arrayLayer	Array layer (or cubemap face or depth slice) of the subresource.
 			 */
-			static TShared<PixelData> CreateStagingPixelData(const TShared<Texture>& texture, u32 mipLevel, u32 arrayLayer);
+			B3D_EXPORT static TShared<PixelData> CreateStagingPixelData(const TShared<Texture>& texture, u32 mipLevel, u32 arrayLayer);
 
 			/**
 			 * Describes one subresource of @p texture, laid out in a staging buffer as returned by
@@ -1023,7 +1009,7 @@ namespace b3d
 			 * @param mipLevel		Mip level of the subresource.
 			 * @param arrayLayer	Array layer (or cubemap face) of the subresource.
 			 */
-			static GpuImageCopyInformation GetImageCopyInformation(const Texture& texture, u32 mipLevel, u32 arrayLayer);
+			B3D_EXPORT static GpuImageCopyInformation GetImageCopyInformation(const Texture& texture, u32 mipLevel, u32 arrayLayer);
 
 			/**
 			 * Converts @p pitch, expressed in pixels as returned by Texture::GetStagingBufferPitchForSubresource(), to bytes.
@@ -1033,7 +1019,7 @@ namespace b3d
 			 * @param outRowPitch		Bytes from the start of one row (of blocks, for compressed formats) to the next.
 			 * @param outSlicePitch		Bytes from the start of one depth slice to the next.
 			 */
-			static void GetPitchInBytes(const ImageSubresourcePitch& pitch, PixelFormat format, u32& outRowPitch, u32& outSlicePitch);
+			B3D_EXPORT static void GetPitchInBytes(const ImageSubresourcePitch& pitch, PixelFormat format, u32& outRowPitch, u32& outSlicePitch);
 
 			/**
 			 * Calculates the row and slice pitch, in bytes, of the data that a copy between a buffer and a texture of @p format transfers, laid
@@ -1044,7 +1030,7 @@ namespace b3d
 			 * @param outRowPitch		Bytes from the start of one row (of blocks, for compressed formats) to the next.
 			 * @param outSlicePitch		Bytes from the start of one depth slice to the next.
 			 */
-			static void GetBufferCopyPitchInBytes(const ImageSubresourcePitch& pitch, PixelFormat format, u32& outRowPitch, u32& outSlicePitch);
+			B3D_EXPORT static void GetBufferCopyPitchInBytes(const ImageSubresourcePitch& pitch, PixelFormat format, u32& outRowPitch, u32& outSlicePitch);
 
 			/**
 			 * Commits pages on the device's page mapping queue for @p mipLevelCount consecutive mip levels of the virtual
@@ -1055,7 +1041,7 @@ namespace b3d
 			 * Sampling stays at the current level. Call Texture::SetResidentMipLevel() once the new levels have been written.
 			 * Render thread only.
 			 */
-			static bool TryCommitMipLevels(Texture& texture, u32 firstMipLevel, u32 mipLevelCount);
+			B3D_EXPORT static bool TryCommitMipLevels(Texture& texture, u32 firstMipLevel, u32 mipLevelCount);
 
 			/**
 			 * Writes pixel data to a texture subresource.
@@ -1079,7 +1065,7 @@ namespace b3d
 			 *
 			 * @note Render thread only.
 			 */
-			static void Write(const TShared<Texture>& texture, const PixelData& source, u32 mipLevel = 0, u32 arrayLayer = 0, TextureWriteFlags flags = TextureWriteFlag::Normal,
+			B3D_EXPORT static void Write(const TShared<Texture>& texture, const PixelData& source, u32 mipLevel = 0, u32 arrayLayer = 0, TextureWriteFlags flags = TextureWriteFlag::Normal,
 				const TShared<GpuCommandBuffer>& commandBuffer = nullptr);
 
 			/**
@@ -1097,7 +1083,7 @@ namespace b3d
 			 * @param	mipLevel		Mipmap level to read from.
 			 * @param	arrayLayer		Array layer (or cubemap face or depth slice) to read from.
 			 */
-			static void Read(const TShared<Texture>& texture, PixelData& destination, u32 mipLevel = 0, u32 arrayLayer = 0);
+			B3D_EXPORT static void Read(const TShared<Texture>& texture, PixelData& destination, u32 mipLevel = 0, u32 arrayLayer = 0);
 
 			/**
 			 * Performs a non-blocking read operation. The GPU will execute the read when the command buffer reaches the execution point
@@ -1109,7 +1095,7 @@ namespace b3d
 			 * @param	arrayLayer		Texture array layer (or cubemap face or depth slice) to read from.
 			 * @return					Operation that will be signaled when the data is ready to be read.
 			 */
-			static TAsyncOp<TShared<PixelData>> ReadAsync(const TShared<Texture>& texture, GpuCommandBuffer& commandBuffer, u32 mipLevel = 0, u32 arrayLayer = 0);
+			B3D_EXPORT static TAsyncOp<TShared<PixelData>> ReadAsync(const TShared<Texture>& texture, GpuCommandBuffer& commandBuffer, u32 mipLevel = 0, u32 arrayLayer = 0);
 
 			/**
 			 * Performs a non-blocking read operation inside @p graph. The GPU will execute the read when the command buffer 
@@ -1122,7 +1108,7 @@ namespace b3d
 			 * @return					Operation that will be signaled when the command buffer of the copy pass completes. Signaled with
 			 *							null if the command buffer is destroyed without being submitted.
 			 */
-			static TAsyncOp<TShared<PixelData>> ReadAsync(FrameGraph& graph, const TShared<Texture>& texture, u32 mipLevel = 0, u32 arrayLayer = 0);
+			B3D_EXPORT static TAsyncOp<TShared<PixelData>> ReadAsync(FrameGraph& graph, const TShared<Texture>& texture, u32 mipLevel = 0, u32 arrayLayer = 0);
 
 			/**
 			 * Sets all the pixels of the specified face and mip level to the provided value. See Write().
@@ -1134,7 +1120,7 @@ namespace b3d
 			 * @param	commandBuffer	Command buffer on which to encode the staging texture copy, in case the texture is not directly writeable.
 			 *							If not provided the copy is queued on the device's GpuTransferQueue.
 			 */
-			static void Clear(const TShared<Texture>& texture, const Color& value, u32 mipLevel = 0, u32 arrayLayer = 0, const TShared<GpuCommandBuffer>& commandBuffer = nullptr);
+			B3D_EXPORT static void Clear(const TShared<Texture>& texture, const Color& value, u32 mipLevel = 0, u32 arrayLayer = 0, const TShared<GpuCommandBuffer>& commandBuffer = nullptr);
 		};
 
 		/** @} */

@@ -12,20 +12,20 @@ namespace b3d
 	 */
 
 	/**	Allows you to specify defines that can control shader compilation. */
-	class B3D_EXPORT ShaderDefines
+	class ShaderDefines
 	{
 	public:
 		/** Adds a new define with a floating point value. */
-		void Set(const String& name, float value);
+		B3D_EXPORT void Set(const String& name, float value);
 
 		/** Adds a new define with an integer value. */
-		void Set(const String& name, i32 value);
+		B3D_EXPORT void Set(const String& name, i32 value);
 
 		/** Adds a new define with an integer value. */
-		void Set(const String& name, u32 value);
+		B3D_EXPORT void Set(const String& name, u32 value);
 
 		/** Adds a new define with a string point value. */
-		void Set(const String& name, const String& value);
+		B3D_EXPORT void Set(const String& name, const String& value);
 
 		/**	Returns a list of all defines. */
 		UnorderedMap<String, String> GetAll() const { return mDefines; }
@@ -84,14 +84,14 @@ namespace b3d
 	 * Contains information about a single variation of a Shader. Each variation can have a separate set of
 	 * \#defines that control shader compilation.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) ShaderVariationParameters : public IReflectable, public IScriptExportable
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) ShaderVariationParameters : public IReflectable, public IScriptExportable
 	{
 	public:
 		B3D_SCRIPT_EXPORT()
 		ShaderVariationParameters() = default;
 
 		/** Creates a new shader variation with the specified parameters. */
-		ShaderVariationParameters(const TInlineArray<ShaderVariationParameter, 4>& params);
+		B3D_EXPORT ShaderVariationParameters(const TInlineArray<ShaderVariationParameter, 4>& params);
 
 		// mIndex is a std::atomic (it is read/written from multiple threads once renderer materials are used off
 		// the render thread), which deletes the implicit copy operations. These restore value-copy semantics,
@@ -119,60 +119,60 @@ namespace b3d
 		 * found.
 		 */
 		B3D_SCRIPT_EXPORT()
-		i32 GetI32(const StringID& name);
+		B3D_EXPORT i32 GetI32(const StringID& name);
 
 		/**
 		 * Returns the value of a unsigned integer parameter with the specified name. Returns 0 if the parameter cannot be
 		 * found.
 		 */
 		B3D_SCRIPT_EXPORT()
-		u32 GetUI32(const StringID& name);
+		B3D_EXPORT u32 GetUI32(const StringID& name);
 
 		/** Returns the value of a float parameter with the specified name. Returns 0 if the parameter cannot be found.  */
 		B3D_SCRIPT_EXPORT()
-		float GetFloat(const StringID& name);
+		B3D_EXPORT float GetFloat(const StringID& name);
 
 		/**
 		 * Returns the value of a boolean parameter with the specified name. Returns false if the parameter cannot be
 		 * found.
 		 */
 		B3D_SCRIPT_EXPORT()
-		bool GetBool(const StringID& name);
+		B3D_EXPORT bool GetBool(const StringID& name);
 
 		/**
 		 * Sets the value of the parameter for the provided name. Any previous value for a parameter with the same name
 		 * will be overwritten.
 		 */
 		B3D_SCRIPT_EXPORT()
-		void SetI32(const StringID& name, i32 value);
+		B3D_EXPORT void SetI32(const StringID& name, i32 value);
 
 		/**
 		 * Sets the value of the parameter for the provided name. Any previous value for a parameter with the same name
 		 * will be overwritten.
 		 */
 		B3D_SCRIPT_EXPORT()
-		void SetU32(const StringID& name, u32 value);
+		B3D_EXPORT void SetU32(const StringID& name, u32 value);
 
 		/**
 		 * Sets the value of the parameter for the provided name. Any previous value for a parameter with the same name
 		 * will be overwritten.
 		 */
 		B3D_SCRIPT_EXPORT()
-		void SetFloat(const StringID& name, float value);
+		B3D_EXPORT void SetFloat(const StringID& name, float value);
 
 		/**
 		 * Sets the value of the parameter for the provided name. Any previous value for a parameter with the same name
 		 * will be overwritten.
 		 */
 		B3D_SCRIPT_EXPORT()
-		void SetBool(const StringID& name, bool value);
+		B3D_EXPORT void SetBool(const StringID& name, bool value);
 
 		/** Registers a new parameter that controls the variation. */
-		void AddParameter(const ShaderVariationParameter& parameter);
+		B3D_EXPORT void AddParameter(const ShaderVariationParameter& parameter);
 
 		/** Removes a parameter with the specified name. */
 		B3D_SCRIPT_EXPORT()
-		void RemoveParameter(const StringID& parameter);
+		B3D_EXPORT void RemoveParameter(const StringID& parameter);
 
 		/** Checks if the variation has a parameter with the specified name. */
 		B3D_SCRIPT_EXPORT()
@@ -183,14 +183,14 @@ namespace b3d
 		void ClearParameters() { mParams.clear(); }
 
 		/** Attempts to find a parameter with the provided name, or returns null if not found. */
-		const ShaderVariationParameter* FindParameter(const StringID& name) const;
+		B3D_EXPORT const ShaderVariationParameter* FindParameter(const StringID& name) const;
 
 		/** Returns a list of names of all registered parameters. */
 		B3D_SCRIPT_EXPORT(ExportName(ParamNames), Property(Getter))
-		Vector<String> GetParameters() const;
+		B3D_EXPORT Vector<String> GetParameters() const;
 
 		/** Creates a unique name created from all parameters and their values. */
-		String CreateVariationName() const;
+		B3D_EXPORT String CreateVariationName() const;
 
 		/**
 		 * Checks if this variation matches some other variation.
@@ -201,17 +201,17 @@ namespace b3d
 		 *								parameters present in @p other is used for comparison, while any extra parameters
 		 *								present in this object are ignored.
 		 */
-		bool Matches(const ShaderVariationParameters& other, bool exact = true) const;
+		B3D_EXPORT bool Matches(const ShaderVariationParameters& other, bool exact = true) const;
 
 		/** Returns all the variation parameters. */
 		const TInlineArray<ShaderVariationParameter, 4>& GetParameterList() const { return mParams; }
 
-		bool operator==(const ShaderVariationParameters& rhs) const;
+		B3D_EXPORT bool operator==(const ShaderVariationParameters& rhs) const;
 
 		bool operator!=(const ShaderVariationParameters& rhs) const { return !operator==(rhs); }
 
 		/** Empty variation with no parameters. */
-		static const ShaderVariationParameters kEmpty;
+		B3D_EXPORT static const ShaderVariationParameters kEmpty;
 
 		/**
 		 * @name Internal
@@ -219,7 +219,7 @@ namespace b3d
 		 */
 
 		/** Converts all the variation parameters in a ShaderDefines object, that may be consumed by the shader compiler. */
-		ShaderDefines GetDefines() const;
+		B3D_EXPORT ShaderDefines GetDefines() const;
 
 		/**
 		 * Returns a unique index of this variation, relative to all other variations registered in ShaderVariations object.
@@ -234,7 +234,7 @@ namespace b3d
 		friend class ShaderVariations;
 
 		/** Non-const overload of FindParameter() const. */
-		ShaderVariationParameter* FindParameter(const StringID& name);
+		B3D_EXPORT ShaderVariationParameter* FindParameter(const StringID& name);
 
 		TInlineArray<ShaderVariationParameter, 4> mParams;
 		mutable std::atomic<u32> mIndex{ ~0u };
@@ -245,16 +245,16 @@ namespace b3d
 
 	public:
 		friend class ShaderVariationRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** A container for all variations of a single Shader. */
-	class B3D_EXPORT ShaderVariations
+	class ShaderVariations
 	{
 	public:
 		/** Registers a new variation. */
-		void Add(const ShaderVariationParameters& variation);
+		B3D_EXPORT void Add(const ShaderVariationParameters& variation);
 
 		/** Returns a variation at the specified index. Variations are indexed sequentially as they are added. */
 		const ShaderVariationParameters& Get(u32 idx) { return mVariations[idx]; }
@@ -263,7 +263,7 @@ namespace b3d
 		 * Scans a list of stored variations and returns an index of a variation that has the same parameters as the
 		 * provided one, or -1 if one is not found.
 		 */
-		u32 Find(const ShaderVariationParameters& variation) const;
+		B3D_EXPORT u32 Find(const ShaderVariationParameters& variation) const;
 
 		/** Returns a list of all variations. */
 		const TInlineArray<ShaderVariationParameters, 4>& GetVariations() const { return mVariations; }

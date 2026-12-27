@@ -279,14 +279,9 @@ MemoryDataStream::MemoryDataStream(void* memory, size_t size, bool takeOwnership
 }
 
 MemoryDataStream::MemoryDataStream(void* memory, size_t size, std::function<void(void*)> deleter)
-	: DataStream(), mOwnsMemory(true), mDeleter(std::move(deleter))
+	: DataStream()
 {
-	B3D_ASSERT(mDeleter != nullptr);
-
-	mData = mCursor = static_cast<uint8_t*>(memory);
-	mSize = size;
-	mCapacity = size;
-	mEnd = mData + mSize;
+	WrapMemory(memory, size, std::move(deleter));
 }
 
 MemoryDataStream::MemoryDataStream(const MemoryDataStream& sourceStream)
@@ -513,6 +508,18 @@ size_t MemoryDataStream::EnsureEnoughSpace(size_t size)
 	}
 
 	return availableByteCount;
+}
+
+void MemoryDataStream::WrapMemory(void* memory, size_t size, std::function<void(void*)> deleter)
+{
+	B3D_ASSERT(deleter != nullptr);
+
+	mData = mCursor = static_cast<uint8_t*>(memory);
+	mSize = size;
+	mCapacity = size;
+	mEnd = mData + mSize;
+	mOwnsMemory = true;
+	mDeleter = std::move(deleter);
 }
 
 void MemoryDataStream::ReallocateBuffer(size_t byteCount)

@@ -35,7 +35,7 @@ namespace b3d
 	};
 
 	/** Common functionality for MaterialParameters and render::MaterialParameters. */
-	class B3D_EXPORT MaterialParametersBase
+	class MaterialParametersBase
 	{
 	public:
 		/** Type of material parameter. */
@@ -86,7 +86,7 @@ namespace b3d
 		/**
 		 * Creates a new material params object and initializes enough room for parameters from the provided parameter data.
 		 */
-		MaterialParametersBase(
+		B3D_EXPORT MaterialParametersBase(
 			const Map<String, ShaderDataParameterInformation>& dataParams,
 			const Map<String, ShaderObjectParameterInformation>& textureParams,
 			const Map<String, ShaderObjectParameterInformation>& bufferParams,
@@ -95,7 +95,7 @@ namespace b3d
 
 		/** Constructor for serialization use only. */
 		MaterialParametersBase() = default;
-		virtual ~MaterialParametersBase();
+		B3D_EXPORT virtual ~MaterialParametersBase();
 
 		/**
 		 * Returns the value of a shader data parameter with the specified name at the specified array index. If the
@@ -210,7 +210,7 @@ namespace b3d
 		 * @param[in]	arrayIdx	If the parameter is an array, index of the entry to access.
 		 * @return					Color gradient assigned to the parameter.
 		 */
-		const ColorGradientHDR& GetColorGradientParam(const String& name, u32 arrayIdx) const;
+		B3D_EXPORT const ColorGradientHDR& GetColorGradientParam(const String& name, u32 arrayIdx) const;
 
 		/**
 		 * Sets a color gradient to a shader color parameter with the specified name at the specified array index. If the
@@ -220,7 +220,7 @@ namespace b3d
 		 * @param[in]	arrayIdx	If the parameter is an array, index of the entry to access.
 		 * @param[in]	input		New value of the parameter.
 		 */
-		void SetColorGradientParam(const String& name, u32 arrayIdx, const ColorGradientHDR& input);
+		B3D_EXPORT void SetColorGradientParam(const String& name, u32 arrayIdx, const ColorGradientHDR& input);
 
 		/**
 		 * Returns an index of the parameter with the specified name. Index can be used in a call to getParamData(u32) to
@@ -229,7 +229,7 @@ namespace b3d
 		 * @param[in]	name		Name of the shader parameter.
 		 * @return					Index of the parameter, or -1 if not found.
 		 */
-		u32 GetParamIndex(const String& name) const;
+		B3D_EXPORT u32 GetParamIndex(const String& name) const;
 
 		/**
 		 * Returns an index of the parameter with the specified name. Index can be used in a call to getParamData(u32) to
@@ -244,7 +244,7 @@ namespace b3d
 		 * @param[out]	output		Index of the requested parameter, only valid if success is returned.
 		 * @return					Success or error state of the request.
 		 */
-		GetParamResult GetParamIndex(const String& name, ParamType type, GpuDataParameterType dataType, u32 arrayIdx, u32& output) const;
+		B3D_EXPORT GetParamResult GetParamIndex(const String& name, ParamType type, GpuDataParameterType dataType, u32 arrayIdx, u32& output) const;
 
 		/**
 		 * Returns data about a parameter and reports an error if there is a type or size mismatch, or if the parameter
@@ -261,7 +261,7 @@ namespace b3d
 		 *							some other error was reported.
 		 * @return					Success or error state of the request.
 		 */
-		GetParamResult GetParamData(const String& name, ParamType type, GpuDataParameterType dataType, u32 arrayIdx, const ParamData** output) const;
+		B3D_EXPORT GetParamResult GetParamData(const String& name, ParamType type, GpuDataParameterType dataType, u32 arrayIdx, const ParamData** output) const;
 
 		/**
 		 * Returns information about a parameter at the specified global index, as retrieved by getParamIndex().
@@ -278,7 +278,7 @@ namespace b3d
 		 * @param[in]	name		Name of the shader parameter for which the error occurred.
 		 * @param[in]	arrayIdx	Array index for which the error occurred.
 		 */
-		void ReportGetParamError(GetParamResult errorCode, const String& name, u32 arrayIdx) const;
+		B3D_EXPORT void ReportGetParamError(GetParamResult errorCode, const String& name, u32 arrayIdx) const;
 
 		/**
 		 * Equivalent to getDataParam(const String&, u32, T&) except it uses the internal parameter reference
@@ -310,17 +310,7 @@ namespace b3d
 			GpuDataParameterType dataType = (GpuDataParameterType)TGpuDataParamInfo<T>::TypeId;
 
 			DataParamInfo& paramInfo = mDataParameterMetaData[param.Index + arrayIdx];
-			if(paramInfo.FloatCurve)
-			{
-				B3DPoolFree(paramInfo.FloatCurve);
-				paramInfo.FloatCurve = nullptr;
-			}
-
-			if(paramInfo.ColorGradient)
-			{
-				B3DPoolFree(paramInfo.ColorGradient);
-				paramInfo.ColorGradient = nullptr;
-			}
+			FreeCurveAndGradient(paramInfo);
 
 			const GpuDataParameterTypeInformation& typeInfo = GpuParameterSet::kParamSizes.Lookup[dataType];
 			u32 paramTypeSize = typeInfo.NumColumns * typeInfo.NumRows * typeInfo.BaseTypeSize;
@@ -366,11 +356,7 @@ namespace b3d
 			// Only supported for float types
 			if(dataType == GPDT_FLOAT1)
 			{
-				DataParamInfo& paramInfo = mDataParameterMetaData[param.Index + arrayIdx];
-				if(paramInfo.FloatCurve)
-					B3DPoolFree(paramInfo.FloatCurve);
-
-				paramInfo.FloatCurve = B3DPoolNew<TAnimationCurve<T>>(std::move(input));
+				SetFloatCurve(std::move(input), mDataParameterMetaData[param.Index + arrayIdx]);
 
 				param.Version = ++mParamVersion;
 			}
@@ -381,14 +367,14 @@ namespace b3d
 		 * directly, avoiding the name lookup. Caller must guarantee the parameter reference is valid and belongs to this
 		 * object.
 		 */
-		const ColorGradientHDR& GetColorGradientParam(const ParamData& param, u32 arrayIdx) const;
+		B3D_EXPORT const ColorGradientHDR& GetColorGradientParam(const ParamData& param, u32 arrayIdx) const;
 
 		/**
 		 * Equivalent to setColorGradientParam(const String&, u32, const ColorGradient&) except it uses the internal
 		 * parameter reference directly, avoiding the name lookup. Caller must guarantee the parameter reference is valid
 		 * and belongs to this object.
 		 */
-		void SetColorGradientParam(const ParamData& param, u32 arrayIdx, const ColorGradientHDR& input);
+		B3D_EXPORT void SetColorGradientParam(const ParamData& param, u32 arrayIdx, const ColorGradientHDR& input);
 
 		/** Returns pointer to the internal data buffer for a data parameter at the specified index. */
 		u8* GetData(u32 index) const
@@ -401,6 +387,15 @@ namespace b3d
 
 	protected:
 		const static u32 kStaticBufferSize = 256;
+
+		/** Frees the curve and the color gradient of the parameter, if it has any. */
+		B3D_EXPORT static void FreeCurveAndGradient(DataParamInfo& outParameterInformation);
+
+		/** Replaces the curve of the parameter with @p curve. */
+		B3D_EXPORT static void SetFloatCurve(TAnimationCurve<float> curve, DataParamInfo& outParameterInformation);
+
+		/** Replaces the color gradient of the parameter with @p gradient. */
+		static void SetColorGradient(const ColorGradientHDR& gradient, DataParamInfo& outParameterInformation);
 
 		UnorderedMap<String, u32> mParamLookup;
 		Vector<ParamData> mParams;
@@ -419,7 +414,7 @@ namespace b3d
 	};
 
 	/** Data for a single texture parameter. */
-	class B3D_EXPORT MaterialParamTextureDataRenderProxy
+	class MaterialParamTextureDataRenderProxy
 	{
 	public:
 		TShared<render::Texture> Texture;
@@ -429,7 +424,7 @@ namespace b3d
 	};
 
 	/** Data for a single texture parameter. */
-	class B3D_EXPORT MaterialParamTextureData : public IReflectable
+	class MaterialParamTextureData : public IReflectable
 	{
 	public:
 		HTexture Texture;
@@ -438,44 +433,44 @@ namespace b3d
 		TextureSurface Surface;
 
 		friend class MaterialParamTextureDataRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const;
 	};
 
 	/** Data for a single buffer parameter. */
-	class B3D_EXPORT MaterialParamBufferDataRenderProxy
+	class MaterialParamBufferDataRenderProxy
 	{
 	public:
 		TShared<render::GpuBuffer> Value;
 	};
 
 	/** Data for a single buffer parameter. */
-	class B3D_EXPORT MaterialParamBufferData : public IReflectable
+	class MaterialParamBufferData : public IReflectable
 	{
 	public:
 		TShared<GpuBuffer> Value;
 
 		friend class MaterialParamBufferDataRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const;
 	};
 
 	/** Data for a single sampler state parameter. */
-	class B3D_EXPORT MaterialParamSamplerStateDataRenderProxy
+	class MaterialParamSamplerStateDataRenderProxy
 	{
 	public:
 		TShared<SamplerState> Value;
 	};
 
 	/** Data for a single sampler state parameter. */
-	class B3D_EXPORT MaterialParamSamplerStateData : public IReflectable
+	class MaterialParamSamplerStateData : public IReflectable
 	{
 	public:
 		TShared<SamplerState> Value;
 
 		friend class MaterialParamSamplerStateDataRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const;
 	};
 
 	/** Helper typedefs that reference types used by either render or main thread implementation of TMaterialParams<IsRenderProxy>. */
@@ -501,7 +496,7 @@ namespace b3d
 
 	/** Common code that may be specialized for both MaterialParams and render::MaterialParams. */
 	template <bool IsRenderProxy>
-	class B3D_EXPORT TMaterialParameters : public MaterialParametersBase
+	class TMaterialParameters : public MaterialParametersBase
 	{
 	public:
 		using GpuParametersType = CoreVariantType<GpuParameterSet, IsRenderProxy>;
@@ -522,12 +517,12 @@ namespace b3d
 		 *										you are replacing an existing MaterialParams object and wish to ensure
 		 *										version number keeps getting incremented.
 		 */
-		TMaterialParameters(const ShaderType& shader, u64 initialParamVersion);
+		B3D_EXPORT TMaterialParameters(const ShaderType& shader, u64 initialParamVersion);
 
 		/** Constructor for serialization use only. */
 		TMaterialParameters() = default;
 
-		virtual ~TMaterialParameters();
+		B3D_EXPORT virtual ~TMaterialParameters();
 
 		/**
 		 * Returns the value of a shader structure parameter with the specified name at the specified array index. If the
@@ -538,7 +533,7 @@ namespace b3d
 		 * @param[in]	size		Size of the buffer into which to write the value. Must match parameter struct's size.
 		 * @param[in]	arrayIdx	If the parameter is an array, index of the entry to access.
 		 */
-		void GetStructData(const String& name, void* value, u32 size, u32 arrayIdx) const;
+		B3D_EXPORT void GetStructData(const String& name, void* value, u32 size, u32 arrayIdx) const;
 
 		/**
 		 * Sets the value of a shader structure parameter with the specified name at the specified array index. If the
@@ -549,7 +544,7 @@ namespace b3d
 		 * @param[in]	size		Size of the buffer from which to retrieve the value. Must match parameter struct's size.
 		 * @param[in]	arrayIdx	If the parameter is an array, index of the entry to access.
 		 */
-		void SetStructData(const String& name, const void* value, u32 size, u32 arrayIdx);
+		B3D_EXPORT void SetStructData(const String& name, const void* value, u32 size, u32 arrayIdx);
 
 		/**
 		 * Returns the value of a shader texture parameter with the specified name. If the parameter name or type is not
@@ -559,7 +554,7 @@ namespace b3d
 		 * @param[out]	value		Output value of the parameter.
 		 * @param[out]	surface		Surface describing which part of the texture is being accessed.
 		 */
-		void GetTexture(const String& name, TextureType& value, TextureSurface& surface) const;
+		B3D_EXPORT void GetTexture(const String& name, TextureType& value, TextureSurface& surface) const;
 
 		/**
 		 * Sets the value of a shader texture parameter with the specified name. If the parameter name or type is not
@@ -569,7 +564,7 @@ namespace b3d
 		 * @param[in]	value		New value of the parameter.
 		 * @param[in]	surface		Surface describing which part of the texture is being accessed.
 		 */
-		void SetTexture(const String& name, const TextureType& value, const TextureSurface& surface = TextureSurface::kComplete);
+		B3D_EXPORT void SetTexture(const String& name, const TextureType& value, const TextureSurface& surface = TextureSurface::kComplete);
 
 		/**
 		 * Returns the value of a shader texture parameter with the specified name as a sprite image. If the parameter
@@ -580,7 +575,7 @@ namespace b3d
 		 * @param[in]	name		Name of the shader parameter.
 		 * @param[out]	value		Output value of the parameter.
 		 */
-		void GetSpriteImage(const String& name, SpriteImageType& value) const;
+		B3D_EXPORT void GetSpriteImage(const String& name, SpriteImageType& value) const;
 
 		/**
 		 * Assigns a sprite image to a shader texture parameter with the specified name. If the parameter name or type
@@ -589,7 +584,7 @@ namespace b3d
 		 * @param	name		Name of the shader parameter.
 		 * @param	value		New value of the parameter.
 		 */
-		void SetSpriteImage(const String& name, const SpriteImageType& value);
+		B3D_EXPORT void SetSpriteImage(const String& name, const SpriteImageType& value);
 		/**
 		 * Returns the value of a shader load/store texture parameter with the specified name. If the parameter name or
 		 * type is not valid a warning will be logged and output value will not be retrieved.
@@ -598,7 +593,7 @@ namespace b3d
 		 * @param[out]	value		Output value of the parameter.
 		 * @param[out]	surface		Surface describing which part of the texture is being accessed.
 		 */
-		void GetStorageTexture(const String& name, TextureType& value, TextureSurface& surface) const;
+		B3D_EXPORT void GetStorageTexture(const String& name, TextureType& value, TextureSurface& surface) const;
 
 		/**
 		 * Sets the value of a shader load/store texture parameter with the specified name. If the parameter name or
@@ -608,7 +603,7 @@ namespace b3d
 		 * @param[in]	value		New value of the parameter.
 		 * @param[in]	surface		Surface describing which part of the texture is being accessed.
 		 */
-		void SetStorageTexture(const String& name, const TextureType& value, const TextureSurface& surface);
+		B3D_EXPORT void SetStorageTexture(const String& name, const TextureType& value, const TextureSurface& surface);
 
 		/**
 		 * Returns the value of a shader buffer parameter with the specified name. If the parameter name or type is not
@@ -617,7 +612,7 @@ namespace b3d
 		 * @param[in]	name		Name of the shader parameter.
 		 * @param[out]	value		Output value of the parameter.
 		 */
-		void GetBuffer(const String& name, BufferType& value) const;
+		B3D_EXPORT void GetBuffer(const String& name, BufferType& value) const;
 
 		/**
 		 * Sets the value of a shader buffer parameter with the specified name. If the parameter name or type is not
@@ -626,7 +621,7 @@ namespace b3d
 		 * @param[in]	name		Name of the shader parameter.
 		 * @param[in]	value		New value of the parameter.
 		 */
-		void SetBuffer(const String& name, const BufferType& value);
+		B3D_EXPORT void SetBuffer(const String& name, const BufferType& value);
 
 		/**
 		 * Sets the value of a shader sampler state parameter with the specified name. If the parameter name or type is not
@@ -635,7 +630,7 @@ namespace b3d
 		 * @param[in]	name		Name of the shader parameter.
 		 * @param[out]	value		Output value of the parameter.
 		 */
-		void GetSamplerState(const String& name, TShared<SamplerState>& value) const;
+		B3D_EXPORT void GetSamplerState(const String& name, TShared<SamplerState>& value) const;
 
 		/**
 		 * Sets the value of a shader sampler state parameter with the specified name. If the parameter name or type is not
@@ -644,137 +639,137 @@ namespace b3d
 		 * @param[in]	name		Name of the shader parameter.
 		 * @param[in]	value		New value of the parameter.
 		 */
-		void SetSamplerState(const String& name, const TShared<SamplerState>& value);
+		B3D_EXPORT void SetSamplerState(const String& name, const TShared<SamplerState>& value);
 
 		/**
 		 * Checks does the data parameter with the specified name currently contains animated data. This could be
 		 * an animation curve or a color gradient.
 		 */
-		bool IsAnimated(const String& name, u32 arrayIdx = 0);
+		B3D_EXPORT bool IsAnimated(const String& name, u32 arrayIdx = 0);
 
 		/**
 		 * Equivalent to getStructData(const String&, u32, void*, u32) except it uses the internal parameter reference
 		 * directly, avoiding the name lookup. Caller must guarantee the parameter reference is valid and belongs to this
 		 * object.
 		 */
-		void GetStructData(const ParamData& param, void* value, u32 size, u32 arrayIdx) const;
+		B3D_EXPORT void GetStructData(const ParamData& param, void* value, u32 size, u32 arrayIdx) const;
 
 		/**
 		 * Equivalent to setStructData(const String&, u32, void*, u32) except it uses the internal parameter reference
 		 * directly, avoiding the name lookup. Caller must guarantee the parameter reference is valid and belongs to this
 		 * object.
 		 */
-		void SetStructData(const ParamData& param, const void* value, u32 size, u32 arrayIdx);
+		B3D_EXPORT void SetStructData(const ParamData& param, const void* value, u32 size, u32 arrayIdx);
 
 		/**
 		 * Returns a size of a struct parameter in bytes, using the internal parameter reference. Caller must guarantee the
 		 * parameter reference is valid and belongs to this object.
 		 */
-		u32 GetStructSize(const ParamData& param) const;
+		B3D_EXPORT u32 GetStructSize(const ParamData& param) const;
 
 		/**
 		 * Equivalent to getTexture(const String&, HTexture&, TextureSurface&) except it uses the internal parameter
 		 * reference directly, avoiding the name lookup. Caller must guarantee the parameter reference is valid and belongs
 		 * to this object.
 		 */
-		void GetTexture(const ParamData& param, TextureType& value, TextureSurface& surface) const;
+		B3D_EXPORT void GetTexture(const ParamData& param, TextureType& value, TextureSurface& surface) const;
 
 		/**
 		 * Equivalent to setTexture(const String&, const HTexture&, const TextureSurface&) except it uses the internal
 		 * parameter reference directly, avoiding the name lookup. Caller must guarantee the parameter reference is valid
 		 * and belongs to this object.
 		 */
-		void SetTexture(const ParamData& param, const TextureType& value, const TextureSurface& surface = TextureSurface::kComplete);
+		B3D_EXPORT void SetTexture(const ParamData& param, const TextureType& value, const TextureSurface& surface = TextureSurface::kComplete);
 
 		/**
 		 * Equivalent to GetSpriteImage(const String&, HSpriteImage&) except it uses the internal parameter reference
 		 * directly, avoiding the name lookup. Caller must guarantee the parameter reference is valid and belongs to this
 		 * object.
 		 */
-		void GetSpriteImage(const ParamData& param, SpriteImageType& value) const;
+		B3D_EXPORT void GetSpriteImage(const ParamData& param, SpriteImageType& value) const;
 
 		/**
 		 * Equivalent to SetSpriteImage(const String&, const HSpriteImage&) except it uses the internal parameter
 		 * reference directly, avoiding the name lookup. Caller must guarantee the parameter reference is valid and belongs
 		 * to this object.
 		 */
-		void SetSpriteImage(const ParamData& param, const SpriteImageType& value);
+		B3D_EXPORT void SetSpriteImage(const ParamData& param, const SpriteImageType& value);
 
 		/**
 		 * Equivalent to getBuffer(const String&, TShared<GpuBuffer>&) except it uses the internal parameter reference
 		 * directly, avoiding the name lookup. Caller must guarantee the parameter reference is valid and belongs to this
 		 * object.
 		 */
-		void GetBuffer(const ParamData& param, BufferType& value) const;
+		B3D_EXPORT void GetBuffer(const ParamData& param, BufferType& value) const;
 
 		/**
 		 * Equivalent to setBuffer(const String&, const TShared<GpuBuffer>&) except it uses the internal parameter reference
 		 * directly, avoiding the name lookup. Caller must guarantee the parameter reference is valid and belongs to this
 		 * object.
 		 */
-		void SetBuffer(const ParamData& param, const BufferType& value);
+		B3D_EXPORT void SetBuffer(const ParamData& param, const BufferType& value);
 
 		/**
 		 * Equivalent to getLoadStoreTexture(const String&, HTexture&, TextureSurface&) except it uses the internal
 		 * parameter reference directly, avoiding the name lookup. Caller must guarantee the parameter reference is valid
 		 * and belongs to this object.
 		 */
-		void GetStorageTexture(const ParamData& param, TextureType& value, TextureSurface& surface) const;
+		B3D_EXPORT void GetStorageTexture(const ParamData& param, TextureType& value, TextureSurface& surface) const;
 
 		/**
 		 * Equivalent to setLoadStoreTexture(const String&, const HTexture&, TextureSurface&) except it uses the internal
 		 * parameter reference directly, avoiding the name lookup. Caller must guarantee the parameter reference is valid
 		 * and belongs to this object.
 		 */
-		void SetStorageTexture(const ParamData& param, const TextureType& value, const TextureSurface& surface);
+		B3D_EXPORT void SetStorageTexture(const ParamData& param, const TextureType& value, const TextureSurface& surface);
 
 		/**
 		 * Returns the type of texture that is currently assigned to the provided parameter. This can only be called on
 		 * on texture parameters. Caller must guarantee the parameter reference is valid, is of a texture type and
 		 * belongs to this object.
 		 */
-		MateralParamTextureType GetTextureType(const ParamData& param) const;
+		B3D_EXPORT MateralParamTextureType GetTextureType(const ParamData& param) const;
 
 		/**
 		 * Checks does the provided parameter have a curve or gradient assigned. This can only be called on data parameters.
 		 * Caller must guarantee the parameter reference is valid, is of a data type and belongs to this object.
 
 		 */
-		bool IsAnimated(const ParamData& param, u32 arrayIdx) const;
+		B3D_EXPORT bool IsAnimated(const ParamData& param, u32 arrayIdx) const;
 
 		/**
 		 * Returns a sprite texture that is used for populating the specified data parameter. This is only relevant
 		 * for data parameters marked with the ShaderParamAttributeType::SpriteUV attribute.
 		 */
-		SpriteImageType GetOwningSpriteImage(const ParamData& param) const;
+		B3D_EXPORT SpriteImageType GetOwningSpriteImage(const ParamData& param) const;
 
 		/**
 		 * Equivalent to getSamplerState(const String&, TShared<SamplerState>&) except it uses the internal parameter reference
 		 * directly, avoiding the name lookup. Caller must guarantee the parameter reference is valid and belongs to this
 		 * object.
 		 */
-		void GetSamplerState(const ParamData& param, TShared<SamplerState>& value) const;
+		B3D_EXPORT void GetSamplerState(const ParamData& param, TShared<SamplerState>& value) const;
 
 		/**
 		 * Equivalent to setSamplerState(const String&, const TShared<SamplerState>&) except it uses the internal parameter
 		 * reference directly, avoiding the name lookup. Caller must guarantee the parameter reference is valid and belongs
 		 * to this object.
 		 */
-		void SetSamplerState(const ParamData& param, const TShared<SamplerState>& value);
+		B3D_EXPORT void SetSamplerState(const ParamData& param, const TShared<SamplerState>& value);
 
 		/**
 		 * Returns the default texture (one assigned when no other is provided), if available for the specified parameter.
 		 * Parameter is represented using the internal parameter reference and the caller must guarantee the parameter
 		 * eference is valid and belongs to this object.
 		 */
-		void GetDefaultTexture(const ParamData& param, TextureType& value) const;
+		B3D_EXPORT void GetDefaultTexture(const ParamData& param, TextureType& value) const;
 
 		/**
 		 * Returns the default sampler state (one assigned when no other is provided), if available for the specified
 		 * parameter. Parameter is represented using the internal parameter reference and the caller must guarantee the
 		 * parameter reference is valid and belongs to this object.
 		 */
-		void GetDefaultSamplerState(const ParamData& param, TShared<SamplerState>& value) const;
+		B3D_EXPORT void GetDefaultSamplerState(const ParamData& param, TShared<SamplerState>& value) const;
 
 	protected:
 		TInlineArray<ParamTextureDataType, 8> mTextureParameters;
@@ -798,13 +793,13 @@ namespace b3d
 	 * optimizes out a variable in a GPU program we should still be able to store it, either for later when the variable
 	 * will be introduced, or for other variations that might have that variable implemented.
 	 */
-	class B3D_EXPORT MaterialParameters : public IReflectable, public TMaterialParameters<false>
+	class MaterialParameters : public IReflectable, public TMaterialParameters<false>
 	{
 	public:
 		struct SyncPacket;
 
 		/** @copydoc TMaterialParameters::TMaterialParameters(const ShaderType&, u64) */
-		MaterialParameters(const HShader& shader, u64 initialParamVersion = 1);
+		B3D_EXPORT MaterialParameters(const HShader& shader, u64 initialParamVersion = 1);
 
 		/**
 		 * Creates sync packet that can be used for bringing the render proxy up to date.
@@ -814,13 +809,13 @@ namespace b3d
 		 *							set this to true.
 		 * @return					Sync packet if there are any dirty parameters, null otherwise.
 		 */
-		SyncPacket* CreateSyncPacket(FrameAllocator& allocator, bool forceAll);
+		B3D_EXPORT SyncPacket* CreateSyncPacket(FrameAllocator& allocator, bool forceAll);
 
 		/** Appends any resources stored by this object to the provided vector. */
-		void GetResourceDependencies(Vector<HResource>& resources);
+		B3D_EXPORT void GetResourceDependencies(Vector<HResource>& resources);
 
 		/** Appends any core objects stored by this object to the provided vector. */
-		void GetCoreObjectDependencies(Vector<CoreObject*>& coreObjects);
+		B3D_EXPORT void GetCoreObjectDependencies(Vector<CoreObject*>& coreObjects);
 
 	private:
 		friend class render::MaterialParameters;
@@ -834,28 +829,28 @@ namespace b3d
 		MaterialParameters() {} // Only for serialization
 
 		friend class MaterialParametersRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	namespace render
 	{
 		/** Render thread version of MaterialParams. */
-		class B3D_EXPORT MaterialParameters : public TMaterialParameters<true>
+		class MaterialParameters : public TMaterialParameters<true>
 		{
 		public:
 			/** Initializes the render proxy its main thread counterpart. */
-			MaterialParameters(const TShared<Shader>& shader, const TShared<b3d::MaterialParameters>& params);
+			B3D_EXPORT MaterialParameters(const TShared<Shader>& shader, const TShared<b3d::MaterialParameters>& params);
 
 			/** @copydoc TMaterialParameters::TMaterialParameters(const ShaderType&, u64) */
-			MaterialParameters(const TShared<Shader>& shader, u64 initialParamVersion = 1);
+			B3D_EXPORT MaterialParameters(const TShared<Shader>& shader, u64 initialParamVersion = 1);
 
 			/**
 			 * Updates the stored parameters from the provided sync packet, allowing changes to be transfered between core objects and
 			 * render proxies. Packet must be retrieved from b3d::MaterialParams::CreateSyncPacket(). Sync packet is destroyed
 			 * using the provided allocator after it has been applied.
 			 */
-			void ApplyAndDestroySyncPacket(FrameAllocator& allocator, const b3d::MaterialParameters::SyncPacket& syncPacket);
+			B3D_EXPORT void ApplyAndDestroySyncPacket(FrameAllocator& allocator, const b3d::MaterialParameters::SyncPacket& syncPacket);
 		};
 	} // namespace render
 

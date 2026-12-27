@@ -14,7 +14,7 @@ namespace b3d
 	 *  @{
 	 */
 
-	class B3D_EXPORT ScriptCodeImportOptionsRTTI : public TRTTIType<ScriptCodeImportOptions, ImportOptions, ScriptCodeImportOptionsRTTI>
+	class ScriptCodeImportOptionsRTTI : public TRTTIType<ScriptCodeImportOptions, ImportOptions, ScriptCodeImportOptionsRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS

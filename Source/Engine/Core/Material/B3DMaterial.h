@@ -64,7 +64,7 @@ namespace b3d
 	 * Material that controls how objects are rendered. It is represented by a shader and parameters used to set up that
 	 * shader. It provides a simple interface for manipulating the parameters.
 	 */
-	class B3D_EXPORT MaterialBase
+	class MaterialBase
 	{
 	public:
 		/** Data used to describe a structure defined within a shader. */
@@ -113,7 +113,7 @@ namespace b3d
 
 	/** @copydoc MaterialBase */
 	template <bool IsRenderProxy>
-	class B3D_EXPORT TMaterial : public MaterialBase
+	class TMaterial : public MaterialBase
 	{
 	public:
 		using TextureType = CoreVariantHandleType<Texture, IsRenderProxy>;
@@ -153,13 +153,13 @@ namespace b3d
 		 * @param		information		Object containing an optional set of tags and a set of variation parameters to look for.
 		 * @return						First variation that matches the variation parameters specified in @p information.
 		 */
-		u32 FindVariation(const FindVariationInformation& information) const;
+		B3D_EXPORT u32 FindVariation(const FindVariationInformation& information) const;
 
 		/**
 		 * Finds the index of the default (primary) variation to use. This will be the first variation that matches the
 		 * currently set variation parameters (if any).
 		 */
-		u32 GetDefaultVariation() const;
+		B3D_EXPORT u32 GetDefaultVariation() const;
 
 		/**
 		 * Returns the number of passes that are used by the variation at the specified index.
@@ -167,7 +167,7 @@ namespace b3d
 		 * @param	variationIndex		Index of the variation to retrieve the number of passes for. 0 is always guaranteed to be the default variation.
 		 * @return						Number of passes used by the variation.
 		 */
-		u32 GetPassCount(u32 variationIndex = 0) const;
+		B3D_EXPORT u32 GetPassCount(u32 variationIndex = 0) const;
 
 		/**
 		 * Retrieves a specific shader pass from the provided variation.
@@ -176,7 +176,7 @@ namespace b3d
 		 * @param	variationIndex		Index of the variation to retrieve the pass for. 0 is always guaranteed to be the default variation.
 		 * @return						Pass if found, null otherwise.
 		 */
-		TShared<PassType> GetPass(u32 passIndex = 0, u32 variationIndex = 0) const;
+		B3D_EXPORT TShared<PassType> GetPass(u32 passIndex = 0, u32 variationIndex = 0) const;
 
 		/**
 		 * Creates an adapter that can be used for transferring parameters from the material to GpuParameterSet objects.
@@ -186,7 +186,7 @@ namespace b3d
 		 * Requires an already compiled variation. Returns null if the variation index is invalid, the variation is not
 		 * compiled, or its source-declared material interface differs from the shader's shared interface.
 		 */
-		TShared<MaterialParameterAdapterType> CreateParameterAdapter(u32 variationIndex = 0);
+		B3D_EXPORT TShared<MaterialParameterAdapterType> CreateParameterAdapter(u32 variationIndex = 0);
 
 		/**
 		 * Assigns a float value to the shader parameter with the specified name.
@@ -401,7 +401,7 @@ namespace b3d
 		 * an animation curve or a color gradient.
 		 */
 		B3D_SCRIPT_EXPORT()
-		bool IsAnimated(const String& name, u32 arrayIdx = 0);
+		B3D_EXPORT bool IsAnimated(const String& name, u32 arrayIdx = 0);
 
 		/** Returns a texture assigned with the parameter with the specified name. */
 		TextureType GetTexture(const String& name) const { return GetParamTexture(name).Get(); }
@@ -461,7 +461,7 @@ namespace b3d
 		 * @note
 		 * If material shader changes this handle will be invalidated.
 		 */
-		TMaterialParameterCurve<float, IsRenderProxy> GetParamFloatCurve(const String& name) const;
+		B3D_EXPORT TMaterialParameterCurve<float, IsRenderProxy> GetParamFloatCurve(const String& name) const;
 
 		/**
 		 * Returns a handle that allows you to assign a constant value to a color parameter. This handle may be
@@ -493,7 +493,7 @@ namespace b3d
 		 * @note
 		 * If material shader changes this handle will be invalidated.
 		 */
-		TMaterialParameterColorGradient<IsRenderProxy> GetParamColorGradient(const String& name) const;
+		B3D_EXPORT TMaterialParameterColorGradient<IsRenderProxy> GetParamColorGradient(const String& name) const;
 
 		/**
 		 * Returns a handle that allows you to assign a constant value to a 2D vector parameter. This handle may be
@@ -600,7 +600,7 @@ namespace b3d
 		 * @note
 		 * If material shader changes this handle will be invalidated.
 		 */
-		TMaterialParameterStruct<IsRenderProxy> GetParamStruct(const String& name) const;
+		B3D_EXPORT TMaterialParameterStruct<IsRenderProxy> GetParamStruct(const String& name) const;
 
 		/**
 		 * Returns a handle that allows you to assign a texture GPU parameter. This handle may be used for more
@@ -612,7 +612,7 @@ namespace b3d
 		 * @note
 		 * If material shader changes this handle will be invalidated.
 		 */
-		TMaterialParameterSampledTexture<IsRenderProxy> GetParamTexture(const String& name) const;
+		B3D_EXPORT TMaterialParameterSampledTexture<IsRenderProxy> GetParamTexture(const String& name) const;
 
 		/**
 		 * Returns a handle that allows you to assign a sprite texture GPU parameter. This handle may be used for more
@@ -624,7 +624,7 @@ namespace b3d
 		 * @note
 		 * If material shader changes this handle will be invalidated.
 		 */
-		TMaterialParamSpriteImage<IsRenderProxy> GetParamSpriteImage(const String& name) const;
+		B3D_EXPORT TMaterialParamSpriteImage<IsRenderProxy> GetParamSpriteImage(const String& name) const;
 
 		/**
 		 * Returns a handle that allows you to assign a load-store texture GPU parameter. This handle may be used for more
@@ -636,7 +636,7 @@ namespace b3d
 		 * @note
 		 * If material shader changes this handle will be invalidated.
 		 */
-		TMaterialParameterStorageTexture<IsRenderProxy> GetParamLoadStoreTexture(const String& name) const;
+		B3D_EXPORT TMaterialParameterStorageTexture<IsRenderProxy> GetParamLoadStoreTexture(const String& name) const;
 
 		/**
 		 * Returns a handle that allows you to assign a buffer GPU parameter. This handle may be used for more
@@ -648,7 +648,7 @@ namespace b3d
 		 * @note
 		 * If material shader changes this handle will be invalidated.
 		 */
-		TMaterialParameterBuffer<IsRenderProxy> GetParamBuffer(const String& name) const;
+		B3D_EXPORT TMaterialParameterBuffer<IsRenderProxy> GetParamBuffer(const String& name) const;
 
 		/**
 		 * Returns a handle that allows you to assign a sampler state GPU parameter. This handle may be used for more
@@ -660,7 +660,7 @@ namespace b3d
 		 * @note
 		 * If material shader changes this handle will be invalidated.
 		 */
-		TMaterialParameterSampler<IsRenderProxy> GetParamSamplerState(const String& name) const;
+		B3D_EXPORT TMaterialParameterSampler<IsRenderProxy> GetParamSamplerState(const String& name) const;
 
 		/**
 		 * Allows you to retrieve a handle to a parameter that you can then use for quickly setting and retrieving parameter
@@ -699,13 +699,13 @@ namespace b3d
 		 * Initializes the material by using the compatible variations from the currently set shader. Shader must contain
 		 * the variations that matches the current renderer and GPU backend.
 		 */
-		void InitializeVariations();
+		B3D_EXPORT void InitializeVariations();
 
 		/** Assigns all the default parameters specified in the shader to the material. */
-		void InitializeDefaultParameters();
+		B3D_EXPORT void InitializeDefaultParameters();
 
 		/** Reports an error if no shader is set, or no acceptable variation was found. */
-		void ReportIfNotInitialized() const;
+		B3D_EXPORT void ReportIfNotInitialized() const;
 
 		ShaderType mShader;
 		TShared<MaterialParametersType> mParameters;
@@ -720,7 +720,7 @@ namespace b3d
 	 */
 
 	/** @copydoc MaterialBase */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) Material : public Resource, public TMaterial<false>, public IResourceListener
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) Material : public Resource, public TMaterial<false>, public IResourceListener
 	{
 	public:
 		~Material() = default;
@@ -730,17 +730,17 @@ namespace b3d
 		 * from the shader. Shader must be set before doing any other operations with the material.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(Shader), Property(Setter))
-		void SetShader(const HShader& shader);
+		B3D_EXPORT void SetShader(const HShader& shader);
 
 		/** @copydoc TMaterial<Core>::GetVariation() const */
 		B3D_SCRIPT_EXPORT(ExportName(Variation), Property(Setter), UI(Hide))
-		void SetVariation(const ShaderVariationParameters& variation);
+		B3D_EXPORT void SetVariation(const ShaderVariationParameters& variation);
 
-		void Initialize() override;
+		B3D_EXPORT void Initialize() override;
 
 		/** Creates a deep copy of the material and returns the new object. */
 		B3D_SCRIPT_EXPORT(ExportName(Clone))
-		HMaterial Clone();
+		B3D_EXPORT HMaterial Clone();
 
 		/**
 		 * Creates a new empty material.
@@ -748,17 +748,17 @@ namespace b3d
 		 * @note	Make sure you call Material::setShader before using it.
 		 */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(Material))
-		static HMaterial Create();
+		B3D_EXPORT static HMaterial Create();
 
 		/** Creates a new material with the specified shader. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(Material))
-		static HMaterial Create(const HShader& shader);
+		B3D_EXPORT static HMaterial Create(const HShader& shader);
 
 		/**
 		 * Creates a new material with the specified shader, and a set of parameters that determine which subset of
 		 * variations in the shader should the material use.
 		 */
-		static HMaterial Create(const HShader& shader, const ShaderVariationParameters& variation);
+		B3D_EXPORT static HMaterial Create(const HShader& shader, const ShaderVariationParameters& variation);
 
 		/** @name Internal
 		 *  @{
@@ -768,10 +768,10 @@ namespace b3d
 		 * Marks the render proxy data as dirty. This causes the syncToCore() method to trigger the next time objects are synced
 		 * between render and main threads.
 		 */
-		void MarkRenderProxyDataDirtyInternal(MaterialDirtyFlags flags = MaterialDirtyFlags::Parameter) override;
+		B3D_EXPORT void MarkRenderProxyDataDirtyInternal(MaterialDirtyFlags flags = MaterialDirtyFlags::Parameter) override;
 
-		void MarkDependenciesDirtyInternal() override;
-		void MarkResourcesDirtyInternal() override;
+		B3D_EXPORT void MarkDependenciesDirtyInternal() override;
+		B3D_EXPORT void MarkResourcesDirtyInternal() override;
 
 		/** @} */
 	private:
@@ -781,14 +781,14 @@ namespace b3d
 		Material();
 		Material(const HShader& shader, const ShaderVariationParameters& variation);
 
-		TShared<render::RenderProxy> CreateRenderProxy() const override;
-		RenderProxySyncPacket* CreateRenderProxySyncPacket(FrameAllocator& allocator, u32 flags) override;
+		B3D_EXPORT TShared<render::RenderProxy> CreateRenderProxy() const override;
+		B3D_EXPORT RenderProxySyncPacket* CreateRenderProxySyncPacket(FrameAllocator& allocator, u32 flags) override;
 
-		void GetCoreDependencies(Vector<CoreObject*>& dependencies) override;
-		void GetListenerResources(Vector<HResource>& resources) override;
+		B3D_EXPORT void GetCoreDependencies(Vector<CoreObject*>& dependencies) override;
+		B3D_EXPORT void GetListenerResources(Vector<HResource>& resources) override;
 
-		void NotifyResourceLoaded(const HResource& resource) override;
-		void NotifyResourceChanged(const HResource& resource) override;
+		B3D_EXPORT void NotifyResourceLoaded(const HResource& resource) override;
+		B3D_EXPORT void NotifyResourceChanged(const HResource& resource) override;
 
 		/**	Performs material initialization when all resources are ready. */
 		void InitializeIfLoaded();
@@ -810,8 +810,8 @@ namespace b3d
 
 	public:
 		friend class MaterialRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */
@@ -823,15 +823,15 @@ namespace b3d
 		 */
 
 		/** @copydoc MaterialBase */
-		class B3D_EXPORT Material : public RenderProxy, public TMaterial<true>
+		class Material : public RenderProxy, public TMaterial<true>
 		{
 		public:
 			~Material() = default;
 
-			void Initialize() override;
+			B3D_EXPORT void Initialize() override;
 
 			/** @copydoc b3d::Material::SetShader */
-			void SetShader(const TShared<Shader>& shader);
+			B3D_EXPORT void SetShader(const TShared<Shader>& shader);
 
 			/**
 			 * Set of parameters that determine which subset of variations in the assigned shader should be used. Only the
@@ -839,10 +839,10 @@ namespace b3d
 			 * variation is considered the default variation and which subset of variations are searched during a call to
 			 * FindVariation().
 			 */
-			void SetVariation(const ShaderVariationParameters& variation);
+			B3D_EXPORT void SetVariation(const ShaderVariationParameters& variation);
 
 			/** Creates a new material with the specified shader. */
-			static TShared<Material> Create(const TShared<Shader>& shader);
+			B3D_EXPORT static TShared<Material> Create(const TShared<Shader>& shader);
 
 		private:
 			friend class b3d::Material;
@@ -851,7 +851,7 @@ namespace b3d
 			Material(const TShared<Shader>& shader, const ShaderVariationParameters& variation);
 			Material(const TShared<Shader>& shader, const Vector<TShared<Variation>>& variations, const TShared<MaterialParameters>& materialParameters, const ShaderVariationParameters& variation);
 
-			void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
+			B3D_EXPORT void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
 		};
 
 		/** @} */

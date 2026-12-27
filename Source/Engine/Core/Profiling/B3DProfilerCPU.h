@@ -13,37 +13,37 @@ namespace b3d
 
 #if B3D_PROFILING_ENABLED
 	/** Records nested CPU intervals on the current thread. Each begin must have a matching end on that thread. */
-	class B3D_EXPORT ProfilerCPU : public Module<ProfilerCPU>
+	class ProfilerCPU : public Module<ProfilerCPU>
 	{
 	public:
 		ProfilerCPU() = default;
 
 		/** Begins a named root interval, typically one frame or worker task. */
-		void BeginThread(const char* name);
+		B3D_EXPORT void BeginThread(const char* name);
 
 		/** Begins a root interval for work dispatched from @p frame, even if a newer frame has started. */
-		void BeginThread(const char* name, u64 frame);
+		B3D_EXPORT void BeginThread(const char* name, u64 frame);
 
 		/** Returns the frame of the open root interval, or the current application frame outside an interval. */
-		u64 GetFrame() const;
+		B3D_EXPORT u64 GetFrame() const;
 
 		/** Ends the current root interval. */
-		void EndThread();
+		B3D_EXPORT void EndThread();
 
 		/** Returns whether a root interval is open on this thread. */
-		bool IsThreadSampled() const;
+		B3D_EXPORT bool IsThreadSampled() const;
 
 		/** Begins an interval with a copy of @p name. */
-		void BeginSample(const char* name);
+		B3D_EXPORT void BeginSample(const char* name);
 
 		/** Ends the innermost interval. Its name must match @p name. */
-		void EndSample(const char* name);
+		B3D_EXPORT void EndSample(const char* name);
 
 		/** Begins an interval that also measures hardware counter ticks. */
-		void BeginSamplePrecise(const char* name);
+		B3D_EXPORT void BeginSamplePrecise(const char* name);
 
 		/** Ends the innermost precise interval. Its name must match @p name. */
-		void EndSamplePrecise(const char* name);
+		B3D_EXPORT void EndSamplePrecise(const char* name);
 	};
 
 	/** Provides global access to ProfilerCPU instance. */

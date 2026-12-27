@@ -54,7 +54,7 @@ namespace b3d
 		 * how the command buffer uses them once it is submitted, and tracks the attachments of the active render pass. It issues no barriers: the
 		 * command buffer's caller issues every barrier its work needs.
 		 */
-		class B3D_EXPORT GpuResourceTracker
+		class GpuResourceTracker
 		{
 		public:
 			/**
@@ -66,10 +66,10 @@ namespace b3d
 			 * Starts tracking the attachments of a render pass, and tracks their image uses. Until EndRenderPass(), shaders may only read
 			 * attachments that are read-only (see TrackShaderImageUsage()).
 			 */
-			void BeginRenderPass(TArrayView<const GpuRenderPassAttachmentUsage> attachments);
+			B3D_EXPORT void BeginRenderPass(TArrayView<const GpuRenderPassAttachmentUsage> attachments);
 
 			/** Clears the active attachment tracking scope. */
-			void EndRenderPass();
+			B3D_EXPORT void EndRenderPass();
 
 			/** Returns the attachments of the active render pass, or none outside of render passes. */
 			TArrayView<const GpuRenderPassAttachmentUsage> GetRenderPassAttachments() const { return mRenderPassAttachments; }
@@ -89,33 +89,33 @@ namespace b3d
 			 * @param	access			How the command buffer accesses the buffer.
 			 * @param	dynamicOffset	Byte offset into the buffer. Used to track suballocations in development builds.
 			 */
-			void TrackBufferUsage(IGpuBufferResource* buffer, GpuAccessFlags access, u32 dynamicOffset = 0);
+			B3D_EXPORT void TrackBufferUsage(IGpuBufferResource* buffer, GpuAccessFlags access, u32 dynamicOffset = 0);
 
 			/**
 			 * Lets the tracker know that the provided image subresource range will be used on the associated command buffer. Keeps the image and
 			 * the subresources alive until the command buffer is done, and records the use in its submission. Use GpuAccessFlag::None to keep
 			 * them alive without declaring a read or write.
 			 */
-			void TrackImageUsage(IGpuImageResource* image, const GpuTextureSubresourceRange& subresourceRange, GpuAccessFlags access);
+			B3D_EXPORT void TrackImageUsage(IGpuImageResource* image, const GpuTextureSubresourceRange& subresourceRange, GpuAccessFlags access);
 
 			/**
 			 * Tracks an image used by a shader binding of a draw or dispatch. Validates that attachments of the active render pass are read-only
 			 * and only read. Returns false for unsupported overlap.
 			 */
-			bool TrackShaderImageUsage(IGpuImageResource* image, const GpuTextureSubresourceRange& subresourceRange, GpuAccessFlags access);
+			B3D_EXPORT bool TrackShaderImageUsage(IGpuImageResource* image, const GpuTextureSubresourceRange& subresourceRange, GpuAccessFlags access);
 
 			/** Lets the tracker know that the provided swap chain will be queued on the associated command buffer. */
-			void TrackSwapChainUsage(IGpuSwapChainResource* swapChain);
+			B3D_EXPORT void TrackSwapChainUsage(IGpuSwapChainResource* swapChain);
 
 			/**
 			 * Lets the tracker know that the provided resource will be queued on the associated command buffer.
 			 * If a resource is an image, buffer or swap chain use the more specific Track*Usage() method.
 			 */
-			void TrackResourceUsage(IGpuResource* resource, GpuAccessFlags access);
+			B3D_EXPORT void TrackResourceUsage(IGpuResource* resource, GpuAccessFlags access);
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
 			/** Marks the suballocation at @p offset as bound. The buffer's use must already be tracked. */
-			void TrackBufferSuballocation(IGpuBufferResource* buffer, u32 offset);
+			B3D_EXPORT void TrackBufferSuballocation(IGpuBufferResource* buffer, u32 offset);
 #endif
 
 			/** @} */
@@ -126,7 +126,7 @@ namespace b3d
 			 */
 
 			/** Notifies all tracked resources that the command buffer has submitted to a GPU queue. */
-			void NotifyUsed(GpuQueueId queueId);
+			B3D_EXPORT void NotifyUsed(GpuQueueId queueId);
 
 			/**
 			 * Notifies all tracked buffers and images that the command buffer is submitted on @p queueId in a submission that signals
@@ -136,16 +136,16 @@ namespace b3d
 			 * IGpuResource::GetRequiredPageMappingWait()). Images are considered per subresource for queue waits, and as a whole for page
 			 * mapping waits. Must follow NotifyUsed(). Submit thread only, before the command buffer is submitted.
 			 */
-			GpuSubmissionWaits NotifySubmitted(GpuQueueId queueId, u64 fenceValue);
+			B3D_EXPORT GpuSubmissionWaits NotifySubmitted(GpuQueueId queueId, u64 fenceValue);
 
 			/** Notifies all tracked resources that the command buffer has finished executing on a GPU queue. */
-			void NotifyDone(GpuQueueId queueId);
+			B3D_EXPORT void NotifyDone(GpuQueueId queueId);
 
 			/** Notifies all tracked resources that they have been unbound from the command buffer. Usually called if command buffer is destroyed or reset before being submitted. */
-			void NotifyUnbound();
+			B3D_EXPORT void NotifyUnbound();
 
 			/** Clears all tracked resources and resets the tracker to initial state. Should be called when the command buffer is reset. */
-			void Clear();
+			B3D_EXPORT void Clear();
 
 			/** @} */
 
@@ -155,10 +155,10 @@ namespace b3d
 			 */
 
 			/** Finds the tracking state of the specified buffer, or returns null if the buffer is not tracked. */
-			const GpuBufferTrackingState* FindBufferTrackingState(IGpuBufferResource* buffer) const;
+			B3D_EXPORT const GpuBufferTrackingState* FindBufferTrackingState(IGpuBufferResource* buffer) const;
 
 			/** Finds the use handle of the specified image, or returns null if the image is not tracked. */
-			const GpuResourceUseHandle* FindImageUseHandle(IGpuImageResource* image) const;
+			B3D_EXPORT const GpuResourceUseHandle* FindImageUseHandle(IGpuImageResource* image) const;
 
 			/** Returns all tracked images and their use handles. */
 			const TDenseMap<IGpuImageResource*, GpuResourceUseHandle>& GetImages() const { return mImages; }

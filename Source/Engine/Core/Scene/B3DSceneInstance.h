@@ -30,14 +30,14 @@ namespace b3d
 	};
 
 	/** Maintains a list of all components associated with a SceneInstance, and their current state (running, inactive, uninitialized). */
-	class B3D_EXPORT SceneInstanceComponents
+	class SceneInstanceComponents
 	{
 	public:
 		/**
 		 * Changes the component state that globally determines which component callbacks are activated. Only affects
 		 * components that don't have the ComponentFlag::AlwaysRun flag set.
 		 */
-		void SetComponentState(ComponentState state);
+		B3D_EXPORT void SetComponentState(ComponentState state);
 
 		/** Checks are the components currently in the Running state. */
 		B3D_SCRIPT_EXPORT(ExportName(IsRunning), Property(Getter))
@@ -55,53 +55,53 @@ namespace b3d
 		Vector<TGameObjectHandle<T>> FindComponents(bool activeOnly = true);
 
 		/** Called every frame. Calls update methods on all active components. */
-		void Update();
+		B3D_EXPORT void Update();
 
 		/** Called at fixed time internals. Calls the fixed update method on all active components. */
-		void FixedUpdate();
+		B3D_EXPORT void FixedUpdate();
 
 		/** Notifies the manager that a new component has just been created. The manager triggers necessary callbacks. */
-		void NotifyComponentCreated(const HComponent& component, bool parentActive);
+		B3D_EXPORT void NotifyComponentCreated(const HComponent& component, bool parentActive);
 
 		/**
 		 * Notifies the manager that a scene object the component belongs to was activated. The manager triggers necessary
 		 * callbacks.
 		 */
-		void NotifyComponentActivated(const HComponent& component, bool triggerEvent); // TODO - Activated -> Enabled, to match OnEnabled
+		B3D_EXPORT void NotifyComponentActivated(const HComponent& component, bool triggerEvent); // TODO - Activated -> Enabled, to match OnEnabled
 
 		/**
 		 * Notifies the manager that a scene object the component belongs to was deactivated. The manager triggers necessary
 		 * callbacks.
 		 */
-		void NotifyComponentDeactivated(const HComponent& component, bool triggerEvent); // TODO - Deactivated -> Disabled, to match OnDisabled
+		B3D_EXPORT void NotifyComponentDeactivated(const HComponent& component, bool triggerEvent); // TODO - Deactivated -> Disabled, to match OnDisabled
 
 		/** Notifies the manager that a component is about to be destroyed. The manager triggers necessary callbacks. */
-		void NotifyComponentDestroyed(const HComponent& component, bool immediate);
+		B3D_EXPORT void NotifyComponentDestroyed(const HComponent& component, bool immediate);
 
 	protected:
 		/**
 		 * Adds a component to the specified state list. Caller is expected to first remove the component from any
 		 * existing state lists.
 		 */
-		void AddToStateList(const HComponent& component, u32 listType);
+		B3D_EXPORT void AddToStateList(const HComponent& component, u32 listType);
 
 		/** Removes a component from its current scene manager state list (if any). */
-		void RemoveFromStateList(const HComponent& component);
+		B3D_EXPORT void RemoveFromStateList(const HComponent& component);
 
 		/** Iterates over components that had their state modified and moves them to the appropriate state lists. */
-		void ProcessStateChanges();
+		B3D_EXPORT void ProcessStateChanges();
 
 		/**
 		 * Encodes an index and a type into a single 32-bit integer. Top 2 bits represent the type, while the rest represent
 		 * the index.
 		 */
-		static u32 EncodeComponentId(u32 idx, u32 type);
+		B3D_EXPORT static u32 EncodeComponentId(u32 idx, u32 type);
 
 		/** Decodes an id encoded with encodeComponentId(). */
-		static void DecodeComponentId(u32 id, u32& idx, u32& type);
+		B3D_EXPORT static void DecodeComponentId(u32 id, u32& idx, u32& type);
 
 		/** Checks does the specified component type match the provided RTTI id. */
-		static bool IsComponentOfType(const HComponent& component, u32 rttiId);
+		B3D_EXPORT static bool IsComponentOfType(const HComponent& component, u32 rttiId);
 
 		/** Types of events that represent component state changes relevant to the scene manager. */
 		enum class ComponentStateEventType
@@ -166,7 +166,7 @@ namespace b3d
 
 #if B3D_WITH_EDITOR 
 	/** Interface that provides editor-specific information about a scene instance. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Scene), API(EditorOnly)) IEditorSceneInstance : public IScriptExportable, public IReflectable
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Scene), API(EditorOnly)) IEditorSceneInstance : public IScriptExportable, public IReflectable
 	{
 	public:
 		IEditorSceneInstance() = default;
@@ -176,8 +176,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class IEditorSceneInstanceRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 #endif
 
@@ -188,17 +188,17 @@ namespace b3d
 	 */
 
 	/** Contains information about an instantiated scene. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Scene)) SceneInstance : public CoreObject, public IScriptExportable, public SceneInstanceComponents
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Scene)) SceneInstance : public CoreObject, public IScriptExportable, public SceneInstanceComponents
 	{
 		struct ConstructPrivately
 		{};
 
 	public:
-		SceneInstance(ConstructPrivately dummy, const String& name, const HSceneObject& root, const UUID& associatedResourceId);
-		~SceneInstance();
+		B3D_EXPORT SceneInstance(ConstructPrivately dummy, const String& name, const HSceneObject& root, const UUID& associatedResourceId);
+		B3D_EXPORT ~SceneInstance();
 
-		void Initialize() override;
-		void Destroy() override;
+		B3D_EXPORT void Initialize() override;
+		B3D_EXPORT void Destroy() override;
 
 		/** Name of the scene. */
 		B3D_SCRIPT_EXPORT(ExportName(Name), Property(Getter))
@@ -249,7 +249,7 @@ namespace b3d
 		 * to the user. If there are multiple main cameras, the first one found returned.
 		 */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(MainCamera))
-		HCamera GetMainCamera() const;
+		B3D_EXPORT HCamera GetMainCamera() const;
 
 #if B3D_WITH_EDITOR
 		/** Editor scene instance, if running from within the editor. */
@@ -259,7 +259,7 @@ namespace b3d
 
 		/** Removes all scene objects from the scene, except for persistent objects. If @p forceAll is true, removes even the persistent objects. */
 		B3D_SCRIPT_EXPORT()
-		void Clear(bool forceAll = false);
+		B3D_EXPORT void Clear(bool forceAll = false);
 
 		/**
 		 * Creates a new scene object in the scene instance.
@@ -268,18 +268,18 @@ namespace b3d
 		 * @param	flags	Optional flags that control object behavior. See SceneObjectFlags.
 		 */
 		B3D_SCRIPT_EXPORT()
-		HSceneObject CreateSceneObject(const String& name, u32 flags = 0);
+		B3D_EXPORT HSceneObject CreateSceneObject(const String& name, u32 flags = 0);
 
 		/** Creates a new empty scene instance. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(SceneInstance))
-		static TShared<SceneInstance> Create(const String& name);
+		B3D_EXPORT static TShared<SceneInstance> Create(const String& name);
 
 		/** Creates a new scene instance with an existing hierarchy. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(SceneInstance))
-		static TShared<SceneInstance> Create(const String& name, const HSceneObject& root);
+		B3D_EXPORT static TShared<SceneInstance> Create(const String& name, const HSceneObject& root);
 
 		/** Creates a new scene instance with an existing hierarchy and associated resource ID. */
-		static TShared<SceneInstance> Create(const String& name, const HSceneObject& root, const UUID& associatedResourceId);
+		B3D_EXPORT static TShared<SceneInstance> Create(const String& name, const HSceneObject& root, const UUID& associatedResourceId);
 
 		/**
 		 * @name Internal
@@ -302,28 +302,28 @@ namespace b3d
 		 * Changes the root scene object. Any persistent objects will remain in the scene, now parented to the new root. All non-persistent objects
 		 * in the old root are destroyed.
 		 */
-		void SetRoot(const HSceneObject& newRoot);
+		B3D_EXPORT void SetRoot(const HSceneObject& newRoot);
 
 		/** Called every frame before Update(). Calls FixedUpdate() methods on all active components and advances physics. */
-		void FixedUpdate();
+		B3D_EXPORT void FixedUpdate();
 
 		/** Called every frame. Calls Update() methods on all active components. */
-		void Update();
+		B3D_EXPORT void Update();
 
 		/**	Notifies the scene instance that a new camera was created. */
-		void RegisterCamera(const HCamera& camera);
+		B3D_EXPORT void RegisterCamera(const HCamera& camera);
 
 		/**	Notifies the scene instance that a camera was removed. */
-		void UnregisterCamera(const HCamera& camera);
+		B3D_EXPORT void UnregisterCamera(const HCamera& camera);
 
 		/**	Notifies the scene instance that a camera either became the main camera, or has stopped being main camera. */
-		void NotifyMainCameraStateChanged(const HCamera& camera);
+		B3D_EXPORT void NotifyMainCameraStateChanged(const HCamera& camera);
 
 		/**
 		 * Sets the render target that the main camera in the scene (if any) will render its view to. This generally means
 		 * the main game window when running standalone, or the Game viewport when running in editor.
 		 */
-		void SetMainCameraRenderTarget(const TShared<RenderTarget>& renderTarget);
+		B3D_EXPORT void SetMainCameraRenderTarget(const TShared<RenderTarget>& renderTarget);
 
 #if B3D_WITH_EDITOR
 		/** @copydoc GetEditorSceneInstance */
@@ -335,7 +335,7 @@ namespace b3d
 	private:
 		friend class SceneManager;
 
-		TShared<render::RenderProxy> CreateRenderProxy() const override;
+		B3D_EXPORT TShared<render::RenderProxy> CreateRenderProxy() const override;
 
 		/**	Callback that is triggered when the main render target size is changed. */
 		void OnMainRenderTargetResized();
@@ -373,7 +373,7 @@ namespace b3d
 		class RendererScene;
 
 		/** @copydoc SceneInstance */
-		class B3D_EXPORT SceneInstance : public RenderProxy
+		class SceneInstance : public RenderProxy
 		{
 		public:
 			/**

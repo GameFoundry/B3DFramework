@@ -21,7 +21,7 @@ namespace b3d
 	 *  @{
 	 */
 
-	class B3D_EXPORT TextureStreamingDataRTTI : public TRTTIType<TextureStreamingData, StreamingData, TextureStreamingDataRTTI>
+	class TextureStreamingDataRTTI : public TRTTIType<TextureStreamingData, StreamingData, TextureStreamingDataRTTI>
 	{
 	public:
 		const String& GetRttiName() override
@@ -41,7 +41,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT TextureStreamingMetaDataRTTI : public TRTTIType<TextureStreamingMetaData, StreamingMetaData, TextureStreamingMetaDataRTTI>
+	class TextureStreamingMetaDataRTTI : public TRTTIType<TextureStreamingMetaData, StreamingMetaData, TextureStreamingMetaDataRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -69,7 +69,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT TextureRTTI : public TRTTIType<Texture, Resource, TextureRTTI, IStreamable>
+	class TextureRTTI : public TRTTIType<Texture, Resource, TextureRTTI, IStreamable>
 	{
 	private:
 		/** Pixels of a texture serialized without SerializationFlag::StreamingData. Older packages also store their textures' pixels here. */

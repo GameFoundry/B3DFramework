@@ -59,7 +59,7 @@ namespace b3d
 	 */
 
 	/** Implementation of SpriteImage that uses a user-provided texture as the atlas texture. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) SpriteTexture : public CoreVariantType<SpriteImage, false>
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) SpriteTexture : public CoreVariantType<SpriteImage, false>
 	{
 	public:
 		TShared<SpriteImageAllocation> FindOrAllocateImageToFitArea(const Size2I& size) override { return mDefaultAllocatedImage; }
@@ -75,17 +75,17 @@ namespace b3d
 
 		/**	Creates a new sprite texture that references the entire area of the provided texture. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(SpriteTexture))
-		static HSpriteTexture Create(const HTexture& texture);
+		B3D_EXPORT static HSpriteTexture Create(const HTexture& texture);
 
 		/**	Creates a new sprite texture that references a sub-area of the provided	texture. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(SpriteTexture))
-		static HSpriteTexture Create(const SpriteTextureCreateInformation& createInformation);
+		B3D_EXPORT static HSpriteTexture Create(const SpriteTextureCreateInformation& createInformation);
 
 		/** Creates a new SpriteTexture without a resource handle. Use Create() for normal use. */
-		static TShared<SpriteTexture> CreateShared(const HTexture& texture);
+		B3D_EXPORT static TShared<SpriteTexture> CreateShared(const HTexture& texture);
 
 		/** Creates a new SpriteTexture without a resource handle. Use Create() for normal use. */
-		static TShared<SpriteTexture> CreateShared(const SpriteTextureCreateInformation& createInformation);
+		B3D_EXPORT static TShared<SpriteTexture> CreateShared(const SpriteTextureCreateInformation& createInformation);
 
 	private:
 		friend class SpriteTextureRTTI;
@@ -94,11 +94,11 @@ namespace b3d
 
 		SpriteTexture(const SpriteTextureCreateInformation& createInformation);
 
-		void Initialize() override;
+		B3D_EXPORT void Initialize() override;
 
-		TShared<render::RenderProxy> CreateRenderProxy() const override;
-		RenderProxySyncPacket* CreateRenderProxySyncPacket(FrameAllocator& allocator, u32 flags) override;
-		void GetCoreDependencies(Vector<CoreObject*>& dependencies) override;
+		B3D_EXPORT TShared<render::RenderProxy> CreateRenderProxy() const override;
+		B3D_EXPORT RenderProxySyncPacket* CreateRenderProxySyncPacket(FrameAllocator& allocator, u32 flags) override;
+		B3D_EXPORT void GetCoreDependencies(Vector<CoreObject*>& dependencies) override;
 
 		TextureType mAtlasTexture;
 		Area2 mUVRange = Area2(0.0f, 0.0f, 1.0f, 1.0f); /**< Range in the atlas texture that the image is to be read from, in [0, 1] range. */
@@ -112,8 +112,8 @@ namespace b3d
 
 	public:
 		friend class SpriteTextureRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */
@@ -129,7 +129,7 @@ namespace b3d
 		 *
 		 * @note	Render thread.
 		 */
-		class B3D_EXPORT SpriteTexture : public CoreVariantType<SpriteImage, true>
+		class SpriteTexture : public CoreVariantType<SpriteImage, true>
 		{
 		public:
 			/**	Sets the atlas texture to utilize. */
@@ -140,7 +140,7 @@ namespace b3d
 
 			SpriteTexture(const SpriteTextureCreateInformation& createInformation, const TShared<SpriteImageAllocation>& defaultAllocatedImage);
 
-			void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
+			B3D_EXPORT void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
 
 			TextureType mAtlasTexture;
 			Area2 mUVRange = Area2(0.0f, 0.0f, 1.0f, 1.0f); /**< Range in the atlas texture that the image is to be read from, in [0, 1] range. */

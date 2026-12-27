@@ -10,25 +10,25 @@ namespace b3d
 	 * Duplex TCP connection to an IPv4 listener. Messages are newline terminated. Use on a single I/O thread.
 	 * A timeout or protocol error closes the connection so a partial message cannot corrupt subsequent messages.
 	 */
-	class B3D_EXPORT TcpMessageChannel
+	class TcpMessageChannel
 	{
 	public:
 		TcpMessageChannel() = default;
-		~TcpMessageChannel();
+		B3D_EXPORT ~TcpMessageChannel();
 		TcpMessageChannel(const TcpMessageChannel&) = delete;
 		TcpMessageChannel& operator=(const TcpMessageChannel&) = delete;
 
 		/** Opens a connection to a listener at numeric IPv4 address @p host. Returns false if unavailable or unsupported. */
-		bool Connect(const String& host, u16 port);
+		B3D_EXPORT bool Connect(const String& host, u16 port);
 
 		/** Closes the connection and discards any incomplete input. */
-		void Disconnect();
+		B3D_EXPORT void Disconnect();
 
 		/** Sends one or more complete lines within a bounded time. Returns false on disconnection. */
-		bool Send(StringView lines);
+		B3D_EXPORT bool Send(StringView lines);
 
 		/** Returns the next complete line without its terminator, or false if none is available. Input lines are limited to 4096 bytes. */
-		bool Receive(String& outLine);
+		B3D_EXPORT bool Receive(String& outLine);
 
 		/** Returns false after a failed transfer or a closed connection. */
 		bool IsConnected() const { return mSocket != -1; }

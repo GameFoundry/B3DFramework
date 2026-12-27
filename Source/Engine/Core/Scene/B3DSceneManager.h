@@ -21,13 +21,13 @@ namespace b3d
 	 * Keeps track of all active SceneObject%s and their components. Keeps track of component state and triggers their
 	 * events. Updates the transforms of objects as SceneObject%s move.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT() SceneManager : public Module<SceneManager>
+	class B3D_SCRIPT_EXPORT() SceneManager : public Module<SceneManager>
 	{
 	public:
 		SceneManager() = default;
-		~SceneManager();
+		B3D_EXPORT ~SceneManager();
 
-		void OnStartUp() override;
+		B3D_EXPORT void OnStartUp() override;
 
 		/**
 		 * In a standalone game this represents the scene that is playing. In editor this represents the primary scene being edited.
@@ -35,7 +35,7 @@ namespace b3d
 		 * scene will be created internally, as the main scene must always exist.
 		 */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(MainScene))
-		void SetMainScene(const TShared<SceneInstance>& scene);
+		B3D_EXPORT void SetMainScene(const TShared<SceneInstance>& scene);
 
 		/** @copydoc SetMainScene */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(MainScene))
@@ -48,13 +48,13 @@ namespace b3d
 		 * Sets the render target that the main camera in the scene (if any) will render its view to. This generally means
 		 * the main game window when running standalone, or the Game viewport when running in editor.
 		 */
-		void SetMainCameraRenderTarget(const TShared<RenderTarget>& renderTarget);
+		B3D_EXPORT void SetMainCameraRenderTarget(const TShared<RenderTarget>& renderTarget);
 
 		/** Notifies the manager that a new scene instance was created. */
-		void NotifySceneInstanceCreated(const TShared<SceneInstance>& sceneInstance);
+		B3D_EXPORT void NotifySceneInstanceCreated(const TShared<SceneInstance>& sceneInstance);
 
 		/** Notifies the manager that a scene instance was destroyed. */
-		void NotifySceneInstanceDestroyed(SceneInstance* sceneInstance);
+		B3D_EXPORT void NotifySceneInstanceDestroyed(SceneInstance* sceneInstance);
 
 	protected:
 		friend class SceneObject;

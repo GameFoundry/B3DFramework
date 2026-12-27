@@ -28,11 +28,11 @@ namespace b3d
 	};
 
 	/** List box GUI element which when active opens a drop down selection with provided elements. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIListBox : public GUIClickable, public TGUIConstructionMethods<GUIListBox, GUIListBoxContent>
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIListBox : public GUIClickable, public TGUIConstructionMethods<GUIListBox, GUIListBoxContent>
 	{
 	public:
 		/** Returns type name of the GUI element used for finding GUI element styles. */
-		static const String& GetGuiTypeName();
+		B3D_EXPORT static const String& GetGuiTypeName();
 
 		/**	Checks whether the listbox supports multiple selected elements at once. */
 		B3D_SCRIPT_EXPORT(Property(Getter))
@@ -40,22 +40,22 @@ namespace b3d
 
 		/**	Changes the list box elements. */
 		B3D_SCRIPT_EXPORT()
-		void SetElements(const Vector<HString>& elements);
+		B3D_EXPORT void SetElements(const Vector<HString>& elements);
 
 		/**	Makes the element with the specified index selected. */
 		B3D_SCRIPT_EXPORT()
-		void SelectElement(u32 index);
+		B3D_EXPORT void SelectElement(u32 index);
 
 		/**	Deselect element the element with the specified index. Only relevant for multi-select list boxes. */
 		B3D_SCRIPT_EXPORT()
-		void DeselectElement(u32 index);
+		B3D_EXPORT void DeselectElement(u32 index);
 
 		/**
 		 * Returns the index of the currently selected element. If the list box allows multi-select, returns the index of the first
 		 * selected element, or ~0u if none is selected.
 		 */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(SelectedElementIndex))
-		u32 GetSelectedElementIndex() const;
+		B3D_EXPORT u32 GetSelectedElementIndex() const;
 
 		/**	Returns states of all element in the list box (enabled or disabled). */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(ElementStates))
@@ -66,7 +66,7 @@ namespace b3d
 		 * of list box elements.
 		 */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(ElementStates))
-		void SetElementStates(const Vector<bool>& states);
+		B3D_EXPORT void SetElementStates(const Vector<bool>& states);
 
 		/**
 		 * Triggered whenever user selects or deselects an element in the list box. Returned index maps to the element in
@@ -82,19 +82,19 @@ namespace b3d
 		 */
 
 		struct PrivatelyConstruct { };
-		GUIListBox(PrivatelyConstruct, const GUIListBoxContent& content, const String& styleName, const GUISizeConstraints& sizeConstraints);
+		B3D_EXPORT GUIListBox(PrivatelyConstruct, const GUIListBoxContent& content, const String& styleName, const GUISizeConstraints& sizeConstraints);
 
 		StringView GetStyleSheetElement() const override { return kElementType; }
 
 		/** @} */
 	protected:
-		~GUIListBox();
+		B3D_EXPORT ~GUIListBox();
 
 	private:
-		GUILogicalArea GetContentBounds() const override;
-		void UpdateRenderElements() override;
-		bool DoOnMouseEvent(const GUIMouseEvent& ev) override;
-		bool DoOnCommandEvent(const GUICommandEvent& ev) override;
+		B3D_EXPORT GUILogicalArea GetContentBounds() const override;
+		B3D_EXPORT void UpdateRenderElements() override;
+		B3D_EXPORT bool DoOnMouseEvent(const GUIMouseEvent& ev) override;
+		B3D_EXPORT bool DoOnCommandEvent(const GUICommandEvent& ev) override;
 
 		/** Returns the area in which the arrow box will be placed, relative to the GUI element. */
 		GUIPhysicalArea GetArrowCachedContentBoundsInElementSpace() const;

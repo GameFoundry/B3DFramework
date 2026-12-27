@@ -57,18 +57,18 @@ namespace b3d
 	};
 
 	/** Hinge joint removes all but a single rotation degree of freedom from its two attached bodies (for example a door hinge). */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) HingeJoint : public Joint
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) HingeJoint : public Joint
 	{
 	public:
-		HingeJoint(const HSceneObject& parent);
+		B3D_EXPORT HingeJoint(const HSceneObject& parent);
 
 		/** Returns the current angle between the two attached bodes. */
 		B3D_SCRIPT_EXPORT(ExportName(Angle), Property(Getter))
-		Radian GetAngle() const;
+		B3D_EXPORT Radian GetAngle() const;
 
 		/** Returns the current angular speed of the joint. */
 		B3D_SCRIPT_EXPORT(ExportName(Speed), Property(Getter))
-		float GetSpeed() const;
+		B3D_EXPORT float GetSpeed() const;
 
 		/**
 		 * Determines the limit of the joint. Limit constrains the motion to the specified angle range. You must enable the
@@ -77,7 +77,7 @@ namespace b3d
 		 * @see LimitAngularRange
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(Limit), Property(Setter))
-		void SetLimit(const LimitAngularRange& limit);
+		B3D_EXPORT void SetLimit(const LimitAngularRange& limit);
 
 		/** @copydoc SetLimit */
 		B3D_SCRIPT_EXPORT(ExportName(Limit), Property(Getter))
@@ -90,7 +90,7 @@ namespace b3d
 		 * @see HingeJoint::Drive
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(Drive), Property(Setter))
-		void SetDrive(const HingeJointDrive& drive);
+		B3D_EXPORT void SetDrive(const HingeJointDrive& drive);
 
 		/** @copydoc SetDrive */
 		B3D_SCRIPT_EXPORT(ExportName(Drive), Property(Getter))
@@ -98,7 +98,7 @@ namespace b3d
 
 		/** Enables or disables a flag that controls joint behaviour. */
 		B3D_SCRIPT_EXPORT(ExportName(SetFlag))
-		void SetFlag(HingeJointFlag flag, bool enabled);
+		B3D_EXPORT void SetFlag(HingeJointFlag flag, bool enabled);
 
 		/** Checks is the specified option enabled. */
 		B3D_SCRIPT_EXPORT(ExportName(HasFlag))
@@ -109,7 +109,7 @@ namespace b3d
 		 */
 
 		/** Returns the low level joint implementation. */
-		IHingeJointImplementation& GetImplementation() const;
+		B3D_EXPORT IHingeJointImplementation& GetImplementation() const;
 
 		/** @} */
 
@@ -119,7 +119,7 @@ namespace b3d
 	protected:
 		friend class SceneObject;
 
-		TUnique<IJointImplementation> CreateImplementation() override;
+		B3D_EXPORT TUnique<IJointImplementation> CreateImplementation() override;
 
 		HingeJointCreateInformation mInformation;
 
@@ -128,11 +128,11 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class HingeJointRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 
 	protected:
-		HingeJoint(); // Serialization only
+		B3D_EXPORT HingeJoint(); // Serialization only
 	};
 
 	/** @} */
@@ -142,7 +142,7 @@ namespace b3d
 	 */
 
 	/** Low-level interface for a joint used by the HingeJoint component. Should be implemented by the physics plugin to provide joint functionality. */
-	class B3D_EXPORT IHingeJointImplementation : public IJointImplementation
+	class IHingeJointImplementation : public IJointImplementation
 	{
 	public:
 		/** @copydoc HingeJoint::GetAngle */

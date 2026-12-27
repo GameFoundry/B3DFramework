@@ -64,10 +64,10 @@ namespace b3d
 	 * Any data the object or its children are pointing to will also be serialized (unless the pointer isn't registered in
 	 * RTTIType). Upon decoding the pointer addresses will be set to proper values.
 	 */
-	class B3D_EXPORT BinarySerializer
+	class BinarySerializer
 	{
 	public:
-		BinarySerializer();
+		B3D_EXPORT BinarySerializer();
 
 		/**
 		 * Encodes all serializable fields provided by @p object into a binary format.
@@ -82,10 +82,10 @@ namespace b3d
 		 * @param	flags					Flags used for controlling serialization.
 		 * @return							True if the object was encoded. If false, the data written to the stream is incomplete and must not be used.
 		 */
-		bool Encode(IReflectable* object, const TShared<DataStream>& stream, RTTIOperationContext& context, BinarySerializerFlags flags = BinarySerializerFlag::None);
+		B3D_EXPORT bool Encode(IReflectable* object, const TShared<DataStream>& stream, RTTIOperationContext& context, BinarySerializerFlags flags = BinarySerializerFlag::None);
 
 		/** Overload of Encode(IReflectable*, const TShared<DataStream>&, BinarySerializerFlags, RTTIOperationContext&) that uses default constructed context. */
-		bool Encode(IReflectable* object, const TShared<DataStream>& stream, BinarySerializerFlags flags = BinarySerializerFlag::None);
+		B3D_EXPORT bool Encode(IReflectable* object, const TShared<DataStream>& stream, BinarySerializerFlags flags = BinarySerializerFlag::None);
 
 		/**
 		 * Decodes an object from binary data.
@@ -104,13 +104,13 @@ namespace b3d
 		 * @note
 		 * Child elements are guaranteed to be fully deserialized before their parents, except for fields marked with WeakRef flag.
 		 */
-		TShared<IReflectable> Decode(const TShared<DataStream>& stream, u32 dataLength, RTTIOperationContext& context, BinarySerializerFlags flags = BinarySerializerFlag::None, Function<void(float)> progress = nullptr, TShared<RTTISchema> schema = nullptr);
+		B3D_EXPORT TShared<IReflectable> Decode(const TShared<DataStream>& stream, u32 dataLength, RTTIOperationContext& context, BinarySerializerFlags flags = BinarySerializerFlag::None, Function<void(float)> progress = nullptr, TShared<RTTISchema> schema = nullptr);
 
 		/**
 		 * Overload of Decode(const TShared<DataStream>&, u32, RTTIOperationContext, BinarySerializerFlags, Function<void(float)>, TShared<RTTISchema>) that uses
 		 * default constructed context.
 		 */
-		TShared<IReflectable> Decode(const TShared<DataStream>& stream, u32 dataLength, BinarySerializerFlags flags = BinarySerializerFlag::None, std::function<void(float)> progress = nullptr, TShared<RTTISchema> schema = nullptr);
+		B3D_EXPORT TShared<IReflectable> Decode(const TShared<DataStream>& stream, u32 dataLength, BinarySerializerFlags flags = BinarySerializerFlag::None, std::function<void(float)> progress = nullptr, TShared<RTTISchema> schema = nullptr);
 	private:
 		/** Determines how many bytes need to be read before the progress report callback is triggered. */
 		static constexpr u32 kReportAfterBytes = 32768;

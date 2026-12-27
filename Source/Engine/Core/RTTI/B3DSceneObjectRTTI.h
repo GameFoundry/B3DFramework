@@ -23,7 +23,7 @@ namespace b3d
 	 *  @{
 	 */
 
-	class B3D_EXPORT SceneObjectRTTI : public TRTTIType<SceneObject, GameObject, SceneObjectRTTI>
+	class SceneObjectRTTI : public TRTTIType<SceneObject, GameObject, SceneObjectRTTI>
 	{
 		Vector<TShared<SceneObject>> mChildren;
 		Vector<TShared<Component>> mComponents;

@@ -17,12 +17,12 @@ namespace b3d
 	 */
 
 	/**	Base class for a clickable GUI button element. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIClickable : public GUIInteractable
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIClickable : public GUIInteractable
 	{
 	public:
 		/**	Change content displayed by the button. */
 		B3D_SCRIPT_EXPORT()
-		void SetContent(const GUIContent& content);
+		B3D_EXPORT void SetContent(const GUIContent& content);
 
 		/**	Triggered when button is clicked. */
 		B3D_SCRIPT_EXPORT()
@@ -50,29 +50,29 @@ namespace b3d
 		 * Change the button "on" state. This state determines whether the button uses normal or "on" fields specified in
 		 * the GUI style.
 		 */
-		void SetOnInternal(bool on);
+		B3D_EXPORT void SetOnInternal(bool on);
 
 		/**
 		 * Retrieves the button "on" state. This state determines whether the button uses normal or "on" fields specified
 		 * in the GUI style.
 		 */
-		bool IsOnInternal() const;
+		B3D_EXPORT bool IsOnInternal() const;
 
-		GUILogicalSize CalculateUnconstrainedOptimalSize() const override;
-		u32 GetRenderElementDepthRange() const override;
+		B3D_EXPORT GUILogicalSize CalculateUnconstrainedOptimalSize() const override;
+		B3D_EXPORT u32 GetRenderElementDepthRange() const override;
 		StringView GetStyleSheetElement() const override { return kElementType; }
 
 		/** @} */
 	protected:
-		GUIClickable(const String& styleName, const GUIContent& content, const GUISizeConstraints& sizeConstraints, GUIElementOptions options = GUIElementOption::AcceptsKeyFocus);
+		B3D_EXPORT GUIClickable(const String& styleName, const GUIContent& content, const GUISizeConstraints& sizeConstraints, GUIElementOptions options = GUIElementOption::AcceptsKeyFocus);
 		~GUIClickable() override = default;
 
-		void UpdateRenderElements() override;
-		bool DoOnMouseEvent(const GUIMouseEvent& event) override;
-		bool DoOnCommandEvent(const GUICommandEvent& event) override;
-		String GetTooltip() const override;
-		void NotifyStyleChanged() override;
-		void NotifyStateFlagsChanged() override;
+		B3D_EXPORT void UpdateRenderElements() override;
+		B3D_EXPORT bool DoOnMouseEvent(const GUIMouseEvent& event) override;
+		B3D_EXPORT bool DoOnCommandEvent(const GUICommandEvent& event) override;
+		B3D_EXPORT String GetTooltip() const override;
+		B3D_EXPORT void NotifyStyleChanged() override;
+		B3D_EXPORT void NotifyStateFlagsChanged() override;
 
 		/**	Retrieves the set of states the button is currently in. */
 		GUIElementStates GetState() const { return mStateFlags; }

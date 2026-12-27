@@ -11,31 +11,31 @@ namespace b3d
 	 */
 
 	/** Timer class used for querying high precision timers. */
-	class B3D_EXPORT Timer
+	class Timer
 	{
 	public:
 		/** Construct the timer and start timing. */
-		Timer();
+		B3D_EXPORT Timer();
 
 		/** Reset the timer to zero. */
-		void Reset();
+		B3D_EXPORT void Reset();
 
 		/** Returns time in milliseconds since timer was initialized or last reset. */
-		u64 GetMilliseconds() const;
+		B3D_EXPORT u64 GetMilliseconds() const;
 
 		/** Returns time in microseconds since timer was initialized or last reset. */
-		u64 GetMicroseconds() const;
+		B3D_EXPORT u64 GetMicroseconds() const;
 
 		/**
 		 * Returns the time at which the timer was initialized, in milliseconds.
 		 *
 		 * @return	Time in milliseconds.
 		 */
-		u64 GetStartMs() const;
+		B3D_EXPORT u64 GetStartMs() const;
 
 	private:
-		std::chrono::high_resolution_clock mHRClock;
-		std::chrono::time_point<std::chrono::high_resolution_clock> mStartTime;
+		std::chrono::steady_clock mHRClock;
+		std::chrono::time_point<std::chrono::steady_clock> mStartTime;
 	};
 
 	/** @} */

@@ -22,7 +22,7 @@ namespace b3d
 	 *  @{
 	 */
 
-	class B3D_EXPORT MaterialParamTextureDataRTTI : public TRTTIType<MaterialParamTextureData, IReflectable, MaterialParamTextureDataRTTI>
+	class MaterialParamTextureDataRTTI : public TRTTIType<MaterialParamTextureData, IReflectable, MaterialParamTextureDataRTTI>
 	{
 	public:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -49,7 +49,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT MaterialParamBufferDataRTTI : public TRTTIType<MaterialParamBufferData, IReflectable, MaterialParamBufferDataRTTI>
+	class MaterialParamBufferDataRTTI : public TRTTIType<MaterialParamBufferData, IReflectable, MaterialParamBufferDataRTTI>
 	{
 	public:
 		const String& GetRttiName() override
@@ -69,7 +69,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT MaterialParamSamplerStateDataRTTI : public TRTTIType<MaterialParamSamplerStateData, IReflectable, MaterialParamSamplerStateDataRTTI>
+	class MaterialParamSamplerStateDataRTTI : public TRTTIType<MaterialParamSamplerStateData, IReflectable, MaterialParamSamplerStateDataRTTI>
 	{
 	public:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -93,7 +93,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT MaterialParametersRTTI : public TRTTIType<MaterialParameters, IReflectable, MaterialParametersRTTI>
+	class MaterialParametersRTTI : public TRTTIType<MaterialParameters, IReflectable, MaterialParametersRTTI>
 	{
 	public:
 		B3D_RTTI_BEGIN_MEMBERS

@@ -19,7 +19,7 @@ namespace b3d
 	 * Primary module used for dealing with input. Allows you to receieve and query raw or OS input for
 	 * mouse/keyboard/gamepad.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Input)) Input : public Module<Input>
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Input)) Input : public Module<Input>
 	{
 		/** Possible button states. */
 		enum class ButtonState
@@ -67,8 +67,8 @@ namespace b3d
 		};
 
 	public:
-		Input();
-		~Input();
+		B3D_EXPORT Input();
+		B3D_EXPORT ~Input();
 
 		/**
 		 * Returns value of the specified input axis. Normally in range [-1.0, 1.0] but can be outside the range for
@@ -78,7 +78,7 @@ namespace b3d
 		 * @param	deviceIndex		Index of the device in case more than one is hooked up (0 - primary).
 		 */
 		B3D_SCRIPT_EXPORT()
-		float GetAxisValue(u32 type, u32 deviceIndex = 0) const;
+		B3D_EXPORT float GetAxisValue(u32 type, u32 deviceIndex = 0) const;
 
 		/**
 		 * Query if the provided button is currently being held (this frame or previous frames).
@@ -87,7 +87,7 @@ namespace b3d
 		 * @param	deviceIndex		Device to query the button on (0 - primary).
 		 */
 		B3D_SCRIPT_EXPORT()
-		bool IsButtonHeld(ButtonCode keyCode, u32 deviceIndex = 0) const;
+		B3D_EXPORT bool IsButtonHeld(ButtonCode keyCode, u32 deviceIndex = 0) const;
 
 		/**
 		 * Query if the provided button is currently being released (only true for one frame).
@@ -96,7 +96,7 @@ namespace b3d
 		 * @param	deviceIndex		Device to query the button on (0 - primary).
 		 */
 		B3D_SCRIPT_EXPORT()
-		bool IsButtonUp(ButtonCode keyCode, u32 deviceIndex = 0) const;
+		B3D_EXPORT bool IsButtonUp(ButtonCode keyCode, u32 deviceIndex = 0) const;
 
 		/**
 		 * Query if the provided button is currently being pressed (only true for one frame).
@@ -105,11 +105,11 @@ namespace b3d
 		 * @param	deviceIndex		Device to query the button on (0 - primary).
 		 */
 		B3D_SCRIPT_EXPORT()
-		bool IsButtonDown(ButtonCode keyCode, u32 deviceIndex = 0) const;
+		B3D_EXPORT bool IsButtonDown(ButtonCode keyCode, u32 deviceIndex = 0) const;
 
 		/** Returns position of the pointer (for example mouse cursor) relative to the screen. */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(PointerPosition))
-		Vector2I GetPointerPosition() const;
+		B3D_EXPORT Vector2I GetPointerPosition() const;
 
 		/** Returns difference between pointer position between current and last frame. */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(PointerDelta))
@@ -121,7 +121,7 @@ namespace b3d
 		 * @param	pointerButton	Code of the button to query.
 		 */
 		B3D_SCRIPT_EXPORT()
-		bool IsPointerButtonHeld(PointerEventButton pointerButton) const;
+		B3D_EXPORT bool IsPointerButtonHeld(PointerEventButton pointerButton) const;
 
 		/**
 		 * Query if the provided pointer button is currently being released (only true for one frame).
@@ -129,7 +129,7 @@ namespace b3d
 		 * @param	pointerButton	Code of the button to query.
 		 */
 		B3D_SCRIPT_EXPORT()
-		bool IsPointerButtonUp(PointerEventButton pointerButton) const;
+		B3D_EXPORT bool IsPointerButtonUp(PointerEventButton pointerButton) const;
 
 		/**
 		 * Query if the provided pointer button is currently being pressed (only true for one frame).
@@ -137,21 +137,21 @@ namespace b3d
 		 * @param	pointerButton	Code of the button to query.
 		 */
 		B3D_SCRIPT_EXPORT()
-		bool IsPointerButtonDown(PointerEventButton pointerButton) const;
+		B3D_EXPORT bool IsPointerButtonDown(PointerEventButton pointerButton) const;
 
 		/** Query has the left pointer button has been double-clicked this frame. */
 		B3D_SCRIPT_EXPORT()
-		bool IsPointerDoubleClicked() const;
+		B3D_EXPORT bool IsPointerDoubleClicked() const;
 
 		/** Enables or disables mouse smoothing. Smoothing makes the changes to mouse axes more gradual. */
 		B3D_SCRIPT_EXPORT()
-		void SetMouseSmoothing(bool enabled);
+		B3D_EXPORT void SetMouseSmoothing(bool enabled);
 
 		/** Returns the number of detected devices of the specified type. */
-		u32 GetDeviceCount(InputDevice device) const;
+		B3D_EXPORT u32 GetDeviceCount(InputDevice device) const;
 
 		/** Returns the name of a specific input device. Returns empty string if the device doesn't exist. */
-		String GetDeviceName(InputDevice type, u32 deviceIndex);
+		B3D_EXPORT String GetDeviceName(InputDevice type, u32 deviceIndex);
 
 		/** Triggered whenever a button is first pressed. */
 		B3D_SCRIPT_EXPORT()
@@ -206,34 +206,34 @@ namespace b3d
 		 * Called every frame. Detects button state changes and prepares callback events to trigger via a call to
 		 * TriggerCallbacksInternal().
 		 */
-		void Update();
+		B3D_EXPORT void Update();
 
 		/** Triggers any queued input event callbacks. */
-		void TriggerCallbacks();
+		B3D_EXPORT void TriggerCallbacks();
 
 		/** Returns a handle to the window that is currently receiving input. */
 		u64 GetWindowHandle() const { return mWindowHandle; }
 
 		/** Called by Mouse when mouse movement is detected. */
-		void NotifyMouseMoved(i32 relativeX, i32 relativeY, i32 relativeZ);
+		B3D_EXPORT void NotifyMouseMoved(i32 relativeX, i32 relativeY, i32 relativeZ);
 
 		/** Called by any of the raw input devices when analog axis movement is detected. */
-		void NotifyAxisMoved(u32 gamepadIndex, u32 axisIndex, i32 value);
+		B3D_EXPORT void NotifyAxisMoved(u32 gamepadIndex, u32 axisIndex, i32 value);
 
 		/** Called by any of the raw input devices when a button is pressed. */
-		void NotifyButtonPressed(u32 deviceIndex, ButtonCode code, u64 timestamp);
+		B3D_EXPORT void NotifyButtonPressed(u32 deviceIndex, ButtonCode code, u64 timestamp);
 
 		/** Called by any of the raw input devices when a button is released. */
-		void NotifyButtonReleased(u32 deviceIndex, ButtonCode code, u64 timestamp);
+		B3D_EXPORT void NotifyButtonReleased(u32 deviceIndex, ButtonCode code, u64 timestamp);
 
 		/** Called by the input backend when a new gamepad device is connected. */
-		void NotifyGamepadAdded(u32 deviceIndex, const String& name);
+		B3D_EXPORT void NotifyGamepadAdded(u32 deviceIndex, const String& name);
 
 		/**
 		 * Called by the input backend when a gamepad device is removed. Releases any of its held buttons and re-centers
 		 * its axes.
 		 */
-		void NotifyGamepadRemoved(u32 deviceIndex, const String& name);
+		B3D_EXPORT void NotifyGamepadRemoved(u32 deviceIndex, const String& name);
 
 		/** @} */
 
@@ -249,10 +249,10 @@ namespace b3d
 		float SmoothMouse(float value, u32 axisIndex);
 
 		/**	Triggered by input handler when a button is pressed. */
-		void ButtonDown(u32 deviceIndex, ButtonCode code, u64 timestamp);
+		B3D_EXPORT void ButtonDown(u32 deviceIndex, ButtonCode code, u64 timestamp);
 
 		/**	Triggered by input handler when a button is released. */
-		void ButtonUp(u32 deviceIndex, ButtonCode code, u64 timestamp);
+		B3D_EXPORT void ButtonUp(u32 deviceIndex, ButtonCode code, u64 timestamp);
 
 		/**	Triggered by input handler when a mouse/joystick axis is moved. */
 		void AxisMoved(u32 deviceIndex, float value, u32 axis);

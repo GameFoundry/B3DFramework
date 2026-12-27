@@ -13,11 +13,11 @@ namespace b3d
 		 */
 
 		/** Represents a GPU query that gets signaled when GPU starts processing the query. */
-		class B3D_EXPORT EventQuery
+		class EventQuery
 		{
 		public:
-			EventQuery();
-			virtual ~EventQuery();
+			B3D_EXPORT EventQuery();
+			B3D_EXPORT virtual ~EventQuery();
 
 			/** Schedules the query for execution on the command buffer. Once the GPU reaches this point the query will be set in the signaled state. */
 			virtual void Begin(GpuCommandBuffer& commandBuffer) = 0;

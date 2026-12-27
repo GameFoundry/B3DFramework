@@ -61,7 +61,7 @@ namespace b3d
 	 * @note	Not thread safe. The pool, and the parameter sets allocated from it, are used on the thread that created the pool. Other
 	 *			threads may bind sets that were flushed for the render pass they are bound in (see render::GpuParameterSet::Flush()).
 	 */
-	class B3D_EXPORT GpuParameterSetPool
+	class GpuParameterSetPool
 	{
 	public:
 		virtual ~GpuParameterSetPool() = default;
@@ -89,7 +89,7 @@ namespace b3d
 		ThreadId GetOwnerThread() const { return mOwnerThread; }
 
 	protected:
-		GpuParameterSetPool(const GpuParameterSetPoolCreateInformation& createInformation);
+		B3D_EXPORT GpuParameterSetPool(const GpuParameterSetPoolCreateInformation& createInformation);
 
 		GpuParameterSetPoolInformation mInformation;
 		const ThreadId mOwnerThread;

@@ -21,7 +21,7 @@ namespace b3d
 	};
 
 	/**	Internal data shared between GameObject handles. */
-	struct B3D_EXPORT GameObjectHandleData
+	struct GameObjectHandleData
 	{
 		GameObjectHandleData() = default;
 
@@ -42,7 +42,7 @@ namespace b3d
 	 * be able to reference another one without the other one knowing. But if that is the case I also need to handle the
 	 * case when the other object we're referencing has been deleted, and that is the main purpose of this class.
 	 */
-	class B3D_EXPORT GameObjectHandle : public IReflectable
+	class GameObjectHandle : public IReflectable
 	{
 	public:
 		GameObjectHandle()
@@ -57,7 +57,7 @@ namespace b3d
 		 *							completely inaccessible (fully destroyed). If this is true this method will return true
 		 *							if object is completely inaccessible or if it is just queued for destruction.
 		 */
-		bool IsDestroyed(bool checkQueued = false) const;
+		B3D_EXPORT bool IsDestroyed(bool checkQueued = false) const;
 
 		/** Returns true if the handle points to a non-null object and the object is not queued for destruction. */
 		bool IsValid() const { return !IsDestroyed(true);}
@@ -115,7 +115,7 @@ namespace b3d
 		}
 
 		/** Updates the handle so it points to the provided object. Note this will affect any other handles sharing the handle data. */
-		void SetObjectInstanceData(const TShared<GameObject>& object);
+		B3D_EXPORT void SetObjectInstanceData(const TShared<GameObject>& object);
 
 		/**
 		 * Updates the handle so it points to the same object as the provided object. Compared to the other overload of this method,
@@ -142,7 +142,7 @@ namespace b3d
 		template <class _Ty1, class _Ty2>
 		friend bool operator==(const TGameObjectHandle<_Ty1>& lhs, const TGameObjectHandle<_Ty2>& rhs);
 
-		GameObjectHandle(const TShared<GameObject>& object);
+		B3D_EXPORT GameObjectHandle(const TShared<GameObject>& object);
 
 		GameObjectHandle(TShared<GameObjectHandleData> sharedHandleData)
 			: mSharedHandleData(std::move(sharedHandleData))
@@ -160,8 +160,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class GameObjectHandleRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

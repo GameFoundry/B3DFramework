@@ -46,7 +46,7 @@ namespace b3d
 
 	/** Common data used by both main and render thread variants of ReflectionProbe. */
 	template <bool IsRenderProxy>
-	struct B3D_EXPORT TReflectionProbeData
+	struct TReflectionProbeData
 	{
 		using TextureType = CoreVariantType<Texture, IsRenderProxy>;
 
@@ -58,7 +58,7 @@ namespace b3d
 		TShared<TextureType> FilteredTexture; /**< Pre-filtered texture generated from custom texture or scene capture. */
 
 		/** Computes the world space bounding sphere for a reflection probe and updates the Bounds field. */
-		void ComputeBounds(const Transform& transform);
+		B3D_EXPORT void ComputeBounds(const Transform& transform);
 	};
 
 	/** CRTP getter interface providing shared read access for reflection probe data to both ReflectionProbe and render::ReflectionProbeProxy. */
@@ -106,7 +106,7 @@ namespace b3d
 		class ECSReflectionProbeRTTI;
 
 		/** ECS fragment storing reflection probe visual data (type, radius, extents, etc.). */
-		struct B3D_EXPORT ReflectionProbe : TReflectionProbeData<false>, IReflectable
+		struct ReflectionProbe : TReflectionProbeData<false>, IReflectable
 		{
 			struct FullSyncPacket;
 			struct TransformSyncPacket;
@@ -115,8 +115,8 @@ namespace b3d
 			TShared<render::RendererTask> PendingTask; /**< Transient (not serialized). In-flight capture/filter task, if any. */
 
 			friend class ECSReflectionProbeRTTI;
-			static RTTIType* GetRttiStatic();
-			RTTIType* GetRtti() const override;
+			B3D_EXPORT static RTTIType* GetRttiStatic();
+			B3D_EXPORT RTTIType* GetRtti() const override;
 		};
 
 		/** ECS fragment storing the persistent render object ID for a reflection probe. */
@@ -180,36 +180,36 @@ namespace b3d
 	 * Specifies a location at which a pre-computed texture containing scene radiance will be generated. This texture will
 	 * then be used by the renderer to provide specular reflections.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) ReflectionProbe : public Component, public TReflectionProbeGetters<ReflectionProbe, false>, public CoreObject
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) ReflectionProbe : public Component, public TReflectionProbeGetters<ReflectionProbe, false>, public CoreObject
 	{
 		friend class TReflectionProbeGetters<ReflectionProbe, false>;
 	public:
-		ReflectionProbe(const HSceneObject& parent);
+		B3D_EXPORT ReflectionProbe(const HSceneObject& parent);
 
 		/**	@copydoc TReflectionProbeGetters::GetType */
 		B3D_SCRIPT_EXPORT(ExportName(Type), Property(Setter))
-		void SetType(ReflectionProbeType type);
+		B3D_EXPORT void SetType(ReflectionProbeType type);
 
 		/** Determines the radius of a sphere reflection probe. */
 		B3D_SCRIPT_EXPORT(ExportName(Radius), Property(Setter))
-		void SetRadius(float radius);
+		B3D_EXPORT void SetRadius(float radius);
 
 		/** Determines the extents of a box reflection probe. Determines range of influence. */
 		B3D_SCRIPT_EXPORT(ExportName(Extents), Property(Setter))
-		void SetExtents(const Vector3& extents);
+		B3D_EXPORT void SetExtents(const Vector3& extents);
 
 		/**
 		 * Determines a distance that will be used for fading out the box reflection probe with distance. By default it
 		 * is equal to one, and can never be less than one. Only relevant for box probes.
 		 */
-		void SetTransitionDistance(float distance);
+		B3D_EXPORT void SetTransitionDistance(float distance);
 
 		/**
 		 * Allows you assign a custom texture to use as a reflection map. This will disable automatic generation of
 		 * reflections. To re-enable auto-generation call this with a null parameter.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(CustomTexture), Property(Setter))
-		void SetCustomTexture(const HTexture& texture);
+		B3D_EXPORT void SetCustomTexture(const HTexture& texture);
 
 		/** @copydoc SetCustomTexture */
 		B3D_SCRIPT_EXPORT(ExportName(CustomTexture), Property(Getter))
@@ -217,18 +217,18 @@ namespace b3d
 
 		/** Returns the radius of a sphere reflection probe, scaled by scene object transform. */
 		B3D_SCRIPT_EXPORT(ExportName(WorldRadius), Property(Getter))
-		float GetWorldRadius() const;
+		B3D_EXPORT float GetWorldRadius() const;
 
 		/** Returns the extents of a box reflection probe, scaled by scene object transform. */
 		B3D_SCRIPT_EXPORT(ExportName(WorldExtents), Property(Getter))
-		Vector3 GetWorldExtents() const;
+		B3D_EXPORT Vector3 GetWorldExtents() const;
 
 		/**
 		 * Captures the scene at the current location and generates a filtered reflection cubemap. No action is taken
 		 * if a custom texture is set.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(Capture))
-		void Capture();
+		B3D_EXPORT void Capture();
 
 		/************************************************************************/
 		/* 						COMPONENT OVERRIDES                      		*/
@@ -236,13 +236,13 @@ namespace b3d
 	protected:
 		friend class SceneObject;
 
-		void Initialize() override;
-		void OnCreated() override;
-		void OnEnabled() override;
-		void OnDisabled() override;
-		void OnDestroyed() override;
-		void OnSceneChanged(SceneInstance* oldScene, ecs::Entity oldEntity) override;
-		void OnTransformChanged(TransformChangedFlags flags) override;
+		B3D_EXPORT void Initialize() override;
+		B3D_EXPORT void OnCreated() override;
+		B3D_EXPORT void OnEnabled() override;
+		B3D_EXPORT void OnDisabled() override;
+		B3D_EXPORT void OnDestroyed() override;
+		B3D_EXPORT void OnSceneChanged(SceneInstance* oldScene, ecs::Entity oldEntity) override;
+		B3D_EXPORT void OnTransformChanged(TransformChangedFlags flags) override;
 		void Update() override {}
 
 		/************************************************************************/
@@ -250,24 +250,24 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ReflectionProbeRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 
 	protected:
-		ReflectionProbe(); // Serialization only
+		B3D_EXPORT ReflectionProbe(); // Serialization only
 
 	private:
 		/** Marks the reflection probe as dirty, adding the appropriate ECS dirty tag. */
 		void MarkRenderProxyDataDirty(ComponentDirtyFlag flag = ComponentDirtyFlag::Everything);
 
 		/** Returns a reference to the reflection probe data for the CRTP getter interface. */
-		const TReflectionProbeData<false>& GetReflectionProbeData() const;
+		B3D_EXPORT const TReflectionProbeData<false>& GetReflectionProbeData() const;
 
 		/** Returns a mutable reference to the ECS reflection probe fragment. */
-		ecs::ReflectionProbe& GetFragment();
+		B3D_EXPORT ecs::ReflectionProbe& GetFragment();
 
 		/** Returns a const reference to the ECS reflection probe fragment. */
-		const ecs::ReflectionProbe& GetFragment() const;
+		B3D_EXPORT const ecs::ReflectionProbe& GetFragment() const;
 
 		/** Updates the internal bounds for the probe. Call this whenever a property affecting the bounds changes. */
 		void UpdateBounds();
@@ -283,7 +283,7 @@ namespace b3d
 	namespace render
 	{
 		/** Render-thread representation of a reflection probe, stored in packed arrays in ReflectionProbeObjectStorageBase. */
-		class B3D_EXPORT ReflectionProbeProxy : public TReflectionProbeGetters<ReflectionProbeProxy, true>
+		class ReflectionProbeProxy : public TReflectionProbeGetters<ReflectionProbeProxy, true>
 		{
 			friend class TReflectionProbeGetters<ReflectionProbeProxy, true>;
 			friend class b3d::ReflectionProbeObjectStorageBase;
@@ -330,11 +330,11 @@ namespace b3d
 	 * Contains render thread representation of reflection probe objects, stored in packed arrays accessible by PackedRendererId.
 	 * Implements main -> render thread synchronization logic for reflection probe objects.
 	 */
-	class B3D_EXPORT ReflectionProbeObjectStorageBase : public RendererObjectStorage
+	class ReflectionProbeObjectStorageBase : public RendererObjectStorage
 	{
 	public:
-		void* SyncRead(ecs::Registry& registry, FrameAllocator& allocator) override;
-		void SyncWrite(void* batchData, FrameAllocator& allocator) override;
+		B3D_EXPORT void* SyncRead(ecs::Registry& registry, FrameAllocator& allocator) override;
+		B3D_EXPORT void SyncWrite(void* batchData, FrameAllocator& allocator) override;
 
 		/** Returns the reflection probe proxy at the given slot. */
 		render::ReflectionProbeProxy& GetReflectionProbeProxy(PackedRendererId slotId) { return mReflectionProbeProxies[slotId]; }
@@ -350,7 +350,7 @@ namespace b3d
 		 * Resolves the ID to a packed ID (with version check for safety), updates the proxy's filtered texture,
 		 * and calls OnFilteredTextureUpdated so the renderer can mark the cubemap array slot dirty.
 		 */
-		void UpdateFilteredTexture(RendererId probeId, const TShared<render::Texture>& texture);
+		B3D_EXPORT void UpdateFilteredTexture(RendererId probeId, const TShared<render::Texture>& texture);
 
 		/**
 		 * Called once per frame for each new reflection probe being added, or a probe whose data needs to be rebuilt

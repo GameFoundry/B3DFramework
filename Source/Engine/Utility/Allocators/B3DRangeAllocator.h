@@ -20,19 +20,19 @@ namespace b3d
 	 *
 	 * @note	Not thread safe.
 	 */
-	class B3D_EXPORT RangeAllocator
+	class RangeAllocator
 	{
 	public:
 		/** Returned by Allocate() when no free range is large enough. */
 		static constexpr u32 kInvalidIndex = ~0u;
 
-		explicit RangeAllocator(u32 capacity = 0);
+		B3D_EXPORT explicit RangeAllocator(u32 capacity = 0);
 
 		/** Allocates @p count consecutive indices, and returns the first, or kInvalidIndex if no free range is large enough. */
-		u32 Allocate(u32 count);
+		B3D_EXPORT u32 Allocate(u32 count);
 
 		/** Frees a range returned by Allocate(). */
-		void Free(u32 first, u32 count);
+		B3D_EXPORT void Free(u32 first, u32 count);
 
 	private:
 		/** Indices that are not allocated. */

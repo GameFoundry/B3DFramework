@@ -9,6 +9,7 @@ B3DRegisterShaderCookModule(bsfRenderBeast)
 
 # Common flags
 B3DSetDefaultLinkAndCompileFlags(bsfRenderBeast)
+B3DUsePrecompiledHeader(bsfRenderBeast)
 
 # Includes
 target_include_directories(bsfRenderBeast PRIVATE "./")

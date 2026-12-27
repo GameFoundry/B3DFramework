@@ -29,15 +29,15 @@ namespace b3d
 	 * Whether or not an audio source is spatial is controlled by the assigned AudioClip. The volume and the pitch of a
 	 * spatial audio source is controlled by its position and the AudioListener's position/direction/velocity.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Audio)) AudioSource : public Component, public IResourceListener
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Audio)) AudioSource : public Component, public IResourceListener
 	{
 	public:
-		AudioSource(const HSceneObject& parent);
+		B3D_EXPORT AudioSource(const HSceneObject& parent);
 		virtual ~AudioSource() = default;
 
 		/** Audio clip to play. */
 		B3D_SCRIPT_EXPORT(ExportName(Clip), Property(Setter))
-		void SetClip(const HAudioClip& clip);
+		B3D_EXPORT void SetClip(const HAudioClip& clip);
 
 		/** @copydoc SetClip */
 		B3D_SCRIPT_EXPORT(ExportName(Clip), Property(Getter))
@@ -45,7 +45,7 @@ namespace b3d
 
 		/** Volume of the audio played from this source, in [0, 1] range. */
 		B3D_SCRIPT_EXPORT(ExportName(Volume), Property(Setter), UIValueRange([ 0, 1 ]), UI(AsSlider))
-		void SetVolume(float volume);
+		B3D_EXPORT void SetVolume(float volume);
 
 		/** @copydoc SetVolume */
 		B3D_SCRIPT_EXPORT(ExportName(Volume), Property(Getter))
@@ -53,7 +53,7 @@ namespace b3d
 
 		/** Determines the pitch of the played audio. 1 is the default. */
 		B3D_SCRIPT_EXPORT(ExportName(Pitch), Property(Setter))
-		void SetPitch(float pitch);
+		B3D_EXPORT void SetPitch(float pitch);
 
 		/** @copydoc SetPitch */
 		B3D_SCRIPT_EXPORT(ExportName(Pitch), Property(Getter))
@@ -61,7 +61,7 @@ namespace b3d
 
 		/** Determines whether the audio clip should loop when it finishes playing. */
 		B3D_SCRIPT_EXPORT(ExportName(Loop), Property(Setter))
-		void SetIsLooping(bool loop);
+		B3D_EXPORT void SetIsLooping(bool loop);
 
 		/** @copydoc SetIsLooping */
 		B3D_SCRIPT_EXPORT(ExportName(Loop), Property(Getter))
@@ -73,7 +73,7 @@ namespace b3d
 		 * backend supports priorities. OpenAudio ignores them.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(Priority), Property(Setter))
-		void SetPriority(u32 priority);
+		B3D_EXPORT void SetPriority(u32 priority);
 
 		/** @copydoc SetPriority */
 		B3D_SCRIPT_EXPORT(ExportName(Priority), Property(Getter))
@@ -84,7 +84,7 @@ namespace b3d
 		 * than this value, audio is heard at full volume. Once farther away the audio starts attenuating.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(MinDistance), Property(Setter))
-		void SetMinDistance(float distance);
+		B3D_EXPORT void SetMinDistance(float distance);
 
 		/** @copydoc SetMinDistance */
 		B3D_SCRIPT_EXPORT(ExportName(MinDistance), Property(Getter))
@@ -92,7 +92,7 @@ namespace b3d
 
 		/** Attenuation that controls how quickly does audio volume drop off as the listener moves further from the source. */
 		B3D_SCRIPT_EXPORT(ExportName(Attenuation), Property(Setter))
-		void SetAttenuation(float attenuation);
+		B3D_EXPORT void SetAttenuation(float attenuation);
 
 		/** @copydoc SetAttenuation */
 		B3D_SCRIPT_EXPORT(ExportName(Attenuation), Property(Getter))
@@ -103,11 +103,11 @@ namespace b3d
 		 * will start at. The time is in seconds, in range [0, clipLength]. Changing it has no effect while the clip is still loading.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(Time), Property(Setter), UI(Hide))
-		void SetTime(float time);
+		B3D_EXPORT void SetTime(float time);
 
 		/** @copydoc SetTime */
 		B3D_SCRIPT_EXPORT(ExportName(Time), Property(Getter), UI(Hide))
-		float GetTime() const;
+		B3D_EXPORT float GetTime() const;
 
 		/** Sets whether playback should start as soon as the component is enabled. */
 		B3D_SCRIPT_EXPORT(ExportName(PlayOnStart), Property(Setter))
@@ -120,19 +120,19 @@ namespace b3d
 
 		/** Starts playing the currently assigned audio clip. Continues from where it was paused if paused, or restarts if already playing. If the clip is still loading, playback starts once it is loaded. */
 		B3D_SCRIPT_EXPORT(ExportName(Play))
-		void Play();
+		B3D_EXPORT void Play();
 
 		/** Pauses the audio playback. */
 		B3D_SCRIPT_EXPORT(ExportName(Pause))
-		void Pause();
+		B3D_EXPORT void Pause();
 
 		/** Stops audio playback, rewinding it to the start. */
 		B3D_SCRIPT_EXPORT(ExportName(Stop))
-		void Stop();
+		B3D_EXPORT void Stop();
 
 		/** Returns the current state of the audio playback (playing/paused/stopped). */
 		B3D_SCRIPT_EXPORT(ExportName(State), Property(Getter))
-		AudioSourceState GetState() const;
+		B3D_EXPORT AudioSourceState GetState() const;
 
 		/************************************************************************/
 		/* 						COMPONENT OVERRIDES                      		*/
@@ -140,31 +140,31 @@ namespace b3d
 	protected:
 		friend class SceneObject;
 
-		void OnDestroyed() override;
-		void OnDisabled() override;
-		void OnEnabled() override;
-		void OnTransformChanged(TransformChangedFlags flags) override;
-		void Update() override;
+		B3D_EXPORT void OnDestroyed() override;
+		B3D_EXPORT void OnDisabled() override;
+		B3D_EXPORT void OnEnabled() override;
+		B3D_EXPORT void OnTransformChanged(TransformChangedFlags flags) override;
+		B3D_EXPORT void Update() override;
 
 	protected:
-		void GetListenerResources(Vector<HResource>& resources) override;
-		void NotifyResourceLoaded(const HResource& resource) override;
-		void NotifyResourceChanged(const HResource& resource) override;
+		B3D_EXPORT void GetListenerResources(Vector<HResource>& resources) override;
+		B3D_EXPORT void NotifyResourceLoaded(const HResource& resource) override;
+		B3D_EXPORT void NotifyResourceChanged(const HResource& resource) override;
 
 		/** Creates the internal representation of the AudioSource and restores the values saved by the Component. */
-		void RestoreInternal();
+		B3D_EXPORT void RestoreInternal();
 
 		/** Destroys the internal AudioSource representation. */
-		void DestroyInternal();
+		B3D_EXPORT void DestroyInternal();
 
 		/** Assigns the current audio clip to the internal AudioSource representation. */
-		void ApplyClip();
+		B3D_EXPORT void ApplyClip();
 
 		/**
 		 * Updates the transform of the internal AudioSource representation from the transform of the component's scene
 		 * object.
 		 */
-		void UpdateTransform();
+		B3D_EXPORT void UpdateTransform();
 
 		TShared<IAudioSourceImplementation> mImplementation;
 		Vector3 mLastPosition = Vector3::kZero;
@@ -186,11 +186,11 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class AudioSourceRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 
 	protected:
-		AudioSource(); // Serialization only
+		B3D_EXPORT AudioSource(); // Serialization only
 	};
 
 	/** @} */
@@ -200,7 +200,7 @@ namespace b3d
 	 */
 
 	/** Low-level interface for an audio source. Should be implemented by the audio plugin. */
-	class B3D_EXPORT IAudioSourceImplementation
+	class IAudioSourceImplementation
 	{
 	public:
 		virtual ~IAudioSourceImplementation() = default;

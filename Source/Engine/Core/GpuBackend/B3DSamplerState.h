@@ -17,11 +17,11 @@ namespace b3d
 	 */
 
 	/** Information describing a SamplerState. */
-	struct B3D_EXPORT SamplerStateInformation
+	struct SamplerStateInformation
 	{
 		SamplerStateInformation() = default;
 
-		bool operator==(const SamplerStateInformation& rhs) const;
+		B3D_EXPORT bool operator==(const SamplerStateInformation& rhs) const;
 		bool operator!=(const SamplerStateInformation& rhs) const { return !this->operator==(rhs); }
 
 		/** Determines how are texture coordinates outside of [0, 1] range handled. */
@@ -60,7 +60,7 @@ namespace b3d
 	};
 
 	/** Descriptor structure used for initialization of a SamplerState. */
-	struct B3D_EXPORT SamplerStateCreateInformation : SamplerStateInformation
+	struct SamplerStateCreateInformation : SamplerStateInformation
 	{
 		SamplerStateCreateInformation() = default;
 
@@ -70,10 +70,10 @@ namespace b3d
 	};
 
 	/** Defines the behaviour of a texture sampler on the GPU. */
-	class B3D_EXPORT SamplerState : public IReflectable
+	class SamplerState : public IReflectable
 	{
 	public:
-		virtual ~SamplerState();
+		B3D_EXPORT virtual ~SamplerState();
 
 		/** Initializes the object. The object should not be used before this is called. */
 		virtual void Initialize() {}
@@ -87,15 +87,15 @@ namespace b3d
 		 * 
 		 * Thread safe.
 		 */
-		u32 GetBindlessIndex() const;
+		B3D_EXPORT u32 GetBindlessIndex() const;
 
 		/** Returns the resource that tracks the GPU use of the native sampler, or null if the backend tracks none. */
 		IGpuResource* GetGpuResource() const { return mGpuResource; }
 
 		/**	Generates a hash value from a sampler state descriptor. */
-		static u64 GenerateHash(const SamplerStateInformation& information);
+		B3D_EXPORT static u64 GenerateHash(const SamplerStateInformation& information);
 	protected:
-		SamplerState(GpuDevice& device, const SamplerStateCreateInformation& createInformation);
+		B3D_EXPORT SamplerState(GpuDevice& device, const SamplerStateCreateInformation& createInformation);
 
 		SamplerStateInformation mInformation;
 
@@ -118,8 +118,8 @@ namespace b3d
 
 	public:
 		friend class SamplerStateRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

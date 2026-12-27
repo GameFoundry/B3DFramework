@@ -161,7 +161,7 @@ namespace b3d
 		 * SetThisAsOwnerThread() handed it to another. Command buffers may only be used on another thread as part of command buffer
 		 * submission.
 		 */
-		class B3D_EXPORT GpuCommandBufferPool
+		class GpuCommandBufferPool
 		{
 		public:
 			virtual ~GpuCommandBufferPool() = default;
@@ -179,7 +179,7 @@ namespace b3d
 			virtual void Reset() = 0;
 
 			/** Destroys the pool. Will be called automatically on destruction, but may be called earlier if desired. */
-			virtual void Destroy();
+			B3D_EXPORT virtual void Destroy();
 
 			/**
 			 * Makes the calling thread the owner of the pool and its command buffers. The caller guarantees that the previous owner no longer
@@ -187,7 +187,7 @@ namespace b3d
 			 * buffer completions, are held while a thread other than the one the pool was created for owns it, and run once that thread
 			 * owns it again.
 			 */
-			void SetThisAsOwnerThread();
+			B3D_EXPORT void SetThisAsOwnerThread();
 
 			/** Returns the thread that owns the pool and its command buffers. */
 			ThreadId GetOwnerThread() const { return mOwnerThread.load(std::memory_order_acquire); }
@@ -205,14 +205,14 @@ namespace b3d
 			 * @param	debugName			Name of the message, for debugging.
 			 * @param	waitUntilComplete	If true, blocks until the message was processed. A held message counts as processed.
 			 */
-			void PostCommand(Function<void()>&& callback, const char* debugName = nullptr, bool waitUntilComplete = false);
+			B3D_EXPORT void PostCommand(Function<void()>&& callback, const char* debugName = nullptr, bool waitUntilComplete = false);
 
 			/** @} */
 
 		protected:
 			friend class b3d::GpuDevice;
 
-			GpuCommandBufferPool(GpuDevice& gpuDevice, const GpuCommandBufferPoolCreateInformation& createInformation);
+			B3D_EXPORT GpuCommandBufferPool(GpuDevice& gpuDevice, const GpuCommandBufferPoolCreateInformation& createInformation);
 
 			/** Returns the queue the messages of the pool are processed on, by the thread the pool was created for. */
 			SingleConsumerQueue& GetMessageQueue() { return mMessageQueue; }
@@ -585,25 +585,25 @@ namespace b3d
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
 		/** Rejects shader-resource dependencies between draws in one render pass. Resource ranges are treated as whole resources. */
-		class B3D_EXPORT GpuDrawAccessValidator
+		class GpuDrawAccessValidator
 		{
 		public:
 			GpuDrawAccessValidator() = default;
 
 			/** Starts a new render pass, retaining the currently bound resource descriptions. */
-			void BeginRenderPass();
+			B3D_EXPORT void BeginRenderPass();
 
 			/** Starts replacing the active draw bindings. Does not erase accesses from earlier draws. */
-			void ClearBindings();
+			B3D_EXPORT void ClearBindings();
 
 			/** Adds the resources used by the active pipeline's parameter set. Parameters must remain unchanged during the pass. */
-			void AddParameterSet(const GpuParameterSet& parameters, const GpuPipelineParameterSetLayout& pipelineSetLayout);
+			B3D_EXPORT void AddParameterSet(const GpuParameterSet& parameters, const GpuPipelineParameterSetLayout& pipelineSetLayout);
 
 			/** Adds one binding; aliases within the same draw are combined. Null resources are ignored. */
-			void AddResource(const void* resource, GpuAccessFlags access);
+			B3D_EXPORT void AddResource(const void* resource, GpuAccessFlags access);
 
 			/** Records an actual draw's accesses. Returns false without changing history if it conflicts with an earlier draw. */
-			bool ValidateDraw();
+			B3D_EXPORT bool ValidateDraw();
 
 		private:
 			UnorderedMap<const void*, GpuAccessFlags> mBindings;
@@ -619,10 +619,10 @@ namespace b3d
 		 * GpuCommandBufferPool, and recorded and submitted on the thread that owns the pool. Pools can be handed to other threads
 		 * (see GpuCommandBufferPool::SetThisAsOwnerThread()), so command buffers of different pools can be recorded in parallel.
 		 */
-		class B3D_EXPORT GpuCommandBuffer
+		class GpuCommandBuffer
 		{
 		public:
-			virtual ~GpuCommandBuffer();
+			B3D_EXPORT virtual ~GpuCommandBuffer();
 
 			/** Returns the GPU device the command buffer is created on. */
 			GpuDevice& GetGpuDevice() const { return mGpuDevice; }
@@ -641,7 +641,7 @@ namespace b3d
 			 * in their GPU programs. The caller must ensure the provided parameters match the bound graphics/compute pipeline
 			 * at the time of the draw/dispatch call.
 			 */
-			virtual void SetGpuParameterSet(const TShared<GpuParameterSet>& parameters);
+			B3D_EXPORT virtual void SetGpuParameterSet(const TShared<GpuParameterSet>& parameters);
 
 			/**
 			 * Applies an offset from which reads in a buffer should start in a GPU program. This allows caller to quickly change
@@ -659,13 +659,13 @@ namespace b3d
 			 * range remain unchanged. The offset and size must be four-byte aligned and the update must remain
 			 * within the guaranteed block.
 			 */
-			virtual void SetPushConstants(u32 offsetInBytes, u32 sizeInBytes, const void* data);
+			B3D_EXPORT virtual void SetPushConstants(u32 offsetInBytes, u32 sizeInBytes, const void* data);
 
 			/** Sets a pipeline state that controls how will subsequent draw commands render primitives. */
-			virtual void SetGpuGraphicsPipelineState(const TShared<GpuGraphicsPipelineState>& pipelineState);
+			B3D_EXPORT virtual void SetGpuGraphicsPipelineState(const TShared<GpuGraphicsPipelineState>& pipelineState);
 
 			/** Sets a pipeline state that controls how will subsequent dispatch commands execute. */
-			virtual void SetGpuComputePipelineState(const TShared<GpuComputePipelineState>& pipelineState);
+			B3D_EXPORT virtual void SetGpuComputePipelineState(const TShared<GpuComputePipelineState>& pipelineState);
 
 			/**
 			 * Sets the provided vertex buffers starting at the specified source index.	Set buffer to nullptr to clear the
@@ -675,7 +675,7 @@ namespace b3d
 			 * @param	buffers			A list of buffers to bind to the pipeline.
 			 * @param	bufferCount		Number of buffers in the @p buffers list.
 			 */
-			virtual void SetVertexBuffers(u32 index, TShared<GpuBuffer>* buffers, u32 bufferCount);
+			B3D_EXPORT virtual void SetVertexBuffers(u32 index, TShared<GpuBuffer>* buffers, u32 bufferCount);
 
 			/**
 			 * Sets an index buffer to use when drawing. Indices in an index buffer reference vertices in the vertex buffer,
@@ -683,7 +683,7 @@ namespace b3d
 			 *
 			 * @param	buffer			Index buffer to bind, null to unbind.
 			 */
-			virtual void SetIndexBuffer(const TShared<GpuBuffer>& buffer);
+			B3D_EXPORT virtual void SetIndexBuffer(const TShared<GpuBuffer>& buffer);
 
 			/**
 			 * Sets the description of vertex elements in the vertex buffers that will be bound when executing the vertex GPU program.
@@ -708,7 +708,7 @@ namespace b3d
 			 * @param	instanceCount	Number of times to draw the provided geometry, each time with an (optionally) separate per-instance data.
 			 * @param	firstInstance	ID of the first instance to draw.
 			 */
-			virtual void Draw(u32 vertexOffset, u32 vertexCount, u32 instanceCount = 0, u32 firstInstance = 0);
+			B3D_EXPORT virtual void Draw(u32 vertexOffset, u32 vertexCount, u32 instanceCount = 0, u32 firstInstance = 0);
 
 			/**
 			 * Draw an object based on currently bound GPU programs, vertex declaration, vertex and index buffers.
@@ -720,7 +720,7 @@ namespace b3d
 			 * @param	instanceCount	Number of times to draw the provided geometry, each time with an (optionally) separate per-instance data.
 			 * @param	firstInstance	ID of the first instance to draw.
 			 */
-			virtual void DrawIndexed(u32 startIndex, u32 indexCount, u32 vertexOffset, u32 vertexCount, u32 instanceCount = 0, u32 firstInstance = 0);
+			B3D_EXPORT virtual void DrawIndexed(u32 startIndex, u32 indexCount, u32 vertexOffset, u32 vertexCount, u32 instanceCount = 0, u32 firstInstance = 0);
 
 			/**
 			 * Executes the currently bound compute shader.
@@ -729,7 +729,7 @@ namespace b3d
 			 * @param	groupCountY		Number of groups to start in the Y direction. Must be in range [1, 65535].
 			 * @param	groupCountZ		Number of groups to start in the Z direction. Must be in range [1, 64].
 			 */
-			virtual void DispatchCompute(u32 groupCountX, u32 groupCountY = 1, u32 groupCountZ = 1);
+			B3D_EXPORT virtual void DispatchCompute(u32 groupCountX, u32 groupCountY = 1, u32 groupCountZ = 1);
 
 			/**
 			 * Begins a new render pass, allowing rendering commands to be recorded. Barriers must first transition the surfaces of the
@@ -739,7 +739,7 @@ namespace b3d
 			 *
 			 * @param createInformation    Render target to render to, and which of its surfaces are read-only, loaded and cleared.
 			 */
-			virtual void BeginRenderPass(const RenderPassCreateInformation& createInformation);
+			B3D_EXPORT virtual void BeginRenderPass(const RenderPassCreateInformation& createInformation);
 
 			/** Ends the current render pass. */
 			virtual void EndRenderPass() = 0;
@@ -751,7 +751,7 @@ namespace b3d
 			 * Issues barriers whose source and destination the caller provides. Command buffers issue no barriers of their own, so the
 			 * caller issues every barrier the recorded work needs. Only valid outside of a render pass.
 			 */
-			void IssueBarriers(const GpuBarriers& barriers);
+			B3D_EXPORT void IssueBarriers(const GpuBarriers& barriers);
 
 			/**
 			 * Records the first half of a split barrier, after the source accesses. The release starts making the source writes available
@@ -768,7 +768,7 @@ namespace b3d
 			 * @param	split		Split barrier created by GpuDevice::CreateSplitBarrier(). Each split barrier is released once. The
 			 *						command buffer keeps it alive until it is reset.
 			 */
-			void ReleaseBarriers(const GpuBarriers& barriers, const TShared<GpuSplitBarrier>& split);
+			B3D_EXPORT void ReleaseBarriers(const GpuBarriers& barriers, const TShared<GpuSplitBarrier>& split);
 
 			/**
 			 * Records the second half of a split barrier, before the destination accesses. Only valid outside of a render pass. See
@@ -778,7 +778,7 @@ namespace b3d
 			 * @param	split		Split barrier the release received. Each split barrier is acquired once. The command buffer keeps
 			 *						it alive until it is reset.
 			 */
-			void AcquireBarriers(const GpuBarriers& barriers, const TShared<GpuSplitBarrier>& split);
+			B3D_EXPORT void AcquireBarriers(const GpuBarriers& barriers, const TShared<GpuSplitBarrier>& split);
 
 			/**
 			 * Sets the active viewport that will be used for all following render operations.
@@ -839,7 +839,7 @@ namespace b3d
 			 * @param	destination			Destination buffer to copy to.
 			 * @param	ranges				Ranges to copy.
 			 */
-			void CopyBufferToBuffer(const TShared<GpuBuffer>& source, const TShared<GpuBuffer>& destination, TArrayView<const GpuBufferCopyRange> ranges);
+			B3D_EXPORT void CopyBufferToBuffer(const TShared<GpuBuffer>& source, const TShared<GpuBuffer>& destination, TArrayView<const GpuBufferCopyRange> ranges);
 
 			/**
 			 * Copies the contents of the source buffer to the destination buffer. Caller must ensure the provided offsets and length are within valid bounds of both buffers.
@@ -868,7 +868,7 @@ namespace b3d
 			 * @param	mipLevel		Destination mipmap level.
 			 * @param	arrayLayer		Destination texture face (array slice or cubemap face).
 			 */
-			void CopyBufferToTexture(const TShared<GpuBuffer>& source, const TShared<Texture>& destination, u32 bufferOffset, u32 mipLevel, u32 arrayLayer);
+			B3D_EXPORT void CopyBufferToTexture(const TShared<GpuBuffer>& source, const TShared<Texture>& destination, u32 bufferOffset, u32 mipLevel, u32 arrayLayer);
 
 			/**
 			 * Copies data from a texture subresource to a buffer. The buffer must have enough space to receive all pixel data in the same format as the texture,
@@ -881,7 +881,7 @@ namespace b3d
 			 * @param	arrayLayer		Source texture face (array slice or cubemap face).
 			 * @param	bufferOffset	Offset into the destination buffer, in bytes.
 			 */
-			void CopyTextureToBuffer(const TShared<Texture>& source, const TShared<GpuBuffer>& destination, u32 mipLevel, u32 arrayLayer, u32 bufferOffset = 0);
+			B3D_EXPORT void CopyTextureToBuffer(const TShared<Texture>& source, const TShared<GpuBuffer>& destination, u32 mipLevel, u32 arrayLayer, u32 bufferOffset = 0);
 
 			/**
 			 * Copies the back-buffer image a window's surface holds to the start of a buffer, laid out as IRenderWindowSurface::GetImageLayout()
@@ -891,7 +891,7 @@ namespace b3d
 			 * @param	source			Window whose back-buffer image to copy.
 			 * @param	destination		Destination buffer to receive pixel data.
 			 */
-			virtual void CopyWindowToBuffer(const TShared<RenderWindow>& source, const TShared<GpuBuffer>& destination);
+			B3D_EXPORT virtual void CopyWindowToBuffer(const TShared<RenderWindow>& source, const TShared<GpuBuffer>& destination);
 
 			/**
 			 * Copies data between texture subresources without format conversion or scaling. Both textures must have matching formats.
@@ -902,7 +902,7 @@ namespace b3d
 			 * @param	destination		Destination texture to copy into.
 			 * @param	copyInformation	Describes which subresources to copy and where.
 			 */
-			virtual bool CopyTexture(const TShared<Texture>& source, const TShared<Texture>& destination, const TextureCopyInformation& copyInformation = TextureCopyInformation::kDefault);
+			B3D_EXPORT virtual bool CopyTexture(const TShared<Texture>& source, const TShared<Texture>& destination, const TextureCopyInformation& copyInformation = TextureCopyInformation::kDefault);
 
 			/**
 			 * Copies data between texture subresources with optional format conversion and scaling. Uses filtering when scaling.
@@ -912,7 +912,7 @@ namespace b3d
 			 * @param	destination		Destination texture to copy into.
 			 * @param	blitInformation	Describes which subresources to copy and where, including source/destination regions for scaling.
 			 */
-			virtual bool BlitTexture(const TShared<Texture>& source, const TShared<Texture>& destination, const TextureBlitInformation& blitInformation = TextureBlitInformation::kDefault);
+			B3D_EXPORT virtual bool BlitTexture(const TShared<Texture>& source, const TShared<Texture>& destination, const TextureBlitInformation& blitInformation = TextureBlitInformation::kDefault);
 
 			/**
 			 * Builds acceleration structures. Builds of one call run in any order and may overlap, so a top level structure and the bottom
@@ -926,7 +926,7 @@ namespace b3d
 			 * @param	builds	Builds to record.
 			 * @return			True if the builds were recorded. False, with the reason logged, if they are invalid.
 			 */
-			virtual bool BuildAccelerationStructures(TArrayView<const GpuAccelerationStructureBuild> builds);
+			B3D_EXPORT virtual bool BuildAccelerationStructures(TArrayView<const GpuAccelerationStructureBuild> builds);
 
 			/**
 			 * Copies acceleration structures. Copies of one call run in any order and may overlap. A copy of a top level structure
@@ -938,7 +938,7 @@ namespace b3d
 			 * @param	copies	Copies to record.
 			 * @return			True if the copies were recorded. False, with the reason logged, if they are invalid.
 			 */
-			virtual bool CopyAccelerationStructures(TArrayView<const GpuAccelerationStructureCopy> copies);
+			B3D_EXPORT virtual bool CopyAccelerationStructures(TArrayView<const GpuAccelerationStructureCopy> copies);
 
 			/**
 			 * Writes a size of each structure into the matching query: its compacted size for a pool of
@@ -953,7 +953,7 @@ namespace b3d
 			 * @param	queryPool	Pool that @p queries were allocated from.
 			 * @return				True if the queries were recorded. False, with the reason logged, if they are invalid.
 			 */
-			virtual bool WriteAccelerationStructureQueries(TArrayView<const TShared<GpuAccelerationStructure>> structures, TArrayView<const GpuQueryId> queries, const TShared<GpuQueryPool>& queryPool);
+			B3D_EXPORT virtual bool WriteAccelerationStructureQueries(TArrayView<const TShared<GpuAccelerationStructure>> structures, TArrayView<const GpuQueryId> queries, const TShared<GpuQueryPool>& queryPool);
 
 			/**
 			 * Writes the data of a bottom level structure into a buffer, in a format that only devices whose
@@ -968,7 +968,7 @@ namespace b3d
 			 *								GpuRayTracingCapabilities::SerializedDataAlignment.
 			 * @return						True if the serialization was recorded. False, with the reason logged, if it is invalid.
 			 */
-			virtual bool SerializeAccelerationStructure(const TShared<GpuAccelerationStructure>& source, const TShared<GpuBuffer>& destination, u32 destinationOffset = 0);
+			B3D_EXPORT virtual bool SerializeAccelerationStructure(const TShared<GpuAccelerationStructure>& source, const TShared<GpuBuffer>& destination, u32 destinationOffset = 0);
 
 			/**
 			 * Fills a bottom level structure from data that SerializeAccelerationStructure() wrote, discarding its previous contents. Reads
@@ -982,7 +982,7 @@ namespace b3d
 			 *							GpuSerializedAccelerationStructureInformation::AccelerationStructureSize.
 			 * @return					True if the deserialization was recorded. False, with the reason logged, if it is invalid.
 			 */
-			virtual bool DeserializeAccelerationStructure(const TShared<GpuBuffer>& source, u32 sourceOffset, const TShared<GpuAccelerationStructure>& destination);
+			B3D_EXPORT virtual bool DeserializeAccelerationStructure(const TShared<GpuBuffer>& source, u32 sourceOffset, const TShared<GpuAccelerationStructure>& destination);
 
 			/**
 			 * Traces rays: runs a ray generation program of the pipeline of @p table once for every point of a @p width by @p height by
@@ -997,7 +997,7 @@ namespace b3d
 			 * @param	depth						Size of the grid along Z.
 			 * @return								True if the dispatch was recorded. False, with the reason logged, if it is invalid.
 			 */
-			virtual bool DispatchRays(const TShared<GpuShaderBindingTable>& table, u32 rayGenerationRecordIndex, u32 width, u32 height, u32 depth = 1);
+			B3D_EXPORT virtual bool DispatchRays(const TShared<GpuShaderBindingTable>& table, u32 rayGenerationRecordIndex, u32 width, u32 height, u32 depth = 1);
 
 			/**
 			 * Schedules the timestamp to be recorded in the command buffer. The timestamp will record the
@@ -1078,10 +1078,10 @@ namespace b3d
 			 * lacks timestamp queries. Pair with EndProfiling() even if no profiler is returned.
 			 */
 #if B3D_PROFILING_ENABLED
-			TShared<GpuCommandBufferProfiler> BeginProfiling(StringView profilingScopeName);
+			B3D_EXPORT TShared<GpuCommandBufferProfiler> BeginProfiling(StringView profilingScopeName);
 
 			/** Finishes profiling the command buffer. Requested samples will be sent for resolve to GpuProfiler. */
-			void EndProfiling();
+			B3D_EXPORT void EndProfiling();
 
 			/** Returns the currently active GPU profiler. Only valid in-between Begin/EndProfiling calls. */
 			const TShared<GpuCommandBufferProfiler>& GetProfiler() { return mProfiler; }
@@ -1097,7 +1097,7 @@ namespace b3d
 			 * at a time, in the order the GPU executes them. The caller keeps the validator alive until the command buffer is reset, which
 			 * clears it. Must be called before the command buffer records anything. Development builds only.
 			 */
-			void SetValidator(GpuBarrierValidator* validator);
+			B3D_EXPORT void SetValidator(GpuBarrierValidator* validator);
 #endif
 
 			/** Returns the shared pointer to the current object. */
@@ -1118,7 +1118,7 @@ namespace b3d
 			void SetShared(const TShared<GpuCommandBuffer>& value) { mSelf = value; }
 
 			/** Records @p barriers. Same as IssueBarriers(const GpuBarriers&), for native resources. */
-			void IssueBarriers(const GpuResourceBarriers& barriers);
+			B3D_EXPORT void IssueBarriers(const GpuResourceBarriers& barriers);
 
 			/** Same as CopyBufferToBuffer(const TShared<GpuBuffer>&, ...), for native buffers. The caller validates the ranges. */
 			virtual void CopyBufferToBuffer(IGpuBufferResource& source, IGpuBufferResource& destination, TArrayView<const GpuBufferCopyRange> ranges) = 0;
@@ -1166,7 +1166,7 @@ namespace b3d
 #endif
 			};
 
-			GpuCommandBuffer(GpuDevice& gpuDevice, const GpuCommandBufferPool& pool, GpuQueueType queueType, const GpuCommandBufferCreateInformation& createInformation);
+			B3D_EXPORT GpuCommandBuffer(GpuDevice& gpuDevice, const GpuCommandBufferPool& pool, GpuQueueType queueType, const GpuCommandBufferCreateInformation& createInformation);
 
 			/**
 			 * Records barriers, or one half of split barriers. The base implementation reports that the backend does not
@@ -1177,7 +1177,7 @@ namespace b3d
 			 * @param	split		Split barrier connecting the halves. Null for GpuBarrierPhase::Full.
 			 * @return				True if the barriers were recorded. False if the command buffer cannot record them.
 			 */
-			virtual bool RecordBarriers(const GpuBarriers& barriers, GpuBarrierPhase phase, GpuSplitBarrier* split);
+			B3D_EXPORT virtual bool RecordBarriers(const GpuBarriers& barriers, GpuBarrierPhase phase, GpuSplitBarrier* split);
 
 			/**
 			 * Records barriers of native resources. Only called outside of a render pass.
@@ -1194,13 +1194,13 @@ namespace b3d
 			bool HasRecordingFailed() const { return mRecordingFailed; }
 
 			/** Releases a completed or discarded recording's resources and barriers and clears its failure status. */
-			void ReleaseTrackedResources();
+			B3D_EXPORT void ReleaseTrackedResources();
 
 			/**
 			 * Remembers that a barrier leaves @p range of @p image in @p nativeLayout once the command buffer executes. Backends call
 			 * it for full barriers and acquires.
 			 */
-			void AddImageLayout(IGpuImageResource& image, const GpuTextureSubresourceRange& range, u32 nativeLayout);
+			B3D_EXPORT void AddImageLayout(IGpuImageResource& image, const GpuTextureSubresourceRange& range, u32 nativeLayout);
 
 			/**
 			 * Stores the layouts barriers leave images in as their native layouts, so later resting transitions and presentation
@@ -1208,7 +1208,7 @@ namespace b3d
 			 *
 			 * Submit thread only.
 			 */
-			void PublishImageLayouts();
+			B3D_EXPORT void PublishImageLayouts();
 
 			/**
 			 * Marks the command buffer as executing on @p queueId, in a submission that waits for the queues in @p syncMask.
@@ -1217,10 +1217,10 @@ namespace b3d
 			 * Call on the owning thread in submission order, before handing the command buffer to the submit thread.
 			 * Overrides must call the base implementation and release any state the submit thread must not touch.
 			 */
-			virtual void NotifyWillQueueForSubmit(GpuQueueId queueId, GpuQueueMask syncMask);
+			B3D_EXPORT virtual void NotifyWillQueueForSubmit(GpuQueueId queueId, GpuQueueMask syncMask);
 
 			/** Marks the command buffer as done and invokes OnDidComplete before the backend resets it. Called on the owning thread. */
-			void NotifyExecutionCompleted();
+			B3D_EXPORT void NotifyExecutionCompleted();
 
 			/** Returns the tracker of the resources the command buffer uses. */
 			GpuResourceTracker& GetResourceTracker() { return mResourceTracker; }
@@ -1236,7 +1236,7 @@ namespace b3d
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
 			/** Rejects a draw if its shader accesses conflict with an earlier draw in this render pass. */
-			bool ValidateDrawAccesses();
+			B3D_EXPORT bool ValidateDrawAccesses();
 #endif
 
 			/** Reports an error if the current thread does not own the pool of the command buffer. */
@@ -1249,7 +1249,7 @@ namespace b3d
 			 * @param	operationName	Plural name of the operation being recorded, used in the logged reason, such as "builds" or "copies".
 			 * @return					True if the commands can be recorded.
 			 */
-			bool CanRecordAccelerationStructureCommands(const char* operationName) const;
+			B3D_EXPORT bool CanRecordAccelerationStructureCommands(const char* operationName) const;
 	
 			/**
 			 * Checks a copy between @p buffer and one subresource of @p texture, with the data at @p bufferOffset of @p buffer laid out as
@@ -1258,7 +1258,7 @@ namespace b3d
 			 *
 			 * @return	True if the copy is valid.
 			 */
-			static bool TryGetBufferTextureCopyInformation(const GpuBuffer& buffer, const Texture& texture, u32 bufferOffset, u32 mipLevel, u32 arrayLayer, GpuImageCopyInformation& outInformation);
+			B3D_EXPORT static bool TryGetBufferTextureCopyInformation(const GpuBuffer& buffer, const Texture& texture, u32 bufferOffset, u32 mipLevel, u32 arrayLayer, GpuImageCopyInformation& outInformation);
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
 			GpuDrawAccessValidator mDrawAccessValidator;

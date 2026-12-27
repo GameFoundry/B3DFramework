@@ -129,5 +129,19 @@ namespace b3d
 		}
 	};
 
+	/** Contains the row pitch and slice height for an image subresource. */
+	struct ImageSubresourcePitch
+	{
+		ImageSubresourcePitch(u32 rowPitch = 0, u32 sliceHeight = 0)
+			: RowPitch(rowPitch), SliceHeight(sliceHeight)
+		{ }
+
+		/** Number of pixels before advancing to the next row. */
+		u32 RowPitch = 0;
+
+		/** Number of pixel columns before advancing to the next slice. */
+		u32 SliceHeight = 0;
+	};
+
 	/** @} */
 } // namespace b3d

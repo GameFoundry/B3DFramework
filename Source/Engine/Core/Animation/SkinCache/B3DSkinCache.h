@@ -62,10 +62,10 @@ namespace b3d::render
 	 *
 	 * @note	Render thread.
 	 */
-	class B3D_EXPORT SkinCacheEntry
+	class SkinCacheEntry
 	{
 	public:
-		~SkinCacheEntry();
+		B3D_EXPORT ~SkinCacheEntry();
 
 		SkinCacheEntry(const SkinCacheEntry&) = delete;
 		SkinCacheEntry& operator=(const SkinCacheEntry&) = delete;
@@ -78,7 +78,7 @@ namespace b3d::render
 		 * @param	morphShapeWeights	Weight of each morph shape of the mesh, in channel order and then shape order within a channel.
 		 *								Empty for a mesh without morph shapes.
 		 */
-		void SetPose(TArrayView<const Matrix4> boneTransforms, TArrayView<const float> morphShapeWeights = TArrayView<const float>());
+		B3D_EXPORT void SetPose(TArrayView<const Matrix4> boneTransforms, TArrayView<const float> morphShapeWeights = TArrayView<const float>());
 
 		/** Returns true if the entry holds deformed vertices. False until the first SkinCache::Update() that deforms the entry. */
 		bool HasDeformedVertices() const { return mHasDeformedVertices; }
@@ -107,7 +107,7 @@ namespace b3d::render
 		SkinCacheEntryFlags GetFlags() const { return mFlags; }
 
 		/** Returns the size of the entry's vertex buffers and acceleration structure, in bytes. */
-		u32 GetMemorySize() const;
+		B3D_EXPORT u32 GetMemorySize() const;
 
 	private:
 		friend class SkinCache;
@@ -230,15 +230,15 @@ namespace b3d::render
 	 *
 	 * @note	Render thread.
 	 */
-	class B3D_EXPORT SkinCache
+	class SkinCache
 	{
 	public:
 		/**
 		 * @param	device	Device to create the buffers and structures on.
 		 * @param	name	Name of the cache, for debugging purposes.
 		 */
-		SkinCache(GpuDevice& device, const StringView& name);
-		~SkinCache();
+		B3D_EXPORT SkinCache(GpuDevice& device, const StringView& name);
+		B3D_EXPORT ~SkinCache();
 
 		SkinCache(const SkinCache&) = delete;
 		SkinCache& operator=(const SkinCache&) = delete;
@@ -250,7 +250,7 @@ namespace b3d::render
 		 * Also returns null, logging an error, if the mesh has morph shapes but its morph shape buffers couldn't be created. Entries must be
 		 * destroyed before the cache.
 		 */
-		TShared<SkinCacheEntry> CreateEntry(const SkinCacheEntryCreateInformation& createInformation);
+		B3D_EXPORT TShared<SkinCacheEntry> CreateEntry(const SkinCacheEntryCreateInformation& createInformation);
 
 		/**
 		 * Adds passes to @p graph for the entries whose pose changed since the last update: a compute pass that deforms their vertices, then
@@ -264,13 +264,13 @@ namespace b3d::render
 		 *
 		 * @return	True if any pass was added.
 		 */
-		bool Update(FrameGraph& graph);
+		B3D_EXPORT bool Update(FrameGraph& graph);
 
 		/** Returns the number of entries. */
 		u32 GetEntryCount() const { return (u32)mEntries.size(); }
 
 		/** Returns the size of the vertex buffers and acceleration structures of all entries, in bytes. */
-		u64 GetMemorySize() const;
+		B3D_EXPORT u64 GetMemorySize() const;
 
 	private:
 		friend class SkinCacheEntry;

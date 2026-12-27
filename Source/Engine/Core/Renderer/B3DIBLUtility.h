@@ -16,7 +16,7 @@ namespace b3d
 		 */
 
 		/** Helper class that handles generation and processing of textures used for image based lighting. */
-		class B3D_EXPORT IBLUtility : public Module<IBLUtility>
+		class IBLUtility : public Module<IBLUtility>
 		{
 		public:
 			/**
@@ -64,15 +64,15 @@ namespace b3d
 			virtual void ScaleCubemap(FrameGraph& graph, const TShared<Texture>& src, u32 srcMip, const TShared<Texture>& dst, u32 dstMip) const = 0;
 
 			/** Returns the size of the texture required to store the provided number of SH coefficient sets. */
-			static Vector2I GetShCoeffTextureSize(u32 numCoeffSets, u32 shOrder);
+			B3D_EXPORT static Vector2I GetShCoeffTextureSize(u32 numCoeffSets, u32 shOrder);
 
 			/**
 			 * Determines the position of a set of coefficients in the coefficient texture, depending on the coefficient index.
 			 */
-			static Vector2I GetShCoeffXyFromIdx(u32 idx, u32 shOrder);
+			B3D_EXPORT static Vector2I GetShCoeffXyFromIdx(u32 idx, u32 shOrder);
 
-			static const u32 kReflectionCubemapSize;
-			static const u32 kIrradianceCubemapSize;
+			B3D_EXPORT static const u32 kReflectionCubemapSize;
+			B3D_EXPORT static const u32 kIrradianceCubemapSize;
 		};
 
 		/**	Provides easy access to IBLUtility. */

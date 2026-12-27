@@ -17,16 +17,16 @@ namespace b3d
 	 */
 
 	/** Parses a GUI style sheet source file and outputs a GUIStyleSheet. */
-	class B3D_EXPORT GUIStyleSheetParser
+	class GUIStyleSheetParser
 	{
 		using Token = GUIStyleSheetToken;
 		using TokenType = GUIStyleSheetTokenTypes;
 		using Lexer = GUIStyleSheetLexer;
 	public:
-		GUIStyleSheetParser();
+		B3D_EXPORT GUIStyleSheetParser();
 
 		/** Attempts to parse the provided style sheet file and outputs the parsed style sheet, if successful. */
-		TShared<GUIStyleSheet> Parse(const TShared<SourceCode>& sourceCode);
+		B3D_EXPORT TShared<GUIStyleSheet> Parse(const TShared<SourceCode>& sourceCode);
 
 		/** Returns errors in case parsing failed. */
 		const String& GetErrors() const { return mErrors; }
@@ -358,7 +358,7 @@ namespace b3d
 		 * @param outValue			Output value.
 		 * @return					True if parsing is successful, false otherwise.
 		 */
-		bool TryParseAndLookupVariableValue(ValueType expectedType, VariableValue& outValue);
+		B3D_EXPORT bool TryParseAndLookupVariableValue(ValueType expectedType, VariableValue& outValue);
 
 		/** @} */
 
@@ -415,13 +415,13 @@ namespace b3d
 		bool TryParseAndLookupVariableValue(ValueType expectedType, T& outValue);
 
 		/** @copydoc TryParseAndLookupVariableValue(ValueType, T&) */
-		bool TryParseAndLookupVariableValue(ValueType expectedType, String& outValue);
+		B3D_EXPORT bool TryParseAndLookupVariableValue(ValueType expectedType, String& outValue);
 
 		/** @copydoc TryParseAndLookupVariableValue(ValueType, T&) */
-		bool TryParseAndLookupVariableValue(ValueType expectedType, HSpriteImage& outValue);
+		B3D_EXPORT bool TryParseAndLookupVariableValue(ValueType expectedType, HSpriteImage& outValue);
 
 		/** @copydoc TryParseAndLookupVariableValue(ValueType, T&) */
-		bool TryParseAndLookupVariableValue(ValueType expectedType, HFontFamily& outValue);
+		B3D_EXPORT bool TryParseAndLookupVariableValue(ValueType expectedType, HFontFamily& outValue);
 
 		/** Returns the font family registered under the provided name, warning and returning null if there is no such family. */
 		HFontFamily LookupFontFamily(const String& familyName);

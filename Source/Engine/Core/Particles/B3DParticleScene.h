@@ -24,7 +24,7 @@ namespace b3d
 	 * Contains data resulting from a single frame of CPU particle simulation of a single particle system, used by all
 	 * rendering modes.
 	 */
-	struct B3D_EXPORT ParticleRenderData
+	struct ParticleRenderData
 	{
 		/** Contains mapping from unsorted to sorted particle indices. */
 		Vector<u32> Indices;
@@ -40,7 +40,7 @@ namespace b3d
 	 * Contains data used for rendering particles as billboards. Per-particle data is stored in a 2D square layout so it
 	 * can be used for quickly initializing a texture.
 	 */
-	struct B3D_EXPORT ParticleBillboardRenderData : ParticleRenderData
+	struct ParticleBillboardRenderData : ParticleRenderData
 	{
 		/** Contains particle positions in .xyz and 2D rotation in .w */
 		PixelData PositionAndRotation;
@@ -56,7 +56,7 @@ namespace b3d
 	 * Contains data used for rendering particles as meshes. Per-particle data is stored in a 2D square layout so it
 	 * can be used for quickly initializing a texture.
 	 */
-	struct B3D_EXPORT ParticleMeshRenderData : ParticleRenderData
+	struct ParticleMeshRenderData : ParticleRenderData
 	{
 		/** Contains particle positions in .xyz with .w unused. */
 		PixelData Position;
@@ -108,7 +108,7 @@ namespace b3d
 	};
 
 	/** Contains inputs to the GPU particle simulation as provided by the particle system manager. */
-	struct B3D_EXPORT ParticleGPUSimulationData
+	struct ParticleGPUSimulationData
 	{
 		/** A set of the particles to be inserted into the simulation. */
 		Vector<GpuParticle> Particles;
@@ -122,14 +122,14 @@ namespace b3d
 	};
 
 	/** Keeps track of all active ParticleSystem%s in a particular scene and performs per-frame updates. */
-	class B3D_EXPORT ParticleScene final
+	class ParticleScene final
 	{
 		struct Members;
 
 	public:
 		/** Default constructor. Call SetOwner() after construction. */
-		ParticleScene();
-		~ParticleScene();
+		B3D_EXPORT ParticleScene();
+		B3D_EXPORT ~ParticleScene();
 
 		/** Set the owning scene instance. Must be called after construction. */
 		void SetOwner(const TShared<SceneInstance>& scene) { mOwner = scene; }
@@ -138,19 +138,19 @@ namespace b3d
 		 * Advances the simulation for all particle systems using the current frame time delta. Outputs a set of data
 		 * that can be used for rendering & updating every active particle system.
 		 */
-		EvaluatedParticleData* Update(const EvaluatedAnimationData& animData);
+		B3D_EXPORT EvaluatedParticleData* Update(const EvaluatedAnimationData& animData);
 
 		/** Starts or resumes the particle system. New particles will be emitted and existing particles will be evolved. */
-		void Play(ecs::ParticleSimulation& simulation, const ParticleSystemSettings& settings);
+		B3D_EXPORT void Play(ecs::ParticleSimulation& simulation, const ParticleSystemSettings& settings);
 
 		/** Pauses the particle system. New particles will stop being emitted and existing particle state will be frozen. */
-		void Pause(ecs::ParticleSimulation& simulation);
+		B3D_EXPORT void Pause(ecs::ParticleSimulation& simulation);
 
 		/** Stops the particle system and resets it to initial state, clearing all particles. */
-		void Stop(ecs::ParticleSimulation& simulation);
+		B3D_EXPORT void Stop(ecs::ParticleSimulation& simulation);
 
 		/** Calculate current particle bounds. */
-		AABox CalculateBounds(const ecs::ParticleSimulation& simulation) const;
+		B3D_EXPORT AABox CalculateBounds(const ecs::ParticleSimulation& simulation) const;
 
 		/** Allocates a unique particle system ID. Used by the ParticleSystem component and ECS-only users. */
 		u32 AllocateId() { return mNextId++; }

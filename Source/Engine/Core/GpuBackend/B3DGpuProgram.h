@@ -130,7 +130,7 @@ namespace b3d
 	 * The layout is a flat pool of tables that reference each other by array index. Tables[0] is the root, 
 	 * the traversal helpers walk the hierarchy from there.
 	 */
-	struct B3D_EXPORT GpuResourceTableLayout : IReflectable
+	struct GpuResourceTableLayout : IReflectable
 	{
 		/** All descriptor tables, flattened. Tables[0] is the root table. Empty when the program binds no resources. */
 		Vector<GpuDescriptorTable> Tables;
@@ -145,7 +145,7 @@ namespace b3d
 		const GpuDescriptorTable& GetRootTable() const { return Tables.front(); }
 
 		/** Returns the entries owned by @p table as a contiguous read-only view into Entries. */
-		TArrayView<const GpuDescriptorTableEntry> GetEntries(const GpuDescriptorTable& table) const;
+		B3D_EXPORT TArrayView<const GpuDescriptorTableEntry> GetEntries(const GpuDescriptorTable& table) const;
 
 		/**
 		 * Finds the per-set descriptor table backing @p set: the child table referenced by a root-table SubTable
@@ -158,7 +158,7 @@ namespace b3d
 		 *
 		 * @return	Index into Tables of the matching child table, or @c ~0u when the program does not reference the set.
 		 */
-		u32 FindSetTableIndex(u32 set) const;
+		B3D_EXPORT u32 FindSetTableIndex(u32 set) const;
 
 		/**
 		 * Finds the resource binding of @p type at @p slot within @p table.
@@ -172,7 +172,7 @@ namespace b3d
 		 *
 		 * @return	Matching entry, or null when the table has no such binding.
 		 */
-		const GpuDescriptorTableEntry* FindResourceEntry(const GpuDescriptorTable& table, GpuParameterType type, u32 slot) const;
+		B3D_EXPORT const GpuDescriptorTableEntry* FindResourceEntry(const GpuDescriptorTable& table, GpuParameterType type, u32 slot) const;
 
 		/**
 		 * Finds the resource binding of @p type declared at @p set and @p slot directly in the root table, i.e. one
@@ -184,18 +184,18 @@ namespace b3d
 		 *
 		 * @return	Matching entry, or null when the root table has no such binding.
 		 */
-		const GpuDescriptorTableEntry* FindRootResourceEntry(GpuParameterType type, u32 set, u32 slot) const;
+		B3D_EXPORT const GpuDescriptorTableEntry* FindRootResourceEntry(GpuParameterType type, u32 set, u32 slot) const;
 
 		/************************************************************************/
 		/* 								SERIALIZATION                      		*/
 		/************************************************************************/
 		friend class GpuResourceTableLayoutRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Descriptor structure used for initialization of a GpuProgram. */
-	struct B3D_EXPORT GpuProgramCreateInformation : public IReflectable
+	struct GpuProgramCreateInformation : public IReflectable
 	{
 		String Name; /**< Name of the program. Used primarily for debugging. */
 		String Source; /**< Source code to compile the program from. */
@@ -211,7 +211,7 @@ namespace b3d
 		TShared<b3d::ShaderReflection> ShaderReflection;
 
 		/** Returns source metadata for EntryPoint, or defaults when no shader reflection is attached. */
-		const GpuProgramEntryPointReflection& GetEntryPointReflection() const;
+		B3D_EXPORT const GpuProgramEntryPointReflection& GetEntryPointReflection() const;
 
 		/**
 		 * Pixel formats of the render targets a fragment program writes to, indexed by target. PF_UNKNOWN (the default)
@@ -229,17 +229,17 @@ namespace b3d
 		/* 								SERIALIZATION                      		*/
 		/************************************************************************/
 		friend class GpuProgramCreateInformationRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/**
 	 * A GPU program compiled to an intermediate bytecode format, as well as any relevant meta-data that could be
 	 * extracted from that format.
 	 */
-	struct B3D_EXPORT GpuProgramBytecode : IReflectable
+	struct GpuProgramBytecode : IReflectable
 	{
-		~GpuProgramBytecode();
+		B3D_EXPORT ~GpuProgramBytecode();
 
 		/** Instructions (compiled code) for the GPU program. Contains no data if compilation was not succesful. */
 		DataBlob Instructions;
@@ -276,8 +276,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class GpuProgramBytecodeRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/**
@@ -285,10 +285,10 @@ namespace b3d
 	 *
 	 * @note	Thread safe (Immutable).
 	 */
-	class B3D_EXPORT GpuProgram : public IReflectable
+	class GpuProgram : public IReflectable
 	{
 	public:
-		virtual ~GpuProgram();
+		B3D_EXPORT virtual ~GpuProgram();
 
 		/** Initializes the object. The object should not be used before this is called. */
 		virtual void Initialize() { }
@@ -298,7 +298,7 @@ namespace b3d
 		 * (and GpuRayTracingCapabilities::SupportsCallablePrograms for GPT_CALLABLE_PROGRAM), and programs that trace inline
 		 * (GpuProgramFeatureFlag::RayQuery) need RSC_RAY_QUERY.
 		 */
-		virtual bool IsSupported() const;
+		B3D_EXPORT virtual bool IsSupported() const;
 
 		/** Returns true if program was successfully compiled. */
 		virtual bool IsCompiled() const { return mIsCompiled; }
@@ -339,20 +339,20 @@ namespace b3d
 		const String& GetEntryPoint() const { return mEntryPoint; }
 
 		/** Returns source metadata of the program's entry point, or defaults if the program was created without shader reflection. */
-		const GpuProgramEntryPointReflection& GetEntryPointReflection() const;
+		B3D_EXPORT const GpuProgramEntryPointReflection& GetEntryPointReflection() const;
 
 		/**
 		 * Returns the fingerprint of the parameter declarations and bindings of the source the program was compiled from, or zeros
 		 * if the program was created without shader reflection. Programs with the same fingerprint have the same parameters at
 		 * the same bindings.
 		 */
-		const Array<u64, 2>& GetParameterLayoutHash() const;
+		B3D_EXPORT const Array<u64, 2>& GetParameterLayoutHash() const;
 
 		/** Returns the GpuProgramBytecode::ProgramGroupHash of the program's bytecode, or zero if it has no bytecode. */
-		const Array<u64, 2>& GetProgramGroupHash() const;
+		B3D_EXPORT const Array<u64, 2>& GetProgramGroupHash() const;
 
 	protected:
-		GpuProgram(GpuDevice& device, const GpuProgramCreateInformation& createInformation);
+		B3D_EXPORT GpuProgram(GpuDevice& device, const GpuProgramCreateInformation& createInformation);
 
 		GpuDevice& mDevice;
 		bool mNeedsAdjacencyInfo;
@@ -377,8 +377,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class GpuProgramRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

@@ -17,7 +17,7 @@ namespace b3d
 	 *
 	 * @note	Not thread safe.
 	 */
-	class B3D_EXPORT DynamicLibraryManager : public Module<DynamicLibraryManager>
+	class DynamicLibraryManager : public Module<DynamicLibraryManager>
 	{
 	public:
 		/**
@@ -25,10 +25,10 @@ namespace b3d
 		 *
 		 * @param	name	The name of the library. The extension can be omitted.
 		 */
-		DynamicLibrary* Load(String name);
+		B3D_EXPORT DynamicLibrary* Load(String name);
 
 		/** Unloads the given library. */
-		void Unload(DynamicLibrary* lib);
+		B3D_EXPORT void Unload(DynamicLibrary* lib);
 
 	protected:
 		Set<TUnique<DynamicLibrary>, std::less<>> mLoadedLibraries;

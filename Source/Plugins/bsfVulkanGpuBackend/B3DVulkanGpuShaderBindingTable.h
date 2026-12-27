@@ -17,7 +17,7 @@ namespace b3d
 		 * Vulkan implementation of a shader binding table. Its records are the shader group handles of its pipeline, in one host-visible
 		 * buffer written once at creation.
 		 */
-		class B3D_VULKAN_EXPORT VulkanGpuShaderBindingTable : public GpuShaderBindingTable
+		class VulkanGpuShaderBindingTable : public GpuShaderBindingTable
 		{
 		public:
 			/**
@@ -26,8 +26,8 @@ namespace b3d
 			 * @param	device				Device that creates the table.
 			 * @param	createInformation	Records of the table, which the device validated. Its pipeline must have a native pipeline.
 			 */
-			VulkanGpuShaderBindingTable(VulkanGpuDevice& device, const GpuShaderBindingTableCreateInformation& createInformation);
-			~VulkanGpuShaderBindingTable();
+			B3D_VULKAN_EXPORT VulkanGpuShaderBindingTable(VulkanGpuDevice& device, const GpuShaderBindingTableCreateInformation& createInformation);
+			B3D_VULKAN_EXPORT ~VulkanGpuShaderBindingTable();
 
 			/** Returns the buffer that holds the records. */
 			VulkanBuffer* GetBuffer() const { return mBuffer; }
@@ -36,10 +36,10 @@ namespace b3d
 			const GpuShaderBindingTableIdentifierLayout& GetLayout() const { return mLayout; }
 
 			/** Returns ray generation record @p recordIndex as the region vkCmdTraceRaysKHR() takes: the record alone, with its size equal to its stride. */
-			VkStridedDeviceAddressRegionKHR GetRayGenerationRecordRegion(u32 recordIndex) const;
+			B3D_VULKAN_EXPORT VkStridedDeviceAddressRegionKHR GetRayGenerationRecordRegion(u32 recordIndex) const;
 
 			/** Returns @p region of the table as the region vkCmdTraceRaysKHR() takes. Zeros if @p region is empty. */
-			VkStridedDeviceAddressRegionKHR GetDeviceAddressRegion(const GpuShaderBindingTableRegion& region) const;
+			B3D_VULKAN_EXPORT VkStridedDeviceAddressRegionKHR GetDeviceAddressRegion(const GpuShaderBindingTableRegion& region) const;
 
 		private:
 			GpuShaderBindingTableIdentifierLayout mLayout;

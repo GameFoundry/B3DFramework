@@ -28,8 +28,8 @@ namespace b3d
 		TShared<RTTISchema> BaseTypeSchema;
 		Vector<RTTIFieldSchema> FieldSchemas;
 
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** List of operations that may be performed on a RTTIType object, to be used with RTTITypeOnOperationStarted/Ended notifies. */
@@ -122,11 +122,11 @@ namespace b3d
 	 *	- Arrays of both plain and reflectable types are supported
 	 *	- Data blocks - A managed or unmanaged block of data. See ManagedDataBlock.
 	 */
-	class B3D_EXPORT RTTIType
+	class RTTIType
 	{
 	public:
 		RTTIType() = default;
-		virtual ~RTTIType();
+		B3D_EXPORT virtual ~RTTIType();
 
 		/** Returns RTTI type information for all classes that derive from the class that owns this RTTI type. */
 		virtual Vector<RTTIType*>& GetDerivedClasses() const = 0;
@@ -170,7 +170,7 @@ namespace b3d
 		 * type. A delta is a list of differences between two objects that may be saved, viewed or applied to another
 		 * object.
 		 */
-		virtual IDeltaHandler& GetDeltaHandler() const;
+		B3D_EXPORT virtual IDeltaHandler& GetDeltaHandler() const;
 
 		/** Returns the total number of fields in this RTTI type. */
 		u32 GetFieldCount() const { return (u32)mFields.size(); }
@@ -183,7 +183,7 @@ namespace b3d
 		 *
 		 * @param	name	The name of the field.
 		 */
-		RTTIField* FindField(const String& name);
+		B3D_EXPORT RTTIField* FindField(const String& name);
 
 		/**
 		 * Tries to find a field with the specified unique ID. Doesn't throw an exception if it can't find the field
@@ -193,7 +193,7 @@ namespace b3d
 		 *
 		 * @return	nullptr if it can't find the field.
 		 */
-		RTTIField* FindField(int uniqueFieldId);
+		B3D_EXPORT RTTIField* FindField(int uniqueFieldId);
 
 		/** Returns a set of serializable meta-data describing the RTTI type. */
 		const TShared<RTTISchema>& GetSchema() const { return mSchema; }
@@ -216,7 +216,7 @@ namespace b3d
 		virtual void InitializeDefaultObject() = 0;
 
 		/** Initializes the type schema. Should be called once after construction. */
-		void InitSchemaInternal();
+		B3D_EXPORT void InitSchemaInternal();
 
 		/** @} */
 
@@ -227,7 +227,7 @@ namespace b3d
 		 *
 		 * @param[in]	field	Field, must be non-null.
 		 */
-		void AddNewField(RTTIField* field);
+		B3D_EXPORT void AddNewField(RTTIField* field);
 
 		TShared<RTTISchema> mSchema;
 
@@ -236,13 +236,18 @@ namespace b3d
 	};
 
 	/** Used for initializing a certain type as soon as the program is loaded. */
-	template <typename Type, typename BaseType>
+	template <typename Type, typename BaseType, typename MyRTTIType>
 	struct InitRTTIOnStart
 	{
 	public:
 		InitRTTIOnStart()
 		{
+			// Every library that includes the RTTI type's header has its own copy of this object. Only the one in the library that defines the type
+			// registers it, as the others would initialize the same schema again.
 			RTTIType* rttiType = Type::GetRttiStatic();
+			if(rttiType != MyRTTIType::Instance())
+				return;
+
 			rttiType->InitSchemaInternal();
 			rttiType->InitializeDefaultObject();
 
@@ -254,13 +259,17 @@ namespace b3d
 	};
 
 	/** Specialization for root class of RTTI hierarchy - IReflectable */
-	template <typename Type>
-	struct InitRTTIOnStart<Type, IReflectable>
+	template <typename Type, typename MyRTTIType>
+	struct InitRTTIOnStart<Type, IReflectable, MyRTTIType>
 	{
 	public:
 		InitRTTIOnStart()
 		{
+			// See the primary template
 			RTTIType* rttiType = Type::GetRttiStatic();
+			if(rttiType != MyRTTIType::Instance())
+				return;
+
 			rttiType->InitSchemaInternal();
 			rttiType->InitializeDefaultObject();
 
@@ -316,7 +325,7 @@ namespace b3d
 		/* 						RTTI CLASS META DATA							*/
 		/************************************************************************/
 
-		static InitRTTIOnStart<Type, BaseType> initOnStart;
+		static InitRTTIOnStart<Type, BaseType, MyRTTIType> initOnStart;
 
 	public:
 		TRTTIType()
@@ -505,7 +514,7 @@ namespace b3d
 	};
 
 	template <typename Type, typename BaseType, typename MyRTTIType, typename... Interfaces>
-	InitRTTIOnStart<Type, BaseType> TRTTIType<Type, BaseType, MyRTTIType, Interfaces...>::initOnStart;
+	InitRTTIOnStart<Type, BaseType, MyRTTIType> TRTTIType<Type, BaseType, MyRTTIType, Interfaces...>::initOnStart;
 
 	template <typename Type, typename BaseType, typename MyRTTIType, typename... Interfaces>
 	Type* TRTTIType<Type, BaseType, MyRTTIType, Interfaces...>::DefaultObject = nullptr;
@@ -534,12 +543,12 @@ namespace b3d
 	B3D_FLAGS_OPERATORS(SerializationFlag);
 
 	/** Provides information about the operation being performed on RTTIType objects. */
-	struct B3D_EXPORT RTTIOperationContext : IReflectable
+	struct RTTIOperationContext : IReflectable
 	{
 		SerializationFlags Flags;
 
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Returns true if the provided object can be safely cast into type T. */

@@ -15,7 +15,7 @@ namespace b3d
 	 *  @{
 	 */
 
-	class B3D_EXPORT MorphShapeRTTI : public TRTTIType<MorphShape, IReflectable, MorphShapeRTTI>
+	class MorphShapeRTTI : public TRTTIType<MorphShape, IReflectable, MorphShapeRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -41,7 +41,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT MorphChannelRTTI : public TRTTIType<MorphChannel, IReflectable, MorphChannelRTTI>
+	class MorphChannelRTTI : public TRTTIType<MorphChannel, IReflectable, MorphChannelRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -67,7 +67,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT MorphShapesRTTI : public TRTTIType<MorphShapes, IReflectable, MorphShapesRTTI>
+	class MorphShapesRTTI : public TRTTIType<MorphShapes, IReflectable, MorphShapesRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -93,7 +93,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT MorphShapeDeltasRTTI : public TRTTIType<MorphShapeDeltas, GpuResourceData, MorphShapeDeltasRTTI>
+	class MorphShapeDeltasRTTI : public TRTTIType<MorphShapeDeltas, GpuResourceData, MorphShapeDeltasRTTI>
 	{
 	private:
 		// Inline meshes store two arrays. Streaming data uses the packed GPU buffer directly.

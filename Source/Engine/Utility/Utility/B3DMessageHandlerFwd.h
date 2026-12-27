@@ -20,11 +20,11 @@ namespace b3d
 	 * @note
 	 * This class is not thread safe and should only be used on the main thread.
 	 */
-	class B3D_EXPORT MessageId
+	class MessageId
 	{
 	public:
 		MessageId() = default;
-		MessageId(const String& name);
+		B3D_EXPORT MessageId(const String& name);
 
 		bool operator==(const MessageId& rhs) const
 		{
@@ -41,13 +41,13 @@ namespace b3d
 	};
 
 	/** Handle to a subscription for a specific message in the global messaging system. */
-	class B3D_EXPORT HMessage
+	class HMessage
 	{
 	public:
 		HMessage() = default;
 
 		/** Disconnects the message listener so it will no longer receive events from the messaging system. */
-		void Disconnect();
+		B3D_EXPORT void Disconnect();
 
 	private:
 		friend class MessageHandler;

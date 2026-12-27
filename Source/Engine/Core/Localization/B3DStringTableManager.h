@@ -15,14 +15,14 @@ namespace b3d
 	 * Manages string tables used for localizing text. Allows you to add and remove different tables and change the active
 	 * language.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(ExportName(StringTables), DocumentationGroup(Localization)) StringTableManager : public Module<StringTableManager>
+	class B3D_SCRIPT_EXPORT(ExportName(StringTables), DocumentationGroup(Localization)) StringTableManager : public Module<StringTableManager>
 	{
 	public:
 		StringTableManager() = default;
 
 		/** Determines the currently active language. Any newly created strings will use this value. */
 		B3D_SCRIPT_EXPORT(ExportName(ActiveLanguage), Property(Setter))
-		void SetActiveLanguage(Language language);
+		B3D_EXPORT void SetActiveLanguage(Language language);
 
 		/** @copydoc SetActiveLanguage() */
 		B3D_SCRIPT_EXPORT(ExportName(ActiveLanguage), Property(Getter))
@@ -35,7 +35,7 @@ namespace b3d
 		 * @return			String table with the specified identifier.
 		 */
 		B3D_SCRIPT_EXPORT()
-		HStringTable GetTable(u32 id);
+		B3D_EXPORT HStringTable GetTable(u32 id);
 
 		/**
 		 * Removes the string table with the specified id.
@@ -43,7 +43,7 @@ namespace b3d
 		 * @param	id		Identifier of the string table.
 		 */
 		B3D_SCRIPT_EXPORT()
-		void RemoveTable(u32 id);
+		B3D_EXPORT void RemoveTable(u32 id);
 
 		/**
 		 * Registers a new string table or replaces an old one at the specified id.
@@ -52,7 +52,7 @@ namespace b3d
 		 * @param	table	New string table to assign to the specified identifier.
 		 */
 		B3D_SCRIPT_EXPORT()
-		void SetTable(u32 id, const HStringTable& table);
+		B3D_EXPORT void SetTable(u32 id, const HStringTable& table);
 
 	private:
 		Language mActiveLanguage = StringTable::kDefaultLanguage;

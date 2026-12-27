@@ -44,7 +44,7 @@ namespace b3d
 
 	/** Common data used by both main and render thread variants of Renderable. */
 	template <bool IsRenderProxy>
-	struct B3D_EXPORT TRenderableData
+	struct TRenderableData
 	{
 		using MeshType = CoreVariantHandleType<Mesh, IsRenderProxy>;
 		using MaterialType = CoreVariantHandleType<Material, IsRenderProxy>;
@@ -133,7 +133,7 @@ namespace b3d
 		class ECSRenderableRTTI;
 
 		/** ECS fragment storing renderable visual data (mesh, materials, layer, etc.). */
-		struct B3D_EXPORT Renderable : TRenderableData<false>, IReflectable
+		struct Renderable : TRenderableData<false>, IReflectable
 		{
 			u64 AnimationId = (u64)-1;
 
@@ -141,8 +141,8 @@ namespace b3d
 			struct TransformSyncPacket;
 
 			friend class ECSRenderableRTTI;
-			static RTTIType* GetRttiStatic();
-			RTTIType* GetRtti() const override;
+			B3D_EXPORT static RTTIType* GetRttiStatic();
+			B3D_EXPORT RTTIType* GetRtti() const override;
 		};
 
 		/** Tag indicating a Renderable needs to sync all of its properties to its render proxy. */
@@ -172,7 +172,7 @@ namespace b3d
 	 * Renderable represents any visible object in the scene. It has a mesh, bounds and a set of materials. Renderer will
 	 * render any Renderable objects visible by a camera.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) Renderable : public Component, public TRenderableGetters<Renderable, false>, public CoreObject, public IResourceListener
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) Renderable : public Component, public TRenderableGetters<Renderable, false>, public CoreObject, public IResourceListener
 	{
 		friend class TRenderableGetters<Renderable, false>;
 
@@ -183,14 +183,14 @@ namespace b3d
 
 		/** @copydoc TRenderableGetters::GetMesh */
 		B3D_SCRIPT_EXPORT(ExportName(Mesh), Property(Setter))
-		void SetMesh(const HMesh& mesh);
+		B3D_EXPORT void SetMesh(const HMesh& mesh);
 
 		/**
 		 * Sets a material that will be used for rendering a sub-mesh with the specified index. If a sub-mesh doesn't have
 		 * a specific material set then the primary material will be used.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(SetMaterial))
-		void SetMaterial(u32 index, const HMaterial& material);
+		B3D_EXPORT void SetMaterial(u32 index, const HMaterial& material);
 
 		/**
 		 * Sets the primary material to use for rendering. Any sub-mesh that doesn't have an explicit material set will use
@@ -203,11 +203,11 @@ namespace b3d
 
 		/** @copydoc TRenderableGetters::GetMaterials() */
 		B3D_SCRIPT_EXPORT(ExportName(Materials), Property(Setter))
-		void SetMaterials(const Vector<HMaterial>& materials);
+		B3D_EXPORT void SetMaterials(const Vector<HMaterial>& materials);
 
 		/** @copydoc TRenderableGetters::GetLayer() */
 		B3D_SCRIPT_EXPORT(ExportName(Layers), Property(Setter))
-		void SetLayer(u64 layer);
+		B3D_EXPORT void SetLayer(u64 layer);
 
 		/**
 		 * Sets bounds that will be used when determining if object is visible. Only relevant if SetUseOverrideBounds() is
@@ -215,27 +215,27 @@ namespace b3d
 		 *
 		 * @param	bounds	Bounds in local space.
 		 */
-		void SetOverrideBounds(const AABox& bounds);
+		B3D_EXPORT void SetOverrideBounds(const AABox& bounds);
 
 		/**
 		 * Enables or disables override bounds. When enabled the bounds provided to SetOverrideBounds() will be used for
 		 * determining object visibility, otherwise the bounds from the object's mesh will be used. Disabled by default.
 		 */
-		void SetUseOverrideBounds(bool enable);
+		B3D_EXPORT void SetUseOverrideBounds(bool enable);
 
 		/** @copydoc TRenderableGetters::GetWriteVelocity */
 		B3D_SCRIPT_EXPORT(ExportName(WriteVelocity), Property(Setter))
-		void SetWriteVelocity(bool enable);
+		B3D_EXPORT void SetWriteVelocity(bool enable);
 
 		/** @copydoc TRenderableGetters::GetCullDistanceFactor() */
 		B3D_SCRIPT_EXPORT(ExportName(CullDistance), Property(Setter))
-		void SetCullDistanceFactor(float factor);
+		B3D_EXPORT void SetCullDistanceFactor(float factor);
 
 		/**
 		 * Determines the animation that will be used for animating the attached mesh. Note this will automatically be set if an
 		 * animation component exists on the same scene object as the renderable.
 		 */
-		void SetAnimation(const HAnimation& animation);
+		B3D_EXPORT void SetAnimation(const HAnimation& animation);
 
 		/** @copydoc SetAnimation */
 		const HAnimation& GetAnimation() const { return mAnimation; }
@@ -245,81 +245,81 @@ namespace b3d
 
 		/**	Gets world bounds of the mesh rendered by this object. */
 		B3D_SCRIPT_EXPORT(ExportName(Bounds), Property(Getter))
-		Bounds GetBounds() const;
+		B3D_EXPORT Bounds GetBounds() const;
 
 		/** @copydoc Component::CalculateBounds */
-		bool CalculateBounds(Bounds& bounds) override;
+		B3D_EXPORT bool CalculateBounds(Bounds& bounds) override;
 
 		/** @name Internal
 		 *  @{
 		 */
 
 		/** Registers an Animation component that will be used for animating the renderable's mesh. */
-		void RegisterAnimation(const HAnimation& animation);
+		B3D_EXPORT void RegisterAnimation(const HAnimation& animation);
 
 		/** Removes the Animation component, making the renderable rendered as a static object. */
-		void UnregisterAnimation();
+		B3D_EXPORT void UnregisterAnimation();
 
 		/** @} */
 	protected:
 		/** Updates animation properties depending on the current mesh. */
-		void RefreshAnimation();
+		B3D_EXPORT void RefreshAnimation();
 
-		void GetCoreDependencies(Vector<CoreObject*>& dependencies) override;
-		void OnDependencyDirty(CoreObject* dependency, u32 dirtyFlags) override;
+		B3D_EXPORT void GetCoreDependencies(Vector<CoreObject*>& dependencies) override;
+		B3D_EXPORT void OnDependencyDirty(CoreObject* dependency, u32 dirtyFlags) override;
 
-		void GetListenerResources(Vector<HResource>& resources) override;
-		void NotifyResourceLoaded(const HResource& resource) override;
-		void NotifyResourceChanged(const HResource& resource) override;
+		B3D_EXPORT void GetListenerResources(Vector<HResource>& resources) override;
+		B3D_EXPORT void NotifyResourceLoaded(const HResource& resource) override;
+		B3D_EXPORT void NotifyResourceChanged(const HResource& resource) override;
 	private:
 		HAnimation mAnimation;
 
 		/** Returns the ECS fragment storing renderable data. */
-		ecs::Renderable& GetFragment();
+		B3D_EXPORT ecs::Renderable& GetFragment();
 
 		/** Returns the ECS fragment storing renderable data (const). */
-		const ecs::Renderable& GetFragment() const;
+		B3D_EXPORT const ecs::Renderable& GetFragment() const;
 
 		/************************************************************************/
 		/* 							COMPONENT OVERRIDES                    		*/
 		/************************************************************************/
 
 	protected:
-		void MarkRenderProxyDataDirty(ComponentDirtyFlag flag = ComponentDirtyFlag::Everything);
+		B3D_EXPORT void MarkRenderProxyDataDirty(ComponentDirtyFlag flag = ComponentDirtyFlag::Everything);
 
 		/** @copydoc CoreObject::MarkDependenciesDirty */
-		void MarkCoreObjectDependenciesDirty();
+		B3D_EXPORT void MarkCoreObjectDependenciesDirty();
 
 		/** @copydoc IResourceListener::MarkListenerResourcesDirty */
-		void MarkReferencedResourcesDirty();
+		B3D_EXPORT void MarkReferencedResourcesDirty();
 
 		friend class SceneObject;
 		friend class RenderableObjectStorageBase;
 
-		Renderable(const HSceneObject& parent);
+		B3D_EXPORT Renderable(const HSceneObject& parent);
 
-		void Initialize() override;
-		void OnCreated() override;
-		void OnBeginPlay() override;
-		void OnEnabled() override;
-		void OnDisabled() override;
-		void OnDestroyed() override;
-		void OnSceneChanged(SceneInstance* oldScene, ecs::Entity oldEntity) override;
-		void OnTransformChanged(TransformChangedFlags flags) override;
+		B3D_EXPORT void Initialize() override;
+		B3D_EXPORT void OnCreated() override;
+		B3D_EXPORT void OnBeginPlay() override;
+		B3D_EXPORT void OnEnabled() override;
+		B3D_EXPORT void OnDisabled() override;
+		B3D_EXPORT void OnDestroyed() override;
+		B3D_EXPORT void OnSceneChanged(SceneInstance* oldScene, ecs::Entity oldEntity) override;
+		B3D_EXPORT void OnTransformChanged(TransformChangedFlags flags) override;
 
 		/** Triggered whenever the renderable's mesh changes. */
-		void DoOnMeshChanged();
+		B3D_EXPORT void DoOnMeshChanged();
 
 		/************************************************************************/
 		/* 								RTTI		                     		*/
 		/************************************************************************/
 	public:
 		friend class RenderableRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 
 	protected:
-		Renderable(); // Serialization only
+		B3D_EXPORT Renderable(); // Serialization only
 	};
 
 	/** @} */
@@ -331,7 +331,7 @@ namespace b3d
 	namespace render
 	{
 		/** Contains data and functionality for the render-side representation of a Renderable object. */
-		class B3D_EXPORT RenderableProxy : public TRenderableGetters<RenderableProxy, true>
+		class RenderableProxy : public TRenderableGetters<RenderableProxy, true>
 		{
 			friend class TRenderableGetters<RenderableProxy, true>;
 			friend class b3d::Renderable;
@@ -340,7 +340,7 @@ namespace b3d
 
 		public:
 			/**	Gets world bounds of the mesh rendered by this object. */
-			Bounds GetBounds() const;
+			B3D_EXPORT Bounds GetBounds() const;
 
 			/**	Sets an ID that can be used for uniquely identifying this object by the renderer. */
 			void SetRendererId(PackedRendererId id) { mRendererId = id; }
@@ -394,14 +394,14 @@ namespace b3d
 	 * Contains render thread representation of renderable objects, stored in packed arrays accessible by PackedRendererId.
 	 * Implements main -> render thread synchronization logic for renderable objects.
 	 */
-	class B3D_EXPORT RenderableObjectStorageBase : public RendererObjectStorage
+	class RenderableObjectStorageBase : public RendererObjectStorage
 	{
 	public:
-		RenderableObjectStorageBase();
-		~RenderableObjectStorageBase() override;
+		B3D_EXPORT RenderableObjectStorageBase();
+		B3D_EXPORT ~RenderableObjectStorageBase() override;
 
-		void* SyncRead(ecs::Registry& registry, FrameAllocator& allocator) override;
-		void SyncWrite(void* batchData, FrameAllocator& allocator) override;
+		B3D_EXPORT void* SyncRead(ecs::Registry& registry, FrameAllocator& allocator) override;
+		B3D_EXPORT void SyncWrite(void* batchData, FrameAllocator& allocator) override;
 
 		/** Returns the renderable proxy at the given slot. */
 		render::RenderableProxy& GetRenderableProxy(PackedRendererId slotId) { return mRenderableProxies[slotId]; }
@@ -437,20 +437,20 @@ namespace b3d
 		 * Sets the poses of the skin cache entries of the animated renderables from @p animationData. Does nothing if @p animationData is
 		 * the result of the evaluation the entries were last posed with, unless entries were created since.
 		 */
-		void SetSkinCachePoses(const EvaluatedAnimationData& animationData);
+		B3D_EXPORT void SetSkinCachePoses(const EvaluatedAnimationData& animationData);
 
 		/**
 		 * Adds passes to @p graph that deform the vertices of the skin cache entries whose pose changed. See SkinCache::Update().
 		 *
 		 * @return	True if any pass was added.
 		 */
-		bool UpdateSkinCache(render::FrameGraph& graph);
+		B3D_EXPORT bool UpdateSkinCache(render::FrameGraph& graph);
 
 	protected:
 		friend struct RenderableFullUpdateChannel;
 
 		/** Creates an entry in the skin cache, which the next SetSkinCachePoses() poses. See SkinCache::CreateEntry(). */
-		TShared<render::SkinCacheEntry> CreateSkinCacheEntry(const render::SkinCacheEntryCreateInformation& createInformation);
+		B3D_EXPORT TShared<render::SkinCacheEntry> CreateSkinCacheEntry(const render::SkinCacheEntryCreateInformation& createInformation);
 
 		// Declared before the proxies, which own its entries, so it is destroyed after them
 		TUnique<render::SkinCache> mSkinCache;

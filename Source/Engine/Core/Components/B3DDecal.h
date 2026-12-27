@@ -22,7 +22,7 @@ namespace b3d
 
 	/** Shared decal property data used by both main and render thread variants. */
 	template <bool IsRenderProxy>
-	struct B3D_EXPORT TDecalData
+	struct TDecalData
 	{
 		using MaterialType = CoreVariantHandleType<Material, IsRenderProxy>;
 
@@ -84,14 +84,14 @@ namespace b3d
 		class ECSDecalRTTI;
 
 		/** ECS fragment storing decal visual data (material, size, layer, etc.). */
-		struct B3D_EXPORT Decal : TDecalData<false>, IReflectable
+		struct Decal : TDecalData<false>, IReflectable
 		{
 			struct FullSyncPacketECS;
 			struct TransformSyncPacketECS;
 
 			friend class ECSDecalRTTI;
-			static RTTIType* GetRttiStatic();
-			RTTIType* GetRtti() const override;
+			B3D_EXPORT static RTTIType* GetRttiStatic();
+			B3D_EXPORT RTTIType* GetRtti() const override;
 		};
 
 		/** ECS fragment storing the persistent render object ID for a decal. */
@@ -127,37 +127,37 @@ namespace b3d
 	 */
 
 	/** Wraps Decal as a Component. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) Decal : public Component, public TDecalGetters<Decal, false>, public CoreObject
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) Decal : public Component, public TDecalGetters<Decal, false>, public CoreObject
 	{
 		friend class TDecalGetters<Decal, false>;
 	public:
-		Decal(const HSceneObject& parent);
+		B3D_EXPORT Decal(const HSceneObject& parent);
 
 		/** @copydoc TDecalGetters::GetSize */
 		B3D_SCRIPT_EXPORT(ExportName(Size), Property(Setter))
-		void SetSize(const Vector2& size);
+		B3D_EXPORT void SetSize(const Vector2& size);
 
 		/** @copydoc TDecalGetters::GetMaterial */
 		B3D_SCRIPT_EXPORT(ExportName(Material), Property(Setter))
-		void SetMaterial(const HMaterial& material);
+		B3D_EXPORT void SetMaterial(const HMaterial& material);
 
 		/** @copydoc TDecalGetters::GetMaxDistance */
 		B3D_SCRIPT_EXPORT(ExportName(MaxDistance), Property(Setter))
-		void SetMaxDistance(float distance);
+		B3D_EXPORT void SetMaxDistance(float distance);
 
 		/** @copydoc TDecalGetters::GetLayerMask */
 		B3D_SCRIPT_EXPORT(ExportName(LayerMask), Property(Setter))
-		void SetLayerMask(u32 mask);
+		B3D_EXPORT void SetLayerMask(u32 mask);
 
 		/** @copydoc TDecalGetters::GetLayer */
 		B3D_SCRIPT_EXPORT(ExportName(Layer), Property(Setter))
-		void SetLayer(u64 layer);
+		B3D_EXPORT void SetLayer(u64 layer);
 
 		/**	Gets world bounds of this object. */
 		Bounds GetBounds() const { return mBounds; }
 
 	protected:
-		void GetCoreDependencies(Vector<CoreObject*>& dependencies) override;
+		B3D_EXPORT void GetCoreDependencies(Vector<CoreObject*>& dependencies) override;
 
 		/************************************************************************/
 		/* 						COMPONENT OVERRIDES                      		*/
@@ -165,27 +165,27 @@ namespace b3d
 	protected:
 		friend class SceneObject;
 
-		void Initialize() override;
-		void OnEnabled() override;
-		void OnDisabled() override;
-		void OnDestroyed() override;
-		void OnSceneChanged(SceneInstance* oldScene, ecs::Entity oldEntity) override;
-		void OnTransformChanged(TransformChangedFlags flags) override;
+		B3D_EXPORT void Initialize() override;
+		B3D_EXPORT void OnEnabled() override;
+		B3D_EXPORT void OnDisabled() override;
+		B3D_EXPORT void OnDestroyed() override;
+		B3D_EXPORT void OnSceneChanged(SceneInstance* oldScene, ecs::Entity oldEntity) override;
+		B3D_EXPORT void OnTransformChanged(TransformChangedFlags flags) override;
 
 		/************************************************************************/
 		/* 								RTTI		                     		*/
 		/************************************************************************/
 	public:
 		friend class DecalRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 
 	protected:
-		Decal(); // Serialization only
+		B3D_EXPORT Decal(); // Serialization only
 
 	private:
 		/** Returns a reference to the decal data for the CRTP getter interface. */
-		const TDecalData<false>& GetDecalData() const;
+		B3D_EXPORT const TDecalData<false>& GetDecalData() const;
 
 		/** Returns a mutable reference to the ECS decal fragment. */
 		ecs::Decal& GetFragment();
@@ -211,7 +211,7 @@ namespace b3d
 	namespace render
 	{
 		/** Render-thread representation of a decal, stored in packed arrays in DecalObjectStorageBase. */
-		class B3D_EXPORT DecalProxy : public TDecalGetters<DecalProxy, true>
+		class DecalProxy : public TDecalGetters<DecalProxy, true>
 		{
 			friend class TDecalGetters<DecalProxy, true>;
 			friend struct b3d::DecalFullUpdateChannel;
@@ -228,10 +228,10 @@ namespace b3d
 			const Matrix4& GetWorldTransformMatrixWithoutScale() const { return mWorldTransformMatrixWithoutScale; }
 
 			/** Returns the decal size in world space, accounting for the scene object's scale. */
-			Vector2 GetWorldSize() const;
+			B3D_EXPORT Vector2 GetWorldSize() const;
 
 			/** Returns the max distance in world space, accounting for the scene object's scale. */
-			float GetWorldMaxDistance() const;
+			B3D_EXPORT float GetWorldMaxDistance() const;
 
 			/** Returns world space bounds that encompass the decal's area of influence. */
 			Bounds GetBounds() const { return mBounds; }
@@ -264,11 +264,11 @@ namespace b3d
 	 * Contains render thread representation of decal objects, stored in packed arrays accessible by PackedRendererId.
 	 * Implements main -> render thread synchronization logic for decal objects.
 	 */
-	class B3D_EXPORT DecalObjectStorageBase : public RendererObjectStorage
+	class DecalObjectStorageBase : public RendererObjectStorage
 	{
 	public:
-		void* SyncRead(ecs::Registry& registry, FrameAllocator& allocator) override;
-		void SyncWrite(void* batchData, FrameAllocator& allocator) override;
+		B3D_EXPORT void* SyncRead(ecs::Registry& registry, FrameAllocator& allocator) override;
+		B3D_EXPORT void SyncWrite(void* batchData, FrameAllocator& allocator) override;
 
 		/** Returns the decal proxy at the given slot. */
 		render::DecalProxy& GetDecalProxy(PackedRendererId slotId) { return mDecalProxies[slotId]; }

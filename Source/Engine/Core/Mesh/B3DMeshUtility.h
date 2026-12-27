@@ -26,7 +26,7 @@ namespace b3d
 	};
 
 	/** Performs various operations on mesh geometry. */
-	class B3D_EXPORT MeshUtility
+	class MeshUtility
 	{
 	public:
 		/**
@@ -45,7 +45,7 @@ namespace b3d
 		 * corner of a cube should be split into three vertices used by three triangles in order for the normals to be
 		 * valid.)
 		 */
-		static void CalculateNormals(Vector3* vertices, u8* indices, u32 vertexCount, u32 indexCount, Vector3* normals, u32 indexSize = 4);
+		B3D_EXPORT static void CalculateNormals(Vector3* vertices, u8* indices, u32 vertexCount, u32 indexCount, Vector3* normals, u32 indexSize = 4);
 
 		/**
 		 * Calculates per-vertex tangents and bitangents based on the provided vertices, uv coordinates and indices.
@@ -71,7 +71,7 @@ namespace b3d
 		 * corner of a cube should be split into three vertices used by three triangles in order for the normals to be
 		 * valid.)
 		 */
-		static void CalculateTangents(Vector3* vertices, Vector3* normals, Vector2* uv, u8* indices, u32 vertexCount, u32 indexCount, Vector3* tangents, Vector3* bitangents, u32 indexSize = 4, u32 vertexStride = 0);
+		B3D_EXPORT static void CalculateTangents(Vector3* vertices, Vector3* normals, Vector2* uv, u8* indices, u32 vertexCount, u32 indexCount, Vector3* tangents, Vector3* bitangents, u32 indexSize = 4, u32 vertexStride = 0);
 
 		/**
 		 * Calculates per-vertex tangent space (normal, tangent, bitangent) based on the provided vertices, uv coordinates
@@ -95,7 +95,7 @@ namespace b3d
 		 * a corner of a cube should be split into three vertices used by three triangles in order for the normals to be
 		 * valid.)
 		 */
-		static void CalculateTangentSpace(Vector3* vertices, Vector2* uv, u8* indices, u32 vertexCount, u32 indexCount, Vector3* normals, Vector3* tangents, Vector3* bitangents, u32 indexSize = 4);
+		B3D_EXPORT static void CalculateTangentSpace(Vector3* vertices, Vector2* uv, u8* indices, u32 vertexCount, u32 indexCount, Vector3* normals, Vector3* tangents, Vector3* bitangents, u32 indexSize = 4);
 
 		/**
 		 * Clips a set of two-dimensional vertices and uv coordinates against a set of arbitrary planes.
@@ -113,7 +113,7 @@ namespace b3d
 		 *									generated and need to be stored. Vertices are always generate in tuples of
 		 *									three, forming a single triangle.
 		 */
-		static void Clip2D(u8* vertices, u8* uvs, u32 triangleCount, u32 vertexStride, const Vector<Plane>& clipPlanes, const std::function<void(Vector2*, Vector2*, u32)>& writeCallback);
+		B3D_EXPORT static void Clip2D(u8* vertices, u8* uvs, u32 triangleCount, u32 vertexStride, const Vector<Plane>& clipPlanes, const std::function<void(Vector2*, Vector2*, u32)>& writeCallback);
 
 		/**
 		 * Clips a set of three-dimensional vertices and uv coordinates against a set of arbitrary planes.
@@ -130,7 +130,7 @@ namespace b3d
 		 *									generated and need to be stored. Vertices are always generate in tuples of
 		 *									three, forming a single triangle.
 		 */
-		static void Clip3D(u8* vertices, u8* uvs, u32 triangleCount, u32 vertexStride, const Vector<Plane>& clipPlanes, const std::function<void(Vector3*, Vector2*, u32)>& writeCallback);
+		B3D_EXPORT static void Clip3D(u8* vertices, u8* uvs, u32 triangleCount, u32 vertexStride, const Vector<Plane>& clipPlanes, const std::function<void(Vector3*, Vector2*, u32)>& writeCallback);
 
 		/**
 		 * Encodes normals from 32-bit float format into 4D 8-bit packed format.
@@ -141,7 +141,7 @@ namespace b3d
 		 * @param	inputStride		Distance between two entries in the @p source buffer, in bytes.
 		 * @param	outputStride	Distance between two entries in the @p destination buffer, in bytes.
 		 */
-		static void PackNormals(Vector3* source, u8* destination, u32 count, u32 inputStride, u32 outputStride);
+		B3D_EXPORT static void PackNormals(Vector3* source, u8* destination, u32 count, u32 inputStride, u32 outputStride);
 
 		/**
 		 * Encodes normals from 32-bit float format into 4D 8-bit packed format.
@@ -152,7 +152,7 @@ namespace b3d
 		 * @param	inputStride		Distance between two entries in the @p source buffer, in bytes.
 		 * @param	outputStride	Distance between two entries in the @p destination buffer, in bytes.
 		 */
-		static void PackNormals(Vector4* source, u8* destination, u32 count, u32 inputStride, u32 outputStride);
+		B3D_EXPORT static void PackNormals(Vector4* source, u8* destination, u32 count, u32 inputStride, u32 outputStride);
 
 		/**
 		 * Decodes normals from 4D 8-bit packed format into a 32-bit float format.
@@ -162,7 +162,7 @@ namespace b3d
 		 * @param	count			Number of entries in the @p source and @p destination arrays.
 		 * @param	stride			Distance between two entries in the @p source buffer, in bytes.
 		 */
-		static void UnpackNormals(u8* source, Vector3* destination, u32 count, u32 stride);
+		B3D_EXPORT static void UnpackNormals(u8* source, Vector3* destination, u32 count, u32 stride);
 
 		/**
 		 * Decodes normals from 4D 8-bit packed format into a 32-bit float format.
@@ -172,7 +172,7 @@ namespace b3d
 		 * @param	count			Number of entries in the @p source and @p destination arrays.
 		 * @param	stride			Distance between two entries in the @p source buffer, in bytes.
 		 */
-		static void UnpackNormals(u8* source, Vector4* destination, u32 count, u32 stride);
+		B3D_EXPORT static void UnpackNormals(u8* source, Vector4* destination, u32 count, u32 stride);
 
 		/** Decodes a normal from 4D 8-bit packed format into a 32-bit float format. */
 		static Vector3 UnpackNormal(const u8* source)

@@ -85,7 +85,7 @@ namespace b3d
 	};
 
 
-	class B3D_EXPORT LightProbeVolumeRTTI : public TRTTIType<LightProbeVolume, Component, LightProbeVolumeRTTI>
+	class LightProbeVolumeRTTI : public TRTTIType<LightProbeVolume, Component, LightProbeVolumeRTTI>
 	{
 	private:
 		SavedLightProbeInfo mSavedLightProbeInfo;

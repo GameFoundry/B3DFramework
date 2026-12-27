@@ -52,7 +52,7 @@ namespace b3d
 	 *  - Management of packed arrays on the render thread is abstracted and generalized, reducing boilerplate.
 	 *
 	 */
-	class B3D_EXPORT RendererObjectStorage
+	class RendererObjectStorage
 	{
 	public:
 		virtual ~RendererObjectStorage() = default;
@@ -62,14 +62,14 @@ namespace b3d
 		 *
 		 * @note Main thread only.
 		 */
-		RendererId AllocateRendererId();
+		B3D_EXPORT RendererId AllocateRendererId();
 
 		/**
 		 * Deallocates a persistent renderer object ID.
 		 *
 		 * @note Main thread only.
 		 */
-		void DeallocateRendererId(RendererId objectId);
+		B3D_EXPORT void DeallocateRendererId(RendererId objectId);
 
 		/**
 		 * Resolves a RendererId to the current packed PackedRendererId on the render thread.
@@ -119,7 +119,7 @@ namespace b3d
 		 *
 		 * @note Main thread only.
 		 */
-		CommandBatch FlushCommands(FrameAllocator& allocator);
+		B3D_EXPORT CommandBatch FlushCommands(FrameAllocator& allocator);
 
 		/**
 		 * Scans the provided registry for dirty objects, generates the update packets and stores them into a batch buffer allocated

@@ -15,7 +15,7 @@ namespace b3d
 	 * Contains settings used for controlling game start-up, as well as persisting various other properties through game
 	 * sessions.
 	 */
-	class B3D_EXPORT GameSettings : public IReflectable
+	class GameSettings : public IReflectable
 	{
 	public:
 		GameSettings() = default;
@@ -32,8 +32,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class GameSettingsRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const;
 	};
 
 	/** @} */

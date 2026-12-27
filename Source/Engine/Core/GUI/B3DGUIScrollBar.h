@@ -14,35 +14,35 @@ namespace b3d
 	 */
 
 	/** GUI element representing an element with a draggable handle of a variable size. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIScrollBar : public GUIInteractable
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIScrollBar : public GUIInteractable
 	{
 	public:
 		/**	Position of the scroll handle in percent (ranging [0, 1]). */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(ScrollHandlePosition))
-		void SetScrollHandlePosition(float pct);
+		B3D_EXPORT void SetScrollHandlePosition(float pct);
 
 		/**	@copydoc SetScrollHandlePosition */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(ScrollHandlePosition))
-		float GetScrollHandlePosition() const;
+		B3D_EXPORT float GetScrollHandlePosition() const;
 
 		/** Size of the scroll handle in percent (ranging [0, 1]) of the total scroll bar area. */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(ScrollHandleSize))
-		void SetScrollHandleSize(float pct);
+		B3D_EXPORT void SetScrollHandleSize(float pct);
 
 		/**	@copydoc SetScrollHandleSize */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(ScrollHandleSize))
-		float GetScrollHandleSize() const;
+		B3D_EXPORT float GetScrollHandleSize() const;
 
 		/**
 		 * Moves the handle by some amount. Amount is specified in the percentage of the entire scrollable area. Values out
 		 * of range will be clamped.
 		 */
-		void Scroll(float amount);
+		B3D_EXPORT void Scroll(float amount);
 
 		/**	Returns the maximum scrollable size the handle can move within (for example scroll bar length). */
-		GUIPhysicalUnit GetScrollableSize() const;
+		B3D_EXPORT GUIPhysicalUnit GetScrollableSize() const;
 
-		void SetTint(const Color& color) override;
+		B3D_EXPORT void SetTint(const Color& color) override;
 		bool IsInInteractionBounds(const GUIPhysicalPoint& position) const override { return false; } // Non-interactable
 
 		/**
@@ -64,17 +64,17 @@ namespace b3d
 		 *
 		 * @note	Does not trigger layout update.
 		 */
-		void SetHandleSizeInternal(float pct);
+		B3D_EXPORT void SetHandleSizeInternal(float pct);
 
 		/**
 		 * Sets the position of the scroll handle in percent (ranging [0, 1]).
 		 *
 		 * @note	Does not trigger layout update.
 		 */
-		void SetScrollPosInternal(float pct);
+		B3D_EXPORT void SetScrollPosInternal(float pct);
 
-		GUILogicalSize CalculateUnconstrainedOptimalSize() const override;
-		void UpdateLayoutForChildren() override;
+		B3D_EXPORT GUILogicalSize CalculateUnconstrainedOptimalSize() const override;
+		B3D_EXPORT void UpdateLayoutForChildren() override;
 
 		/** @} */
 	protected:
@@ -89,11 +89,11 @@ namespace b3d
 		 *						GUIWidget the element is used on. If not specified default style is used.
 		 * @param	dimensions	Determines valid dimensions (size) of the element.
 		 */
-		GUIScrollBar(bool horizontal, bool resizable, const String& styleName, const GUISizeConstraints& dimensions);
-		virtual ~GUIScrollBar();
+		B3D_EXPORT GUIScrollBar(bool horizontal, bool resizable, const String& styleName, const GUISizeConstraints& dimensions);
+		B3D_EXPORT virtual ~GUIScrollBar();
 
-		void UpdateRenderElements() override;
-		u32 GetRenderElementDepthRange() const override;
+		B3D_EXPORT void UpdateRenderElements() override;
+		B3D_EXPORT u32 GetRenderElementDepthRange() const override;
 
 		static constexpr const char* kHorizontalHandleStyleClass = "ScrollBarHorizontalHandle";
 		static constexpr const char* kVerticalHandleStyleClass = "ScrollBarVerticalHandle";

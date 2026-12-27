@@ -14,7 +14,7 @@ namespace b3d
 	 *  @{
 	 */
 
-	class B3D_EXPORT DragAndDropDataRTTI : public TRTTIType<DragAndDropData, IReflectable, DragAndDropDataRTTI>
+	class DragAndDropDataRTTI : public TRTTIType<DragAndDropData, IReflectable, DragAndDropDataRTTI>
 	{
 		B3D_RTTI_BEGIN_MEMBERS
 		B3D_RTTI_END_MEMBERS
@@ -37,7 +37,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT SceneObjectDragAndDropDataRTTI : public TRTTIType<SceneObjectDragAndDropData, DragAndDropData, SceneObjectDragAndDropDataRTTI>
+	class SceneObjectDragAndDropDataRTTI : public TRTTIType<SceneObjectDragAndDropData, DragAndDropData, SceneObjectDragAndDropDataRTTI>
 	{
 		B3D_RTTI_BEGIN_MEMBERS
 			B3D_RTTI_MEMBER_CONTAINER(SceneObjects, 0)
@@ -61,7 +61,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT ResourceDragAndDropDataRTTI : public TRTTIType<ResourceDragAndDropData, DragAndDropData, ResourceDragAndDropDataRTTI>
+	class ResourceDragAndDropDataRTTI : public TRTTIType<ResourceDragAndDropData, DragAndDropData, ResourceDragAndDropDataRTTI>
 	{
 		B3D_RTTI_BEGIN_MEMBERS
 			B3D_RTTI_MEMBER_CONTAINER(RelativeResourcePaths, 0)

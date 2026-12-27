@@ -7,7 +7,6 @@
 #include "Prerequisites/B3DPlatformDefines.h"
 
 #include <thread>
-#include <chrono>
 #include <mutex>
 #include <condition_variable>
 #include <shared_mutex>

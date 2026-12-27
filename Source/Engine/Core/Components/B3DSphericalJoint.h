@@ -34,17 +34,17 @@ namespace b3d
 	 * Essentially this ensures that the anchor points of the two bodies are always coincident. Bodies are allowed to
 	 * rotate around the anchor points, and their rotation can be limited by an elliptical cone.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) SphericalJoint : public Joint
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) SphericalJoint : public Joint
 	{
 	public:
-		SphericalJoint(const HSceneObject& parent);
+		B3D_EXPORT SphericalJoint(const HSceneObject& parent);
 
 		/**
 		 * Determines the limit of the joint. This clamps the rotation inside an eliptical angular cone. You must enable
 		 * limit flag on the joint in order for this to be recognized.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(Limit), Property(Setter))
-		void SetLimit(const LimitConeRange& limit);
+		B3D_EXPORT void SetLimit(const LimitConeRange& limit);
 
 		/** @copydoc SetLimit */
 		B3D_SCRIPT_EXPORT(ExportName(Limit), Property(Getter))
@@ -52,7 +52,7 @@ namespace b3d
 
 		/** Enables or disables a flag that controls the joint's behaviour. */
 		B3D_SCRIPT_EXPORT(ExportName(SetFlag))
-		void SetFlag(SphericalJointFlag flag, bool isEnabled);
+		B3D_EXPORT void SetFlag(SphericalJointFlag flag, bool isEnabled);
 
 		/** Checks is the specified flag enabled. */
 		B3D_SCRIPT_EXPORT(ExportName(HasFlag))
@@ -63,7 +63,7 @@ namespace b3d
 		 */
 
 		/** Returns the low level joint implementation. */
-		ISphericalJointImplementation& GetImplementation() const;
+		B3D_EXPORT ISphericalJointImplementation& GetImplementation() const;
 
 		/** @} */
 
@@ -73,7 +73,7 @@ namespace b3d
 	protected:
 		friend class SceneObject;
 
-		TUnique<IJointImplementation> CreateImplementation() override;
+		B3D_EXPORT TUnique<IJointImplementation> CreateImplementation() override;
 
 		SphericalJointCreateInformation mInformation;
 
@@ -82,11 +82,11 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class SphericalJointRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 
 	protected:
-		SphericalJoint(); // Serialization only
+		B3D_EXPORT SphericalJoint(); // Serialization only
 	};
 
 	/** @} */
@@ -97,7 +97,7 @@ namespace b3d
 	 */
 
 	/** Low-level interface for a joint used by the SphericalJoint component. Should be implemented by the physics plugin to provide joint functionality. */
-	class B3D_EXPORT ISphericalJointImplementation : public IJointImplementation
+	class ISphericalJointImplementation : public IJointImplementation
 	{
 	public:
 		/** @copydoc SphericalJoint::SetLimit */

@@ -14,7 +14,7 @@ namespace b3d
 	 *  @{
 	 */
 
-	class B3D_EXPORT PlainTextRTTI : public TRTTIType<PlainText, Resource, PlainTextRTTI>
+	class PlainTextRTTI : public TRTTIType<PlainText, Resource, PlainTextRTTI>
 	{
 		B3D_RTTI_BEGIN_MEMBERS
 			B3D_RTTI_MEMBER(mString, 0)

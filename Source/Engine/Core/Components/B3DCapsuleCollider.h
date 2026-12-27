@@ -12,14 +12,14 @@ namespace b3d
 	 */
 
 	/** Collider with a capsule geometry. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) CapsuleCollider : public Collider
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) CapsuleCollider : public Collider
 	{
 	public:
-		CapsuleCollider(const HSceneObject& parent, float radius = 1.0f, float halfHeight = 0.5f);
+		B3D_EXPORT CapsuleCollider(const HSceneObject& parent, float radius = 1.0f, float halfHeight = 0.5f);
 
 		/** Normal vector that determines how is the capsule oriented. */
 		B3D_SCRIPT_EXPORT(ExportName(Normal), Property(Setter))
-		void SetNormal(const Vector3& normal);
+		B3D_EXPORT void SetNormal(const Vector3& normal);
 
 		/** @copydoc SetNormal() */
 		B3D_SCRIPT_EXPORT(ExportName(Normal), Property(Getter))
@@ -27,7 +27,7 @@ namespace b3d
 
 		/** Determines the position of the capsule shape, relative to the component's scene object. */
 		B3D_SCRIPT_EXPORT(ExportName(Center), Property(Setter))
-		void SetCenter(const Vector3& center);
+		B3D_EXPORT void SetCenter(const Vector3& center);
 
 		/** @copydoc SetCenter() */
 		B3D_SCRIPT_EXPORT(ExportName(Center), Property(Getter))
@@ -35,7 +35,7 @@ namespace b3d
 
 		/** Determines the half height of the capsule, from the origin to one of the hemispherical centers, along the normal vector. */
 		B3D_SCRIPT_EXPORT(ExportName(HalfHeight), Property(Setter))
-		void SetHalfHeight(float halfHeight);
+		B3D_EXPORT void SetHalfHeight(float halfHeight);
 
 		/** @copydoc SetHalfHeight() */
 		B3D_SCRIPT_EXPORT(ExportName(HalfHeight), Property(Getter))
@@ -43,7 +43,7 @@ namespace b3d
 
 		/** Determines the radius of the capsule. */
 		B3D_SCRIPT_EXPORT(ExportName(Radius), Property(Setter))
-		void SetRadius(float radius);
+		B3D_EXPORT void SetRadius(float radius);
 
 		/** @copydoc SetRadius() */
 		B3D_SCRIPT_EXPORT(ExportName(Radius), Property(Getter))
@@ -55,7 +55,7 @@ namespace b3d
 	protected:
 		friend class SceneObject;
 
-		void OnCreated() override;
+		B3D_EXPORT void OnCreated() override;
 
 	protected:
 		Vector3 mShapeLocalPosition = Vector3::kZero;
@@ -69,11 +69,11 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class CapsuleColliderRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 
 	protected:
-		CapsuleCollider(); // Serialization only
+		B3D_EXPORT CapsuleCollider(); // Serialization only
 	};
 
 	/** @} */

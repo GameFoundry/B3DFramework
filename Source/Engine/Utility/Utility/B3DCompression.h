@@ -19,7 +19,7 @@ namespace b3d
 	};
 
 	/** Performs generic compression and decompression on raw data. */
-	class B3D_EXPORT Compression
+	class Compression
 	{
 	public:
 		/**
@@ -32,7 +32,7 @@ namespace b3d
 		 * @param	reportProgress		Optional callback to trigger reporting of the compression progress. Reported value will be in range [0, 1].
 		 * @return						Size of the compressed data written.
 		 */
-		static u64 Compress(DataStream& input, DataStream& output, u64 inputDataSize = 0, CompressionType compressionType = CompressionType::Default, std::function<void(float)> reportProgress = nullptr);
+		B3D_EXPORT static u64 Compress(DataStream& input, DataStream& output, u64 inputDataSize = 0, CompressionType compressionType = CompressionType::Default, std::function<void(float)> reportProgress = nullptr);
 
 		/**
 		 * Decompresses the data from the provided data stream and outputs the new stream with decompressed data. 
@@ -44,7 +44,7 @@ namespace b3d
 		 * @param	reportProgress		Optional callback to trigger reporting of the decompression progress. Reported value will be in range [0, 1].
 		 * @return						True if successful.
 		 */
-		static bool Decompress(DataStream& input, DataStream& output, u64 inputDataSize = 0, CompressionType compressionType = CompressionType::Default, std::function<void(float)> reportProgress = nullptr);
+		B3D_EXPORT static bool Decompress(DataStream& input, DataStream& output, u64 inputDataSize = 0, CompressionType compressionType = CompressionType::Default, std::function<void(float)> reportProgress = nullptr);
 	};
 
 	/** @} */

@@ -125,7 +125,7 @@ namespace b3d
 		 *
 		 * @note	Due to the way allocation is handled, this class is not allowed to have a destructor.
 		 */
-		class B3D_EXPORT Line
+		class Line
 		{
 		public:
 			/**	Returns width of the line in pixels. */
@@ -143,7 +143,7 @@ namespace b3d
 			 * @param	characterInformation	Character description from the font.
 			 * @return							Width of the line in pixels with the character appended to it.
 			 */
-			float CalculateWidthWithChararacter(const CharacterInformation& characterInformation) const;
+			B3D_EXPORT float CalculateWidthWithChararacter(const CharacterInformation& characterInformation) const;
 
 			/**
 			 * Fills the vertex/uv/index buffers for the specified page, with all the character data needed for rendering.
@@ -160,7 +160,7 @@ namespace b3d
 			 *						provided here rather than added to the output vertices.
 			 * @return				Number of quads that were written.
 			 */
-			u32 FillBuffer(u32 page, Vector2* outVertices, Vector2* outUVs, u32* outIndices, u32 offset, u32 size, float startX = 0.0f) const;
+			B3D_EXPORT u32 FillBuffer(u32 page, Vector2* outVertices, Vector2* outUVs, u32* outIndices, u32 offset, u32 size, float startX = 0.0f) const;
 
 			/**
 			 * Writes the horizontal edges of all characters on the line in text order. Entry N is the left edge of 
@@ -170,13 +170,13 @@ namespace b3d
 			 * @param	outEdges	Pre-allocated array with space for GetCharacterCount() + 1 entries.
 			 * @param	startX		Horizontal position the line starts at, in pixels.
 			 */
-			void FillCharacterEdges(float* outEdges, float startX = 0.0f) const;
+			B3D_EXPORT void FillCharacterEdges(float* outEdges, float startX = 0.0f) const;
 
 			/**	Checks are we at a word boundary (meaning the next added character will start a new word). */
-			bool IsAtWordBoundary() const;
+			B3D_EXPORT bool IsAtWordBoundary() const;
 
 			/**	Returns the total number of characters on this line. */
-			u32 GetCharacterCount() const;
+			B3D_EXPORT u32 GetCharacterCount() const;
 
 			/**
 			 * Query if this line was created explicitly due to a newline character. As opposed to a line that was created
@@ -196,7 +196,7 @@ namespace b3d
 			void Add(u32 characterIndex, const CharacterInformation& characterInformation);
 
 			/**	Appends a space to the line. */
-			void AddSpace(float spaceWidth);
+			B3D_EXPORT void AddSpace(float spaceWidth);
 
 			/**
 			 * Adds a new word to the line.
@@ -207,7 +207,7 @@ namespace b3d
 			void AddWord(u32 wordIndex, const Word& word);
 
 			/** Initializes the line. Must be called after construction. */
-			void Initialize(TextGeometry* textData);
+			B3D_EXPORT void Initialize(TextGeometry* textData);
 
 			/**
 			 * Finalizes the line. Do not add new characters/words after a line has been finalized.

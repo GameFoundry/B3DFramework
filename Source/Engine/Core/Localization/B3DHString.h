@@ -19,7 +19,7 @@ namespace b3d
 	 *
 	 * Use {0}, {1}, etc. in the string value for values that might change dynamically.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(ExportName(LocString), DocumentationGroup(Localization)) HString : public IScriptExportable
+	class B3D_SCRIPT_EXPORT(ExportName(LocString), DocumentationGroup(Localization)) HString : public IScriptExportable
 	{
 	public:
 		/**
@@ -30,7 +30,7 @@ namespace b3d
 		 * @param	stringTableId	Unique identifier of the string table to retrieve the string from.
 		 */
 		B3D_SCRIPT_EXPORT()
-		explicit HString(const String& identifier, u32 stringTableId = 0);
+		B3D_EXPORT explicit HString(const String& identifier, u32 stringTableId = 0);
 
 		/**
 		 * Creates a new localized string with the specified identifier and sets the default language version of the
@@ -42,7 +42,7 @@ namespace b3d
 		 * @param	stringTableId	Unique identifier of the string table to retrieve the string from.
 		 */
 		B3D_SCRIPT_EXPORT()
-		explicit HString(const String& identifier, const String& defaultString, u32 stringTableId = 0);
+		B3D_EXPORT explicit HString(const String& identifier, const String& defaultString, u32 stringTableId = 0);
 
 		/**
 		 * Creates a new empty localized string.
@@ -50,21 +50,21 @@ namespace b3d
 		 * @param	stringTableId	Unique identifier of the string table to retrieve the string from.
 		 */
 		B3D_SCRIPT_EXPORT()
-		HString(u32 stringTableId);
+		B3D_EXPORT HString(u32 stringTableId);
 
 		/** Creates a new empty localized string. */
 		B3D_SCRIPT_EXPORT()
-		HString();
+		B3D_EXPORT HString();
 
-		HString(const HString& copy);
-		~HString();
+		B3D_EXPORT HString(const HString& copy);
+		B3D_EXPORT ~HString();
 
-		HString& operator=(const HString& rhs);
+		B3D_EXPORT HString& operator=(const HString& rhs);
 
-		explicit operator const String&() const;
+		B3D_EXPORT explicit operator const String&() const;
 
 		B3D_SCRIPT_EXPORT(InteropOnly(true))
-		const String& GetValue() const;
+		B3D_EXPORT const String& GetValue() const;
 
 		/**
 		 * Sets a value of a string parameter. Parameters are specified as bracketed values within the string itself
@@ -76,10 +76,10 @@ namespace b3d
 		 * @note	This is useful for strings that have dynamically changing values, like numbers, embedded in them.
 		 */
 		B3D_SCRIPT_EXPORT()
-		void SetParameter(u32 index, const String& value);
+		B3D_EXPORT void SetParameter(u32 index, const String& value);
 
 		/** Returns an empty string. */
-		static const HString& Dummy();
+		B3D_EXPORT static const HString& Dummy();
 
 	private:
 		TShared<LocalizedStringData> mStringData;

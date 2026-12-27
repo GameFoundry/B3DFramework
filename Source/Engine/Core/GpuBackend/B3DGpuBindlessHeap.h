@@ -84,7 +84,7 @@ namespace b3d
 	};
 
 	/** Read-only view of a texture, a buffer or an acceleration structure, written into a resource heap slot. */
-	struct B3D_EXPORT GpuBindlessResourceView
+	struct GpuBindlessResourceView
 	{
 		/** View of a surface of a texture. */
 		struct TextureView
@@ -108,25 +108,25 @@ namespace b3d
 		};
 
 		/** Empty view, of no resource. It must be replaced by a view of a resource before it is written into a slot. */
-		GpuBindlessResourceView();
+		B3D_EXPORT GpuBindlessResourceView();
 
 		/** View of the @p surface of a texture. */
-		GpuBindlessResourceView(render::Texture& texture, const TextureSurface& surface);
+		B3D_EXPORT GpuBindlessResourceView(render::Texture& texture, const TextureSurface& surface);
 
 		/**
 		 * View of a buffer, interpreting its contents as @p viewType. Typed views of simple storage buffers use @p format, or their own
 		 * format if BF_UNKNOWN.
 		 */
-		GpuBindlessResourceView(render::GpuBuffer& buffer, GpuBufferViewType viewType, GpuBufferFormat format);
+		B3D_EXPORT GpuBindlessResourceView(render::GpuBuffer& buffer, GpuBufferViewType viewType, GpuBufferFormat format);
 
 		/** View of a top level acceleration structure, which shaders read as RaytracingAccelerationStructure. */
-		GpuBindlessResourceView(render::GpuAccelerationStructure& accelerationStructure);
+		B3D_EXPORT GpuBindlessResourceView(render::GpuAccelerationStructure& accelerationStructure);
 
 		/** Returns the name of the viewed resource, or an empty string for an empty view. */
-		const String& GetResourceName() const;
+		B3D_EXPORT const String& GetResourceName() const;
 
 		/** Returns true if both views are of the same kind and view the same resource in the same way. */
-		bool operator==(const GpuBindlessResourceView& other) const;
+		B3D_EXPORT bool operator==(const GpuBindlessResourceView& other) const;
 
 		GpuBindlessResourceType Type = GpuBindlessResourceType::None; /**< Kind of the viewed resource. Selects the member below that describes the view. */
 		union
@@ -204,11 +204,11 @@ namespace b3d
 	 *
 	 * @note	Thread safe.
 	 */
-	class B3D_EXPORT GpuBindlessHeaps
+	class GpuBindlessHeaps
 	{
 	public:
 		/** Destroy() must have run, from the subclass destructor. */
-		virtual ~GpuBindlessHeaps();
+		B3D_EXPORT virtual ~GpuBindlessHeaps();
 
 		/**
 		 * Allocates a resource heap slot and writes @p view into it. Returns kGpuBindlessInvalidIndex and logs an error if the heap is full.
@@ -216,7 +216,7 @@ namespace b3d
 		 * @param	view	View to write into the slot. Its resource must be pinned with GpuDevice::PinResource() while the slot is allocated.
 		 * @param	owner	Object responsible for releasing the slot. Development builds check releases against it.
 		 */
-		u32 AllocateResourceSlot(const GpuBindlessResourceView& view, const void* owner);
+		B3D_EXPORT u32 AllocateResourceSlot(const GpuBindlessResourceView& view, const void* owner);
 
 		/**
 		 * Allocates a sampler heap slot and writes @p sampler into it. If the heap fills past gpu.BindlessSamplerEvictionThreshold,
@@ -225,7 +225,7 @@ namespace b3d
 		 * @param	sampler	Sampler to write into the slot.
 		 * @param	owner	Object responsible for releasing the slot. Development builds check releases against it.
 		 */
-		u32 AllocateSamplerSlot(const SamplerState& sampler, const void* owner);
+		B3D_EXPORT u32 AllocateSamplerSlot(const SamplerState& sampler, const void* owner);
 
 		/**
 		 * Replaces the descriptor of allocated resource heap slot @p slotIndex with @p view, at the end of the current frame. Work recorded
@@ -236,16 +236,16 @@ namespace b3d
 		 * @param	owner				Object the slot is allocated for.
 		 * @param	previousTarget		Resource the old descriptor refers to, if it should be unpinned once no work reads the old descriptor. May be null.
 		 */
-		void UpdateResourceSlot(u32 slotIndex, const GpuBindlessResourceView& view, const void* owner, IGpuResource* previousTarget);
+		B3D_EXPORT void UpdateResourceSlot(u32 slotIndex, const GpuBindlessResourceView& view, const void* owner, IGpuResource* previousTarget);
 
 		/** Releases slot @p slotIndex of heap @p heap, allocated for @p owner. The slot is reused once the current frame completes on the GPU. */
-		void ReleaseSlot(GpuBindlessHeapType heap, u32 slotIndex, const void* owner);
+		B3D_EXPORT void ReleaseSlot(GpuBindlessHeapType heap, u32 slotIndex, const void* owner);
 
 		/** Returns released slots whose frames completed on the GPU to use. Called by the device once per frame. */
-		void ProcessReleases();
+		B3D_EXPORT void ProcessReleases();
 
 		/** Returns released slots to use regardless of GPU progress. The GPU must be idle. */
-		void ProcessAllReleases();
+		B3D_EXPORT void ProcessAllReleases();
 
 		/** Returns the device the heaps belong to. */
 		GpuDevice& GetDevice() const { return mDevice; }
@@ -254,16 +254,16 @@ namespace b3d
 		 * Applies pending slot updates, and grows the resource heap if it is running out of free slots. Called by the device at the end
 		 * of each frame, before the frame boundary, from the render thread.
 		 */
-		void ApplyPendingChanges();
+		B3D_EXPORT void ApplyPendingChanges();
 
 		/** Returns usage counters of heap @p heap. */
-		GpuBindlessHeapStatistics GetStatistics(GpuBindlessHeapType heap) const;
+		B3D_EXPORT GpuBindlessHeapStatistics GetStatistics(GpuBindlessHeapType heap) const;
 
 		/**
 		 * Returns the current native resource heap, and tracks it with @p resourceTracker, which keeps it alive and unchanged while the
 		 * command buffer owning the tracker is recording or executing.
 		 */
-		GpuBindlessHeap* GetAndTrackResourceHeap(render::GpuResourceTracker& resourceTracker);
+		B3D_EXPORT GpuBindlessHeap* GetAndTrackResourceHeap(render::GpuResourceTracker& resourceTracker);
 
 	protected:
 		friend class GpuDevice;
@@ -273,20 +273,20 @@ namespace b3d
 		 * @param	completionTracker	Tracker whose current marker is stamped onto released slots. Slots return to use once it reports the marker complete.
 		 * @param	createInformation	Capacities and update method of the heaps.
 		 */
-		GpuBindlessHeaps(GpuDevice& device, const IGpuCompletionTracker& completionTracker, const GpuBindlessHeapsCreateInformation& createInformation);
+		B3D_EXPORT GpuBindlessHeaps(GpuDevice& device, const IGpuCompletionTracker& completionTracker, const GpuBindlessHeapsCreateInformation& createInformation);
 
 		/**
 		 * Creates the first native resource heap. Called once by GpuDevice::CreateBindlessHeaps(), before it creates the global samplers.
 		 * Subclasses that need more setup override it, and call it once that setup succeeded. Returns false on failure.
 		 */
-		virtual bool Initialize();
+		B3D_EXPORT virtual bool Initialize();
 
 		/**
 		 * Releases the global samplers and every slot and pin still pending release, reports slots that were never released, and destroys
 		 * the native resource heaps. Must be called from the subclass destructor, since it writes slots. The GPU must be idle, and nothing
 		 * else may reference the global samplers.
 		 */
-		void Destroy();
+		B3D_EXPORT void Destroy();
 
 		/** Returns the native heaps behind the resource heap. */
 		GpuBindlessHeapPool& GetResourceHeapPool() { return *mResourceHeapPool; }
@@ -301,7 +301,7 @@ namespace b3d
 		 * @param	updates		New descriptors of slots in the current capacity, at most one per slot.
 		 * @param	liveSlots	Slots whose current descriptors are valid, and may be copied.
 		 */
-		virtual bool SwitchResourceHeap(u32 capacity, TArrayView<const GpuBindlessSlotUpdate> updates, const TBitfield<>& liveSlots);
+		B3D_EXPORT virtual bool SwitchResourceHeap(u32 capacity, TArrayView<const GpuBindlessSlotUpdate> updates, const TBitfield<>& liveSlots);
 
 		/**
 		 * Creates a native resource heap of @p capacity slots, growing backend copies of the resource heap as needed. Its slot contents are
@@ -338,7 +338,7 @@ namespace b3d
 		 * Called at the end of a frame, before the frame boundary, whose fence makes the next frame's work on every queue wait for the
 		 * patch. Only called with GpuBindlessUpdateMethod::Patch. Returns false if the updates could not be applied. They are dropped.
 		 */
-		virtual bool PatchResourceSlots(TArrayView<const GpuBindlessSlotUpdate> updates);
+		B3D_EXPORT virtual bool PatchResourceSlots(TArrayView<const GpuBindlessSlotUpdate> updates);
 
 	private:
 		/** State of one slot. Development builds only. */
@@ -433,42 +433,42 @@ namespace b3d
 	 *
 	 * @note	Render thread only.
 	 */
-	class B3D_EXPORT GpuBindlessResourceSlots
+	class GpuBindlessResourceSlots
 	{
 	public:
 		GpuBindlessResourceSlots() = default;
-		~GpuBindlessResourceSlots();
+		B3D_EXPORT ~GpuBindlessResourceSlots();
 
 		/**
 		 * Pins @p nativeResource and allocates the slot of @p defaultView. Logs an error and leaves the resource without slots if the device
 		 * does not support bindless resources.
 		 */
-		void Register(GpuDevice& device, IGpuResource& nativeResource, const GpuBindlessResourceView& defaultView);
+		B3D_EXPORT void Register(GpuDevice& device, IGpuResource& nativeResource, const GpuBindlessResourceView& defaultView);
 
 		/**
 		 * Releases every slot and the pin of @p nativeResource, which must be the resource passed to Register(). Work recorded before the
 		 * call can still use the slots.
 		 */
-		void Unregister(IGpuResource& nativeResource);
+		B3D_EXPORT void Unregister(IGpuResource& nativeResource);
 
 		/**
 		 * Points every slot at @p nativeResource, the native resource that replaced @p previousNativeResource when the texture or buffer moved
 		 * to other memory, and moves the pin to it. The slots keep their indices. Work that reads the slots before the update is applied
 		 * keeps reading @p previousNativeResource, which stays pinned until then. See GpuBindlessHeaps::UpdateResourceSlot().
 		 */
-		void Retarget(IGpuResource& previousNativeResource, IGpuResource& nativeResource);
+		B3D_EXPORT void Retarget(IGpuResource& previousNativeResource, IGpuResource& nativeResource);
 
 		/**
 		 * Rewrites every slot from its view, after a property the views depend on changed, such as the resident mip level of a virtual
 		 * texture (see render::Texture::SetResidentMipLevel()). The slots keep their indices. See GpuBindlessHeaps::UpdateResourceSlot().
 		 */
-		void Refresh();
+		B3D_EXPORT void Refresh();
 
 		/** Returns the index of the default view's slot, or kGpuBindlessInvalidIndex if not registered. */
 		u32 GetDefaultIndex() const { return mDefaultIndex; }
 
 		/** Returns the index of the slot of @p view, allocating it on first request. Returns kGpuBindlessInvalidIndex if not registered or the heap is full. */
-		u32 GetOrCreateIndex(const GpuBindlessResourceView& view);
+		B3D_EXPORT u32 GetOrCreateIndex(const GpuBindlessResourceView& view);
 
 	private:
 		/** Slot of a view other than the default view. */

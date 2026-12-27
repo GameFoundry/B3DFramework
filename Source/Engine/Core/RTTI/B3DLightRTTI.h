@@ -17,7 +17,7 @@ namespace b3d::ecs
 	 *  @{
 	 */
 
-	class B3D_EXPORT ECSLightRTTI : public TRTTIType<Light, IReflectable, ECSLightRTTI>
+	class ECSLightRTTI : public TRTTIType<Light, IReflectable, ECSLightRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -62,7 +62,7 @@ namespace b3d
 	 *  @{
 	 */
 
-	class B3D_EXPORT LightRTTI : public TRTTIType<Light, Component, LightRTTI>
+	class LightRTTI : public TRTTIType<Light, Component, LightRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS

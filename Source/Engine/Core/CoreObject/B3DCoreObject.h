@@ -31,7 +31,7 @@ namespace b3d
 	 * Provides a standardized way to initialize/destroy objects, a unique runtime ID for each object, and a way to specify dependant CoreObject%s. 
 	 * Optionally it may also be used to create render proxy objects for use by the render thread.
 	 */
-	class B3D_EXPORT CoreObject
+	class CoreObject
 	{
 	public:
 		/**
@@ -41,14 +41,14 @@ namespace b3d
 		 * proxy will not be destroyed unless this was the last reference. If render proxy destruction does happen, it
 		 * is not immediate, but rather queued for destruction on the render thread.
 		 */
-		virtual void Destroy();
+		B3D_EXPORT virtual void Destroy();
 
 		/**
 		 * Initializes all the internal data of this object. Must be called right after construction for new objects,
 		 * or after deserialization for deserialized objects. If requested, render proxy is created and queued for
 		 * initialization on the render thread.
 		 */
-		virtual void Initialize();
+		B3D_EXPORT virtual void Initialize();
 
 		/** Returns true if the object has been initialized. Non-initialized object should not be used. */
 		bool IsInitialized() const { return mFlags.IsSet(CoreObjectFlag::Initialized); }
@@ -62,7 +62,7 @@ namespace b3d
 		 * @note
 		 * If you call this without calling Initialize() first a deadlock will occur. You should not call this from the render thread.
 		 */
-		void BlockUntilRenderProxyInitialized() const;
+		B3D_EXPORT void BlockUntilRenderProxyInitialized() const;
 
 		/** Returns an unique identifier for this object. */
 		u64 GetInternalId() const { return mInternalID; }
@@ -85,7 +85,7 @@ namespace b3d
 		 *			Normally this is done automatically every frame.
 		 * @note	This is an @ref asyncMethod "asynchronous method".
 		 */
-		void SyncToRenderProxy();
+		B3D_EXPORT void SyncToRenderProxy();
 
 	public: // ***** INTERNAL ******
 		/** @name Internal
@@ -98,7 +98,7 @@ namespace b3d
 		 *
 		 * @note	This should be called by the factory creation methods so user doesn't have to call it manually.
 		 */
-		void SetShared(TShared<CoreObject> ptrThis);
+		B3D_EXPORT void SetShared(TShared<CoreObject> ptrThis);
 
 		/** Called when the last reference in the shared pointer owning this object goes out of scope. */
 		template <class T, class AllocatorTag>
@@ -121,8 +121,8 @@ namespace b3d
 		 *									to provide the data for synchronization between the objects. MarkRenderProxyDataDirty() should be used to notify
 		 *									the system data is dirty and render proxy needs updating.
 		 */
-		CoreObject(bool createRenderProxy = true);
-		virtual ~CoreObject();
+		B3D_EXPORT CoreObject(bool createRenderProxy = true);
+		B3D_EXPORT virtual ~CoreObject();
 
 	private:
 		friend class CoreObjectManager;
@@ -152,7 +152,7 @@ namespace b3d
 		 *					SyncToRenderProxy() will be called regardless and it's up to the implementation to read
 		 *					the flags value if needed.
 		 */
-		void MarkRenderProxyDataDirty(u32 flags = 0xFFFFFFFF);
+		B3D_EXPORT void MarkRenderProxyDataDirty(u32 flags = 0xFFFFFFFF);
 
 		/** Marks the render proxy data as up to date. Normally called right after new data has been synced to the render thread. */
 		void MarkRenderProxyDataUpToDate() { mRenderProxyDirtyFlags = 0; }
@@ -162,7 +162,7 @@ namespace b3d
 		 * changed since the last call to this method. This will trigger a call to GetCoreDependencies() to collect the
 		 * new dependencies.
 		 */
-		void MarkDependenciesDirty();
+		B3D_EXPORT void MarkDependenciesDirty();
 
 		/** Returns true if the render proxy has out of date data and required a new data sync to be up to date. */
 		bool IsRenderProxyDataOutOfDate() const { return mRenderProxyDirtyFlags != 0; }

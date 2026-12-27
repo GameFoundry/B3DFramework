@@ -17,11 +17,11 @@ namespace b3d
 	 *
 	 * @note	Main thread only unless where specified otherwise.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(General)) Time : public Module<Time>
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(General)) Time : public Module<Time>
 	{
 	public:
-		Time();
-		~Time();
+		B3D_EXPORT Time();
+		B3D_EXPORT ~Time();
 
 		/**
 		 * Gets the time elapsed since application start. Only gets updated once per frame.
@@ -71,7 +71,7 @@ namespace b3d
 		 * majority of code as it is useful to keep the time value equal in all methods during a single frame.
 		 */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(TimePrecise))
-		u64 GetTimePrecise() const;
+		B3D_EXPORT u64 GetTimePrecise() const;
 
 		/**
 		 * Gets the time at which the application was started, counting from system start.
@@ -91,7 +91,7 @@ namespace b3d
 		 * Thread safe.
 		 * The output format is [DayOfWeek], [Month] [NumericalDate], [NumericalYear] [HH]::[MM]::[SS].
 		 */
-		String GetCurrentDateTimeString(bool isUTC);
+		B3D_EXPORT String GetCurrentDateTimeString(bool isUTC);
 
 		/**
 		 * Gets the current time in textual form
@@ -104,7 +104,7 @@ namespace b3d
 		 * Thread safe.
 		 * The output format is [HH]::[MM]::[SS].
 		 */
-		String GetCurrentTimeString(bool isUTC);
+		B3D_EXPORT String GetCurrentTimeString(bool isUTC);
 
 		/**
 		 * Gets the date and time where the application has been started in textual form.
@@ -117,7 +117,7 @@ namespace b3d
 		 * Thread safe.
 		 * The output format is [DayOfWeek], [Month] [NumericalDate], [NumericalYear] [HH]::[MM]::[SS].
 		 */
-		String GetAppStartUpDateString(bool isUTC);
+		B3D_EXPORT String GetAppStartUpDateString(bool isUTC);
 
 		/**
 		 * Sets the interval between consecutive frame start times. The first frame always has a zero delta.
@@ -125,7 +125,7 @@ namespace b3d
 		 *
 		 * @param deltaSeconds Fixed time step in seconds (e.g., 0.016666 for 60 FPS). 0 disables.
 		 */
-		void SetFixedDeltaTime(float deltaSeconds);
+		B3D_EXPORT void SetFixedDeltaTime(float deltaSeconds);
 
 		/** Returns the fixed delta time in microseconds, or 0 if using real-time. */
 		u64 GetFixedDeltaTimeUs() const { return mFixedDeltaTimeMicrosec; }
@@ -135,12 +135,12 @@ namespace b3d
 		 */
 
 		/** Called every frame. Should only be called by Application. */
-		void Update();
+		B3D_EXPORT void Update();
 
 		/** @} */
 
 		/** Multiply with time in microseconds to get a time in seconds. */
-		static const double kMicrosecToSec;
+		B3D_EXPORT static const double kMicrosecToSec;
 
 	private:
 		float mFrameDelta = 0.0f; /**< Frame delta in seconds */
@@ -162,11 +162,11 @@ namespace b3d
 	B3D_EXPORT Time& GetTime();
 
 	/** Manages simulation time for a particular scene. This time runs only while scene is simulating. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(General)) SceneTime : public IScriptExportable
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(General)) SceneTime : public IScriptExportable
 	{
 	public:
-		SceneTime();
-		~SceneTime();
+		B3D_EXPORT SceneTime();
+		B3D_EXPORT ~SceneTime();
 
 		/**
 		 * Gets the time since the simulation started playing, multiplied by the time scale factor. In editor this will reset to zero every time you
@@ -180,7 +180,7 @@ namespace b3d
 
 		/** Allows you to speed time up or down, or completely pause it by providing zero. Must be zero or larger. */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(Scale))
-		void SetScale(float scale);
+		B3D_EXPORT void SetScale(float scale);
 
 		/** Returns the currently applied simulation time scale. */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(Scale))
@@ -200,7 +200,7 @@ namespace b3d
 		 *
 		 * @param delta		Fixed time step in microseconds. 0 disables.
 		 */
-		void SetFixedDeltaTimeUs(u64 delta);
+		B3D_EXPORT void SetFixedDeltaTimeUs(u64 delta);
 
 		/** Returns the step (in seconds) between fixed frame updates. */
 		float GetFixedFrameDelta() const { return (float)(mFixedStep * Time::kMicrosecToSec); }
@@ -213,7 +213,7 @@ namespace b3d
 		 */
 
 		/** Called every frame. Should only be called by Application. */
-		void Update();
+		B3D_EXPORT void Update();
 
 		/**
 		 * Calculates the number of fixed update iterations required and their step size. Values depend on the current
@@ -226,13 +226,13 @@ namespace b3d
 		 *					cases this will be either 1 or 0, or a larger amount of frames are taking a long time
 		 *					to execute (longer than a multiple of fixed frame step).
 		 */
-		u32 GetFixedUpdateStep(u64& outStep);
+		B3D_EXPORT u32 GetFixedUpdateStep(u64& outStep);
 
 		/**
 		 * Advances the fixed update timers by @p step microseconds. Should be called once for each iteration as returned
 		 * by GetFixedUpdateStepInternal(), per frame.
 		 */
-		void AdvanceFixedUpdate(u64 step);
+		B3D_EXPORT void AdvanceFixedUpdate(u64 step);
 
 		/** @} */
 

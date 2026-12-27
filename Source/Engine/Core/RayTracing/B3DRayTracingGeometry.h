@@ -81,7 +81,7 @@ namespace b3d::render
 	 *
 	 * @note	Render thread.
 	 */
-	class B3D_EXPORT RayTracingGeometry : public std::enable_shared_from_this<RayTracingGeometry>
+	class RayTracingGeometry : public std::enable_shared_from_this<RayTracingGeometry>
 	{
 	public:
 		/**
@@ -114,7 +114,7 @@ namespace b3d::render
 		 * rays against it without declaring it. RayTracingScene::Build() builds the structures of its instances that aren't built itself,
 		 * in one pass. The geometry must stay alive until the graph executes.
 		 */
-		void Build(FrameGraph& graph);
+		B3D_EXPORT void Build(FrameGraph& graph);
 
 		/**
 		 * Adds a pass to @p graph that refits the structure to the current positions of its vertices, and exports it. A refit is several
@@ -122,7 +122,7 @@ namespace b3d::render
 		 * then. Only for a geometry created with RayTracingGeometryFlag::Dynamic that was built at least once; others are built instead,
 		 * with an error logged. The geometry must stay alive until the graph executes.
 		 */
-		void Refit(FrameGraph& graph);
+		B3D_EXPORT void Refit(FrameGraph& graph);
 
 		/** Returns the flags the geometry was created with. */
 		RayTracingGeometryFlags GetFlags() const { return mFlags; }
@@ -149,7 +149,7 @@ namespace b3d::render
 		 *
 		 * @param	vertexData	Vertices with the same description and the same number of vertices as the ones the geometry was created with.
 		 */
-		void SetVertexData(const VertexData& vertexData);
+		B3D_EXPORT void SetVertexData(const VertexData& vertexData);
 
 		/**
 		 * Returns a number that increases every time a build of the structure is added to a frame graph, and when
@@ -162,14 +162,14 @@ namespace b3d::render
 		 * Returns true if vertices with @p vertexDescription and indices of @p indexType are in the formats above: positions of kPositionType,
 		 * normals, tangents and the first texture coordinates of their types if the vertices have them, and indices of kIndexType.
 		 */
-		static bool IsSupportedFormat(const VertexDescription& vertexDescription, IndexType indexType);
+		B3D_EXPORT static bool IsSupportedFormat(const VertexDescription& vertexDescription, IndexType indexType);
 
 		/**
 		 * Creates the geometry of @p subMeshes, with one geometry per triangle list sub-mesh. Their vertices are in @p vertexData and their
 		 * indices in @p indexBuffer. Returns null if no sub-mesh is a triangle list with triangles, or if the vertices or indices aren't in the
 		 * formats above (IsSupportedFormat()), which also logs a warning.
 		 */
-		static TShared<RayTracingGeometry> Create(GpuDevice& device, const VertexData& vertexData, const TShared<GpuBuffer>& indexBuffer, TArrayView<const SubMesh> subMeshes, RayTracingGeometryFlags flags = RayTracingGeometryFlag::None);
+		B3D_EXPORT static TShared<RayTracingGeometry> Create(GpuDevice& device, const VertexData& vertexData, const TShared<GpuBuffer>& indexBuffer, TArrayView<const SubMesh> subMeshes, RayTracingGeometryFlags flags = RayTracingGeometryFlag::None);
 
 		/**
 		 * Adds @p pass to @p graph, with a build of the structure of each of @p builds and a refit of each of @p refits (see Refit()), each
@@ -184,7 +184,7 @@ namespace b3d::render
 		 * @param	pass		Pass to add the builds to. May already declare other work of the pass, such as exports of the vertex buffers
 		 *						the builds read.
 		 */
-		static void AddBuildPass(FrameGraph& graph, const StringView& name, TArrayView<RayTracingGeometry* const> builds, TArrayView<RayTracingGeometry* const> refits, FrameGraphAccelerationStructurePass&& pass);
+		B3D_EXPORT static void AddBuildPass(FrameGraph& graph, const StringView& name, TArrayView<RayTracingGeometry* const> builds, TArrayView<RayTracingGeometry* const> refits, FrameGraphAccelerationStructurePass&& pass);
 
 		/**
 		 * @name Internal
@@ -195,20 +195,20 @@ namespace b3d::render
 		 * Marks the structure as out of date, so the next build rebuilds it. Needed after the contents of its buffers change. Ray tracing
 		 * scenes with instances of the geometry build it in their next RayTracingScene::Build().
 		 */
-		void MarkOutOfDate();
+		B3D_EXPORT void MarkOutOfDate();
 
 		/** Called by @p scene when it gets its first instance of the geometry. The scene then learns when the geometry needs a build and when it was built. */
-		void NotifyAddedToScene(RayTracingScene& scene);
+		B3D_EXPORT void NotifyAddedToScene(RayTracingScene& scene);
 
 		/** Called by @p scene when it loses its last instance of the geometry, or is destroyed. */
-		void NotifyRemovedFromScene(RayTracingScene& scene);
+		B3D_EXPORT void NotifyRemovedFromScene(RayTracingScene& scene);
 
 		/**
 		 * Replaces the structure with @p accelerationStructure, a structure with the same contents that a pass of a frame graph writes,
 		 * such as a compacted copy, and gives the geometry a new GetVersion(). Scenes with instances of the geometry rebuild their top level
 		 * structure over it.
 		 */
-		void SetAccelerationStructure(const TShared<GpuAccelerationStructure>& accelerationStructure);
+		B3D_EXPORT void SetAccelerationStructure(const TShared<GpuAccelerationStructure>& accelerationStructure);
 
 		/** @} */
 

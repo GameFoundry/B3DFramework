@@ -55,7 +55,7 @@ namespace b3d
 	};
 
 	/** Information about a type stored in a RTTIField. A single field can hold one or multiple types (e.g. in case of a map entry it will store a key/value pair). */
-	struct B3D_EXPORT RTTIFieldDataTypeSchema : IReflectable
+	struct RTTIFieldDataTypeSchema : IReflectable
 	{
 		RTTIFieldDataTypeSchema() = default;
 		RTTIFieldDataTypeSchema(bool hasDynamicSize, BitLength fixedSize, RTTIFieldDataType type, u32 fieldTypeId, TShared<RTTISchema> fieldTypeSchema)
@@ -69,12 +69,12 @@ namespace b3d
 		TShared<RTTISchema> FieldTypeSchema;
 		bool HasPadding = false; /**< Data blocks only. If true, the block is stored with the size of its padding, followed by the padding. */
 
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Contains serializable meta-data about a single RTTI field. */
-	struct B3D_EXPORT RTTIFieldSchema : IReflectable
+	struct RTTIFieldSchema : IReflectable
 	{
 		RTTIFieldSchema() = default;
 		RTTIFieldSchema(i16 id, bool isContainer, RTTIFieldType fieldType, const RTTIFieldInfo& info)
@@ -87,8 +87,8 @@ namespace b3d
 		RTTIFieldInfo Info;
 		TInlineArray<RTTIFieldDataTypeSchema, 2> FieldDataTypes; /**< Types referenced by the field. In 99% of the cases this is a single type, but in case of e.g. a map it will be two types (key/value pair). */
 
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/**
@@ -102,7 +102,7 @@ namespace b3d
 	 * Most of the methods for retrieving and setting data accept "void *" for both the data and the owning class instance.
 	 * It is up to the caller to ensure that pointer is of proper type.
 	 */
-	struct B3D_EXPORT RTTIField
+	struct RTTIField
 	{
 		String Name;
 		RTTIFieldSchema Schema;
@@ -118,7 +118,7 @@ namespace b3d
 		 * @param[in]	array	If true, then exception will be thrown if field is not an array.
 		 * 						If false, then it will be thrown if field is an array.
 		 */
-		void CheckIsArray(bool array) const;
+		B3D_EXPORT void CheckIsArray(bool array) const;
 
 	protected:
 		void Init(String name, const RTTIFieldSchema& schema)

@@ -88,6 +88,25 @@ PackageHierarchy::Entry::~Entry()
 	}
 }
 
+PackageHierarchy::~PackageHierarchy()
+{
+	if(Root != nullptr)
+		B3DPoolDelete(Root);
+}
+
+PackageHierarchy& PackageHierarchy::operator=(PackageHierarchy&& other)
+{
+	if(&other != this)
+	{
+		if(Root != nullptr)
+			B3DPoolDelete(Root);
+
+		Root = std::exchange(other.Root, nullptr);
+	}
+
+	return *this;
+}
+
 PackageHierarchy::Entry* PackageHierarchy::FindEntry(const Path& path) const
 {
 	auto fnFindEntryRecursive = [](Entry* parent, const Path& path, u32 pathEntryIndex, u32 pathEntryCount, const auto& fnFindEntryRecursive) -> Entry*

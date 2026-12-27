@@ -5,6 +5,7 @@
 #include "Debug/B3DBitmapWriter.h"
 #include "FileSystem/B3DFileSystem.h"
 #include "FileSystem/B3DDataStream.h"
+#include "Utility/B3DPlatformUtility.h"
 #include "Utility/B3DTime.h"
 #include <sstream>
 #include <iostream>
@@ -518,5 +519,17 @@ B3D_EXPORT Debug& GetDebug()
 {
 	static Debug debug;
 	return debug;
+}
+
+bool ReportEnsureFailure(const String& message, const char* function, const char* file, u32 line)
+{
+	if(!LogCategoryLogUncategorizedInstance.IsVerbositySupressed(LogVerbosity::Error))
+		GetDebug().Log(StringUtility::Format("{0}\n\t\t in {1} [{2}:{3}]\n", message, function, file, line), LogVerbosity::Error, LogCategoryLogUncategorizedInstance.GetName());
+
+	if(!PlatformUtility::IsDebuggerAttached() || PlatformUtility::AreEnsureBreaksDisabled())
+		return false;
+
+	GetDebug().GetLog().Flush();
+	return true;
 }
 } // namespace b3d

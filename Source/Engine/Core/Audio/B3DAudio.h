@@ -22,7 +22,7 @@ namespace b3d
 	};
 
 	/** Provides global functionality relating to sounds and music. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Audio)) Audio : public Module<Audio>
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Audio)) Audio : public Module<Audio>
 	{
 	public:
 		virtual ~Audio() = default;
@@ -35,7 +35,7 @@ namespace b3d
 		 * @param	position	Position in world space to play the clip at. Only relevant if the clip is 3D.
 		 * @param	volume		Volume to play the clip at.
 		 */
-		void Play(const HAudioClip& clip, const Vector3& position = Vector3::kZero, float volume = 1.0f);
+		B3D_EXPORT void Play(const HAudioClip& clip, const Vector3& position = Vector3::kZero, float volume = 1.0f);
 
 		/** Determines global audio volume. In range [0, 1]. */
 		B3D_SCRIPT_EXPORT(ExportName(Volume), Property(Setter))
@@ -74,7 +74,7 @@ namespace b3d
 		 */
 
 		/** Called once per frame. Queues streaming audio requests. */
-		virtual void Update();
+		B3D_EXPORT virtual void Update();
 
 		/** @} */
 	protected:
@@ -100,7 +100,7 @@ namespace b3d
 		virtual TShared<IAudioSourceImplementation> CreateSource() = 0;
 
 		/** Stops playback of all sources started with Audio::Play calls. */
-		void StopManualSources();
+		B3D_EXPORT void StopManualSources();
 
 	private:
 		Vector<TShared<IAudioSourceImplementation>> mManualSources;

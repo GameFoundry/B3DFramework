@@ -361,10 +361,10 @@ namespace b3d
 		 * Bottom or top level acceleration structure, filled by GpuCommandBuffer::BuildAccelerationStructures().
 		 * Backends that support acceleration structures derive from it.
 		 */
-		class B3D_EXPORT GpuAccelerationStructure
+		class GpuAccelerationStructure
 		{
 		public:
-			virtual ~GpuAccelerationStructure();
+			B3D_EXPORT virtual ~GpuAccelerationStructure();
 
 			GpuAccelerationStructure(const GpuAccelerationStructure&) = delete;
 			GpuAccelerationStructure& operator=(const GpuAccelerationStructure&) = delete;
@@ -402,33 +402,33 @@ namespace b3d
 			 */
 
 			/** Takes the structure's bindless slot, if it is bindless. Called by the device once the backend has created the structure. */
-			void Initialize();
+			B3D_EXPORT void Initialize();
 
 			/**
 			 * Records the flags of @p build, which writes this structure. A top level structure keeps the bottom level structures of
 			 * @p build alive for as long as it references them, and releases the ones of its previous contents once the GPU completes
 			 * the current frame. Called when the build is recorded.
 			 */
-			void NotifyBuildRecorded(const GpuAccelerationStructureBuild& build);
+			B3D_EXPORT void NotifyBuildRecorded(const GpuAccelerationStructureBuild& build);
 
 			/**
 			 * Takes the flags and the bottom level structures of @p source, which is copied into this structure, as
 			 * NotifyBuildRecorded() does for a build. Called when the copy is recorded.
 			 */
-			void NotifyCopyRecorded(const GpuAccelerationStructure& source);
+			B3D_EXPORT void NotifyCopyRecorded(const GpuAccelerationStructure& source);
 
 			/**
 			 * Clears the flags and releases the bottom level structures, since deserialized data has neither. Called when the
 			 * deserialization is recorded.
 			 */
-			void NotifyDeserializationRecorded();
+			B3D_EXPORT void NotifyDeserializationRecorded();
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
 			/**
 			 * Checks @p inputs against the rules that size queries and builds on @p device share, and logs the first rule they break.
 			 * Development builds only.
 			 */
-			static bool ValidateInputs(const GpuDevice& device, const GpuAccelerationStructureInputs& inputs);
+			B3D_EXPORT static bool ValidateInputs(const GpuDevice& device, const GpuAccelerationStructureInputs& inputs);
 #endif
 
 			/**
@@ -456,7 +456,7 @@ namespace b3d
 			 * @param	createInformation	Description of the structure, which the device validated.
 			 * @param	gpuResource			Native resource of the structure, which the backend created. The structure destroys it.
 			 */
-			GpuAccelerationStructure(GpuDevice& device, const GpuAccelerationStructureCreateInformation& createInformation, IGpuResource& gpuResource);
+			B3D_EXPORT GpuAccelerationStructure(GpuDevice& device, const GpuAccelerationStructureCreateInformation& createInformation, IGpuResource& gpuResource);
 
 		private:
 			/** Releases the pins of the bottom level structures. */

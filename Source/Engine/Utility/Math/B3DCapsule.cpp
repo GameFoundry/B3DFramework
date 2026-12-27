@@ -215,6 +215,6 @@ std::pair<bool, T> TCapsule<T>::Intersects(const TRay<T>& ray) const
 
 namespace b3d
 {
-	template struct B3D_EXPORT TCapsule<float>;
-	template struct B3D_EXPORT TCapsule<double>;
+	template struct TCapsule<float>;
+	template struct TCapsule<double>;
 } // namespace b3d

@@ -47,7 +47,7 @@ namespace b3d
 	};
 
 	/** A handle that can be dragged from its predefined minimum and maximum position, either horizontally or vertically. */
-	class B3D_EXPORT GUISliderHandle : public GUIInteractable, public TGUIConstructionMethods<GUISliderHandle, GUISliderHandleContent>
+	class GUISliderHandle : public GUIInteractable, public TGUIConstructionMethods<GUISliderHandle, GUISliderHandleContent>
 	{
 		/** State the handle can be in while user is dragging it. */
 		enum class DragState
@@ -59,7 +59,7 @@ namespace b3d
 
 	public:
 		/** Returns type name of the GUI element used for finding GUI element styles.  */
-		static const String& GetGuiTypeName();
+		B3D_EXPORT static const String& GetGuiTypeName();
 
 		StringView GetStyleSheetElement() const override { return "slider-handle"; }
 
@@ -70,13 +70,13 @@ namespace b3d
 		float GetMinimumStepIncrement() const { return mMinimumStepIncrement; }
 
 		/**	Returns the position of the slider handle, in pixels. Relative to this object. */
-		GUIPhysicalUnit GetHandlePositionInPixels() const;
+		B3D_EXPORT GUIPhysicalUnit GetHandlePositionInPixels() const;
 
 		/**	Returns remaining length of the scrollable area not covered by the handle, in pixels. */
 		GUIPhysicalUnit GetScrollableLength() const { return GetTotalLength() - GetHandleSizeInPixels(); }
 
 		/**	Returns the total length of the area the handle can move in, in pixels. */
-		GUIPhysicalUnit GetTotalLength() const;
+		B3D_EXPORT GUIPhysicalUnit GetTotalLength() const;
 
 		/**
 		 * Sets a step that defines the minimal increment the value can be increased/decreased by. Set to zero to have no
@@ -88,7 +88,7 @@ namespace b3d
 		 * Moves the slider handle one step forwards or backwards. Step size is determined by step (if set) or handle size
 		 * otherwise. If @p forward is true the handle is moved one step forward, otherwise one step backward.
 		 */
-		void MoveOneStep(bool forward);
+		B3D_EXPORT void MoveOneStep(bool forward);
 
 		/** Triggered when the user drags the handle. */
 		Event<void(float position, float size)> OnHandleMovedOrResized;
@@ -99,13 +99,13 @@ namespace b3d
 		 */
 
 		struct PrivatelyConstruct { };
-		GUISliderHandle(PrivatelyConstruct, GUISliderHandleContent content, const String& styleName, const GUISizeConstraints& sizeConstraints);
+		B3D_EXPORT GUISliderHandle(PrivatelyConstruct, GUISliderHandleContent content, const String& styleName, const GUISizeConstraints& sizeConstraints);
 
 		/** Returns the size of the slider handle, in percent of the total area. */
 		float GetHandleSizeInPercent() const { return mHandleSizeInPercent; }
 
 		/** Returns the size of the handle button, in pixels. */
-		GUIPhysicalUnit GetHandleSizeInPixels() const;
+		B3D_EXPORT GUIPhysicalUnit GetHandleSizeInPixels() const;
 
 		/**
 		 * Size of the handle in percent of the total draggable area, along the handle drag direction.
@@ -123,20 +123,20 @@ namespace b3d
 		 *
 		 * @note	Does not trigger layout update.
 		 */
-		void SetHandlePositionInPercent(float percent);
+		B3D_EXPORT void SetHandlePositionInPercent(float percent);
 
 		/**	Sets the position of the slider handle, in pixels. Relative to this object. */
-		void SetHandlePositionInPixels(GUIPhysicalUnit position);
+		B3D_EXPORT void SetHandlePositionInPixels(GUIPhysicalUnit position);
 
-		GUILogicalSize CalculateUnconstrainedOptimalSize() const override;
+		B3D_EXPORT GUILogicalSize CalculateUnconstrainedOptimalSize() const override;
 
 		/** @} */
 	protected:
-		void UpdateRenderElements() override;
+		B3D_EXPORT void UpdateRenderElements() override;
 
 		static constexpr GUILogicalUnit kMinimumHandleSize = 1;
 	private:
-		bool DoOnMouseEvent(const GUIMouseEvent& ev) override;
+		B3D_EXPORT bool DoOnMouseEvent(const GUIMouseEvent& ev) override;
 
 		/** Checks are the specified over the scroll handle. Coordinates are relative to the parent widget. */
 		bool IsOnHandle(const GUIPhysicalPoint& position) const;

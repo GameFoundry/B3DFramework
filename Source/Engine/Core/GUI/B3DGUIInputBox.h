@@ -33,15 +33,15 @@ namespace b3d
 	 * Input box is a GUI element that accepts Unicode textual input. It can be single or multi-line and handles various
 	 * types of text manipulation.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIInputBox : public GUIInteractable, public TGUIConstructionMethods<GUIInputBox, GUIInputBoxContent>
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIInputBox : public GUIInteractable, public TGUIConstructionMethods<GUIInputBox, GUIInputBoxContent>
 	{
 	public:
 		/** Returns type name of the GUI element used for finding GUI element styles.  */
-		static const String& GetGuiTypeName();
+		B3D_EXPORT static const String& GetGuiTypeName();
 
 		/**	Determines the text inside the input box. */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(Text))
-		void SetText(const String& text);
+		B3D_EXPORT void SetText(const String& text);
 
 		/** @copydoc SetText */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(Text))
@@ -67,23 +67,23 @@ namespace b3d
 		 */
 
 		struct PrivatelyConstruct { };
-		GUIInputBox(PrivatelyConstruct, const GUIInputBoxContent& content, const String& styleName, const GUISizeConstraints& sizeConstraints);
+		B3D_EXPORT GUIInputBox(PrivatelyConstruct, const GUIInputBoxContent& content, const String& styleName, const GUISizeConstraints& sizeConstraints);
 
-		GUILogicalSize CalculateUnconstrainedOptimalSize() const override;
+		B3D_EXPORT GUILogicalSize CalculateUnconstrainedOptimalSize() const override;
 
 		/** @} */
 	protected:
-		virtual ~GUIInputBox();
+		B3D_EXPORT virtual ~GUIInputBox();
 
 		StringView GetStyleSheetElement() const override { return "inputbox"; }
-		void UpdateRenderElements() override;
-		bool DoOnMouseEvent(const GUIMouseEvent& ev) override;
-		bool DoOnTextInputEvent(const GUITextInputEvent& ev) override;
-		bool DoOnCommandEvent(const GUICommandEvent& ev) override;
-		bool DoOnVirtualButtonEvent(const GUIVirtualButtonEvent& ev) override;
-		u32 GetRenderElementDepthRange() const override;
-		bool HasCustomCursor(const GUIPhysicalPoint& position, CursorType& type) const override;
-		TShared<GUIContextMenu> GetContextMenu() const override;
+		B3D_EXPORT void UpdateRenderElements() override;
+		B3D_EXPORT bool DoOnMouseEvent(const GUIMouseEvent& ev) override;
+		B3D_EXPORT bool DoOnTextInputEvent(const GUITextInputEvent& ev) override;
+		B3D_EXPORT bool DoOnCommandEvent(const GUICommandEvent& ev) override;
+		B3D_EXPORT bool DoOnVirtualButtonEvent(const GUIVirtualButtonEvent& ev) override;
+		B3D_EXPORT u32 GetRenderElementDepthRange() const override;
+		B3D_EXPORT bool HasCustomCursor(const GUIPhysicalPoint& position, CursorType& type) const override;
+		B3D_EXPORT TShared<GUIContextMenu> GetContextMenu() const override;
 
 	private:
 		/** Returns the layout of the current text, refreshed if the text or its style has changed. */

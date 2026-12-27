@@ -121,11 +121,11 @@ namespace b3d
 	 * Contains data about a GUI mouse input event. This class may store data for many types of events, and some data might
 	 * not be initialized for some event types. Caller must check event type before relying on the data inside.
 	 */
-	class B3D_EXPORT GUIMouseEvent
+	class GUIMouseEvent
 	{
 	public:
 		GUIMouseEvent() = default;
-		GUIMouseEvent(bool buttonStates[(int)GUIMouseButton::Count], bool shift, bool ctrl, bool alt);
+		B3D_EXPORT GUIMouseEvent(bool buttonStates[(int)GUIMouseButton::Count], bool shift, bool ctrl, bool alt);
 
 		/**
 		 * The position of the mouse when the event happened. This is relative to the parent widget of the element this
@@ -192,13 +192,13 @@ namespace b3d
 		void SetMouseDoubleClickData(const GUIPhysicalPoint& position, GUIMouseButton button);
 
 		/**	Initializes the event with MouseDrag event data. */
-		void SetMouseDragData(const GUIPhysicalPoint& position, const GUIPhysicalPoint& dragAmount);
+		B3D_EXPORT void SetMouseDragData(const GUIPhysicalPoint& position, const GUIPhysicalPoint& dragAmount);
 
 		/**	Initializes the event with MouseDragStart event data. */
-		void SetMouseDragStartData(const GUIPhysicalPoint& position, const GUIPhysicalPoint& dragStartPosition);
+		B3D_EXPORT void SetMouseDragStartData(const GUIPhysicalPoint& position, const GUIPhysicalPoint& dragStartPosition);
 
 		/**	Initializes the event with MouseDragEnd event data. */
-		void SetMouseDragEndData(const GUIPhysicalPoint& position);
+		B3D_EXPORT void SetMouseDragEndData(const GUIPhysicalPoint& position);
 
 		/**	Initializes the event with DragAndDropDropped event data. */
 		void SetDragAndDropDroppedData(const GUIPhysicalPoint& position, const TShared<DragAndDropData>& dragAndDropData);

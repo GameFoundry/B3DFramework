@@ -15,7 +15,7 @@ namespace b3d
 	 *  @{
 	 */
 
-	class B3D_EXPORT ShaderImportOptionsRTTI : public TRTTIType<ShaderImportOptions, ImportOptions, ShaderImportOptionsRTTI>
+	class ShaderImportOptionsRTTI : public TRTTIType<ShaderImportOptions, ImportOptions, ShaderImportOptionsRTTI>
 	{
 		B3D_RTTI_BEGIN_MEMBERS
 			B3D_RTTI_MEMBER_CONTAINER(mDefines, 0)

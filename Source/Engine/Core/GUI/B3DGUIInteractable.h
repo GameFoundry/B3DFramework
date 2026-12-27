@@ -41,11 +41,11 @@ namespace b3d
 	B3D_FLAGS_OPERATORS(GUIElementOption)
 
 	/** Represents a GUI element that can be interacted with. All interactable elements are also renderable (i.e. have a visual component). */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIInteractable : public GUIRenderable
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIInteractable : public GUIRenderable
 	{
 	public:
-		GUIInteractable(String styleClass, const GUISizeConstraints& dimensions, GUIElementOptions options = GUIElementOptions(0));
-		GUIInteractable(const char* styleClass, const GUISizeConstraints& dimensions, GUIElementOptions options = GUIElementOptions(0));
+		B3D_EXPORT GUIInteractable(String styleClass, const GUISizeConstraints& dimensions, GUIElementOptions options = GUIElementOptions(0));
+		B3D_EXPORT GUIInteractable(const char* styleClass, const GUISizeConstraints& dimensions, GUIElementOptions options = GUIElementOptions(0));
 		~GUIInteractable() override = default;
 
 		/**
@@ -56,7 +56,7 @@ namespace b3d
 		 *						the element will just be appended to the in-focus list (if enabling focus).
 		 */
 		B3D_SCRIPT_EXPORT()
-		virtual void SetFocus(bool enabled, bool clear = false);
+		B3D_EXPORT virtual void SetFocus(bool enabled, bool clear = false);
 
 		/** A set of flags controlling various aspects of the GUIElement. See GUIElementOptions.  */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(OptionFlags))
@@ -79,7 +79,7 @@ namespace b3d
 		 * navigation group from their parent GUIWidget, unless they are layout only (see IsLayoutOnly()). Also see
 		 * setNavGroupIndex().
 		 */
-		void SetNavigationGroup(const TShared<GUINavGroup>& navGroup);
+		B3D_EXPORT void SetNavigationGroup(const TShared<GUINavGroup>& navGroup);
 
 		/**
 		 * Sets the index that determines in what order is the element visited compared to all the other elements in the
@@ -88,15 +88,15 @@ namespace b3d
 		 * elements. The applied index is tied to the nav-group, so if the nav-group changes the index will need to be
 		 * re-applied.
 		 */
-		void SetNavigationGroupIndex(i32 index);
+		B3D_EXPORT void SetNavigationGroupIndex(i32 index);
 
 		/**
 		 * Checks is the specified position within interactable bounds of a GUI element. These are the bounds that will be used for hit tests for e.g. mouse cursor.
 		 * By default this is the same as the absolute clipped bounds of the GUI element. Position is relative to parent GUI widget.
 		 */
-		virtual bool IsInInteractionBounds(const GUIPhysicalPoint& position) const;
+		B3D_EXPORT virtual bool IsInInteractionBounds(const GUIPhysicalPoint& position) const;
 
-		void Destroy() override;
+		B3D_EXPORT void Destroy() override;
 
 		/**	Triggered when the element gains focus. */
 		B3D_SCRIPT_EXPORT()
@@ -115,43 +115,43 @@ namespace b3d
 		 * Called when a mouse event is received on any GUI element the mouse is interacting with. Return true if you have
 		 * processed the event and don't want other elements to process it.
 		 */
-		virtual bool DoOnMouseEvent(const GUIMouseEvent& event);
+		B3D_EXPORT virtual bool DoOnMouseEvent(const GUIMouseEvent& event);
 
 		/**
 		 * Called when some text is input and the GUI element has input focus. Return true if you have processed the event
 		 * and don't want other elements to process it.
 		 */
-		virtual bool DoOnTextInputEvent(const GUITextInputEvent& event);
+		B3D_EXPORT virtual bool DoOnTextInputEvent(const GUITextInputEvent& event);
 
 		/**
 		 * Called when a command event is triggered. Return true if you have processed the event and don't want other
 		 * elements to process it.
 		 */
-		virtual bool DoOnCommandEvent(const GUICommandEvent& event);
+		B3D_EXPORT virtual bool DoOnCommandEvent(const GUICommandEvent& event);
 
 		/**
 		 * Called when a virtual button is pressed/released and the GUI element has input focus. Return true if you have
 		 * processed the event and don't want other elements to process it.
 		 */
-		virtual bool DoOnVirtualButtonEvent(const GUIVirtualButtonEvent& event);
+		B3D_EXPORT virtual bool DoOnVirtualButtonEvent(const GUIVirtualButtonEvent& event);
 
-		void ChangeParentWidget(GUIWidget* widget) override;
-		void NotifyDisabledChanged() override;
+		B3D_EXPORT void ChangeParentWidget(GUIWidget* widget) override;
+		B3D_EXPORT void NotifyDisabledChanged() override;
 
 		/** Notifies the system the state flag was added or removed. */
-		virtual void NotifyStateFlagsChanged();
+		B3D_EXPORT virtual void NotifyStateFlagsChanged();
 
 		/** Returns the navigation group this element belongs to, or null if it belongs to none. See setNavGroup(). */
-		TShared<GUINavGroup> GetNavigationGroup() const;
+		B3D_EXPORT TShared<GUINavGroup> GetNavigationGroup() const;
 
 		/** Transitions the GUI element into a new state by adding state flags. */
-		void AddStateFlags(GUIElementStates flags);
+		B3D_EXPORT void AddStateFlags(GUIElementStates flags);
 
 		/** Transitions the GUI element into a new state by removing state flags. */
-		void RemoveStateFlags(GUIElementStates flags);
+		B3D_EXPORT void RemoveStateFlags(GUIElementStates flags);
 
 		/** Transitions the GUI element into the provided set of states, replacing the states it is currently in. */
-		void SetStateFlags(GUIElementStates flags);
+		B3D_EXPORT void SetStateFlags(GUIElementStates flags);
 
 		/**	Checks if the GUI element has a custom cursor and outputs the cursor type if it does. */
 		virtual bool HasCustomCursor(const GUIPhysicalPoint& position, CursorType& type) const { return false; }
@@ -160,7 +160,7 @@ namespace b3d
 		virtual bool AcceptDragAndDrop(const GUIPhysicalPoint& position, u32 typeId) const { return false; }
 
 		/**	Returns a context menu if a GUI element has one. Otherwise returns nullptr. */
-		virtual TShared<GUIContextMenu> GetContextMenu() const;
+		B3D_EXPORT virtual TShared<GUIContextMenu> GetContextMenu() const;
 
 		/**	Returns text to display when hovering over the element. Returns empty string if no tooltip. */
 		virtual String GetTooltip() const { return StringUtility::kBlank; }
@@ -168,7 +168,7 @@ namespace b3d
 		/** @} */
 
 	protected:
-		void RefreshWidgetRegistration() override;
+		B3D_EXPORT void RefreshWidgetRegistration() override;
 
 		GUIElementOptions mOptionFlags;
 
@@ -181,8 +181,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class GUIInteractableRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

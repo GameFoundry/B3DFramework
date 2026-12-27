@@ -88,14 +88,14 @@ namespace b3d
 	};
 
 	/** Common part of all parameter handles. In development builds, remembers the layout the handle was looked up on. */
-	class B3D_EXPORT GpuParameterHandleBase
+	class GpuParameterHandleBase
 	{
 	protected:
 		GpuParameterHandleBase() = default;
-		GpuParameterHandleBase(const GpuPipelineParameterSetLayout* layout);
+		B3D_EXPORT GpuParameterHandleBase(const GpuPipelineParameterSetLayout* layout);
 
 		/** Checks, in development builds, that @p set has the layout the handle was looked up on, and that it is set @p setIndex. */
-		void CheckSet(const GpuParametersSetBase& set, u32 setIndex) const;
+		B3D_EXPORT void CheckSet(const GpuParametersSetBase& set, u32 setIndex) const;
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
 		const GpuPipelineParameterSetLayout* mLayout = nullptr;
@@ -107,21 +107,21 @@ namespace b3d
 	 * (GpuPipelineParameterLayout) or on a set, then write and read the parameter in any set with that layout without further lookups.
 	 */
 	template <class T, bool IsRenderProxy>
-	class B3D_EXPORT TGpuParameterPrimitive : public GpuParameterHandleBase
+	class TGpuParameterPrimitive : public GpuParameterHandleBase
 	{
 	private:
 		using GpuParamBufferType = TShared<CoreVariantType<GpuBuffer, IsRenderProxy>>;
 		using GpuParamsType = TShared<CoreVariantType<GpuParameterSet, IsRenderProxy>>;
 
 	public:
-		TGpuParameterPrimitive();
-		TGpuParameterPrimitive(const GpuUniformBufferMemberInformation* parameterInformation, const GpuPipelineParameterSetLayout* layout);
+		B3D_EXPORT TGpuParameterPrimitive();
+		B3D_EXPORT TGpuParameterPrimitive(const GpuUniformBufferMemberInformation* parameterInformation, const GpuPipelineParameterSetLayout* layout);
 
 		/**
 		 * Sets the value of the parameter in @p set, at the specified array index. If the parameter is not an array leave the index at 0.
 		 * @p set must have the layout the handle was looked up on, such as another set created for the same material and set index.
 		 */
-		void Set(const GpuParamsType& set, const T& value, u32 arrayIdx = 0) const;
+		B3D_EXPORT void Set(const GpuParamsType& set, const T& value, u32 arrayIdx = 0) const;
 
 		/**
 		 * Returns the value of the parameter in @p set, at the specified array index. If the parameter is not an array leave the index
@@ -129,7 +129,7 @@ namespace b3d
 		 *
 		 * @note	No GPU reads are done. Data returned was cached when it was written.
 		 */
-		T Get(const GpuParamsType& set, u32 arrayIdx = 0) const;
+		B3D_EXPORT T Get(const GpuParamsType& set, u32 arrayIdx = 0) const;
 
 		/** Checks if param is initialized. */
 		bool operator==(const std::nullptr_t& nullval) const
@@ -143,23 +143,23 @@ namespace b3d
 
 	/** @copydoc TGpuParameterPrimitive */
 	template <bool IsRenderProxy>
-	class B3D_EXPORT TGpuParameterStruct : public GpuParameterHandleBase
+	class TGpuParameterStruct : public GpuParameterHandleBase
 	{
 	public:
 		using GpuParamBufferType = TShared<CoreVariantType<GpuBuffer, IsRenderProxy>>;
 		using GpuParamsType = TShared<CoreVariantType<GpuParameterSet, IsRenderProxy>>;
 
-		TGpuParameterStruct();
-		TGpuParameterStruct(const GpuUniformBufferMemberInformation* parameterInformation, const GpuPipelineParameterSetLayout* layout);
+		B3D_EXPORT TGpuParameterStruct();
+		B3D_EXPORT TGpuParameterStruct(const GpuUniformBufferMemberInformation* parameterInformation, const GpuPipelineParameterSetLayout* layout);
 
 		/** @copydoc TGpuParameterPrimitive::Set */
-		void Set(const GpuParamsType& set, const void* value, u32 sizeBytes, u32 arrayIdx = 0) const;
+		B3D_EXPORT void Set(const GpuParamsType& set, const void* value, u32 sizeBytes, u32 arrayIdx = 0) const;
 
 		/** @copydoc TGpuParameterPrimitive::Get */
-		void Get(const GpuParamsType& set, void* value, u32 sizeBytes, u32 arrayIdx = 0) const;
+		B3D_EXPORT void Get(const GpuParamsType& set, void* value, u32 sizeBytes, u32 arrayIdx = 0) const;
 
 		/**	Returns the size of the struct in bytes. */
-		u32 GetElementSize() const;
+		B3D_EXPORT u32 GetElementSize() const;
 
 		/**	Checks if param is initialized. */
 		bool operator==(const std::nullptr_t& nullval) const
@@ -173,21 +173,21 @@ namespace b3d
 
 	/** @copydoc TGpuParameterPrimitive */
 	template <bool IsRenderProxy>
-	class B3D_EXPORT TGpuParameterSampledTexture : public GpuParameterHandleBase
+	class TGpuParameterSampledTexture : public GpuParameterHandleBase
 	{
 	private:
 		using GpuParamsType = TShared<CoreVariantType<GpuParameterSet, IsRenderProxy>>;
 		using TextureType = CoreVariantHandleType<Texture, IsRenderProxy>;
 
 	public:
-		TGpuParameterSampledTexture();
-		TGpuParameterSampledTexture(const GpuParameterBinding& binding, const GpuPipelineParameterSetLayout* layout);
+		B3D_EXPORT TGpuParameterSampledTexture();
+		B3D_EXPORT TGpuParameterSampledTexture(const GpuParameterBinding& binding, const GpuPipelineParameterSetLayout* layout);
 
 		/** Sets the parameter in @p set. @p set must have the layout the handle was looked up on, such as another set created for the same material and set index. */
-		void Set(const GpuParamsType& set, const TextureType& texture, const TextureSurface& surface = TextureSurface::kComplete, u32 arrayIndex = 0) const;
+		B3D_EXPORT void Set(const GpuParamsType& set, const TextureType& texture, const TextureSurface& surface = TextureSurface::kComplete, u32 arrayIndex = 0) const;
 
 		/** Returns the value of the parameter in @p set. */
-		TextureType Get(const GpuParamsType& set, u32 arrayIndex = 0) const;
+		B3D_EXPORT TextureType Get(const GpuParamsType& set, u32 arrayIndex = 0) const;
 
 		/** Checks if param is initialized. */
 		bool operator==(const std::nullptr_t& nullval) const
@@ -201,21 +201,21 @@ namespace b3d
 
 	/** @copydoc TGpuParameterPrimitive */
 	template <bool IsRenderProxy>
-	class B3D_EXPORT TGpuParameterStorageTexture : public GpuParameterHandleBase
+	class TGpuParameterStorageTexture : public GpuParameterHandleBase
 	{
 	private:
 		using GpuParamsType = TShared<CoreVariantType<GpuParameterSet, IsRenderProxy>>;
 		using TextureType = CoreVariantHandleType<Texture, IsRenderProxy>;
 
 	public:
-		TGpuParameterStorageTexture();
-		TGpuParameterStorageTexture(const GpuParameterBinding& binding, const GpuPipelineParameterSetLayout* layout);
+		B3D_EXPORT TGpuParameterStorageTexture();
+		B3D_EXPORT TGpuParameterStorageTexture(const GpuParameterBinding& binding, const GpuPipelineParameterSetLayout* layout);
 
 		/** @copydoc TGpuParameterSampledTexture::Set */
-		void Set(const GpuParamsType& set, const TextureType& texture, const TextureSurface& surface = TextureSurface(), u32 arrayIndex = 0) const;
+		B3D_EXPORT void Set(const GpuParamsType& set, const TextureType& texture, const TextureSurface& surface = TextureSurface(), u32 arrayIndex = 0) const;
 
 		/** @copydoc TGpuParameterSampledTexture::Get */
-		TextureType Get(const GpuParamsType& set, u32 arrayIndex = 0) const;
+		B3D_EXPORT TextureType Get(const GpuParamsType& set, u32 arrayIndex = 0) const;
 
 		/**	Checks if param is initialized. */
 		bool operator==(const std::nullptr_t& nullval) const
@@ -229,21 +229,21 @@ namespace b3d
 
 	/** @copydoc TGpuParameterPrimitive */
 	template <bool IsRenderProxy>
-	class B3D_EXPORT TGpuParameterStorageBuffer : public GpuParameterHandleBase
+	class TGpuParameterStorageBuffer : public GpuParameterHandleBase
 	{
 	private:
 		using GpuParamsType = TShared<CoreVariantType<GpuParameterSet, IsRenderProxy>>;
 		using BufferType = TShared<CoreVariantType<GpuBuffer, IsRenderProxy>>;
 
 	public:
-		TGpuParameterStorageBuffer();
-		TGpuParameterStorageBuffer(const GpuParameterBinding& binding, const GpuPipelineParameterSetLayout* layout);
+		B3D_EXPORT TGpuParameterStorageBuffer();
+		B3D_EXPORT TGpuParameterStorageBuffer(const GpuParameterBinding& binding, const GpuPipelineParameterSetLayout* layout);
 
 		/** @copydoc TGpuParameterSampledTexture::Set */
-		void Set(const GpuParamsType& set, const BufferType& buffer, u32 arrayIndex = 0, GpuBufferViewInformation view = GpuBufferViewInformation()) const;
+		B3D_EXPORT void Set(const GpuParamsType& set, const BufferType& buffer, u32 arrayIndex = 0, GpuBufferViewInformation view = GpuBufferViewInformation()) const;
 
 		/** @copydoc TGpuParameterSampledTexture::Get */
-		BufferType Get(const GpuParamsType& set, u32 arrayIndex = 0) const;
+		B3D_EXPORT BufferType Get(const GpuParamsType& set, u32 arrayIndex = 0) const;
 
 		/** Checks if param is initialized. */
 		bool operator==(const std::nullptr_t& nullval) const
@@ -257,25 +257,25 @@ namespace b3d
 
 	/** @copydoc TGpuParameterPrimitive */
 	template <bool IsRenderProxy>
-	class B3D_EXPORT TGpuParameterUniformBuffer : public GpuParameterHandleBase
+	class TGpuParameterUniformBuffer : public GpuParameterHandleBase
 	{
 	private:
 		using GpuParamsType = TShared<CoreVariantType<GpuParameterSet, IsRenderProxy>>;
 		using BufferType = TShared<CoreVariantType<GpuBuffer, IsRenderProxy>>;
 
 	public:
-		TGpuParameterUniformBuffer();
-		TGpuParameterUniformBuffer(const GpuParameterBinding& binding, const GpuPipelineParameterSetLayout* layout);
+		B3D_EXPORT TGpuParameterUniformBuffer();
+		B3D_EXPORT TGpuParameterUniformBuffer(const GpuParameterBinding& binding, const GpuPipelineParameterSetLayout* layout);
 
 		/** @copydoc TGpuParameterSampledTexture::Set */
-		void Set(const GpuParamsType& set, const BufferType& buffer) const;
+		B3D_EXPORT void Set(const GpuParamsType& set, const BufferType& buffer) const;
 
 		/** @copydoc TGpuParameterSampledTexture::Set */
 		template<bool Condition = IsRenderProxy, std::enable_if_t<Condition, i32> = 0>
 		void Set(const GpuParamsType& set, const render::GpuBufferSuballocation& bufferSuballocation) const;
 
 		/** @copydoc TGpuParameterSampledTexture::Get */
-		BufferType Get(const GpuParamsType& set) const;
+		B3D_EXPORT BufferType Get(const GpuParamsType& set) const;
 
 		/** Checks if param is initialized. */
 		bool operator==(const std::nullptr_t& nullval) const
@@ -289,20 +289,20 @@ namespace b3d
 
 	/** @copydoc TGpuParameterPrimitive */
 	template <bool IsRenderProxy>
-	class B3D_EXPORT TGpuParameterSampler : public GpuParameterHandleBase
+	class TGpuParameterSampler : public GpuParameterHandleBase
 	{
 	private:
 		using GpuParamsType = TShared<CoreVariantType<GpuParameterSet, IsRenderProxy>>;
 
 	public:
-		TGpuParameterSampler();
-		TGpuParameterSampler(const GpuParameterBinding& binding, const GpuPipelineParameterSetLayout* layout);
+		B3D_EXPORT TGpuParameterSampler();
+		B3D_EXPORT TGpuParameterSampler(const GpuParameterBinding& binding, const GpuPipelineParameterSetLayout* layout);
 
 		/** @copydoc TGpuParameterSampledTexture::Set */
-		void Set(const GpuParamsType& set, const TShared<SamplerState>& samplerState, u32 arrayIndex = 0) const;
+		B3D_EXPORT void Set(const GpuParamsType& set, const TShared<SamplerState>& samplerState, u32 arrayIndex = 0) const;
 
 		/** @copydoc TGpuParameterSampledTexture::Get */
-		TShared<SamplerState> Get(const GpuParamsType& set, u32 arrayIndex = 0) const;
+		B3D_EXPORT TShared<SamplerState> Get(const GpuParamsType& set, u32 arrayIndex = 0) const;
 
 		/**	Checks if param is initialized. */
 		bool operator==(const std::nullptr_t& nullval) const

@@ -12,7 +12,7 @@ namespace b3d
 	 */
 
 	/**	Holds data about a GUI event that happens when a virtual button is pressed. */
-	class B3D_EXPORT GUIVirtualButtonEvent
+	class GUIVirtualButtonEvent
 	{
 	public:
 		GUIVirtualButtonEvent() = default;

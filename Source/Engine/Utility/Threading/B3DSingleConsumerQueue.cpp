@@ -186,7 +186,7 @@ bool SingleConsumerQueue::RunUntilIdle(TimePoint startTime, Milliseconds timeout
 			mSchedulerThread->DrainAutoreleasePool();
 
 		TimePoint currentTime = Clock::now();
-		if(timeout != 0ms && (currentTime - startTime) > timeout)
+		if(timeout != Milliseconds(0) && (currentTime - startTime) > timeout)
 		{
 			if(!commandsToProcess->empty())
 			{

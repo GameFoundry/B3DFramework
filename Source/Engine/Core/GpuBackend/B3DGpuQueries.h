@@ -3,13 +3,12 @@
 #pragma once
 
 #include "B3DPrerequisites.h"
-#include <chrono>
 
 namespace b3d
 {
 #if B3D_PROFILING_ENABLED
 	/** A simultaneous reading of a GPU timestamp counter and the CPU trace clock. */
-	struct B3D_EXPORT GpuClockCalibration
+	struct GpuClockCalibration
 	{
 		/** Take the second reading as soon as the baseline is long enough to limit sampling noise. */
 		static constexpr u64 kMinRateSampleIntervalNs = std::chrono::nanoseconds(std::chrono::milliseconds(10)).count();
@@ -21,10 +20,10 @@ namespace b3d
 			: GpuTicks(gpuTicks), CpuTimeNs(cpuTimeNs), NanosecondsPerTick(nanosecondsPerTick), ValidBits(validBits) { }
 
 		/** Maps a query within half a counter period of the reading to the time domain of GetTraceTimestamp(). */
-		TOptional<u64> ToCpuTime(u64 ticks) const;
+		B3D_EXPORT TOptional<u64> ToCpuTime(u64 ticks) const;
 
 		/** Returns true if the two readings provided a usable rate and replaced the nominal tick period. */
-		bool UpdateRate(const GpuClockCalibration& previous);
+		B3D_EXPORT bool UpdateRate(const GpuClockCalibration& previous);
 
 		u64 GpuTicks;
 		u64 CpuTimeNs;
@@ -113,10 +112,10 @@ namespace b3d
 		};
 
 		/** Pool used for allocating GPU queries of a particular type. Note a pool must be reset on a command buffer before first use. */
-		class B3D_EXPORT GpuQueryPool
+		class GpuQueryPool
 		{
 		public:
-			GpuQueryPool(const GpuQueryPoolCreateInformation& createInformation);
+			B3D_EXPORT GpuQueryPool(const GpuQueryPoolCreateInformation& createInformation);
 			virtual ~GpuQueryPool() = default;
 
 			/** Retrieves the type of query managed by the pool. */

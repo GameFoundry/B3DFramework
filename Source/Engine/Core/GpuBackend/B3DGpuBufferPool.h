@@ -16,23 +16,23 @@ namespace b3d::render
 	 * Tracked GPU buffer suballocation that automatically releases itself when destroyed.
 	 * Inherits from GpuBufferSuballocation to support all the same operations.
 	 */
-	class B3D_EXPORT TrackedGpuBufferSuballocation : public GpuBufferSuballocation
+	class TrackedGpuBufferSuballocation : public GpuBufferSuballocation
 	{
 	public:
 		/**
 		 * Constructor - for internal use by GpuBufferPool only.
 		 * Do not call directly - use GpuBufferPool::AllocateTracked() instead.
 		 */
-		TrackedGpuBufferSuballocation(GpuBufferPool* owner, const GpuBufferSuballocation& base);
+		B3D_EXPORT TrackedGpuBufferSuballocation(GpuBufferPool* owner, const GpuBufferSuballocation& base);
 
 		/** Destructor - automatically releases the allocation back to the owner pool. */
-		~TrackedGpuBufferSuballocation();
+		B3D_EXPORT ~TrackedGpuBufferSuballocation();
 
 		/** Move constructor - transfers ownership. */
-		TrackedGpuBufferSuballocation(TrackedGpuBufferSuballocation&& other) noexcept;
+		B3D_EXPORT TrackedGpuBufferSuballocation(TrackedGpuBufferSuballocation&& other) noexcept;
 
 		/** Move assignment - transfers ownership. */
-		TrackedGpuBufferSuballocation& operator=(TrackedGpuBufferSuballocation&& other) noexcept;
+		B3D_EXPORT TrackedGpuBufferSuballocation& operator=(TrackedGpuBufferSuballocation&& other) noexcept;
 
 		/** Deleted copy constructor - prevent double-release. */
 		TrackedGpuBufferSuballocation(const TrackedGpuBufferSuballocation&) = delete;
@@ -48,13 +48,13 @@ namespace b3d::render
 	 * Pool allocator for GPU buffer suballocations. Allocates suballocations transiently - each allocation is valid for one frame
 	 * and automatically recycled after all in-flight frames complete (typically 3).
 	 */
-	class B3D_EXPORT TransientGpuBufferPool
+	class TransientGpuBufferPool
 	{
 	public:
 		TransientGpuBufferPool() = default;
 
 		/** Constructs and immediately initializes the pool. See Initialize(). */
-		TransientGpuBufferPool(GpuDevice& device, const GpuBufferCreateInformation& createInfo, u32 suballocationsPerBuffer, u32 initialBufferCount = 1);
+		B3D_EXPORT TransientGpuBufferPool(GpuDevice& device, const GpuBufferCreateInformation& createInfo, u32 suballocationsPerBuffer, u32 initialBufferCount = 1);
 
 		~TransientGpuBufferPool() = default;
 
@@ -66,7 +66,7 @@ namespace b3d::render
 		 * @param suballocationsPerBuffer   Number of suballocations per GpuBuffer.
 		 * @param initialBufferCount        Initial number of buffers, each with @p suballocationsPerBuffer suballocations.
 		 */
-		void Initialize(GpuDevice& device, const GpuBufferCreateInformation& createInfo, u32 suballocationsPerBuffer, u32 initialBufferCount = 1);
+		B3D_EXPORT void Initialize(GpuDevice& device, const GpuBufferCreateInformation& createInfo, u32 suballocationsPerBuffer, u32 initialBufferCount = 1);
 
 		/**
 		 * Allocates a suballocation for the current frame.
@@ -79,7 +79,7 @@ namespace b3d::render
 		 *
 		 * @return  Suballocation handle (always valid)
 		 */
-		GpuBufferSuballocation Allocate();
+		B3D_EXPORT GpuBufferSuballocation Allocate();
 
 		/**
 		 * Advances to the next frame and recycles old suballocations.
@@ -90,7 +90,7 @@ namespace b3d::render
 		 * and rebuilds the free-list to include suballocations from frame N-3
 		 * that are now safe to reuse.
 		 */
-		void AdvanceFrame();
+		B3D_EXPORT void AdvanceFrame();
 
 		/**
 		 * Gets the size per suballocation (aligned).
@@ -116,7 +116,7 @@ namespace b3d::render
 		 * All allocations must be released before calling this method. Call before destroying the GPU device.
 		 * After this call, the pool is empty and cannot be used until Initialize() is called again.
 		 */
-		void Destroy();
+		B3D_EXPORT void Destroy();
 
 	private:
 		/** Entry in the suballocation pool with intrusive free-list link. */
@@ -160,7 +160,7 @@ namespace b3d::render
 	 *   // ... use allocation ...
 	 *   // Automatically released when allocation goes out of scope
 	 */
-	class B3D_EXPORT GpuBufferPool
+	class GpuBufferPool
 	{
 	public:
 		GpuBufferPool() = default;
@@ -174,7 +174,7 @@ namespace b3d::render
 		 * @param suballocationsPerBuffer	Number of suballocations per GpuBuffer.
 		 * @param initialBufferCount		Initial number of buffers, each with @p suballocationsPerBuffer suballocations.
 		 */
-		void Initialize(GpuDevice& device, const GpuBufferCreateInformation& createInfo, u32 suballocationsPerBuffer, u32 initialBufferCount = 1);
+		B3D_EXPORT void Initialize(GpuDevice& device, const GpuBufferCreateInformation& createInfo, u32 suballocationsPerBuffer, u32 initialBufferCount = 1);
 
 		/**
 		 * Allocates a suballocation (non-tracked).
@@ -184,7 +184,7 @@ namespace b3d::render
 		 *
 		 * @return	Suballocation handle (always valid)
 		 */
-		GpuBufferSuballocation Allocate();
+		B3D_EXPORT GpuBufferSuballocation Allocate();
 
 		/**
 		 * Allocates a tracked suballocation.
@@ -194,7 +194,7 @@ namespace b3d::render
 		 *
 		 * @return	Tracked suballocation handle (always valid)
 		 */
-		TUnique<TrackedGpuBufferSuballocation> AllocateTracked();
+		B3D_EXPORT TUnique<TrackedGpuBufferSuballocation> AllocateTracked();
 
 		/**
 		 * Manually releases a suballocation.
@@ -204,7 +204,7 @@ namespace b3d::render
 		 *
 		 * @param allocation	Allocation to release (must be from this pool and currently allocated)
 		 */
-		void Release(const GpuBufferSuballocation& allocation);
+		B3D_EXPORT void Release(const GpuBufferSuballocation& allocation);
 
 		/**
 		 * Gets the size per suballocation (aligned).
@@ -226,7 +226,7 @@ namespace b3d::render
 		 * All allocations must be released before calling this method. Call before destroying the GPU device.
 		 * After this call, the pool is empty and cannot be used until Initialize() is called again.
 		 */
-		void Destroy();
+		B3D_EXPORT void Destroy();
 
 	private:
 		/** Entry in the suballocation pool with intrusive free-list link, tracking free suballocations. */

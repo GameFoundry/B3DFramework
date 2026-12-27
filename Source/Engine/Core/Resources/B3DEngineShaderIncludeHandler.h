@@ -15,15 +15,15 @@ namespace b3d
 	 * Shader include handler for the engine. It loads includes relative to the application working directory and supports
 	 * special $ENGINE$ folder for built-in includes.
 	 */
-	class B3D_EXPORT EngineShaderIncludeHandler : public IShaderIncludeHandler
+	class EngineShaderIncludeHandler : public IShaderIncludeHandler
 	{
 	public:
-		HShaderInclude FindInclude(const String& name) const override;
-		TOptional<String> FindIncludeSource(const String& name) const override;
+		B3D_EXPORT HShaderInclude FindInclude(const String& name) const override;
+		B3D_EXPORT TOptional<String> FindIncludeSource(const String& name) const override;
 		void AddSearchPath(const Path& path) override { mSearchPaths.push_back(path); }
 
 		/** Converts a shader include name to a full path to the include file. */
-		Path DetermineFullPath(const String& name) const;
+		B3D_EXPORT Path DetermineFullPath(const String& name) const;
 
 	private:
 		Vector<Path> mSearchPaths;

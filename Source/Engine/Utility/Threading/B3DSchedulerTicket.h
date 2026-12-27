@@ -21,7 +21,7 @@ namespace b3d
 	 *
 	 * Each ticket can have an associated callback, which will trigger when a ticket is Called.
 	 */
-	class B3D_EXPORT SchedulerTicket
+	class SchedulerTicket
 	{
 	public:
 		SchedulerTicket() = default;
@@ -31,16 +31,16 @@ namespace b3d
 		SchedulerTicket& operator=(SchedulerTicket&& other) = default;
 
 		/** Blocks calling code until the ticket is out of the Waiting state. */
-		void WaitUntilCalled() const;
+		B3D_EXPORT void WaitUntilCalled() const;
 
 		/** Moves the ticket into Done state. Should only be called on tickets that have been Called. */
-		void TransitionToDoneState() const;
+		B3D_EXPORT void TransitionToDoneState() const;
 
 		/**
 		 * Registers a callback that will trigger when the ticket triggers. Multiple callbacks can be registered,
 		 * in which case they will trigger in the order they were registered.
 		 */
-		void DoWhenCalled(Function<void()>&& callback) const;
+		B3D_EXPORT void DoWhenCalled(Function<void()>&& callback) const;
 
 	private:
 		friend class SchedulerTicketQueue;
@@ -51,7 +51,7 @@ namespace b3d
 	};
 
 	/** Linked list entry storing information about one ticket, and links a ticket to its previous/next ticket. */
-	struct B3D_EXPORT SchedulerTicketData
+	struct SchedulerTicketData
 	{
 		inline ~SchedulerTicketData();
 
@@ -59,17 +59,17 @@ namespace b3d
 		 * Transitions the associated ticket into Done state. If all previous tickets are also in Done state,
 		 * moves the next ticket (if any) into Called state.
 		 */
-		void TransitionToDoneState();
+		B3D_EXPORT void TransitionToDoneState();
 
 		/**
 		 * Transitions the ticket into Called state, and triggers the associated callback (if any).
 		 *
 		 * @param	lock		Locked acquired from the ticket queue's shared mutex. Lock will be unlocked internally.
 		 */
-		void TransitionToCalledState(Lock& lock);
+		B3D_EXPORT void TransitionToCalledState(Lock& lock);
 
 		/** Unlinks the record from the linked list. This call must be guarded by a lock from the ticket queue's mutex. */
-		void RemoveFromLinkedList();
+		B3D_EXPORT void RemoveFromLinkedList();
 
 		TShared<SchedulerTicketQueueData> SharedData;
 		SchedulerTicketData* Next = nullptr;
@@ -89,13 +89,13 @@ namespace b3d
 	};
 
 	/** Queue that hands out scheduler tickets. */
-	class B3D_EXPORT SchedulerTicketQueue
+	class SchedulerTicketQueue
 	{
 	public:
-		SchedulerTicketQueue(Scheduler& scheduler);
+		B3D_EXPORT SchedulerTicketQueue(Scheduler& scheduler);
 
 		/** Returns a single ticket from the queue. */
-		SchedulerTicket TakeTicket();
+		B3D_EXPORT SchedulerTicket TakeTicket();
 
 		/**
 		 * Retrieves a number of tickets from the queue. For each ticket @p callback() is called.

@@ -59,7 +59,7 @@ namespace b3d
 	/**
 	 * Base class from all emitter shapes. Emitter shapes determine the position and direction of newly created particles.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleEmitterShape : public IReflectable, public IScriptExportable
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleEmitterShape : public IReflectable, public IScriptExportable
 	{
 	public:
 		virtual ~ParticleEmitterShape() = default;
@@ -148,10 +148,10 @@ namespace b3d
 	 * controlling the radial arc of the emitted portion of the volume, as well as thickness of the cone emission volume.
 	 * All particles will have random normals within the distribution of the cone.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleEmitterConeShape : public ParticleEmitterShape
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleEmitterConeShape : public ParticleEmitterShape
 	{
 	public:
-		ParticleEmitterConeShape(const ParticleConeShapeSettings& settings);
+		B3D_EXPORT ParticleEmitterConeShape(const ParticleConeShapeSettings& settings);
 		ParticleEmitterConeShape() = default;
 		virtual ~ParticleEmitterConeShape() = default;
 
@@ -165,31 +165,31 @@ namespace b3d
 
 		/** Creates a new particle emitter cone shape. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleEmitterConeShape> Create(const ParticleConeShapeSettings& settings);
+		B3D_EXPORT static TShared<ParticleEmitterConeShape> Create(const ParticleConeShapeSettings& settings);
 
 		/** Creates a new particle emitter cone shape. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleEmitterConeShape> Create();
+		B3D_EXPORT static TShared<ParticleEmitterConeShape> Create();
 
 		/**
 		 * @name Internal
 		 * @{
 		 */
 
-		u32 SpawnInternal(const Random& random, ParticleSet& particles, u32 count, const ParticleSystemState& state) const override;
+		B3D_EXPORT u32 SpawnInternal(const Random& random, ParticleSet& particles, u32 count, const ParticleSystemState& state) const override;
 
 		/** Spawns a single particle randomly, generating its position and normal. */
-		void SpawnInternal(const Random& random, Vector3& position, Vector3& normal) const;
+		B3D_EXPORT void SpawnInternal(const Random& random, Vector3& position, Vector3& normal) const;
 
 		/** Spawns a single particle on the specified point on the cone, generating its position and normal. */
-		void SpawnInternal(float t, Vector3& position, Vector3& normal) const;
+		B3D_EXPORT void SpawnInternal(float t, Vector3& position, Vector3& normal) const;
 
 		/** @} */
 	protected:
-		void CalcBounds(AABox& shape, AABox& velocity) const override;
+		B3D_EXPORT void CalcBounds(AABox& shape, AABox& velocity) const override;
 
 		/** Generates a position and normal of a particle based on the input 2D position on the cone circle base. */
-		void GetPointInCone(const Vector2& pos2D, float distance, Vector3& position, Vector3& normal) const;
+		B3D_EXPORT void GetPointInCone(const Vector2& pos2D, float distance, Vector3& position, Vector3& normal) const;
 
 		ParticleConeShapeSettings mSettings;
 
@@ -198,8 +198,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ParticleEmitterConeShapeRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Information describing a ParticleEmitterSphereShape. */
@@ -221,11 +221,11 @@ namespace b3d
 	 * volume or a proportion of the volume depending on the thickness parameter. All particles will have normals pointing
 	 * outwards in a spherical direction.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleEmitterSphereShape : public ParticleEmitterShape
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleEmitterSphereShape : public ParticleEmitterShape
 	{
 	public:
 		ParticleEmitterSphereShape() = default;
-		ParticleEmitterSphereShape(const ParticleSphereShapeSettings& settings);
+		B3D_EXPORT ParticleEmitterSphereShape(const ParticleSphereShapeSettings& settings);
 
 		/** Options describing the shape. */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(Settings), UI(Inline))
@@ -237,25 +237,25 @@ namespace b3d
 
 		/** Creates a new particle emitter sphere shape. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleEmitterSphereShape> Create(const ParticleSphereShapeSettings& settings);
+		B3D_EXPORT static TShared<ParticleEmitterSphereShape> Create(const ParticleSphereShapeSettings& settings);
 
 		/** Creates a new particle emitter sphere shape. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleEmitterSphereShape> Create();
+		B3D_EXPORT static TShared<ParticleEmitterSphereShape> Create();
 
 		/**
 		 * @name Internal
 		 * @{
 		 */
 
-		u32 SpawnInternal(const Random& random, ParticleSet& particles, u32 count, const ParticleSystemState& state) const override;
+		B3D_EXPORT u32 SpawnInternal(const Random& random, ParticleSet& particles, u32 count, const ParticleSystemState& state) const override;
 
 		/** Spawns a single particle, generating its position and normal. */
-		void SpawnInternal(const Random& random, Vector3& position, Vector3& normal) const;
+		B3D_EXPORT void SpawnInternal(const Random& random, Vector3& position, Vector3& normal) const;
 
 		/** @} */
 	protected:
-		void CalcBounds(AABox& shape, AABox& velocity) const override;
+		B3D_EXPORT void CalcBounds(AABox& shape, AABox& velocity) const override;
 
 		ParticleSphereShapeSettings mSettings;
 
@@ -264,8 +264,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ParticleEmitterSphereShapeRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Information describing a ParticleEmitterHemisphereShape. */
@@ -287,11 +287,11 @@ namespace b3d
 	 * the entire volume or a proportion of the volume depending on the thickness parameter. All particles will have
 	 * normals pointing outwards in a spherical direction.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleEmitterHemisphereShape : public ParticleEmitterShape
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleEmitterHemisphereShape : public ParticleEmitterShape
 	{
 	public:
 		ParticleEmitterHemisphereShape() = default;
-		ParticleEmitterHemisphereShape(const ParticleHemisphereShapeSettings& settings);
+		B3D_EXPORT ParticleEmitterHemisphereShape(const ParticleHemisphereShapeSettings& settings);
 
 		/** Options describing the shape. */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(Settings), UI(Inline))
@@ -303,25 +303,25 @@ namespace b3d
 
 		/** Creates a new particle emitter sphere shape. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleEmitterHemisphereShape> Create(const ParticleHemisphereShapeSettings& settings);
+		B3D_EXPORT static TShared<ParticleEmitterHemisphereShape> Create(const ParticleHemisphereShapeSettings& settings);
 
 		/** Creates a new particle emitter sphere shape. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleEmitterHemisphereShape> Create();
+		B3D_EXPORT static TShared<ParticleEmitterHemisphereShape> Create();
 
 		/**
 		 * @name Internal
 		 * @{
 		 */
 
-		u32 SpawnInternal(const Random& random, ParticleSet& particles, u32 count, const ParticleSystemState& state) const override;
+		B3D_EXPORT u32 SpawnInternal(const Random& random, ParticleSet& particles, u32 count, const ParticleSystemState& state) const override;
 
 		/** Spawns a single particle, generating its position and normal. */
-		void SpawnInternal(const Random& random, Vector3& position, Vector3& normal) const;
+		B3D_EXPORT void SpawnInternal(const Random& random, Vector3& position, Vector3& normal) const;
 
 		/** @} */
 	protected:
-		void CalcBounds(AABox& shape, AABox& velocity) const override;
+		B3D_EXPORT void CalcBounds(AABox& shape, AABox& velocity) const override;
 
 		ParticleHemisphereShapeSettings mSettings;
 
@@ -330,8 +330,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ParticleEmitterHemisphereShapeRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Determines the emission type for the cone particle emitter shape. */
@@ -359,11 +359,11 @@ namespace b3d
 	 * Particle emitter shape that emits particles from an axis aligned box. Particles can be emitted from box volume,
 	 * surface or edges. All particles have their normals set to positive Z direction.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleEmitterBoxShape : public ParticleEmitterShape
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleEmitterBoxShape : public ParticleEmitterShape
 	{
 	public:
 		ParticleEmitterBoxShape() = default;
-		ParticleEmitterBoxShape(const ParticleBoxShapeSettings& settings);
+		B3D_EXPORT ParticleEmitterBoxShape(const ParticleBoxShapeSettings& settings);
 
 		/** Options describing the shape. */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(Settings), UI(Inline))
@@ -375,25 +375,25 @@ namespace b3d
 
 		/** Creates a new particle emitter box shape. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleEmitterBoxShape> Create(const ParticleBoxShapeSettings& settings);
+		B3D_EXPORT static TShared<ParticleEmitterBoxShape> Create(const ParticleBoxShapeSettings& settings);
 
 		/** Creates a new particle emitter box shape. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleEmitterBoxShape> Create();
+		B3D_EXPORT static TShared<ParticleEmitterBoxShape> Create();
 
 		/**
 		 * @name Internal
 		 * @{
 		 */
 
-		u32 SpawnInternal(const Random& random, ParticleSet& particles, u32 count, const ParticleSystemState& state) const override;
+		B3D_EXPORT u32 SpawnInternal(const Random& random, ParticleSet& particles, u32 count, const ParticleSystemState& state) const override;
 
 		/** Spawns a single particle, generating its position and normal. */
-		void SpawnInternal(const Random& random, Vector3& position, Vector3& normal) const;
+		B3D_EXPORT void SpawnInternal(const Random& random, Vector3& position, Vector3& normal) const;
 
 		/** @} */
 	protected:
-		void CalcBounds(AABox& shape, AABox& velocity) const override;
+		B3D_EXPORT void CalcBounds(AABox& shape, AABox& velocity) const override;
 
 		ParticleBoxShapeSettings mSettings;
 
@@ -405,8 +405,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ParticleEmitterBoxShapeRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Information describing a ParticleEmitterLineShape. */
@@ -420,11 +420,11 @@ namespace b3d
 	};
 
 	/** Particle emitter shape that emits particles from a line segment. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleEmitterLineShape : public ParticleEmitterShape
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleEmitterLineShape : public ParticleEmitterShape
 	{
 	public:
 		ParticleEmitterLineShape() = default;
-		ParticleEmitterLineShape(const ParticleLineShapeSettings& settings);
+		B3D_EXPORT ParticleEmitterLineShape(const ParticleLineShapeSettings& settings);
 
 		/** Options describing the shape. */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(Settings), UI(Inline))
@@ -436,28 +436,28 @@ namespace b3d
 
 		/** Creates a new particle emitter edge shape. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleEmitterLineShape> Create(const ParticleLineShapeSettings& settings);
+		B3D_EXPORT static TShared<ParticleEmitterLineShape> Create(const ParticleLineShapeSettings& settings);
 
 		/** Creates a new particle emitter edge shape. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleEmitterLineShape> Create();
+		B3D_EXPORT static TShared<ParticleEmitterLineShape> Create();
 
 		/**
 		 * @name Internal
 		 * @{
 		 */
 
-		u32 SpawnInternal(const Random& random, ParticleSet& particles, u32 count, const ParticleSystemState& state) const override;
+		B3D_EXPORT u32 SpawnInternal(const Random& random, ParticleSet& particles, u32 count, const ParticleSystemState& state) const override;
 
 		/** Spawns a single particle randomly, generating its position and normal. */
-		void SpawnInternal(const Random& random, Vector3& position, Vector3& normal) const;
+		B3D_EXPORT void SpawnInternal(const Random& random, Vector3& position, Vector3& normal) const;
 
 		/** Spawns a single particle on the specified point on the line, generating its position and normal. */
-		void SpawnInternal(float t, Vector3& position, Vector3& normal) const;
+		B3D_EXPORT void SpawnInternal(float t, Vector3& position, Vector3& normal) const;
 
 		/** @} */
 	protected:
-		void CalcBounds(AABox& shape, AABox& velocity) const override;
+		B3D_EXPORT void CalcBounds(AABox& shape, AABox& velocity) const override;
 
 		ParticleLineShapeSettings mSettings;
 
@@ -466,8 +466,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ParticleEmitterLineShapeRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Information describing a ParticleEmitterCircleShape. */
@@ -495,11 +495,11 @@ namespace b3d
 	 * emit only from circle edge, the entire surface or just a part of the surface. Using the arc parameter you can emit
 	 * from a specific angular portion of the circle.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleEmitterCircleShape : public ParticleEmitterShape
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleEmitterCircleShape : public ParticleEmitterShape
 	{
 	public:
 		ParticleEmitterCircleShape() = default;
-		ParticleEmitterCircleShape(const ParticleCircleShapeSettings& settings);
+		B3D_EXPORT ParticleEmitterCircleShape(const ParticleCircleShapeSettings& settings);
 		virtual ~ParticleEmitterCircleShape() = default;
 
 		/** Options describing the shape. */
@@ -512,28 +512,28 @@ namespace b3d
 
 		/** Creates a new particle emitter circle shape. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleEmitterCircleShape> Create(const ParticleCircleShapeSettings& settings);
+		B3D_EXPORT static TShared<ParticleEmitterCircleShape> Create(const ParticleCircleShapeSettings& settings);
 
 		/** Creates a new particle emitter circle shape. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleEmitterCircleShape> Create();
+		B3D_EXPORT static TShared<ParticleEmitterCircleShape> Create();
 
 		/**
 		 * @name Internal
 		 * @{
 		 */
 
-		u32 SpawnInternal(const Random& random, ParticleSet& particles, u32 count, const ParticleSystemState& state) const override;
+		B3D_EXPORT u32 SpawnInternal(const Random& random, ParticleSet& particles, u32 count, const ParticleSystemState& state) const override;
 
 		/** Spawns a single particle randomly, generating its position and normal. */
-		void SpawnInternal(const Random& random, Vector3& position, Vector3& normal) const;
+		B3D_EXPORT void SpawnInternal(const Random& random, Vector3& position, Vector3& normal) const;
 
 		/** Spawns a single particle on the specified point on the circle, generating its position and normal. */
-		void SpawnInternal(float t, Vector3& position, Vector3& normal) const;
+		B3D_EXPORT void SpawnInternal(float t, Vector3& position, Vector3& normal) const;
 
 		/** @} */
 	protected:
-		void CalcBounds(AABox& shape, AABox& velocity) const override;
+		B3D_EXPORT void CalcBounds(AABox& shape, AABox& velocity) const override;
 
 		ParticleCircleShapeSettings mSettings;
 
@@ -542,8 +542,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ParticleEmitterCircleShapeRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Information describing a ParticleEmitterRectShape. */
@@ -554,11 +554,11 @@ namespace b3d
 	};
 
 	/** Particle emitter shape that emits particles from the surface of a rectangle. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleEmitterRectShape : public ParticleEmitterShape
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleEmitterRectShape : public ParticleEmitterShape
 	{
 	public:
 		ParticleEmitterRectShape() = default;
-		ParticleEmitterRectShape(const ParticleRectangleShapeSettings& settings);
+		B3D_EXPORT ParticleEmitterRectShape(const ParticleRectangleShapeSettings& settings);
 
 		/** Options describing the shape. */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(Settings), UI(Inline))
@@ -570,25 +570,25 @@ namespace b3d
 
 		/** Creates a new particle emitter rectangle shape. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleEmitterRectShape> Create(const ParticleRectangleShapeSettings& settings);
+		B3D_EXPORT static TShared<ParticleEmitterRectShape> Create(const ParticleRectangleShapeSettings& settings);
 
 		/** Creates a new particle emitter rectangle shape. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleEmitterRectShape> Create();
+		B3D_EXPORT static TShared<ParticleEmitterRectShape> Create();
 
 		/**
 		 * @name Internal
 		 * @{
 		 */
 
-		u32 SpawnInternal(const Random& random, ParticleSet& particles, u32 count, const ParticleSystemState& state) const override;
+		B3D_EXPORT u32 SpawnInternal(const Random& random, ParticleSet& particles, u32 count, const ParticleSystemState& state) const override;
 
 		/** Spawns a single particle, generating its position and normal. */
-		void SpawnInternal(const Random& random, Vector3& position, Vector3& normal) const;
+		B3D_EXPORT void SpawnInternal(const Random& random, Vector3& position, Vector3& normal) const;
 
 		/** @} */
 	protected:
-		void CalcBounds(AABox& shape, AABox& velocity) const override;
+		B3D_EXPORT void CalcBounds(AABox& shape, AABox& velocity) const override;
 
 		ParticleRectangleShapeSettings mSettings;
 
@@ -597,8 +597,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ParticleEmitterRectShapeRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Determines the emission type for the mesh particle emitter shape. */
@@ -723,16 +723,16 @@ namespace b3d
 	 * emitted from mesh vertices, edges or triangles. If information about normals exists, particles will also inherit
 	 * the normals.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleEmitterStaticMeshShape : public ParticleEmitterShape
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleEmitterStaticMeshShape : public ParticleEmitterShape
 	{
 	public:
-		ParticleEmitterStaticMeshShape(const ParticleStaticMeshShapeSettings& settings);
-		ParticleEmitterStaticMeshShape();
+		B3D_EXPORT ParticleEmitterStaticMeshShape(const ParticleStaticMeshShapeSettings& settings);
+		B3D_EXPORT ParticleEmitterStaticMeshShape();
 		virtual ~ParticleEmitterStaticMeshShape() = default;
 
 		/** Options describing the shape. */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(Settings), UI(Inline))
-		void SetSettings(const ParticleStaticMeshShapeSettings& settings);
+		B3D_EXPORT void SetSettings(const ParticleStaticMeshShapeSettings& settings);
 
 		/** @copydoc SetSettings */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(Settings))
@@ -740,22 +740,22 @@ namespace b3d
 
 		/** Creates a new particle emitter static mesh shape. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleEmitterStaticMeshShape> Create(const ParticleStaticMeshShapeSettings& settings);
+		B3D_EXPORT static TShared<ParticleEmitterStaticMeshShape> Create(const ParticleStaticMeshShapeSettings& settings);
 
 		/** Creates a new particle emitter static mesh shape. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleEmitterStaticMeshShape> Create();
+		B3D_EXPORT static TShared<ParticleEmitterStaticMeshShape> Create();
 
 		/**
 		 * @name Internal
 		 * @{
 		 */
 
-		u32 SpawnInternal(const Random& random, ParticleSet& particles, u32 count, const ParticleSystemState& state) const override;
+		B3D_EXPORT u32 SpawnInternal(const Random& random, ParticleSet& particles, u32 count, const ParticleSystemState& state) const override;
 
 		/** @} */
 	protected:
-		void CalcBounds(AABox& shape, AABox& velocity) const override;
+		B3D_EXPORT void CalcBounds(AABox& shape, AABox& velocity) const override;
 
 		ParticleStaticMeshShapeSettings mSettings;
 		MeshEmissionHelper mMeshEmissionHelper;
@@ -765,8 +765,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ParticleEmitterStaticMeshShapeRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Information describing a ParticleEmitterSkinnedMeshShape. */
@@ -795,16 +795,16 @@ namespace b3d
 	 * emitted from mesh vertices, edges or triangles. If information about normals exists, particles will also inherit
 	 * the normals.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleEmitterSkinnedMeshShape : public ParticleEmitterShape
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleEmitterSkinnedMeshShape : public ParticleEmitterShape
 	{
 	public:
-		ParticleEmitterSkinnedMeshShape(const ParticleSkinnedMeshShapeSettings& settings);
-		ParticleEmitterSkinnedMeshShape();
+		B3D_EXPORT ParticleEmitterSkinnedMeshShape(const ParticleSkinnedMeshShapeSettings& settings);
+		B3D_EXPORT ParticleEmitterSkinnedMeshShape();
 		virtual ~ParticleEmitterSkinnedMeshShape() = default;
 
 		/** Options describing the shape. */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(Settings), UI(Inline))
-		void SetSettings(const ParticleSkinnedMeshShapeSettings& settings);
+		B3D_EXPORT void SetSettings(const ParticleSkinnedMeshShapeSettings& settings);
 
 		/** @copydoc SetSettings */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(Settings))
@@ -812,22 +812,22 @@ namespace b3d
 
 		/** Creates a new particle emitter skinned mesh shape. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleEmitterSkinnedMeshShape> Create(const ParticleSkinnedMeshShapeSettings& settings);
+		B3D_EXPORT static TShared<ParticleEmitterSkinnedMeshShape> Create(const ParticleSkinnedMeshShapeSettings& settings);
 
 		/** Creates a new particle emitter skinned mesh shape. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleEmitterSkinnedMeshShape> Create();
+		B3D_EXPORT static TShared<ParticleEmitterSkinnedMeshShape> Create();
 
 		/**
 		 * @name Internal
 		 * @{
 		 */
 
-		u32 SpawnInternal(const Random& random, ParticleSet& particles, u32 count, const ParticleSystemState& state) const override;
+		B3D_EXPORT u32 SpawnInternal(const Random& random, ParticleSet& particles, u32 count, const ParticleSystemState& state) const override;
 
 		/** @} */
 	protected:
-		void CalcBounds(AABox& shape, AABox& velocity) const override;
+		B3D_EXPORT void CalcBounds(AABox& shape, AABox& velocity) const override;
 
 		ParticleSkinnedMeshShapeSettings mSettings;
 		MeshEmissionHelper mMeshEmissionHelper;
@@ -837,8 +837,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ParticleEmitterSkinnedMeshShapeRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Specifies a burst of particles that occurs at a certain time point. */
@@ -867,7 +867,7 @@ namespace b3d
 	};
 
 	/** Handles spawning of new particles using the specified parameters and shape. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleEmitter : public ParticleModule
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleEmitter : public ParticleModule
 	{
 	public:
 		/** Shape over which to emit the particles. */
@@ -888,7 +888,7 @@ namespace b3d
 
 		/** Determines discrete intervals to emit particles. */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(EmissionBursts))
-		void SetEmissionBursts(Vector<ParticleBurst> bursts);
+		B3D_EXPORT void SetEmissionBursts(Vector<ParticleBurst> bursts);
 
 		/** @copydoc SetEmissionBursts */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(EmissionBursts))
@@ -1022,7 +1022,7 @@ namespace b3d
 
 		/** Creates a new emitter. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static TShared<ParticleEmitter> Create();
+		B3D_EXPORT static TShared<ParticleEmitter> Create();
 
 	private:
 		friend class ParticleSystem;
@@ -1084,8 +1084,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ParticleEmitterRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

@@ -20,17 +20,17 @@ namespace b3d
 	 * Assumes submissions are submitted in timeline order, and that a queue wait waits on the latest work submitted to the
 	 * queue at the time of the submission.
 	 */
-	class B3D_EXPORT GpuSubmissionTimeline
+	class GpuSubmissionTimeline
 	{
 	public:
-		GpuSubmissionTimeline();
+		B3D_EXPORT GpuSubmissionTimeline();
 
 		/**
 		 * Appends a submission on @p queue that waits on the latest earlier submission of every queue in @p waitQueues, as
 		 * GpuSubmissionInformation::SyncMask does. A wait on a queue without an earlier submission in the timeline orders
 		 * nothing in the timeline. Returns the index of the submission.
 		 */
-		u32 AddSubmission(GpuQueueId queue, GpuQueueMask waitQueues);
+		B3D_EXPORT u32 AddSubmission(GpuQueueId queue, GpuQueueMask waitQueues);
 
 		/** Returns the queue @p submission runs on. */
 		GpuQueueId GetQueue(u32 submission) const { return mSubmissions[submission].Queue; }
@@ -43,10 +43,10 @@ namespace b3d
 		 * and @p earlier is not after @p later, or @p later transitively waits on a submission of earlier's queue that is not
 		 * before @p earlier.
 		 */
-		bool IsOrderedBefore(u32 earlier, u32 later) const;
+		B3D_EXPORT bool IsOrderedBefore(u32 earlier, u32 later) const;
 
 		/** Removes all submissions. */
-		void Clear();
+		B3D_EXPORT void Clear();
 
 	private:
 		static constexpr i32 kNotCovered = -1; /**< Not ordered after any submission of the queue in the timeline. */

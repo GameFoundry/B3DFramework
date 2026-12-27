@@ -21,7 +21,7 @@ namespace b3d
 	 * @note
 	 * Thread safe.
 	 */
-	class B3D_EXPORT StringID
+	class StringID
 	{
 		static constexpr const int kHashTableSize = 4096;
 		static constexpr const int kMaxChunkCount = 50;
@@ -103,7 +103,7 @@ namespace b3d
 		/** Returns the unique identifier of the string. */
 		u32 Id() const { return mData ? mData->Id : -1; }
 
-		static const StringID kNone;
+		B3D_EXPORT static const StringID kNone;
 
 	private:
 		/**Constructs a StringID object in a way that works for pointers to character arrays and standard strings. */

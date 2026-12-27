@@ -11,11 +11,11 @@ namespace b3d
 	 */
 
 	/** Interface that allows the implementing class to be notified when the resources it is referencing change. */
-	class B3D_EXPORT IResourceListener
+	class IResourceListener
 	{
 	public:
-		IResourceListener();
-		virtual ~IResourceListener();
+		B3D_EXPORT IResourceListener();
+		B3D_EXPORT virtual ~IResourceListener();
 
 	protected:
 		friend class ResourceListenerManager;
@@ -28,7 +28,7 @@ namespace b3d
 		virtual void GetListenerResources(Vector<HResource>& resources) = 0;
 
 		/**	Marks the resource dependencies list as dirty and schedules it for rebuild. */
-		virtual void MarkListenerResourcesDirty();
+		B3D_EXPORT virtual void MarkListenerResourcesDirty();
 
 		/**	Called when a resource has been fully loaded. */
 		virtual void NotifyResourceLoaded(const HResource& resource) {}

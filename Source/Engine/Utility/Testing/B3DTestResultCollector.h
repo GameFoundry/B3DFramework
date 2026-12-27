@@ -44,19 +44,19 @@ namespace b3d
 	 * Pure result accumulation without I/O. Implements TestOutput to collect test results
 	 * that can later be written to various formats.
 	 */
-	class B3D_EXPORT TestResultCollector : public TestOutput
+	class TestResultCollector : public TestOutput
 	{
 	public:
 		~TestResultCollector() override = default;
 
-		void DoOnSuiteStart(const String& suiteName) override;
-		void DoOnSuiteEnd(const String& suiteName, u32 totalTestCount, u32 passedTestCount,
+		B3D_EXPORT void DoOnSuiteStart(const String& suiteName) override;
+		B3D_EXPORT void DoOnSuiteEnd(const String& suiteName, u32 totalTestCount, u32 passedTestCount,
 			u32 failedTestCount, u64 durationUs) override;
-		void DoOnTestStart(const String& testName) override;
-		void DoOnTestEnd(const String& testName, bool passed, u64 durationUs) override;
-		void DoOnOutputFail(const String& description, const String& function,
+		B3D_EXPORT void DoOnTestStart(const String& testName) override;
+		B3D_EXPORT void DoOnTestEnd(const String& testName, bool passed, u64 durationUs) override;
+		B3D_EXPORT void DoOnOutputFail(const String& description, const String& function,
 			const String& file, long line) override;
-		void DoOnOutputSuccess(const String& testName) override;
+		B3D_EXPORT void DoOnOutputSuccess(const String& testName) override;
 
 		/** Returns all collected test suite results. */
 		const Vector<TestSuiteResult>& GetResults() const { return mResults; }

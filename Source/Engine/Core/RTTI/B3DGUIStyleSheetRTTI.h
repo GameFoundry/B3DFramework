@@ -56,7 +56,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT GUIStyleSheetRuleRTTI : public TRTTIType<GUIStyleSheetRules, IReflectable, GUIStyleSheetRuleRTTI>
+	class GUIStyleSheetRuleRTTI : public TRTTIType<GUIStyleSheetRules, IReflectable, GUIStyleSheetRuleRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -117,7 +117,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT GUIStyleSheetRulesetRTTI : public TRTTIType<GUIStyleSheetRuleset, IReflectable, GUIStyleSheetRulesetRTTI>
+	class GUIStyleSheetRulesetRTTI : public TRTTIType<GUIStyleSheetRuleset, IReflectable, GUIStyleSheetRulesetRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -142,7 +142,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT GUIStyleSheetRTTI : public TRTTIType<GUIStyleSheet, Resource, GUIStyleSheetRTTI>
+	class GUIStyleSheetRTTI : public TRTTIType<GUIStyleSheet, Resource, GUIStyleSheetRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS

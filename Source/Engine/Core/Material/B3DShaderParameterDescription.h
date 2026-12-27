@@ -186,7 +186,7 @@ namespace b3d
 	};
 
 	/** Source parameters, generated bindings, defaults and attributes. Native bytecode reflection owns member offsets and optimized resource layouts. */
-	class B3D_EXPORT ShaderParameterDescription : public IReflectable
+	class ShaderParameterDescription : public IReflectable
 	{
 	public:
 		ShaderParameterDescription() = default;
@@ -203,7 +203,7 @@ namespace b3d
 		 *
 		 * @note	If multiple parameters are given with the same name but different types behavior is undefined.
 		 */
-		void AddParameter(ShaderDataParameterInformation parameterInformation, TArrayView<const u8> defaultValue = {});
+		B3D_EXPORT void AddParameter(ShaderDataParameterInformation parameterInformation, TArrayView<const u8> defaultValue = {});
 
 		/**
 		 * Registers a new object (texture, sampler state, etc.) parameter that you may then use via Material by
@@ -220,7 +220,7 @@ namespace b3d
 		 * parameter is useful when you are defining a shader that supports variations across different render systems
 		 * where GPU variable names for the same parameters might differ.
 		 */
-		void AddParameter(ShaderObjectParameterInformation parameterInformation);
+		B3D_EXPORT void AddParameter(ShaderObjectParameterInformation parameterInformation);
 
 		/**
 		 * @see	ShaderParameterDescription::AddParameter(ShaderObjectParameterInformation)
@@ -230,7 +230,7 @@ namespace b3d
 		 * object parameter upon Material creation. Default sampler value is only valid if the object type is one of the
 		 * sampler types.
 		 */
-		void AddParameter(ShaderObjectParameterInformation parameterInformation, const SamplerStateCreateInformation& defaultValue);
+		B3D_EXPORT void AddParameter(ShaderObjectParameterInformation parameterInformation, const SamplerStateCreateInformation& defaultValue);
 
 		/**
 		 * @see	ShaderParameterDescription::AddParameter(ShaderObjectParameterInformation)
@@ -240,7 +240,7 @@ namespace b3d
 		 * object parameter upon Material creation. Default texture value is only valid if the object type is one of the
 		 * texture types.
 		 */
-		void AddParameter(ShaderObjectParameterInformation parameterInformation, ShaderDefaultTextureType defaultValue);
+		B3D_EXPORT void AddParameter(ShaderObjectParameterInformation parameterInformation, ShaderDefaultTextureType defaultValue);
 
 		/**
 		 * Applies an attribute to the parameter with the specified name.
@@ -248,7 +248,7 @@ namespace b3d
 		 * @param	name		Name of an object or data parameter to apply the attribute to.
 		 * @param	attribute	Structure describing the attribute to apply.
 		 */
-		void SetParameterAttribute(const String& name, const ShaderParameterAttribute& attribute);
+		B3D_EXPORT void SetParameterAttribute(const String& name, const ShaderParameterAttribute& attribute);
 
 		/**
 		 * Changes parameters of a uniform buffer with the specified name.
@@ -267,25 +267,25 @@ namespace b3d
 		 *								will be deemed incompatible and won't be used. Value of 0 signifies the uniform
 		 *								buffer is not used by the renderer.
 		 */
-		void SetUniformBufferAttributes(const String& name, bool shared, StringID rendererSemantic = StringID::kNone);
+		B3D_EXPORT void SetUniformBufferAttributes(const String& name, bool shared, StringID rendererSemantic = StringID::kNone);
 
 		/** Assigns generated binding coordinates to an existing parameter or uniform buffer. */
-		void SetParameterBinding(const String& name, u32 set, u32 slot);
+		B3D_EXPORT void SetParameterBinding(const String& name, u32 set, u32 slot);
 
 		/** Sets whether a declaration is excluded from the material interface. */
-		void SetParameterInternal(const String& name, bool isInternal);
+		B3D_EXPORT void SetParameterInternal(const String& name, bool isInternal);
 
 		/** Registers a uniform buffer, including its generated binding and source attributes. */
-		void AddUniformBuffer(ShaderUniformBufferInformation information);
+		B3D_EXPORT void AddUniformBuffer(ShaderUniformBufferInformation information);
 
 		/** Combines compatible declarations and aliases. Conflicting declarations leave the description unchanged. */
-		Result TryCombine(const ShaderParameterDescription& other);
+		B3D_EXPORT Result TryCombine(const ShaderParameterDescription& other);
 
 		/**
 		 * Checks that the material-visible declarations across @p passParameters match this material interface.
 		 * Ignores internal declarations, binding coordinates and native resource usage. Does not modify either description.
 		 */
-		Result ValidateMaterialInterface(TArrayView<const ShaderParameterDescription*> passParameters) const;
+		B3D_EXPORT Result ValidateMaterialInterface(TArrayView<const ShaderParameterDescription*> passParameters) const;
 
 		/**
 		 * Calls @p fnCallback for every pair of map values with matching Set and Slot members, regardless of their keys.
@@ -335,8 +335,8 @@ namespace b3d
 		const Vector<ShaderParameterAttribute>& GetParameterAttributes() const { return mParameterAttributes; }
 
 		friend class ShaderParameterDescriptionRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 
 	private:
 		/** Registers an object parameter and preserves its existing defaults when adding an alias. */

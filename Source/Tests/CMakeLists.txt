@@ -23,6 +23,7 @@ set_property(GLOBAL APPEND PROPERTY B3D_SHADER_COOK_INPUT_FOLDERS "${B3D_FRAMEWO
 
 # Common flags
 B3DSetDefaultLinkAndCompileFlags(FrameworkTests)
+B3DUsePrecompiledHeader(FrameworkTests)
 
 # Defines
 target_compile_definitions(FrameworkTests PRIVATE -DB3D_FRAMEWORK_TESTS_EXPORTS)

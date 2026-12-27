@@ -35,7 +35,7 @@ namespace b3d
 	 * paths end with a separator (\ or / depending on platform). System won't fail if you don't but it will be easier to
 	 * misuse.
 	 */
-	class B3D_EXPORT Path
+	class Path
 	{
 	public:
 		enum class PathType
@@ -56,7 +56,7 @@ namespace b3d
 		 * @param	type	If set to default path will be parsed according to the rules of the platform the application
 		 *					is being compiled to. Otherwise it will be parsed according to provided type.
 		 */
-		Path(const String& pathStr, PathType type = PathType::Default);
+		B3D_EXPORT Path(const String& pathStr, PathType type = PathType::Default);
 
 		/**
 		 * Constructs a path by parsing the provided path null terminated string. Throws exception if provided path is
@@ -67,22 +67,22 @@ namespace b3d
 		 * @param	type	If set to default path will be parsed according to the rules of the platform the application
 		 *					is being compiled to. Otherwise it will be parsed according to provided type.
 		 */
-		Path(const char* pathStr, PathType type = PathType::Default);
-		Path(const Path& other);
+		B3D_EXPORT Path(const char* pathStr, PathType type = PathType::Default);
+		B3D_EXPORT Path(const Path& other);
 
 		/**
 		 * Assigns a path by parsing the provided path string. Path will be parsed according to the rules of the platform
 		 * the application is being compiled to.
 		 */
-		Path& operator=(const String& pathStr);
+		B3D_EXPORT Path& operator=(const String& pathStr);
 
 		/**
 		 * Assigns a path by parsing the provided path null terminated string. Path will be parsed according to the rules
 		 * of the platform the application is being compiled to.
 		 */
-		Path& operator=(const char* pathStr);
+		B3D_EXPORT Path& operator=(const char* pathStr);
 
-		Path& operator=(const Path& path);
+		B3D_EXPORT Path& operator=(const Path& path);
 
 		/**
 		 * Compares two paths and returns true if they match. Comparison is case insensitive and paths will be compared
@@ -100,10 +100,10 @@ namespace b3d
 		const String& operator[](u32 index) const { return GetDirectory(index); }
 
 		/** Swap internal data with another Path object. */
-		void Swap(Path& path);
+		B3D_EXPORT void Swap(Path& path);
 
 		/**	Create a path from another Path object. */
-		void Assign(const Path& path);
+		B3D_EXPORT void Assign(const Path& path);
 
 		/**
 		 * Constructs a path by parsing the provided path string. Throws exception if provided path is not valid.
@@ -112,7 +112,7 @@ namespace b3d
 		 * @param	type	If set to default path will be parsed according to the rules of the platform the application
 		 *					is being compiled to. Otherwise it will be parsed according to provided type.
 		 */
-		void Assign(const String& pathStr, PathType type = PathType::Default);
+		B3D_EXPORT void Assign(const String& pathStr, PathType type = PathType::Default);
 
 		/**
 		 * Constructs a path by parsing the provided path null terminated string. Throws exception if provided path is not
@@ -123,7 +123,7 @@ namespace b3d
 		 *						application is being compiled to. Otherwise it will be parsed according to provided
 		 *						type.
 		 */
-		void Assign(const char* pathStr, PathType type = PathType::Default);
+		B3D_EXPORT void Assign(const char* pathStr, PathType type = PathType::Default);
 
 		/**
 		 * Converts the path in a string according to platform path rules.
@@ -132,7 +132,7 @@ namespace b3d
 		 *					being compiled to. Otherwise it will be parsed according to provided type.
 		 * @return			String representing the path using the UTF8 string encoding.
 		 */
-		String ToString(PathType type = PathType::Default) const;
+		B3D_EXPORT String ToString(PathType type = PathType::Default) const;
 
 		/**
 		 * Converts the path to either a string or a wstring, doing The Right Thing for the current platform.
@@ -140,7 +140,7 @@ namespace b3d
 		 * This method is equivalent to toWString() on Windows, and to toString() elsewhere.
 		 */
 #if B3D_PLATFORM_WIN32
-		WString ToPlatformString() const;
+		B3D_EXPORT WString ToPlatformString() const;
 #else
 		String ToPlatformString() const
 		{
@@ -162,55 +162,55 @@ namespace b3d
 		 * Or if it contains a directory the parent will be the parent directory. If no parent exists, same path will be
 		 * returned.
 		 */
-		Path GetParent() const;
+		B3D_EXPORT Path GetParent() const;
 
 		/**
 		 * Returns an absolute path by appending the current path to the provided base. If path was already absolute no
 		 * changes are made and copy of current path is returned. If base is not absolute, then the returned path will be
 		 * made relative to base, but will not be absolute.
 		 */
-		Path GetAbsolute(const Path& base) const;
+		B3D_EXPORT Path GetAbsolute(const Path& base) const;
 
 		/**
 		 * Returns a relative path by making the current path relative to the provided base. Base must be a part of the
 		 * current path. If base is not a part of the path no changes are made and a copy of the current path is returned.
 		 */
-		Path GetRelative(const Path& base) const;
+		B3D_EXPORT Path GetRelative(const Path& base) const;
 
 		/**
 		 * Returns the path as a path to directory. If path was pointing to a file, the filename is removed, otherwise no
 		 * changes are made and exact copy is returned.
 		 */
-		Path GetDirectory() const;
+		B3D_EXPORT Path GetDirectory() const;
 
 		/**
 		 * Makes the path the parent of the current path. If current path points to a file the parent path will be the
 		 * folder where the file is located. Or if it contains a directory the parent will be the parent directory. If no
 		 * parent exists, same path will be returned.
 		 */
-		Path& MakeParent();
+		B3D_EXPORT Path& MakeParent();
 
 		/**
 		 * Makes the current path absolute by appending it to base. If path was already absolute no changes are made and
 		 * copy of current path is returned. If base is not absolute, then the returned path will be made relative to base,
 		 * but will not be absolute.
 		 */
-		Path& MakeAbsolute(const Path& base);
+		B3D_EXPORT Path& MakeAbsolute(const Path& base);
 
 		/**
 		 * Makes the current path relative to the provided base. Base must be a part of the current path. If base is not
 		 * a part of the path no changes are made and a copy of the current path is returned.
 		 */
-		Path& MakeRelative(const Path& base);
+		B3D_EXPORT Path& MakeRelative(const Path& base);
 
 		/** Appends another path to the end of this path. */
-		Path& Append(const Path& path);
+		B3D_EXPORT Path& Append(const Path& path);
 
 		/** Checks if the current path contains the provided path. */
-		bool Includes(const Path& child, bool caseSensitive = false) const;
+		B3D_EXPORT bool Includes(const Path& child, bool caseSensitive = false) const;
 
 		/** Compares two paths and returns true if they match. */
-		bool Equals(const Path& other, bool caseSensitive = false) const;
+		B3D_EXPORT bool Equals(const Path& other, bool caseSensitive = false) const;
 
 		/** Change or set the filename in the path. */
 		void SetFilename(const String& filename) { mFilename = filename; }
@@ -219,14 +219,14 @@ namespace b3d
 		 * Change or set the base name in the path. Base name changes the filename by changing its base to the provided
 		 * value but keeping extension intact.
 		 */
-		void SetBasename(const String& basename);
+		B3D_EXPORT void SetBasename(const String& basename);
 
 		/**
 		 * Change or set the extension of the filename in the path.
 		 *
 		 * @param	extension	Extension with a leading ".".
 		 */
-		void SetExtension(const String& extension);
+		B3D_EXPORT void SetExtension(const String& extension);
 
 		/** Returns a filename with extension. */
 		const String& GetFilename() const { return mFilename; }
@@ -236,16 +236,16 @@ namespace b3d
 		 *
 		 * @param	extension	If true, returned filename will contain an extension.
 		 */
-		String GetFilename(bool extension) const;
+		B3D_EXPORT String GetFilename(bool extension) const;
 
 		/** Returns file extension with the leading ".". */
-		String GetExtension() const;
+		B3D_EXPORT String GetExtension() const;
 
 		/** Gets the number of directories in the path. */
 		u32 GetDirectoryCount() const { return (u32)mDirectories.size(); }
 
 		/** Gets a directory name with the specified index from the path. */
-		const String& GetDirectory(u32 index) const;
+		B3D_EXPORT const String& GetDirectory(u32 index) const;
 
 		/** Returns path device (for example drive, volume, etc.) if one exists in the path. */
 		const String& GetDevice() const { return mDevice; }
@@ -254,45 +254,45 @@ namespace b3d
 		const String& GetNode() const { return mNode; }
 
 		/** Gets last element in the path, filename if it exists, otherwise the last directory. */
-		const String& GetTail() const;
+		B3D_EXPORT const String& GetTail() const;
 
 		/** Removes the last element in the path: filename if it exists, otherwise the last directory. Returns the removed value. */
-		String PopTail();
+		B3D_EXPORT String PopTail();
 
 		/** Returns the portion of the path containing the first @p directoryCount directories. */
-		Path GetSubPath(u32 directoryCount) const;
+		B3D_EXPORT Path GetSubPath(u32 directoryCount) const;
 
 		/** Add new directory to the end of the path. */
-		void PushDirectory(const String& dir);
+		B3D_EXPORT void PushDirectory(const String& dir);
 
 		/** Removes the last directory from the end of the path. */
-		void PopDirectory();
+		B3D_EXPORT void PopDirectory();
 
 		/** Clears the path to nothing. */
-		void Clear();
+		B3D_EXPORT void Clear();
 
 		/** Returns true if no path has been set. */
 		bool IsEmpty() const { return mDirectories.empty() && mFilename.empty() && mDevice.empty() && mNode.empty(); }
 
 		/** Concatenates two paths. */
-		Path operator+(const Path& rhs) const;
+		B3D_EXPORT Path operator+(const Path& rhs) const;
 
 		/** Concatenates two paths. */
-		Path& operator+=(const Path& rhs);
+		B3D_EXPORT Path& operator+=(const Path& rhs);
 
 		/** Compares two path elements (filenames, directory names, etc.). */
-		static bool ComparePathElem(const String& left, const String& right, bool caseSensitive = false);
+		B3D_EXPORT static bool ComparePathElem(const String& left, const String& right, bool caseSensitive = false);
 
 		/** Combines two paths and returns the result. Right path should be relative. */
-		static Path Combine(const Path& left, const Path& right);
+		B3D_EXPORT static Path Combine(const Path& left, const Path& right);
 
 		/** Combines three paths and returns the result. Right path should be relative. */
-		static Path Combine(const Path& left, const Path& middle, const Path& right);
+		B3D_EXPORT static Path Combine(const Path& left, const Path& middle, const Path& right);
 
 		/** Strips invalid characters from the provided string and replaces them with empty spaces. */
-		static void StripInvalid(String& path);
+		B3D_EXPORT static void StripInvalid(String& path);
 
-		static const Path kBlank;
+		B3D_EXPORT static const Path kBlank;
 
 	private:
 		/**
@@ -304,7 +304,7 @@ namespace b3d
 		 *							application is being compiled to. Otherwise it will be parsed according to provided
 		 *							type.
 		 */
-		void Assign(const char* pathStr, u32 characterCount, PathType type = PathType::Default);
+		B3D_EXPORT void Assign(const char* pathStr, u32 characterCount, PathType type = PathType::Default);
 
 		/** Parses a Windows path and stores the parsed data internally. Throws an exception if parsing fails. */
 		template <class T>
@@ -464,7 +464,7 @@ namespace b3d
 		String BuildUnix() const;
 
 		/** Logs a fatal error for an incorrectly formatted path. */
-		void ReportInvalidPath(const String& path) const;
+		B3D_EXPORT void ReportInvalidPath(const String& path) const;
 
 	private:
 		friend struct RTTIPlainType<Path>; // For serialization
@@ -498,18 +498,18 @@ namespace b3d
 
 	/** Calculates path hash from a case insensitive path. */
 	template<>
-	class B3D_EXPORT PathHashFunction<true>
+	class PathHashFunction<true>
 	{
 	public:
-		size_t operator()(const Path& path) const;
+		B3D_EXPORT size_t operator()(const Path& path) const;
 	};
 
 	/** Calculates path hash from a case insensitive path. */
 	template<>
-	class B3D_EXPORT PathHashFunction<false>
+	class PathHashFunction<false>
 	{
 	public:
-		size_t operator()(const Path& path) const;
+		B3D_EXPORT size_t operator()(const Path& path) const;
 	};
 
 	/** @} */

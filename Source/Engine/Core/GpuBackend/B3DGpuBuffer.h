@@ -3,8 +3,8 @@
 #pragma once
 
 #include "B3DPrerequisites.h"
-#include "B3DGpuDevice.h"
 #include "GpuBackend/Allocators/B3DGpuResource.h"
+#include "GpuBackend/B3DGpuBindlessHeap.h"
 #include "GpuBackend/B3DGpuPageTable.h"
 #include "CoreObject/B3DCoreObject.h"
 #include "CoreObject/B3DRenderProxy.h"
@@ -467,7 +467,7 @@ namespace b3d
 	using GpuBufferMappedScope = TGpuBufferMappedScope<false>;
 
 	/** Defines a buffer that can be used for operations on the GPU. */
-	class B3D_EXPORT GpuBuffer : public CoreObject
+	class GpuBuffer : public CoreObject
 	{
 	public:
 		virtual ~GpuBuffer() = default;
@@ -487,22 +487,22 @@ namespace b3d
 		const GpuBufferInformation& GetInformation() const { return mInformation; }
 
 		/** Writes the data into the CPU cached buffer. Data will be synced with the render proxy on the next sync call. */
-		void Write(u32 offset, u32 length, const void* source);
+		B3D_EXPORT void Write(u32 offset, u32 length, const void* source);
 
 		/**
 		 * Same as Write(), but takes care of respecting the padding/alignment requirements of the provided type. (e.g. a 3x3 matrix will be padded with 4 bytes in each row).
 		 * @p source must contain at least as many bytes as the size provided in @p typeInformation. Returns the total number of written bytes, including the padding.
 		 */
-		u32 WriteTyped(u32 offset, const GpuDataParameterTypeInformation& typeInformation, const void* source);
+		B3D_EXPORT u32 WriteTyped(u32 offset, const GpuDataParameterTypeInformation& typeInformation, const void* source);
 
 		/** Clears the specified area of the cache. Data will be synced with the render proxy on the next sync call. */
-		void ZeroOut(u32 offset, u32 length);
+		B3D_EXPORT void ZeroOut(u32 offset, u32 length);
 
 		/**
 		 * Reads the data from the cached buffer. Note the cached data only includes writes done by the CPU.
 		 * It will not account for writes done explicitly on the render thread or on the GPU.
 		 */
-		void Read(u32 offset, u32 length, void* destination);
+		B3D_EXPORT void Read(u32 offset, u32 length, void* destination);
 
 		/**
 		 * Maps the cache buffer and returns an RAII mapped region that automatically handles flush on destruction.
@@ -530,36 +530,36 @@ namespace b3d
 		}
 
 		/** Creates a new buffer. */
-		static TShared<GpuBuffer> Create(const GpuBufferCreateInformation& createInformation);
+		B3D_EXPORT static TShared<GpuBuffer> Create(const GpuBufferCreateInformation& createInformation);
 
 		/** Returns the size of a single element in the buffer, of the provided format, in bytes. */
-		static u32 GetFormatSize(GpuBufferFormat format);
+		B3D_EXPORT static u32 GetFormatSize(GpuBufferFormat format);
 
 		/** Returns the size of a single index buffer element of the specified type, in bytes. */
 		static u32 GetIndexSize(IndexType type) { return type == IT_32BIT ? 4 : 2; }
 
 		/** Calculates the size of a buffer described by the provided information, in bytes. */
-		static u32 CalculateTotalBufferSize(const GpuBufferInformation& information, const TShared<GpuDevice>& gpuDevice);
-		static u32 CalculateTotalBufferSize(const GpuBufferInformation& information, const GpuDevice& gpuDevice);
+		B3D_EXPORT static u32 CalculateTotalBufferSize(const GpuBufferInformation& information, const TShared<GpuDevice>& gpuDevice);
+		B3D_EXPORT static u32 CalculateTotalBufferSize(const GpuBufferInformation& information, const GpuDevice& gpuDevice);
 
 		/**
 		 * Calculates the distance between two buffers, in case the buffer contains sub-allocated buffers. This is guaranteed to be at
 		 * least the request size of a single sub-allocated buffer, but may be larger due to alignment requirements.
 		 */
-		static u32 CalculateSuballocatedBufferSize(const GpuBufferInformation& information, const TShared<GpuDevice>& gpuDevice);
-		static u32 CalculateSuballocatedBufferSize(const GpuBufferInformation& information, const GpuDevice& gpuDevice);
+		B3D_EXPORT static u32 CalculateSuballocatedBufferSize(const GpuBufferInformation& information, const TShared<GpuDevice>& gpuDevice);
+		B3D_EXPORT static u32 CalculateSuballocatedBufferSize(const GpuBufferInformation& information, const GpuDevice& gpuDevice);
 
 	protected:
 		struct SyncPacket;
 		friend class render::GpuBuffer;
 		template <bool IsRenderProxy> friend class TGpuBufferMappedScope;
 
-		GpuBuffer(const GpuBufferCreateInformation& createInformation);
+		B3D_EXPORT GpuBuffer(const GpuBufferCreateInformation& createInformation);
 
-		void Initialize() override;
-		void Destroy() override;
-		TShared<render::RenderProxy> CreateRenderProxy() const override;
-		RenderProxySyncPacket* CreateRenderProxySyncPacket(FrameAllocator& allocator, u32 flags) override;
+		B3D_EXPORT void Initialize() override;
+		B3D_EXPORT void Destroy() override;
+		B3D_EXPORT TShared<render::RenderProxy> CreateRenderProxy() const override;
+		B3D_EXPORT RenderProxySyncPacket* CreateRenderProxySyncPacket(FrameAllocator& allocator, u32 flags) override;
 
 		GpuBufferInformation mInformation;
 		u32 mSuballocationSize = 0;
@@ -609,13 +609,13 @@ namespace b3d::render
 	using GpuBufferMappedScope = TGpuBufferMappedScope<true>;
 
 	/** Defines a buffer that can be used for operations on the GPU. */
-	class B3D_EXPORT GpuBuffer : public RenderProxy
+	class GpuBuffer : public RenderProxy
 	{
 	public:
-		virtual ~GpuBuffer();
+		B3D_EXPORT virtual ~GpuBuffer();
 
-		void Initialize() override;
-		void Destroy() override;
+		B3D_EXPORT void Initialize() override;
+		B3D_EXPORT void Destroy() override;
 
 		/** Returns information describing the buffer. */
 		const GpuBufferInformation& GetInformation() const { return mInformation; }
@@ -693,7 +693,7 @@ namespace b3d::render
 		 * writes it. A write also waits for a background defragmentation copy to finish reading it, and cancels the move.
 		 * GpuMapOption::NoOverwrite doesn't prevent the wait, as the GPU may be writing the whole buffer.
 		 */
-		bool WillMapWait(GpuMapOptions options) const;
+		B3D_EXPORT bool WillMapWait(GpuMapOptions options) const;
 
 		/**
 		 * Writes the data of the specified length into the buffer at the provided offset. @p source must contain at least @p length bytes.
@@ -704,7 +704,7 @@ namespace b3d::render
 		 *
 		 * After all writes are finished make sure to call Flush() to make the writes visible to the GPU.
 		 */
-		void Write(u32 offset, u32 length, const void* source);
+		B3D_EXPORT void Write(u32 offset, u32 length, const void* source);
 
 		/**
 		 * Writes the data into the buffer at the provided offset. Takes care of respecting the padding/alignment requirements of the provided type. (e.g. a 3x3 matrix will be padded with 4 bytes in each row).
@@ -716,7 +716,7 @@ namespace b3d::render
 		 *
 		 * After all writes are finished make sure to call Flush() to make the writes visible to the GPU.
 		 */
-		u32 WriteTyped(u32 offset, const GpuDataParameterTypeInformation& typeInformation, const void* source);
+		B3D_EXPORT u32 WriteTyped(u32 offset, const GpuDataParameterTypeInformation& typeInformation, const void* source);
 
 		/**
 		 * Clears the specified area of the buffer.
@@ -727,7 +727,7 @@ namespace b3d::render
 		 *
 		 * After all writes are finished make sure to call Flush() to make the writes visible to the GPU.
 		 */
-		void ZeroOut(u32 offset, u32 length);
+		B3D_EXPORT void ZeroOut(u32 offset, u32 length);
 
 		/**
 		 * Reads the data from the buffer at the provided offset. 
@@ -739,7 +739,7 @@ namespace b3d::render
 		 * If GPU wrote to this buffer you must ensure to issue an execution barrier which ensures all GPU units finish writing to the buffer, a GPU memory barrier that makes sure it flushes it caches into memory, and then finally call
 		 * Invalidate(), which forces CPU to fetch the data from the memory rather than its caches. All of this must be done before reading the data.
 		 */
-		void Read(u32 offset, u32 length, void* destination);
+		B3D_EXPORT void Read(u32 offset, u32 length, void* destination);
 
 		/** Returns the total size of this buffer in bytes. */
 		u32 GetTotalSize() const { return mTotalSize; }
@@ -830,7 +830,7 @@ namespace b3d::render
 		 *
 		 * @note	Render thread only.
 		 */
-		u32 GetOrCreateBindlessIndex(GpuBufferViewType viewType, GpuBufferFormat format = BF_UNKNOWN);
+		B3D_EXPORT u32 GetOrCreateBindlessIndex(GpuBufferViewType viewType, GpuBufferFormat format = BF_UNKNOWN);
 
 		/**
 		 * @name Internal
@@ -846,7 +846,7 @@ namespace b3d::render
 		 *						const GpuAllocation&, GpuObjectCreateFlags), except that the memory requirements are not checked.
 		 * @param	flags		GpuObjectCreateFlag::Aliased if the memory is shared with other resources over time. Other flags are ignored.
 		 */
-		void SetAllocation(const GpuAllocation& allocation, GpuObjectCreateFlags flags);
+		B3D_EXPORT void SetAllocation(const GpuAllocation& allocation, GpuObjectCreateFlags flags);
 
 		/**
 		 * Returns a number that changes whenever native descriptors created from the buffer go out of date, which is when its native
@@ -900,9 +900,9 @@ namespace b3d::render
 		 * Constructs a buffer at @p allocation with the creation @p flags. See
 		 * GpuDevice::CreateGpuBuffer(const GpuBufferCreateInformation&, const GpuAllocation&, GpuObjectCreateFlags).
 		 */
-		GpuBuffer(GpuDevice& device, const GpuBufferCreateInformation& createInformation, const GpuAllocation& allocation, GpuObjectCreateFlags flags);
+		B3D_EXPORT GpuBuffer(GpuDevice& device, const GpuBufferCreateInformation& createInformation, const GpuAllocation& allocation, GpuObjectCreateFlags flags);
 
-		void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
+		B3D_EXPORT void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
 
 		/** Recreates the underlying buffer. Note this will clear all currently written data. Old buffer will be released once its done being used. */
 		virtual void RecreateInternalBuffer() = 0;
@@ -915,7 +915,7 @@ namespace b3d::render
 		 * one. If the buffer can move (see HasFixedLocation()) and the allocator supports defragmentation, registers the buffer as the
 		 * allocation's owner, see GpuMemoryDefragmenter.
 		 */
-		void SetCurrentAllocation(const GpuAllocation& allocation);
+		B3D_EXPORT void SetCurrentAllocation(const GpuAllocation& allocation);
 
 		/**
 		 * Changes the change stamp (see GetChangeStamp()) and updates the bindless slots, after the native descriptors created from the
@@ -926,17 +926,17 @@ namespace b3d::render
 		 *									bindless slots should move from it to the current one. Null leaves the slots as they are, which
 		 *									is only valid for a buffer without bindless slots.
 		 */
-		void NotifyDescriptorsChanged(GpuDescriptorChangeFlags flags, IGpuResource* previousNativeResource = nullptr);
+		B3D_EXPORT void NotifyDescriptorsChanged(GpuDescriptorChangeFlags flags, IGpuResource* previousNativeResource = nullptr);
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
 		/** Logs a warning if the offset we're trying to map is currently being used on GPU, is bound to any command buffer, or has queued transfers. */
-		void ValidateMap(u32 offset, u32 size, GpuMapOptions options);
+		B3D_EXPORT void ValidateMap(u32 offset, u32 size, GpuMapOptions options);
 
 		/**
 		 * Returns true if @p length bytes at @p offset have memory. Always true for a buffer that isn't virtual. Logs an error if it returns
 		 * false.
 		 */
-		bool ValidateCommitted(u32 offset, u32 length) const;
+		B3D_EXPORT bool ValidateCommitted(u32 offset, u32 length) const;
 #endif
 
 		GpuBufferInformation mInformation;
@@ -977,7 +977,7 @@ namespace b3d::render
 		void Relocate(GpuBuffer& target);
 
 		/** Waits for the GPU work described in WillMapWait(). The caller must hold a relocation lock. */
-		void WaitUntilMappable(GpuMapOptions options);
+		B3D_EXPORT void WaitUntilMappable(GpuMapOptions options);
 
 		/** Notified by the defragmentation system when background read starts. The batch keeps @p completion alive until the move ends. */
 		void NotifyDefragmentationStarted(const GpuTimelineFenceAndValue& completion) { mDefragmentation.store(&completion); }
@@ -1023,7 +1023,7 @@ namespace b3d::render
 	B3D_FLAGS_OPERATORS(GpuBufferWriteFlag);
 
 	/** Provides various utility operations on GpuBuffer. */
-	struct B3D_EXPORT GpuBufferUtility
+	struct GpuBufferUtility
 	{
 		/**
 		 * Writes data into a buffer while accounting for the fact that the buffer might not be directly CPU-writable. Mapped buffers (see
@@ -1046,7 +1046,7 @@ namespace b3d::render
 		 * @param	commandBuffer	Command buffer on which to encode the staging buffer copy, in case the buffer is not directly writeable. If not provided
 		 *							the copy is queued on the device's GpuTransferQueue.
 		 */
-		static void Write(const TShared<GpuBuffer>& buffer, u32 offset, u32 length, const void* source, GpuBufferWriteFlags writeFlags = GpuBufferWriteFlag::Normal,
+		B3D_EXPORT static void Write(const TShared<GpuBuffer>& buffer, u32 offset, u32 length, const void* source, GpuBufferWriteFlags writeFlags = GpuBufferWriteFlag::Normal,
 			const TShared<GpuCommandBuffer>& commandBuffer = nullptr);
 
 		/**
@@ -1064,7 +1064,7 @@ namespace b3d::render
 		 * @param	length			Length of the area you want to copy, in bytes.
 		 * @param	destination		Destination buffer large enough to store the read data. Data is written from the start of the buffer (@p offset is only applied to the source).
 		 */
-		static void Read(const TShared<GpuBuffer>& buffer, u32 offset, u32 length, void* destination);
+		B3D_EXPORT static void Read(const TShared<GpuBuffer>& buffer, u32 offset, u32 length, void* destination);
 
 		/**
 		 * Performs a non-blocking read operation. The GPU will execute the read when the command buffer reaches the execution point
@@ -1076,7 +1076,7 @@ namespace b3d::render
 		 * @param	commandBuffer	Command buffer to queue the operation on.
 		 * @return					Operation that will be signaled when the data is ready to be read.
 		 */
-		static TAsyncOp<TShared<MemoryDataStream>> ReadAsync(const TShared<GpuBuffer>& buffer, u32 offset, u32 length, GpuCommandBuffer& commandBuffer);
+		B3D_EXPORT static TAsyncOp<TShared<MemoryDataStream>> ReadAsync(const TShared<GpuBuffer>& buffer, u32 offset, u32 length, GpuCommandBuffer& commandBuffer);
 
 		/**
 		 * Performs a non-blocking read operation inside @p graph. The GPU will execute the read when the command buffer reaches 
@@ -1089,7 +1089,7 @@ namespace b3d::render
 		 * @return					Operation that will be signaled when the command buffer of the copy pass completes. Signaled with
 		 *							null if the command buffer is destroyed without being submitted.
 		 */
-		static TAsyncOp<TShared<MemoryDataStream>> ReadAsync(FrameGraph& graph, const TShared<GpuBuffer>& buffer, u32 offset, u32 length);
+		B3D_EXPORT static TAsyncOp<TShared<MemoryDataStream>> ReadAsync(FrameGraph& graph, const TShared<GpuBuffer>& buffer, u32 offset, u32 length);
 	};
 
 } // namespace b3d::render

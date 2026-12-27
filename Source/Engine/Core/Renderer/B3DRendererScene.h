@@ -48,40 +48,40 @@ namespace b3d
 	class RendererScene : public CoreObject
 	{
 	public:
-		~RendererScene() override;
+		B3D_EXPORT ~RendererScene() override;
 
 		/** Creates a new renderer scene. */
-		static TShared<RendererScene> Create();
+		B3D_EXPORT static TShared<RendererScene> Create();
 
 		/** Allocates a persistent render object ID for a renderable and adds the ecs::RenderableId fragment. */
-		RendererId AllocateRenderableId(ecs::Registry& registry, ecs::Entity entity);
+		B3D_EXPORT RendererId AllocateRenderableId(ecs::Registry& registry, ecs::Entity entity);
 
 		/** Removes the ecs::RenderableId fragment and deallocates the persistent render object ID. */
-		void DeallocateRenderableId(ecs::Registry& registry, ecs::Entity entity);
+		B3D_EXPORT void DeallocateRenderableId(ecs::Registry& registry, ecs::Entity entity);
 
 		/** Allocates a persistent render object ID for a light and adds the ecs::LightId fragment. */
-		RendererId AllocateLightId(ecs::Registry& registry, ecs::Entity entity);
+		B3D_EXPORT RendererId AllocateLightId(ecs::Registry& registry, ecs::Entity entity);
 
 		/** Removes the ecs::LightId fragment and deallocates the persistent render object ID. */
-		void DeallocateLightId(ecs::Registry& registry, ecs::Entity entity);
+		B3D_EXPORT void DeallocateLightId(ecs::Registry& registry, ecs::Entity entity);
 
 		/** Allocates a persistent render object ID for a decal and adds the ecs::DecalId fragment. */
-		RendererId AllocateDecalId(ecs::Registry& registry, ecs::Entity entity);
+		B3D_EXPORT RendererId AllocateDecalId(ecs::Registry& registry, ecs::Entity entity);
 
 		/** Removes the ecs::DecalId fragment and deallocates the persistent render object ID. */
-		void DeallocateDecalId(ecs::Registry& registry, ecs::Entity entity);
+		B3D_EXPORT void DeallocateDecalId(ecs::Registry& registry, ecs::Entity entity);
 
 		/** Allocates a persistent render object ID for a particle system and adds the ecs::ParticleSystemId fragment. */
-		RendererId AllocateParticleSystemId(ecs::Registry& registry, ecs::Entity entity);
+		B3D_EXPORT RendererId AllocateParticleSystemId(ecs::Registry& registry, ecs::Entity entity);
 
 		/** Removes the ecs::ParticleSystemId fragment and deallocates the persistent render object ID. */
-		void DeallocateParticleSystemId(ecs::Registry& registry, ecs::Entity entity);
+		B3D_EXPORT void DeallocateParticleSystemId(ecs::Registry& registry, ecs::Entity entity);
 
 		/** Allocates a persistent render object ID for a reflection probe and adds the ecs::ReflectionProbeId fragment. */
-		RendererId AllocateReflectionProbeId(ecs::Registry& registry, ecs::Entity entity);
+		B3D_EXPORT RendererId AllocateReflectionProbeId(ecs::Registry& registry, ecs::Entity entity);
 
 		/** Removes the ecs::ReflectionProbeId fragment and deallocates the persistent render object ID. */
-		void DeallocateReflectionProbeId(ecs::Registry& registry, ecs::Entity entity);
+		B3D_EXPORT void DeallocateReflectionProbeId(ecs::Registry& registry, ecs::Entity entity);
 
 		/** Returns the reflection probe object storage for this scene. */
 		const TShared<ReflectionProbeObjectStorageBase>& GetReflectionProbeStorage() const { return mReflectionProbeStorage; }
@@ -90,23 +90,23 @@ namespace b3d
 		 * Sets the owning SceneInstance and subscribes to OnWillRemove events for automatic cleanup
 		 * of renderer IDs and dirty tags when data fragments are removed from entities.
 		 */
-		void SetOwner(const TShared<SceneInstance>& scene);
+		B3D_EXPORT void SetOwner(const TShared<SceneInstance>& scene);
 
 		/**
 		 * Reads dirty ECS data on the main thread and posts a command to write the changes to the render thread,
 		 * for all RenderableObjectStorage objects.
 		 */
-		void SyncToRenderThread(ecs::Registry& registry, FrameAllocator& allocator);
+		B3D_EXPORT void SyncToRenderThread(ecs::Registry& registry, FrameAllocator& allocator);
 
 	protected:
-		void Initialize() override;
-		TShared<render::RenderProxy> CreateRenderProxy() const override;
+		B3D_EXPORT void Initialize() override;
+		B3D_EXPORT TShared<render::RenderProxy> CreateRenderProxy() const override;
 
 		/**
 		 * Reads dirty ECS data for all sync handlers in this scene into a frame-allocated RendererSceneSyncData.
 		 * Returns nullptr if no data is dirty.
 		 */
-		RendererSceneSyncData* SyncRead(ecs::Registry& registry, FrameAllocator& allocator);
+		B3D_EXPORT RendererSceneSyncData* SyncRead(ecs::Registry& registry, FrameAllocator& allocator);
 	private:
 		WeakSPtr<SceneInstance> mOwner;
 
@@ -132,7 +132,7 @@ namespace b3d
 		 */
 
 		/** Contains information about the scene (e.g. renderables, lights, cameras) required by the renderer. */
-		class B3D_EXPORT RendererScene : public RenderProxy
+		class RendererScene : public RenderProxy
 		{
 		public:
 			virtual ~RendererScene() = default;
@@ -160,7 +160,7 @@ namespace b3d
 			const TShared<ReflectionProbeObjectStorageBase>& GetReflectionProbeStorage() const { return mReflectionProbeStorage; }
 
 			/** Applies sync data from SyncRead to render-thread representations and frees frame-allocated memory. */
-			void SyncWrite(RendererSceneSyncData& batchData, FrameAllocator& allocator);
+			B3D_EXPORT void SyncWrite(RendererSceneSyncData& batchData, FrameAllocator& allocator);
 
 			/** Registers a new camera in the scene. */
 			virtual void RegisterCamera(Camera* camera) = 0;
@@ -200,7 +200,7 @@ namespace b3d
 			 * the internal list if the per-scene extensions have changed since the last call, or if @p forceUpdate is true. @p forceUpdate should be true if @p globalRendererExtensions
 			 * has changed since the last time this method was called.
 			 */
-			void UpdateCombinedRendererExtensionsIfNeeded(const Set<RendererExtension*, RendererExtension::SortFunction>& globalRendererExtensions, bool forceUpdate = false);
+			B3D_EXPORT void UpdateCombinedRendererExtensionsIfNeeded(const Set<RendererExtension*, RendererExtension::SortFunction>& globalRendererExtensions, bool forceUpdate = false);
 
 			/**
 			 * Returns a list of renderer extensions that includes both the global renderer extensions, and the per-scene extensions.

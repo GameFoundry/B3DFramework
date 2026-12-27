@@ -83,7 +83,7 @@ namespace b3d
 		 * Vulkan implementation of GpuMemoryManager. The memory types it reports are encoded VulkanMemoryType values. Places native resources
 		 * in VkDeviceMemory heaps created by its VulkanHeapBackend.
 		 */
-		class B3D_VULKAN_EXPORT VulkanGpuMemoryManager final : public GpuMemoryManager
+		class VulkanGpuMemoryManager final : public GpuMemoryManager
 		{
 		public:
 			/**
@@ -91,33 +91,33 @@ namespace b3d
 			 * @param	frameCompletionTracker	Tracker whose marker is the device's frame index. The pools defer the reuse of released memory
 			 *									against it.
 			 */
-			VulkanGpuMemoryManager(VulkanGpuDevice& device, IGpuCompletionTracker& frameCompletionTracker);
-			~VulkanGpuMemoryManager() override;
+			B3D_VULKAN_EXPORT VulkanGpuMemoryManager(VulkanGpuDevice& device, IGpuCompletionTracker& frameCompletionTracker);
+			B3D_VULKAN_EXPORT ~VulkanGpuMemoryManager() override;
 
 			/**
 			 * @name GpuMemoryManager Interface
 			 *  @{
 			 */
 
-			GpuMemoryRequirements GetMemoryRequirements(const TextureCreateInformation& createInformation) const override;
-			GpuMemoryRequirements GetMemoryRequirements(const GpuBufferCreateInformation& createInformation) const override;
-			TOptional<u64> GetDeviceMemoryUsage() const override;
-			IGpuAllocator& GetPersistentAllocator(GpuMemoryType memoryType) override;
-			void GetPersistentAllocators(TArray<IGpuAllocator*>& outAllocators) override;
-			TUnique<IGpuAllocator> CreateScratchAllocator(GpuMemoryType memoryType, IGpuCompletionTracker& completionTracker, GpuScratchAllocatorFlags flags) override;
-			IGpuTransientHeapPool* GetTransientHeapPool(GpuMemoryType memoryType) override;
-			IGpuPagePool* GetPagePool(GpuMemoryType memoryType) override;
+			B3D_VULKAN_EXPORT GpuMemoryRequirements GetMemoryRequirements(const TextureCreateInformation& createInformation) const override;
+			B3D_VULKAN_EXPORT GpuMemoryRequirements GetMemoryRequirements(const GpuBufferCreateInformation& createInformation) const override;
+			B3D_VULKAN_EXPORT TOptional<u64> GetDeviceMemoryUsage() const override;
+			B3D_VULKAN_EXPORT IGpuAllocator& GetPersistentAllocator(GpuMemoryType memoryType) override;
+			B3D_VULKAN_EXPORT void GetPersistentAllocators(TArray<IGpuAllocator*>& outAllocators) override;
+			B3D_VULKAN_EXPORT TUnique<IGpuAllocator> CreateScratchAllocator(GpuMemoryType memoryType, IGpuCompletionTracker& completionTracker, GpuScratchAllocatorFlags flags) override;
+			B3D_VULKAN_EXPORT IGpuTransientHeapPool* GetTransientHeapPool(GpuMemoryType memoryType) override;
+			B3D_VULKAN_EXPORT IGpuPagePool* GetPagePool(GpuMemoryType memoryType) override;
 
 			/** @} */
 
 			/** Returns the index of the memory type in @p typeBits that @p flags choose, or VK_MAX_MEMORY_TYPES if none qualifies. Thread safe. */
-			u32 PickMemoryTypeIndex(u32 typeBits, const VulkanMemoryFlags& flags) const;
+			B3D_VULKAN_EXPORT u32 PickMemoryTypeIndex(u32 typeBits, const VulkanMemoryFlags& flags) const;
 
 			/**
 			 * Returns the page pool of the Vulkan memory type at @p memoryTypeIndex, or null if virtual buffers and textures can't be in that
 			 * memory type. Thread safe.
 			 */
-			IGpuPagePool* GetPagePool(u32 memoryTypeIndex) const;
+			B3D_VULKAN_EXPORT IGpuPagePool* GetPagePool(u32 memoryTypeIndex) const;
 
 			/** Returns a set of properties describing the memory of the physical device. */
 			const VkPhysicalDeviceMemoryProperties& GetMemoryProperties() const { return mMemoryProperties; }
@@ -145,7 +145,7 @@ namespace b3d
 			 *
 			 * Thread safe if the allocation's allocator is.
 			 */
-			VulkanBuffer* CreateBuffer(const VulkanBufferCreateInformation& createInformation, const GpuAllocation& requestedAllocation, GpuAllocation& outAllocation);
+			B3D_VULKAN_EXPORT VulkanBuffer* CreateBuffer(const VulkanBufferCreateInformation& createInformation, const GpuAllocation& requestedAllocation, GpuAllocation& outAllocation);
 
 			/**
 			 * Creates a VkBuffer described by @p createInformation, suballocates compatible memory from the persistent allocators and
@@ -155,7 +155,7 @@ namespace b3d
 			 *
 			 * Thread safe.
 			 */
-			VulkanBuffer* CreateBuffer(const VulkanBufferCreateInformation& createInformation, const VulkanMemoryFlags& memoryFlags,
+			B3D_VULKAN_EXPORT VulkanBuffer* CreateBuffer(const VulkanBufferCreateInformation& createInformation, const VulkanMemoryFlags& memoryFlags,
 				const TOptional<VulkanMemoryFlags>& fallbackMemoryFlags);
 
 			/**
@@ -164,7 +164,7 @@ namespace b3d
 			 *
 			 * Thread safe.
 			 */
-			VulkanImage* CreateImage(const VulkanImageCreateInformation& createInformation, const VulkanMemoryFlags& memoryFlags);
+			B3D_VULKAN_EXPORT VulkanImage* CreateImage(const VulkanImageCreateInformation& createInformation, const VulkanMemoryFlags& memoryFlags);
 
 			/**
 			 * Creates a VkImage described by @p createInformation, binds it to memory at @p requestedAllocation and wraps the result in a
@@ -173,7 +173,7 @@ namespace b3d
 			 *
 			 * Thread safe if the allocation's allocator is.
 			 */
-			VulkanImage* CreateImage(const VulkanImageCreateInformation& createInformation, const GpuAllocation& requestedAllocation, GpuAllocation& outAllocation);
+			B3D_VULKAN_EXPORT VulkanImage* CreateImage(const VulkanImageCreateInformation& createInformation, const GpuAllocation& requestedAllocation, GpuAllocation& outAllocation);
 
 			/**
 			 * Creates the sparse VkImage of a virtual texture, described by @p createInformation, and wraps it in a VulkanImage without
@@ -182,7 +182,7 @@ namespace b3d
 			 *
 			 * Thread safe.
 			 */
-			VulkanImage* CreateSparseImage(const VulkanImageCreateInformation& createInformation, const GpuVirtualTextureLayout& virtualLayout, VkDeviceSize mipTailOffset, VkDeviceSize mipTailStride);
+			B3D_VULKAN_EXPORT VulkanImage* CreateSparseImage(const VulkanImageCreateInformation& createInformation, const GpuVirtualTextureLayout& virtualLayout, VkDeviceSize mipTailOffset, VkDeviceSize mipTailStride);
 
 			/**
 			 * Returns @p allocation to its allocator's free pool synchronously. The slot becomes
@@ -192,7 +192,7 @@ namespace b3d
 			 *
 			 * Thread safe.
 			 */
-			void FreeMemory(VulkanAllocationResult& allocation);
+			B3D_VULKAN_EXPORT void FreeMemory(VulkanAllocationResult& allocation);
 
 			/**
 			 * Returns the persistent CPU pointer for @p allocation, offset by @p offset bytes. The allocation must
@@ -200,14 +200,14 @@ namespace b3d
 			 *
 			 * Thread safe.
 			 */
-			u8* MapMemory(const VulkanAllocationResult& allocation, VkDeviceSize offset = 0) const;
+			B3D_VULKAN_EXPORT u8* MapMemory(const VulkanAllocationResult& allocation, VkDeviceSize offset = 0) const;
 
 			/**
 			 * No-op for persistently-mapped heaps; retained for symmetry with MapMemory.
 			 *
 			 * Thread safe.
 			 */
-			void UnmapMemory(const VulkanAllocationResult& allocation) const;
+			B3D_VULKAN_EXPORT void UnmapMemory(const VulkanAllocationResult& allocation) const;
 
 			/**
 			 * Invalidates @p [offset, offset+size) within @p allocation so subsequent CPU reads observe GPU writes.
@@ -215,7 +215,7 @@ namespace b3d
 			 *
 			 * Thread safe.
 			 */
-			void InvalidateMemory(const VulkanAllocationResult& allocation, VkDeviceSize offset = 0, VkDeviceSize size = VK_WHOLE_SIZE) const;
+			B3D_VULKAN_EXPORT void InvalidateMemory(const VulkanAllocationResult& allocation, VkDeviceSize offset = 0, VkDeviceSize size = VK_WHOLE_SIZE) const;
 
 			/**
 			 * Flushes @p [offset, offset+size) within @p allocation so subsequent GPU reads observe CPU writes.
@@ -223,7 +223,7 @@ namespace b3d
 			 *
 			 * Thread safe.
 			 */
-			void FlushMemory(const VulkanAllocationResult& allocation, VkDeviceSize offset = 0, VkDeviceSize size = VK_WHOLE_SIZE) const;
+			B3D_VULKAN_EXPORT void FlushMemory(const VulkanAllocationResult& allocation, VkDeviceSize offset = 0, VkDeviceSize size = VK_WHOLE_SIZE) const;
 
 			/** @} */
 

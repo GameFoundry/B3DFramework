@@ -19,7 +19,7 @@ namespace b3d
 	 */
 
 	/** Represents an interface RTTI objects need to implement if they want to provide custom delta generation and applying. */
-	class B3D_EXPORT IDeltaHandler
+	class IDeltaHandler
 	{
 	public:
 		virtual ~IDeltaHandler() = default;
@@ -35,13 +35,13 @@ namespace b3d
 		 *
 		 * Will return null if there is no difference.
 		 */
-		TShared<SerializedObject> GenerateDelta(const TShared<IReflectable>& original, const TShared<IReflectable>& modified, RTTIOperationContext& context, bool replicableOnly = false);
+		B3D_EXPORT TShared<SerializedObject> GenerateDelta(const TShared<IReflectable>& original, const TShared<IReflectable>& modified, RTTIOperationContext& context, bool replicableOnly = false);
 
 		/**
 		 * Applies a previously generated delta to the provided object. This will essentially transform the
 		 * original object the differences were generated for into the modified version.
 		 */
-		void ApplyDelta(const TShared<IReflectable>& object, const TShared<SerializedObject>& delta, RTTIOperationContext& context);
+		B3D_EXPORT void ApplyDelta(const TShared<IReflectable>& object, const TShared<SerializedObject>& delta, RTTIOperationContext& context);
 
 		/**
 		 * @name Internal
@@ -110,7 +110,7 @@ namespace b3d
 		virtual void GenerateDeltaApplyCommands(const TShared<IReflectable>& object, const TShared<SerializedObject>& delta, FrameAllocator& allocator, DeltaObjectMap& objectMap, FrameVector<DeltaCommand>& inOutDeltaCommands, RTTIOperationContext& context) = 0;
 
 		/** Retrieves the appropriate IDeltaHandler from the provided object and calls the other GenerateDeltaApplyCommands overload. */
-		void GenerateDeltaApplyCommands(RTTIType* rtti, const TShared<IReflectable>& object, const TShared<SerializedObject>& delta, FrameAllocator& allocator, DeltaObjectMap& objectMap, FrameVector<DeltaCommand>& inOutDeltaCommands, RTTIOperationContext& context);
+		B3D_EXPORT void GenerateDeltaApplyCommands(RTTIType* rtti, const TShared<IReflectable>& object, const TShared<SerializedObject>& delta, FrameAllocator& allocator, DeltaObjectMap& objectMap, FrameVector<DeltaCommand>& inOutDeltaCommands, RTTIOperationContext& context);
 	};
 
 	/**
@@ -119,11 +119,11 @@ namespace b3d
 	 *
 	 * Provided object may be any IReflectable object, and special handling is done to also natively support delta between SerializedObject types.
 	 */
-	class B3D_EXPORT BinaryDeltaHandler : public IDeltaHandler
+	class BinaryDeltaHandler : public IDeltaHandler
 	{
 	protected:
-		TShared<SerializedObject> GenerateDeltaRecursive(IReflectable* original, IReflectable* modified, ObjectMap& objectMap, RTTIOperationContext& context, bool replicableOnly) override;
-		void GenerateDeltaApplyCommands(const TShared<IReflectable>& object, const TShared<SerializedObject>& delta, FrameAllocator& allocator, DeltaObjectMap& objectMap, FrameVector<DeltaCommand>& inOutDeltaCommands, RTTIOperationContext& context) override;
+		B3D_EXPORT TShared<SerializedObject> GenerateDeltaRecursive(IReflectable* original, IReflectable* modified, ObjectMap& objectMap, RTTIOperationContext& context, bool replicableOnly) override;
+		B3D_EXPORT void GenerateDeltaApplyCommands(const TShared<IReflectable>& object, const TShared<SerializedObject>& delta, FrameAllocator& allocator, DeltaObjectMap& objectMap, FrameVector<DeltaCommand>& inOutDeltaCommands, RTTIOperationContext& context) override;
 
 		/**
 		 * Generates delta commands for a single field entry (e.g. a single array or map entry, or the entire field if not a container).
@@ -139,7 +139,7 @@ namespace b3d
 		 * @param context			Serialization context.
 		 * @param allocator			Allocator to perform temporary allocations with.
 		 */
-		void GenerateDeltaCommandForFieldEntry(RTTIType* rttiInstance, const TShared<IReflectable>& object, RTTIIteratorField& field, const TShared<ISerialized>& entryDelta, u32 arrayIndex, void* mapKey, DeltaObjectMap& inOutObjectMap, FrameVector<DeltaCommand>& outCommands, RTTIOperationContext& context, FrameAllocator& allocator);
+		B3D_EXPORT void GenerateDeltaCommandForFieldEntry(RTTIType* rttiInstance, const TShared<IReflectable>& object, RTTIIteratorField& field, const TShared<ISerialized>& entryDelta, u32 arrayIndex, void* mapKey, DeltaObjectMap& inOutObjectMap, FrameVector<DeltaCommand>& outCommands, RTTIOperationContext& context, FrameAllocator& allocator);
 
 		/**
 		 * Generates delta commands for a data block field.
@@ -148,11 +148,11 @@ namespace b3d
 		 * @param entryDelta		Object containing the delta value to apply.
 		 * @param outCommands		List of generated commands into which to output the commands.
 		 */
-		void GenerateDeltaCommandForDataBlockField(RTTIField& field, const TShared<ISerialized>& entryDelta, FrameVector<DeltaCommand>& outCommands);
+		B3D_EXPORT void GenerateDeltaCommandForDataBlockField(RTTIField& field, const TShared<ISerialized>& entryDelta, FrameVector<DeltaCommand>& outCommands);
 	};
 
 	/** Holds a single tuple element entry in SerializedTupleDelta. */
-	struct B3D_EXPORT SerializedTupleEntryDelta : IReflectable
+	struct SerializedTupleEntryDelta : IReflectable
 	{
 		SerializedTupleEntryDelta() = default;
 
@@ -164,18 +164,18 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class SerializedTupleEntryDeltaRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Contains a delta between two tuples. Only different tuple elements are stored in the delta. */
-	struct B3D_EXPORT SerializedTupleDelta : ISerialized
+	struct SerializedTupleDelta : ISerialized
 	{
 		SerializedTupleDelta() = default;
 
-		TShared<ISerialized> Clone(bool cloneData = true) override;
-		u64 CalculateHash() const override;
-		bool Equals(const TShared<ISerialized>& other) const override;
+		B3D_EXPORT TShared<ISerialized> Clone(bool cloneData = true) override;
+		B3D_EXPORT u64 CalculateHash() const override;
+		B3D_EXPORT bool Equals(const TShared<ISerialized>& other) const override;
 
 		TShared<ISerialized> Key;
 		TInlineArray<SerializedTupleEntryDelta, 2> Values;
@@ -185,12 +185,12 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class SerializedTupleDeltaRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Holds a single array element entry in SerializedArrayDelta. */
-	struct B3D_EXPORT SerializedArrayEntryDelta : IReflectable
+	struct SerializedArrayEntryDelta : IReflectable
 	{
 		SerializedArrayEntryDelta() = default;
 
@@ -202,18 +202,18 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class SerializedArrayEntryDeltaRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Contains a delta between two arrays. Only different array elements are stored in the delta. */
-	struct B3D_EXPORT SerializedArrayDelta : ISerialized
+	struct SerializedArrayDelta : ISerialized
 	{
 		SerializedArrayDelta() = default;
 
-		TShared<ISerialized> Clone(bool cloneData = true) override;
-		u64 CalculateHash() const override;
-		bool Equals(const TShared<ISerialized>& other) const override;
+		B3D_EXPORT TShared<ISerialized> Clone(bool cloneData = true) override;
+		B3D_EXPORT u64 CalculateHash() const override;
+		B3D_EXPORT bool Equals(const TShared<ISerialized>& other) const override;
 
 		UnorderedMap<u32, SerializedArrayEntryDelta> Entries;
 		u32 ElementCount = 0;
@@ -223,12 +223,12 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class SerializedArrayDeltaRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Holds a single array element entry in SerializedMapDelta. */
-	struct B3D_EXPORT SerializedMapEntryDelta : IReflectable
+	struct SerializedMapEntryDelta : IReflectable
 	{
 		SerializedMapEntryDelta() = default;
 
@@ -240,18 +240,18 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class SerializedMapEntryDeltaRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Contains a delta between two maps. Only different and removed array elements are stored in the delta. */
-	struct B3D_EXPORT SerializedMapDelta : ISerialized
+	struct SerializedMapDelta : ISerialized
 	{
 		SerializedMapDelta() = default;
 
-		TShared<ISerialized> Clone(bool cloneData = true) override;
-		u64 CalculateHash() const override;
-		bool Equals(const TShared<ISerialized>& other) const override;
+		B3D_EXPORT TShared<ISerialized> Clone(bool cloneData = true) override;
+		B3D_EXPORT u64 CalculateHash() const override;
+		B3D_EXPORT bool Equals(const TShared<ISerialized>& other) const override;
 
 		UnorderedMap<TShared<ISerialized>, SerializedMapEntryDelta> Entries;
 
@@ -260,8 +260,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class SerializedMapDeltaRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

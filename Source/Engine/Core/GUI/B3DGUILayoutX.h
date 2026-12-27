@@ -13,7 +13,7 @@ namespace b3d
 	 */
 
 	/** Represents a horizontal layout that will layout out its child elements left to right. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUILayoutX final : public GUILayout, public TGUIConstructionMethodsWithoutContent<GUILayoutX>
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUILayoutX final : public GUILayout, public TGUIConstructionMethodsWithoutContent<GUILayoutX>
 	{
 	public:
 		/** @name Internal
@@ -25,23 +25,23 @@ namespace b3d
 		/** @} */
 
 		GUILayoutX() = default;
-		GUILayoutX(PrivatelyConstruct, const String& styleClass, const GUISizeConstraints& sizeConstraints);
+		B3D_EXPORT GUILayoutX(PrivatelyConstruct, const String& styleClass, const GUISizeConstraints& sizeConstraints);
 		~GUILayoutX() = default;
 
 		/** Returns type name of the GUI element used for finding GUI element styles. */
-		static const String& GetGuiTypeName();
+		B3D_EXPORT static const String& GetGuiTypeName();
 
 	public: // ***** INTERNAL ******
 		/** @name Internal
 		 *  @{
 		 */
 
-		void UpdateOptimalLayoutSizes() override;
+		B3D_EXPORT void UpdateOptimalLayoutSizes() override;
 
 		/** @} */
 
 	protected:
-		void UpdateLayoutForChildren() override;
+		B3D_EXPORT void UpdateLayoutForChildren() override;
 
 		/**
 		 * Calculates positions & sizes of all elements in the layout. This method expects a pre-allocated array to store
@@ -54,7 +54,7 @@ namespace b3d
 		 * @param	sizeRanges				Ranges of possible sizes used for the child elements. Array must be same size as elements array.
 		 * @param	myOptimalSize			Optimal size of this element with all the child elements.
 		 */
-		void GetChildRelativeLayoutAreas(const GUILogicalSize& layoutSize, GUILogicalPoint* outElementPositions, GUILogicalSize* outElementSizes, u32 elementCount, const Vector<GUIConstrainedSizeRange>& sizeRanges, const GUILogicalSize& myOptimalSize) const;
+		B3D_EXPORT void GetChildRelativeLayoutAreas(const GUILogicalSize& layoutSize, GUILogicalPoint* outElementPositions, GUILogicalSize* outElementSizes, u32 elementCount, const Vector<GUIConstrainedSizeRange>& sizeRanges, const GUILogicalSize& myOptimalSize) const;
 	};
 
 	/** @} */

@@ -12,14 +12,14 @@ namespace b3d
 	 */
 
 	/** A collider with plane geometry. Plane colliders cannot be a part of non-kinematic rigidbodies. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) PlaneCollider : public Collider
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) PlaneCollider : public Collider
 	{
 	public:
-		PlaneCollider(const HSceneObject& parent);
+		B3D_EXPORT PlaneCollider(const HSceneObject& parent);
 
 		/** Normal vector that determines the local orientation of the plane. */
 		B3D_SCRIPT_EXPORT(ExportName(Normal), Property(Setter))
-		void SetNormal(const Vector3& normal);
+		B3D_EXPORT void SetNormal(const Vector3& normal);
 
 		/** @copydoc SetNormal() */
 		B3D_SCRIPT_EXPORT(ExportName(Normal), Property(Getter))
@@ -27,7 +27,7 @@ namespace b3d
 
 		/** Determines the distance of the plane from the local origin, along its normal vector. */
 		B3D_SCRIPT_EXPORT(ExportName(Distance), Property(Setter))
-		void SetDistance(float distance);
+		B3D_EXPORT void SetDistance(float distance);
 
 		/** @copydoc SetDistance() */
 		B3D_SCRIPT_EXPORT(ExportName(Distance), Property(Getter))
@@ -39,8 +39,8 @@ namespace b3d
 	protected:
 		friend class SceneObject;
 
-		void OnCreated() override;
-		bool IsValidParent(const HRigidbody& parent) const override;
+		B3D_EXPORT void OnCreated() override;
+		B3D_EXPORT bool IsValidParent(const HRigidbody& parent) const override;
 
 	protected:
 		Vector3 mShapeLocalPosition = Vector3::kZero;
@@ -53,11 +53,11 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class PlaneColliderRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 
 	protected:
-		PlaneCollider(); // Serialization only
+		B3D_EXPORT PlaneCollider(); // Serialization only
 	};
 
 	/** @} */

@@ -260,7 +260,7 @@ namespace b3d
 	static constexpr u32 kGpuChangeStampUnresolved = ~0u;
 
 	/** Contains functionality common for both main and render thread versions of GpuParameterSet. */
-	class B3D_EXPORT GpuParametersSetBase
+	class GpuParametersSetBase
 	{
 	public:
 		virtual ~GpuParametersSetBase() = default;
@@ -277,22 +277,22 @@ namespace b3d
 		u32 GetSet() const { return mSet; }
 
 		/** Checks if parameter with the specified name exists. */
-		bool HasParameter(const StringView& name) const;
+		B3D_EXPORT bool HasParameter(const StringView& name) const;
 
 		/**	Checks if texture parameter with the specified name exists. */
-		bool HasSampledTexture(const StringView& name) const;
+		B3D_EXPORT bool HasSampledTexture(const StringView& name) const;
 
 		/**	Checks if load/store texture parameter with the specified name exists. */
-		bool HasStorageTexture(const StringView& name) const;
+		B3D_EXPORT bool HasStorageTexture(const StringView& name) const;
 
 		/**	Checks if buffer parameter with the specified name exists. */
-		bool HasStorageBuffer(const StringView& name) const;
+		B3D_EXPORT bool HasStorageBuffer(const StringView& name) const;
 
 		/**	Checks if sampler state parameter with the specified name exists. */
-		bool HasSamplerState(const StringView& name) const;
+		B3D_EXPORT bool HasSamplerState(const StringView& name) const;
 
 		/** Checks if a uniform buffer with the specified name exists for the specific GPU program type. */
-		bool HasUniformBuffer(const StringView& name) const;
+		B3D_EXPORT bool HasUniformBuffer(const StringView& name) const;
 
 		/** Marks the main thread object as dirty, causing it to sync its contents with its render thread counterpart. */
 		virtual void MarkRenderProxyDataDirtyInternal() {}
@@ -301,7 +301,7 @@ namespace b3d
 		virtual void MarkResourcesDirtyInternal() {}
 
 	protected:
-		GpuParametersSetBase(const TShared<GpuPipelineParameterSetLayout>& parameterSetLayout, u32 setIndex);
+		B3D_EXPORT GpuParametersSetBase(const TShared<GpuPipelineParameterSetLayout>& parameterSetLayout, u32 setIndex);
 
 		TShared<GpuPipelineParameterSetLayout> mParameterSetLayout;
 		u32 mSet = 0;
@@ -309,7 +309,7 @@ namespace b3d
 
 	/** Templated version of GpuParameterSet that contains functionality for both main and render thread versions of stored data. */
 	template <bool IsRenderProxy>
-	class B3D_EXPORT TGpuParameterSet : public GpuParametersSetBase
+	class TGpuParameterSet : public GpuParametersSetBase
 	{
 	public:
 		using GpuParametersType = CoreVariantType<GpuParameterSet, IsRenderProxy>;
@@ -317,7 +317,7 @@ namespace b3d
 		using BufferType = TShared<CoreVariantType<GpuBuffer, IsRenderProxy>>;
 		using UniformBufferType = TShared<CoreVariantType<GpuBuffer, IsRenderProxy>>;
 
-		virtual ~TGpuParameterSet();
+		B3D_EXPORT virtual ~TGpuParameterSet();
 
 		/**
 		 * Returns a handle for the parameter with the specified name. The handle writes and reads the parameter in this set, or in any
@@ -329,64 +329,64 @@ namespace b3d
 		void GetParameter(const StringView& name, TGpuParameterPrimitive<T, IsRenderProxy>& output) const;
 
 		/** @copydoc GetParameter */
-		void GetStructParameter(const StringView& name, TGpuParameterStruct<IsRenderProxy>& output) const;
+		B3D_EXPORT void GetStructParameter(const StringView& name, TGpuParameterStruct<IsRenderProxy>& output) const;
 
 		/** @copydoc GetParameter */
-		void GetSampledTextureParameter(const StringView& name, TGpuParameterSampledTexture<IsRenderProxy>& output) const;
+		B3D_EXPORT void GetSampledTextureParameter(const StringView& name, TGpuParameterSampledTexture<IsRenderProxy>& output) const;
 
 		/** @copydoc GetParameter */
-		void GetStorageTextureParameter(const StringView& name, TGpuParameterStorageTexture<IsRenderProxy>& output) const;
+		B3D_EXPORT void GetStorageTextureParameter(const StringView& name, TGpuParameterStorageTexture<IsRenderProxy>& output) const;
 
 		/** @copydoc GetParameter */
-		void GetStorageBufferParameter(const StringView& name, TGpuParameterStorageBuffer<IsRenderProxy>& output) const;
+		B3D_EXPORT void GetStorageBufferParameter(const StringView& name, TGpuParameterStorageBuffer<IsRenderProxy>& output) const;
 
 		/** @copydoc GetParameter */
-		void GetUniformBufferParameter(const StringView& name, TGpuParameterUniformBuffer<IsRenderProxy>& output) const;
+		B3D_EXPORT void GetUniformBufferParameter(const StringView& name, TGpuParameterUniformBuffer<IsRenderProxy>& output) const;
 
 		/** @copydoc GetParameter */
-		void GetSamplerStateParameter(const StringView& name, TGpuParameterSampler<IsRenderProxy>& output) const;
+		B3D_EXPORT void GetSamplerStateParameter(const StringView& name, TGpuParameterSampler<IsRenderProxy>& output) const;
 
 		/** Equivalent to GetParam(), but doesn't warn if the parameter cannot be found. Return true if the parameter was found. */
 		template<class T> bool TryGetParameter(const StringView& name, TGpuParameterPrimitive<T, IsRenderProxy>& output) const;
 
 		/** @copydoc TryGetParameter */
-		bool TryGetStructParameter(const StringView& name, TGpuParameterStruct<IsRenderProxy>& output) const;
+		B3D_EXPORT bool TryGetStructParameter(const StringView& name, TGpuParameterStruct<IsRenderProxy>& output) const;
 
 		/** @copydoc TryGetParameter */
-		bool TryGetSampledTextureParameter(const StringView& name, TGpuParameterSampledTexture<IsRenderProxy>& output) const;
+		B3D_EXPORT bool TryGetSampledTextureParameter(const StringView& name, TGpuParameterSampledTexture<IsRenderProxy>& output) const;
 
 		/** @copydoc TryGetParameter */
-		bool TryGetStorageTextureParameter(const StringView& name, TGpuParameterStorageTexture<IsRenderProxy>& output) const;
+		B3D_EXPORT bool TryGetStorageTextureParameter(const StringView& name, TGpuParameterStorageTexture<IsRenderProxy>& output) const;
 
 		/** @copydoc TryGetParameter */
-		bool TryGetStorageBufferParameter(const StringView& name, TGpuParameterStorageBuffer<IsRenderProxy>& output) const;
+		B3D_EXPORT bool TryGetStorageBufferParameter(const StringView& name, TGpuParameterStorageBuffer<IsRenderProxy>& output) const;
 
 		/** @copydoc TryGetParameter */
-		bool TryGetUniformBufferParameter(const StringView& name, TGpuParameterUniformBuffer<IsRenderProxy>& output) const;
+		B3D_EXPORT bool TryGetUniformBufferParameter(const StringView& name, TGpuParameterUniformBuffer<IsRenderProxy>& output) const;
 
 		/** @copydoc TryGetParameter */
-		bool TryGetSamplerStateParameter(const StringView& name, TGpuParameterSampler<IsRenderProxy>& output) const;
+		B3D_EXPORT bool TryGetSamplerStateParameter(const StringView& name, TGpuParameterSampler<IsRenderProxy>& output) const;
 
 		/**	Gets a uniform buffer from the specified slot/array index combination. */
-		UniformBufferType GetUniformBuffer(u32 slot, u32 arrayIndex = 0) const;
+		B3D_EXPORT UniformBufferType GetUniformBuffer(u32 slot, u32 arrayIndex = 0) const;
 
 		/**	Gets a texture bound to the specified slot/array index combination. */
-		TextureType GetSampledTexture(u32 slot, u32 arrayIndex = 0) const;
+		B3D_EXPORT TextureType GetSampledTexture(u32 slot, u32 arrayIndex = 0) const;
 
 		/**	Gets a storage texture bound to the specified slot/array index combination. */
-		TextureType GetStorageTexture(u32 slot, u32 arrayIndex = 0) const;
+		B3D_EXPORT TextureType GetStorageTexture(u32 slot, u32 arrayIndex = 0) const;
 
 		/**	Gets a buffer bound to the specified slot/array index combination. */
-		BufferType GetStorageBuffer(u32 slot, u32 arrayIndex = 0) const;
+		B3D_EXPORT BufferType GetStorageBuffer(u32 slot, u32 arrayIndex = 0) const;
 
 		/**	Gets a sampler state bound to the specified slot/array index combination. */
-		TShared<SamplerState> GetSamplerState(u32 slot, u32 arrayIndex = 0) const;
+		B3D_EXPORT TShared<SamplerState> GetSamplerState(u32 slot, u32 arrayIndex = 0) const;
 
 		/** Gets information that determines which texture surfaces to bind as a sampled texture parameter. */
-		const TextureSurface& GetTextureSurface(u32 slot, u32 arrayIndex = 0) const;
+		B3D_EXPORT const TextureSurface& GetTextureSurface(u32 slot, u32 arrayIndex = 0) const;
 
 		/** Gets information that determines which texture surfaces to bind as a storage texture parameter. */
-		const TextureSurface& GetStorageTextureSurface(u32 slot, u32 arrayIndex = 0) const;
+		B3D_EXPORT const TextureSurface& GetStorageTextureSurface(u32 slot, u32 arrayIndex = 0) const;
 
 		/**
 		 * Sets an uniform buffer at the specified slot. It is up to the caller to guarantee the provided buffer matches uniform descriptor for this slot.
@@ -397,7 +397,7 @@ namespace b3d
 		 * @param	offset		Dynamic offset in the buffer, at which the to start reading the buffer.
 		 * @return				Returns true if the operation succeeded, otherwise logs and errors and returns false.
 		 */
-		virtual bool SetUniformBuffer(u32 slot, const UniformBufferType& buffer, u32 arrayIndex = 0, u32 offset = 0);
+		B3D_EXPORT virtual bool SetUniformBuffer(u32 slot, const UniformBufferType& buffer, u32 arrayIndex = 0, u32 offset = 0);
 
 		/**
 		 * Sets an uniform buffer with the specified name in all GPU programs containing a buffer with that name. It is up to the caller to guarantee the provided buffer matches
@@ -409,22 +409,22 @@ namespace b3d
 		 * @param	offset		Dynamic offset in the buffer, at which the to start reading the buffer.
 		 * @return				Returns true if the operation succeeded, otherwise logs and errors and returns false.
 		 */
-		bool SetUniformBuffer(const StringView& name, const UniformBufferType& buffer, u32 arrayIndex = 0, u32 offset = 0);
+		B3D_EXPORT bool SetUniformBuffer(const StringView& name, const UniformBufferType& buffer, u32 arrayIndex = 0, u32 offset = 0);
 
 		/** Equivalent to SetUniformBuffer(const String&, const UniformBufferType&, u32, u32), but doesn't warn if the parameter cannot be found. Return true if the parameter was found. */
-		bool TrySetUniformBuffer(const StringView& name, const UniformBufferType& uniformBuffer, u32 arrayIndex = 0, u32 offset = 0);
+		B3D_EXPORT bool TrySetUniformBuffer(const StringView& name, const UniformBufferType& uniformBuffer, u32 arrayIndex = 0, u32 offset = 0);
 
 		/**
 		 * Sets a texture at the specified slot.
 		 * Returns true if the operation succeeded, otherwise logs and errors and returns false.
 		 */
-		virtual bool SetSampledTexture(u32 slot, const TextureType& texture, const TextureSurface& surface = TextureSurface::kComplete, u32 arrayIndex = 0);
+		B3D_EXPORT virtual bool SetSampledTexture(u32 slot, const TextureType& texture, const TextureSurface& surface = TextureSurface::kComplete, u32 arrayIndex = 0);
 
 		/**
 		 * Sets a storage texture at the specified slot.
 		 * Returns true if the operation succeeded, otherwise logs and errors and returns false.
 		 */
-		virtual bool SetStorageTexture(u32 slot, const TextureType& texture, const TextureSurface& surface, u32 arrayIndex = 0);
+		B3D_EXPORT virtual bool SetStorageTexture(u32 slot, const TextureType& texture, const TextureSurface& surface, u32 arrayIndex = 0);
 
 		/**
 		 * Sets a storage buffer at the specified slot combination.
@@ -435,13 +435,13 @@ namespace b3d
 		 * @param	view		Optional view information that controls how is the buffer viewed when bound to the pipeline.
 		 * @return				Returns true if the operation succeeded, otherwise logs and errors and returns false.
 		 */
-		virtual bool SetStorageBuffer(u32 slot, const BufferType& buffer, u32 arrayIndex = 0, GpuBufferViewInformation view = GpuBufferViewInformation());
+		B3D_EXPORT virtual bool SetStorageBuffer(u32 slot, const BufferType& buffer, u32 arrayIndex = 0, GpuBufferViewInformation view = GpuBufferViewInformation());
 
 		/**
 		 * Sets a sampler state at the specified slot.
 		 * Returns true if the operation succeeded, otherwise logs and errors and returns false.
 		 */
-		virtual bool SetSamplerState(u32 slot, const TShared<SamplerState>& sampler, u32 arrayIndex = 0);
+		B3D_EXPORT virtual bool SetSamplerState(u32 slot, const TShared<SamplerState>& sampler, u32 arrayIndex = 0);
 
 		/**	Assigns a data value to the parameter with the specified name. */
 		template <class T>
@@ -492,13 +492,13 @@ namespace b3d
 		}
 
 	protected:
-		TGpuParameterSet(const TShared<GpuPipelineParameterSetLayout>& parameterSetLayout, u32 setIndex);
+		B3D_EXPORT TGpuParameterSet(const TShared<GpuPipelineParameterSetLayout>& parameterSetLayout, u32 setIndex);
 
 		/**
 		 * Checks that @p surface of @p texture is a valid view (see TextureProperties::ValidateSurface()) whose type matches the parameter at
 		 * @p slot, and logs an error if not. Textures that are not loaded yet are not checked.
 		 */
-		bool ValidateTextureView(u32 slot, const TextureType& texture, const TextureSurface& surface, bool isStorage) const;
+		B3D_EXPORT bool ValidateTextureView(u32 slot, const TextureType& texture, const TextureSurface& surface, bool isStorage) const;
 
 		virtual TShared<GpuParametersType> GetSelf() const = 0;
 
@@ -565,7 +565,7 @@ namespace b3d
 	 *
 	 * @note	Main thread only.
 	 */
-	class B3D_EXPORT GpuParameterSet : public CoreObject, public TGpuParameterSet<false>, public IResourceListener
+	class GpuParameterSet : public CoreObject, public TGpuParameterSet<false>, public IResourceListener
 	{
 	public:
 		~GpuParameterSet() {}
@@ -576,30 +576,30 @@ namespace b3d
 		 * @param	parameterSetLayout	Description of GPU parameters for a specific GPU pipeline state.
 		 * @param	setIndex			Index of the parameter set within the pipeline.
 		 */
-		static TShared<GpuParameterSet> Create(const TShared<GpuPipelineParameterSetLayout>& parameterSetLayout, u32 setIndex = 0);
+		B3D_EXPORT static TShared<GpuParameterSet> Create(const TShared<GpuPipelineParameterSetLayout>& parameterSetLayout, u32 setIndex = 0);
 
 		/** Contains a lookup table for sizes of all data parameters. Sizes are in bytes. */
-		const static GpuDataParameterTypeInformationLookup kParamSizes;
+		B3D_EXPORT const static GpuDataParameterTypeInformationLookup kParamSizes;
 
 		/** @name Internal
 		 *  @{
 		 */
 
-		void MarkRenderProxyDataDirtyInternal() override;
-		void MarkResourcesDirtyInternal() override;
+		B3D_EXPORT void MarkRenderProxyDataDirtyInternal() override;
+		B3D_EXPORT void MarkResourcesDirtyInternal() override;
 
 		/** @} */
 	protected:
 		struct SyncPacket;
 		friend class render::GpuParameterSet;
 
-		GpuParameterSet(const TShared<GpuPipelineParameterSetLayout>& parameterSetLayout, u32 setIndex);
+		B3D_EXPORT GpuParameterSet(const TShared<GpuPipelineParameterSetLayout>& parameterSetLayout, u32 setIndex);
 
-		TShared<GpuParameterSet> GetSelf() const override;
-		TShared<render::RenderProxy> CreateRenderProxy() const override;
-		RenderProxySyncPacket* CreateRenderProxySyncPacket(FrameAllocator& allocator, u32 flags) override;
+		B3D_EXPORT TShared<GpuParameterSet> GetSelf() const override;
+		B3D_EXPORT TShared<render::RenderProxy> CreateRenderProxy() const override;
+		B3D_EXPORT RenderProxySyncPacket* CreateRenderProxySyncPacket(FrameAllocator& allocator, u32 flags) override;
 
-		void GetListenerResources(Vector<HResource>& resources) override;
+		B3D_EXPORT void GetListenerResources(Vector<HResource>& resources) override;
 		void NotifyResourceLoaded(const HResource& resource) override { MarkRenderProxyDataDirty(); }
 		void NotifyResourceChanged(const HResource& resource) override { MarkRenderProxyDataDirty(); }
 	};
@@ -664,7 +664,7 @@ namespace b3d
 		 *
 		 * @note	Render thread only.
 		 */
-		class B3D_EXPORT GpuParameterSet : public RenderProxy, public TGpuParameterSet<true>
+		class GpuParameterSet : public RenderProxy, public TGpuParameterSet<true>
 		{
 		public:
 			virtual ~GpuParameterSet() = default;
@@ -743,16 +743,16 @@ namespace b3d
 			 * @return							True if the structure was bound. False, with the reason logged, if the slot is not an
 			 *									acceleration structure slot or the structure is not a top level structure.
 			 */
-			virtual bool SetAccelerationStructure(u32 slot, const TShared<GpuAccelerationStructure>& accelerationStructure, u32 arrayIndex = 0);
+			B3D_EXPORT virtual bool SetAccelerationStructure(u32 slot, const TShared<GpuAccelerationStructure>& accelerationStructure, u32 arrayIndex = 0);
 
 			/**
 			 * Binds a top level acceleration structure to the slot with the name @p name. See SetAccelerationStructure(u32, const
 			 * TShared<GpuAccelerationStructure>&, u32).
 			 */
-			bool SetAccelerationStructure(const StringView& name, const TShared<GpuAccelerationStructure>& accelerationStructure, u32 arrayIndex = 0);
+			B3D_EXPORT bool SetAccelerationStructure(const StringView& name, const TShared<GpuAccelerationStructure>& accelerationStructure, u32 arrayIndex = 0);
 
 			/** Returns the acceleration structure bound to @p slot at @p arrayIndex, or null if none is. */
-			TShared<GpuAccelerationStructure> GetAccelerationStructure(u32 slot, u32 arrayIndex = 0) const;
+			B3D_EXPORT TShared<GpuAccelerationStructure> GetAccelerationStructure(u32 slot, u32 arrayIndex = 0) const;
 
 			/**
 			 * Calls @p fnVisit with a GpuParameterSetResource for every buffer, texture and acceleration structure bound to the set. Empty slots
@@ -769,16 +769,16 @@ namespace b3d
 			friend class b3d::GpuParameterSet;
 			friend class b3d::GpuParameterSetPool;
 
-			GpuParameterSet(const TShared<GpuPipelineParameterSetLayout>& parameterLayout, u32 setIndex);
+			B3D_EXPORT GpuParameterSet(const TShared<GpuPipelineParameterSetLayout>& parameterLayout, u32 setIndex);
 
-			TShared<GpuParameterSet> GetSelf() const override;
-			void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
+			B3D_EXPORT TShared<GpuParameterSet> GetSelf() const override;
+			B3D_EXPORT void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
 
 			/** Returns true if the calling thread owns the set's pool, and may therefore write the set. */
 			bool IsOwnedByThisThread() const { return mOwnerPool == nullptr || mOwnerPool->GetOwnerThread() == B3D_CURRENT_THREAD_ID; }
 
 			/** Marks the native descriptors of every element of the set dirty, so the next flush or bind resolves all of them again. */
-			void MarkDescriptorsDirty();
+			B3D_EXPORT void MarkDescriptorsDirty();
 
 			/** Data for a single bound acceleration structure. */
 			struct AccelerationStructureData

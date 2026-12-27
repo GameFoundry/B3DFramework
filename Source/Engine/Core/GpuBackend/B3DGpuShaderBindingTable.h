@@ -59,7 +59,7 @@ namespace b3d
 	 * Layout of a shader binding table whose records are the identifiers of their shader groups, the kind of table Vulkan and D3D12 read.
 	 * Backends with such tables keep one next to the memory of the records.
 	 */
-	class B3D_EXPORT GpuShaderBindingTableIdentifierLayout
+	class GpuShaderBindingTableIdentifierLayout
 	{
 	public:
 		/**
@@ -68,7 +68,7 @@ namespace b3d
 		 * @param	information		Records of the table, which the device validated.
 		 * @param	capabilities	Ray tracing capabilities of the device that creates the table.
 		 */
-		GpuShaderBindingTableIdentifierLayout(const GpuShaderBindingTableInformation& information, const GpuRayTracingCapabilities& capabilities);
+		B3D_EXPORT GpuShaderBindingTableIdentifierLayout(const GpuShaderBindingTableInformation& information, const GpuRayTracingCapabilities& capabilities);
 
 		/** Returns the number of bytes the records of the table take. */
 		u32 GetSize() const { return mSize; }
@@ -97,7 +97,7 @@ namespace b3d
 		 * @param	fnGetGroupIdentifier	Returns the identifier of a shader group by its number, GpuRayTracingCapabilities::ShaderGroupHandleSize
 		 *									bytes.
 		 */
-		void WriteRecords(const GpuShaderBindingTableInformation& information, u8* destination, const Function<TArrayView<const u8>(u32)>& fnGetGroupIdentifier) const;
+		B3D_EXPORT void WriteRecords(const GpuShaderBindingTableInformation& information, u8* destination, const Function<TArrayView<const u8>(u32)>& fnGetGroupIdentifier) const;
 
 	private:
 		u32 mSize = 0;
@@ -117,7 +117,7 @@ namespace b3d
 		 *
 		 * @note	Thread safe (Immutable).
 		 */
-		class B3D_EXPORT GpuShaderBindingTable
+		class GpuShaderBindingTable
 		{
 		public:
 			virtual ~GpuShaderBindingTable() = default;

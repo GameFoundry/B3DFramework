@@ -18,23 +18,23 @@ namespace b3d
 		 *
 		 * @note	Used just for more easily passing around vertex information.
 		 */
-		class B3D_EXPORT VertexData
+		class VertexData
 		{
 		public:
 			VertexData() = default;
 			~VertexData() = default;
 
 			/**	Assigns a new vertex buffer to the specified index. */
-			void SetBuffer(u32 index, TShared<GpuBuffer> buffer);
+			B3D_EXPORT void SetBuffer(u32 index, TShared<GpuBuffer> buffer);
 
 			/**	Retrieves a vertex buffer from the specified index. */
-			TShared<GpuBuffer> GetBuffer(u32 index) const;
+			B3D_EXPORT TShared<GpuBuffer> GetBuffer(u32 index) const;
 
 			/**	Returns a list of all bound vertex buffers. */
 			const UnorderedMap<u32, TShared<GpuBuffer>>& GetBuffers() const { return mVertexBuffers; }
 
 			/**	Checks if there is a buffer at the specified index. */
-			bool IsBufferBound(u32 index) const;
+			B3D_EXPORT bool IsBufferBound(u32 index) const;
 
 			/**	Gets total number of bound buffers. */
 			u32 GetBufferCount() const { return (u32)mVertexBuffers.size(); }

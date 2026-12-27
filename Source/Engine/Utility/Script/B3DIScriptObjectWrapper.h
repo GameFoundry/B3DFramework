@@ -20,10 +20,10 @@ namespace b3d
 	 * It is expected each native class exported to script will implement its own version of the script object wrapper, which would provide
 	 * methods to create the script object, and allow the script object to call methods and access data on the native object.
 	 */
-	class B3D_EXPORT IScriptObjectWrapper
+	class IScriptObjectWrapper
 	{
 	public:
-		IScriptObjectWrapper(IScriptExportable* nativeObject);
+		B3D_EXPORT IScriptObjectWrapper(IScriptExportable* nativeObject);
 		virtual ~IScriptObjectWrapper() = default;
 
 		/** Returns the native object that is linked to the script object managed by the wrapper. */
@@ -34,13 +34,13 @@ namespace b3d
 		 *
 		 * @param	nativeObject	Object of the same type as the current one. Must not have a script object of its own.
 		 */
-		void ReplaceNativeObject(IScriptExportable& nativeObject);
+		B3D_EXPORT void ReplaceNativeObject(IScriptExportable& nativeObject);
 
 		/** Notifies the wrapper that the native object it is managing is about to be destroyed. */
-		virtual void NotifyNativeObjectDestroyed();
+		B3D_EXPORT virtual void NotifyNativeObjectDestroyed();
 
 		/** Notifies the wrapper that the script object is about to be destroyed. */
-		virtual void NotifyScriptObjectDestroyed(bool isDestroyedDueToScriptReload);
+		B3D_EXPORT virtual void NotifyScriptObjectDestroyed(bool isDestroyedDueToScriptReload);
 
 	protected:
 		friend class IScriptExportable;

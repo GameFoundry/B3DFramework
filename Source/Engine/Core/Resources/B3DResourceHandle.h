@@ -12,7 +12,7 @@ namespace b3d
 	 */
 
 	/**	Data that is shared between all resource handles. */
-	struct B3D_EXPORT ResourceHandleData
+	struct ResourceHandleData
 	{
 		ResourceHandleData() = default;
 
@@ -89,10 +89,10 @@ namespace b3d
 #endif
 
 		/**	Destroys the resource the handle is pointing to. */
-		void DestroyManagedResource();
+		B3D_EXPORT void DestroyManagedResource();
 
 		/** Destroys the handle data. */
-		void DestroySelf();
+		B3D_EXPORT void DestroySelf();
 
 		TShared<Resource> Object; /**< Only the main thread may read this directly. Use GetResource() on other threads. */ // TODO - Use std::atomic<std::shared_ptr> once Apple's standard library has it
 		UUID Id;
@@ -113,7 +113,7 @@ namespace b3d
 	 *  - Access on worker threads. The main thread may replace the resource at any time, so you must pin it before using it on a worker thread.
 	 *  - When yielding the fiber on the main thread. By the time the fiber is resumed the resource may have been replaced.
 	 */
-	class B3D_EXPORT ResourceHandle : public IReflectable
+	class ResourceHandle : public IReflectable
 	{
 	public:
 		/**
@@ -123,7 +123,7 @@ namespace b3d
 		 * @param[in]	checkDependencies	If true, and if resource has any dependencies, this method will also check if
 		 *									they are loaded.
 		 */
-		bool IsLoaded(bool checkDependencies = true) const;
+		B3D_EXPORT bool IsLoaded(bool checkDependencies = true) const;
 
 		/** Checks if the resource handle is not null and resource is loaded. */
 		bool IsValid() const { return IsLoaded(false); }
@@ -133,17 +133,17 @@ namespace b3d
 		 *
 		 * @note	Careful not to call this on the thread that does the loading.
 		 */
-		void BlockUntilLoaded(bool waitForDependencies = true) const;
+		B3D_EXPORT void BlockUntilLoaded(bool waitForDependencies = true) const;
 
 		/** Forces the resource to be unloaded and destroyed, regardless of reference count. Main thread only. */
-		void Destroy() const;
+		B3D_EXPORT void Destroy() const;
 
 		/**
 		 * Releases an internal reference to this resource held by the resources system, if there is one.
 		 *
 		 * @see		Resources::ReleaseInternalReference(ResourceHandle&)
 		 */
-		void ReleaseInternalReference();
+		B3D_EXPORT void ReleaseInternalReference();
 
 		/** Returns the number of strong references on the resource pointed by the handle. */
 		u32 GetReferenceCount() const { return mData != nullptr ? mData->StrongReferenceCount.load(std::memory_order_relaxed) : 0; }
@@ -171,7 +171,7 @@ namespace b3d
 		 * @note
 		 * Internal method.
 		 */
-		void AssociateResourceWithHandle(const TShared<Resource>& resource, const UUID& resourceId);
+		B3D_EXPORT void AssociateResourceWithHandle(const TShared<Resource>& resource, const UUID& resourceId);
 
 		/** Increments the strong reference count. As long as strong reference count is non-zero the handle will keep the managed resource alive. */
 		void IncrementStrongReferenceCount() const
@@ -211,7 +211,7 @@ namespace b3d
 		 * Notification sent by the resource system when the resource is done with the loading process. This will trigger
 		 * even if the load fails.
 		 */
-		void NotifyLoadComplete();
+		B3D_EXPORT void NotifyLoadComplete();
 
 		/**
 		 * @note
@@ -227,11 +227,11 @@ namespace b3d
 		static Mutex mResourceCreatedMutex;
 
 	protected:
-		void ReportIfNotLoaded() const;
+		B3D_EXPORT void ReportIfNotLoaded() const;
 	};
 
 	/**	Implementation of ResourceHandle for weak handles. Weak handles do not keep the resource alive, only the handle data. */
-	class B3D_EXPORT WeakResourceHandle : public ResourceHandle
+	class WeakResourceHandle : public ResourceHandle
 	{
 	public:
 		WeakResourceHandle() = default;
@@ -284,12 +284,12 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class WeakResourceHandleRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/**	Implementation of ResourceHandle for strong (non-weak) handles. */
-	class B3D_EXPORT StrongResourceHandle : public ResourceHandle
+	class StrongResourceHandle : public ResourceHandle
 	{
 	public:
 		StrongResourceHandle() = default;
@@ -338,7 +338,7 @@ namespace b3d
 		 * resource isn't loaded, or if the handles already point to that object. Pointers and references retrieved from the handles before
 		 * the call are no longer valid after it. Main thread only.
 		 */
-		void ReplaceResource(const TShared<Resource>& resource) const;
+		B3D_EXPORT void ReplaceResource(const TShared<Resource>& resource) const;
 
 	protected:
 		void IncrementReferenceCount() const { IncrementStrongReferenceCount(); }
@@ -350,8 +350,8 @@ namespace b3d
 	public:
 		friend class WeakResourceHandleRTTI;
 		friend class StrongResourceHandleRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

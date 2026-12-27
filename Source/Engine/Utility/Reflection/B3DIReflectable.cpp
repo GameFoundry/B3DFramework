@@ -14,6 +14,12 @@ void IReflectable::RegisterRTTITypeInternal(RTTIType* rttiType)
 	GetAllRttiTypes()[rttiType->GetRttiId()] = rttiType;
 }
 
+UnorderedMap<u32, RTTIType*>& IReflectable::GetAllRttiTypes()
+{
+	static UnorderedMap<u32, RTTIType*> mAllRTTITypes;
+	return mAllRTTITypes;
+}
+
 TShared<IReflectable> IReflectable::CreateInstanceFromTypeId(u32 rttiTypeId)
 {
 	RTTIType* type = GetRTTITypeFromTypeId(rttiTypeId);

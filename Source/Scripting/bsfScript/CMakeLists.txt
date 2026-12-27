@@ -6,6 +6,7 @@ add_library(bsfScript OBJECT ${BS_SCRIPT_SRC})
 
 # Common flags
 B3DSetDefaultLinkAndCompileFlags(bsfScript)
+B3DUsePrecompiledHeader(bsfScript)
 	
 # Includes
 set(bsfScript_INC

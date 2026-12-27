@@ -26,13 +26,13 @@ namespace b3d
 	 *
 	 * You will receive events with the specified drop area as long as it is active.
 	 */
-	class B3D_EXPORT DropTarget
+	class DropTarget
 	{
 	public:
-		~DropTarget();
+		B3D_EXPORT ~DropTarget();
 
 		/**	Sets the drop target area, in local window coordinates. */
-		void SetArea(const Area2I& area);
+		B3D_EXPORT void SetArea(const Area2I& area);
 
 		/** Returns the drop target area, in local window coordinates. */
 		const Area2I& GetArea() const { return mArea; }
@@ -53,7 +53,7 @@ namespace b3d
 		 * @param	area	Area, relative to the window, in which the drop events are allowed.
 		 * @return			Newly created drop target.
 		 */
-		static TShared<DropTarget> Create(const RenderWindow* window, const Area2I& area);
+		B3D_EXPORT static TShared<DropTarget> Create(const RenderWindow* window, const Area2I& area);
 
 		/**
 		 * Triggered when a pointer is being dragged over the drop area. Provides window coordinates of the pointer position.
@@ -79,16 +79,16 @@ namespace b3d
 		 */
 
 		/** Clears all internal values. */
-		void ClearInternal();
+		B3D_EXPORT void ClearInternal();
 
 		/** Sets the file list and marks the drop event as FileList. */
-		void SetFileList(const Vector<Path>& fileList);
+		B3D_EXPORT void SetFileList(const Vector<Path>& fileList);
 
 		/** Marks the drop area as inactive or active. */
 		void SetActive(bool active) { mActive = active; }
 
 		/**	Checks is the specified position within the current drop area. Position should be in window local coordinates. */
-		bool IsInside(const Vector2I& pos) const;
+		B3D_EXPORT bool IsInside(const Vector2I& pos) const;
 
 		/** Returns true if the drop target is active. */
 		bool IsActive() const { return mActive; }
@@ -100,7 +100,7 @@ namespace b3d
 	protected:
 		friend class Platform;
 
-		DropTarget(const RenderWindow* ownerWindow, const Area2I& area);
+		B3D_EXPORT DropTarget(const RenderWindow* ownerWindow, const Area2I& area);
 
 		Area2I mArea;
 		bool mActive;

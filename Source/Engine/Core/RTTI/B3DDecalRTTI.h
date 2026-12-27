@@ -16,7 +16,7 @@ namespace b3d::ecs
 	 *  @{
 	 */
 
-	class B3D_EXPORT ECSDecalRTTI : public TRTTIType<Decal, IReflectable, ECSDecalRTTI>
+	class ECSDecalRTTI : public TRTTIType<Decal, IReflectable, ECSDecalRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -56,7 +56,7 @@ namespace b3d
 	 *  @{
 	 */
 
-	class B3D_EXPORT DecalRTTI : public TRTTIType<Decal, Component, DecalRTTI>
+	class DecalRTTI : public TRTTIType<Decal, Component, DecalRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS

@@ -91,7 +91,7 @@ namespace b3d
 	 * Consecutive pages of a virtual texture that all belong to one mip level of one array layer, or to one mip tail.
 	 * Produced by iterating GpuVirtualTextureLayout::GetPageRuns().
 	 */
-	struct B3D_EXPORT GpuVirtualTexturePageRun
+	struct GpuVirtualTexturePageRun
 	{
 		GpuVirtualTexturePageRun() = default;
 		GpuVirtualTexturePageRun(GpuVirtualTexturePageRunType type, const GpuPageRange& pages, u32 arrayLayer, u32 mipLevel, u32 firstTileIndex, const Vector3I& tileCount)
@@ -102,7 +102,7 @@ namespace b3d
 		bool IsTail() const { return Type != GpuVirtualTexturePageRunType::MipTiles; }
 
 		/** Returns the 3D tile coordinates of the page at @p tileOffset from the start of the run. Only valid for MipTiles runs. */
-		Vector3I GetTileCoordinate(u32 tileOffset = 0) const;
+		B3D_EXPORT Vector3I GetTileCoordinate(u32 tileOffset = 0) const;
 
 		GpuVirtualTexturePageRunType Type = GpuVirtualTexturePageRunType::MipTiles;
 		GpuPageRange Pages; /**< Pages of the texture covered by this run. */
@@ -116,19 +116,19 @@ namespace b3d
 	 * Range of GpuVirtualTexturePageRun entries covering a GpuPageRange in page order, returned by GpuVirtualTextureLayout::GetPageRuns().
 	 * Performs no heap allocations and advances across consecutive mip levels and array layers in constant time.
 	 */
-	class B3D_EXPORT GpuVirtualTexturePageRunRange
+	class GpuVirtualTexturePageRunRange
 	{
 	public:
-		class B3D_EXPORT Iterator
+		class Iterator
 		{
 		public:
 			Iterator() = default;
-			Iterator(const GpuVirtualTextureLayout* layout, u32 pageIndex, u32 endPageIndex);
+			B3D_EXPORT Iterator(const GpuVirtualTextureLayout* layout, u32 pageIndex, u32 endPageIndex);
 
 			const GpuVirtualTexturePageRun& operator*() const { return mCurrentRun; }
 			const GpuVirtualTexturePageRun* operator->() const { return &mCurrentRun; }
 
-			Iterator& operator++();
+			B3D_EXPORT Iterator& operator++();
 			bool operator==(const Iterator& other) const { return mPageIndex == other.mPageIndex; }
 			bool operator!=(const Iterator& other) const { return mPageIndex != other.mPageIndex; }
 
@@ -158,13 +158,13 @@ namespace b3d
 	 * from the smallest to the largest. Within a mip level, tiles are in raster order: by depth slice, then row, then column. So the pages a
 	 * mip chain needs are one consecutive range per layer, and streaming a mip level in or out commits or decommits the pages next to them.
 	 */
-	class B3D_EXPORT GpuVirtualTextureLayout
+	class GpuVirtualTextureLayout
 	{
 	public:
 		GpuVirtualTextureLayout() = default;
 
 		/** Constructs a layout from @p description and computes its per-layer and total page counts. */
-		explicit GpuVirtualTextureLayout(const GpuVirtualTextureLayoutDescription& description);
+		B3D_EXPORT explicit GpuVirtualTextureLayout(const GpuVirtualTextureLayoutDescription& description);
 
 		/** Returns true if the layout describes at least one page. */
 		bool IsValid() const { return mPageCount > 0; }
@@ -200,28 +200,28 @@ namespace b3d
 		u32 GetPageCount() const { return mPageCount; }
 
 		/** Returns the texel dimensions of @p mipLevel. */
-		Vector3I GetMipSize(u32 mipLevel) const;
+		B3D_EXPORT Vector3I GetMipSize(u32 mipLevel) const;
 
 		/** Returns the number of tiles of a mip level outside the tail, along each axis. */
-		Vector3I GetTileCount(u32 mipLevel) const;
+		B3D_EXPORT Vector3I GetTileCount(u32 mipLevel) const;
 
 		/** Returns the pages of the mip tail of @p arrayLayer, or of the shared tail if HasSharedTail(). Empty if there is no tail. */
-		GpuPageRange GetTailPages(u32 arrayLayer = 0) const;
+		B3D_EXPORT GpuPageRange GetTailPages(u32 arrayLayer = 0) const;
 
 		/** Returns the pages of one mip level of one array layer. For a tail mip level, returns GetTailPages(arrayLayer). */
-		GpuPageRange GetMipLevelPages(u32 arrayLayer, u32 mipLevel) const;
+		B3D_EXPORT GpuPageRange GetMipLevelPages(u32 arrayLayer, u32 mipLevel) const;
 
 		/**
 		 * Returns the pages of all mip levels from @p firstMipLevel to the smallest, of one array layer. One consecutive range. A shared tail
 		 * is not part of the range unless @p firstMipLevel is a tail mip level, see GetTailPages().
 		 */
-		GpuPageRange GetMipChainPages(u32 arrayLayer, u32 firstMipLevel) const;
+		B3D_EXPORT GpuPageRange GetMipChainPages(u32 arrayLayer, u32 firstMipLevel) const;
 
 		/** Returns the page that holds one tile of a mip level outside the tail. */
-		u32 GetPageIndex(u32 arrayLayer, u32 mipLevel, const Vector3I& tile) const;
+		B3D_EXPORT u32 GetPageIndex(u32 arrayLayer, u32 mipLevel, const Vector3I& tile) const;
 
 		/** Splits @p range into consecutive per-layer, per-mip (or mip tail) runs in page order. */
-		GpuVirtualTexturePageRunRange GetPageRuns(const GpuPageRange& range) const;
+		B3D_EXPORT GpuVirtualTexturePageRunRange GetPageRuns(const GpuPageRange& range) const;
 
 	private:
 		Vector3I mSize;

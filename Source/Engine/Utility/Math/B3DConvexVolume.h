@@ -24,26 +24,26 @@ namespace b3d
 
 	/** Represents a convex volume defined by planes representing the volume border. */
 	template<typename T>
-	struct B3D_EXPORT TConvexVolume
+	struct TConvexVolume
 	{
 	public:
 		TConvexVolume() = default;
-		TConvexVolume(const Vector<TPlane<T>>& planes);
+		B3D_EXPORT TConvexVolume(const Vector<TPlane<T>>& planes);
 
 		/** Creates frustum planes from the provided projection matrix. */
-		TConvexVolume(const TMatrix4<T>& projectionMatrix, bool useNearPlane = true);
+		B3D_EXPORT TConvexVolume(const TMatrix4<T>& projectionMatrix, bool useNearPlane = true);
 
 		/**
 		 * Checks does the volume intersects the provided axis aligned box.
 		 * This will return true if the box is fully inside the volume.
 		 */
-		bool Intersects(const TAABox<T>& box) const;
+		B3D_EXPORT bool Intersects(const TAABox<T>& box) const;
 
 		/**
 		 * Checks does the volume intersects the provided sphere.
 		 * This will return true if the sphere is fully inside the volume.
 		 */
-		bool Intersects(const TSphere<T>& sphere) const;
+		B3D_EXPORT bool Intersects(const TSphere<T>& sphere) const;
 
 		/**
 		 * Checks if the convex volume contains the provided point.
@@ -52,13 +52,13 @@ namespace b3d
 		 * @param	expand	Optional value to expand the size of the convex volume by the specified value during the
 		 *					check. Negative values shrink the volume.
 		 */
-		bool Contains(const TVector3<T>& p, T expand = (T)0.0) const;
+		B3D_EXPORT bool Contains(const TVector3<T>& p, T expand = (T)0.0) const;
 
 		/** Returns the internal set of planes that represent the volume. */
 		Vector<TPlane<T>> GetPlanes() const { return mPlanes; }
 
 		/** Returns the specified plane that represents the volume. */
-		const TPlane<T>& GetPlane(FrustumPlane whichPlane) const;
+		B3D_EXPORT const TPlane<T>& GetPlane(FrustumPlane whichPlane) const;
 
 	private:
 		Vector<TPlane<T>> mPlanes;

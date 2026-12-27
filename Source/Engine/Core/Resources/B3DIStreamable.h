@@ -40,7 +40,7 @@ namespace b3d
 	 * Such a resource must not hold another IStreamable object other than by handle: the flag applies to that object too, and nothing
 	 * stores its StreamingData. Cast a resource to it with IReflectable::AsInterface().
 	 */
-	class B3D_EXPORT IStreamable
+	class IStreamable
 	{
 	public:
 		static constexpr u32 kRttiInterfaceId = TID_IStreamable;

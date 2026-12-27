@@ -18,17 +18,17 @@ namespace b3d
 	{};
 
 	/** Physics joint that will maintain a fixed distance and orientation between its two attached bodies. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) FixedJoint : public Joint
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) FixedJoint : public Joint
 	{
 	public:
-		FixedJoint(const HSceneObject& parent);
+		B3D_EXPORT FixedJoint(const HSceneObject& parent);
 
 		/** @name Internal
 		 *  @{
 		 */
 
 		/** Returns the low level joint implementation. */
-		IFixedJointImplementation& GetImplementation() const;
+		B3D_EXPORT IFixedJointImplementation& GetImplementation() const;
 
 		/** @} */
 
@@ -38,8 +38,8 @@ namespace b3d
 	protected:
 		friend class SceneObject;
 
-		TUnique<IJointImplementation> CreateImplementation() override;
-		void CalculateLocalBodyTransform(JointBody body, Vector3& position, Quaternion& rotation) override;
+		B3D_EXPORT TUnique<IJointImplementation> CreateImplementation() override;
+		B3D_EXPORT void CalculateLocalBodyTransform(JointBody body, Vector3& position, Quaternion& rotation) override;
 
 		FixedJointCreateInformation mInformation;
 
@@ -48,11 +48,11 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class FixedJointRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 
 	protected:
-		FixedJoint(); // Serialization only
+		B3D_EXPORT FixedJoint(); // Serialization only
 	};
 
 	/** @} */
@@ -62,7 +62,7 @@ namespace b3d
 	 */
 
 	/** Low-level interface for a joint used by the FixedJoint component. Should be implemented by the physics plugin to provide joint functionality. */
-	class B3D_EXPORT IFixedJointImplementation : public IJointImplementation
+	class IFixedJointImplementation : public IJointImplementation
 	{ };
 
 	/** @} */

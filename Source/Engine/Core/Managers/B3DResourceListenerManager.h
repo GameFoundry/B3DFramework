@@ -17,25 +17,25 @@ namespace b3d
 	 *
 	 * @see		IResourceListener
 	 */
-	class B3D_EXPORT ResourceListenerManager : public Module<ResourceListenerManager>
+	class ResourceListenerManager : public Module<ResourceListenerManager>
 	{
 	public:
-		ResourceListenerManager();
-		~ResourceListenerManager();
+		B3D_EXPORT ResourceListenerManager();
+		B3D_EXPORT ~ResourceListenerManager();
 
 		/**
 		 * Register a new listener to notify for events.
 		 *
 		 * @note	Thread safe
 		 */
-		void RegisterListener(IResourceListener* listener);
+		B3D_EXPORT void RegisterListener(IResourceListener* listener);
 
 		/**
 		 * Unregister a listener so it will no longer receive notifications.
 		 *
 		 * @note	Thread safe
 		 */
-		void UnregisterListener(IResourceListener* listener);
+		B3D_EXPORT void UnregisterListener(IResourceListener* listener);
 
 		/**
 		 * Marks the listener as dirty which forces the manager to updates its internal list of resources for the
@@ -43,16 +43,16 @@ namespace b3d
 		 *
 		 * @note	Thread safe
 		 */
-		void MarkListenerDirty(IResourceListener* listener);
+		B3D_EXPORT void MarkListenerDirty(IResourceListener* listener);
 
 		/**	Refreshes the resource maps based on dirty listeners and sends out the necessary events. */
-		void Update();
+		B3D_EXPORT void Update();
 
 		/**
 		 * Forces the listener to send out events about the specified resource immediately, instead of waiting for the
 		 * next Update() call.
 		 */
-		void NotifyListeners(const UUID& resourceUUID);
+		B3D_EXPORT void NotifyListeners(const UUID& resourceUUID);
 
 	private:
 		/** Refreshes the listener mapping for any listeners marked as dirty. */

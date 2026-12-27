@@ -14,10 +14,10 @@ namespace b3d
 	 */
 
 	/**	Base class for all resources. */
-	class B3D_EXPORT Resource : public IReflectable, public IScriptExportable, public CoreObject
+	class Resource : public IReflectable, public IScriptExportable, public CoreObject
 	{
 	public:
-		Resource(bool createRenderProxy = true, const String& name = StringUtility::kBlank);
+		B3D_EXPORT Resource(bool createRenderProxy = true, const String& name = StringUtility::kBlank);
 		virtual ~Resource() = default;
 
 		/**	Returns the name of the resource. */
@@ -38,7 +38,7 @@ namespace b3d
 		/**	Returns whether or not this resource is allowed to be asynchronously loaded. */
 		virtual bool AllowAsyncLoading() const { return true; }
 
-		void Destroy() override;
+		B3D_EXPORT void Destroy() override;
 
 		/**
 		 * @name Internal
@@ -60,7 +60,7 @@ namespace b3d
 		}
 
 		/** Separates the resource from its script object, if it has one. The script object can't access the resource after that. Main thread only. */
-		void DetachScriptObject();
+		B3D_EXPORT void DetachScriptObject();
 
 		/** Call this on the resource after it has been duplicated (on the duplicated object). */
 		void NotifyDidDuplicate() { OnDidDuplicate(); }
@@ -77,24 +77,24 @@ namespace b3d
 		 *
 		 * @note Thread safe.
 		 */
-		void GetResourceDependencies(FrameVector<HResource>& dependencies) const;
+		B3D_EXPORT void GetResourceDependencies(FrameVector<HResource>& dependencies) const;
 
 		/**	Checks if all the resources this object is dependent on are fully loaded. */
-		bool AreDependenciesLoaded() const;
+		B3D_EXPORT bool AreDependenciesLoaded() const;
 
 		/**
 		 * Registers a new resource that this resource is dependent on.
 		 *
 		 * @note Thread safe.
 		 */
-		void AddResourceDependency(const HResource& resource);
+		B3D_EXPORT void AddResourceDependency(const HResource& resource);
 
 		/**
 		 * Unregisters a previously registered dependency.
 		 *
 		 * @note Thread safe.
 		 */
-		void RemoveResourceDependency(const HResource& resource);
+		B3D_EXPORT void RemoveResourceDependency(const HResource& resource);
 
 		/** Called on the resource after it has been duplicated (called on the duplicated object). */
 		virtual void OnDidDuplicate() { }
@@ -152,8 +152,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ResourceRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

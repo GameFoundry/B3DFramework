@@ -8,6 +8,7 @@
 #include "Math/B3DMath.h"
 #include "Managers/B3DRenderWindowManager.h"
 #include "B3DApplication.h"
+#include "GpuBackend/B3DGpuDevice.h"
 #include <X11/Xutil.h>
 
 #define XRANDR_ROTATION_LEFT (1 << 1)

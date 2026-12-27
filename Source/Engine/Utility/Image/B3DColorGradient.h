@@ -84,7 +84,7 @@ namespace b3d
 
 	/** Common templated class for different color gradient implementations. */
 	template <class COLOR, class TIME>
-	class B3D_EXPORT TColorGradient
+	class TColorGradient
 	{
 	public:
 		using ColorType = COLOR;
@@ -96,21 +96,21 @@ namespace b3d
 		TColorGradient() = default;
 
 		B3D_SCRIPT_EXPORT()
-		TColorGradient(const Color& color);
+		B3D_EXPORT TColorGradient(const Color& color);
 
 		B3D_SCRIPT_EXPORT()
-		TColorGradient(const Vector<ColorGradientKey>& keys);
+		B3D_EXPORT TColorGradient(const Vector<ColorGradientKey>& keys);
 
 		/** Evaluates a color at the specified @p t. */
-		COLOR Evaluate(float t) const;
+		B3D_EXPORT COLOR Evaluate(float t) const;
 
 		/** Keys that control the gradient, sorted by time from first to last. Key times should be in range [0, 1]. */
 		B3D_SCRIPT_EXPORT()
-		void SetKeys(const Vector<ColorGradientKey>& keys, float duration = 1.0f);
+		B3D_EXPORT void SetKeys(const Vector<ColorGradientKey>& keys, float duration = 1.0f);
 
 		/** @copydoc SetKeys */
 		B3D_SCRIPT_EXPORT()
-		Vector<ColorGradientKey> GetKeys() const;
+		B3D_EXPORT Vector<ColorGradientKey> GetKeys() const;
 
 		/** Returns the number of color keys in the gradient. */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(NumKeys))
@@ -119,11 +119,11 @@ namespace b3d
 
 		/** Returns the color key at the specified index. If out of range an empty key is returned. */
 		B3D_SCRIPT_EXPORT()
-		ColorGradientKey GetKey(u32 index) const;
+		B3D_EXPORT ColorGradientKey GetKey(u32 index) const;
 
 		/** Specify a "gradient" that represents a single color value. */
 		B3D_SCRIPT_EXPORT()
-		void SetConstant(const Color& color);
+		B3D_EXPORT void SetConstant(const Color& color);
 
 		/**
 		 * Returns the duration over which the gradient values are interpolated over. Corresponds to the time value of the
@@ -132,9 +132,9 @@ namespace b3d
 		float GetDuration() const { return mDuration; }
 
 		/** Returns the time of the first and last keyframe in the gradient. */
-		std::pair<float, float> GetTimeRange() const;
+		B3D_EXPORT std::pair<float, float> GetTimeRange() const;
 
-		bool operator==(const TColorGradient& rhs) const;
+		B3D_EXPORT bool operator==(const TColorGradient& rhs) const;
 
 		bool operator!=(const TColorGradient& rhs) const { return !operator==(rhs); }
 
@@ -156,7 +156,7 @@ namespace b3d
 	 * keys that get interpolated between. Stores colors as 32-bit integers, and is therefor unable to represent
 	 * a color range outside of [0, 1] - see ColorGradientHDR for an alternative.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Image)) ColorGradient : public TColorGradient<RGBA, uint16_t>, public IScriptExportable
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Image)) ColorGradient : public TColorGradient<RGBA, uint16_t>, public IScriptExportable
 	{
 		using TColorGradient::TColorGradient;
 
@@ -167,7 +167,7 @@ namespace b3d
 	 * Represents a range of color values over some parameters, similar to a curve. Internally represented as a set of
 	 * keys that get interpolated between. Capable of representing HDR colors, unlike the normal ColorGradient.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Image)) ColorGradientHDR : public TColorGradient<Color, float>, public IScriptExportable
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Image)) ColorGradientHDR : public TColorGradient<Color, float>, public IScriptExportable
 	{
 		using TColorGradient::TColorGradient;
 

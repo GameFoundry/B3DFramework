@@ -15,7 +15,7 @@ namespace b3d::ecs
 	 *  @{
 	 */
 
-	class B3D_EXPORT ECSRenderableRTTI : public TRTTIType<Renderable, IReflectable, ECSRenderableRTTI>
+	class ECSRenderableRTTI : public TRTTIType<Renderable, IReflectable, ECSRenderableRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -55,7 +55,7 @@ namespace b3d
 	 *  @{
 	 */
 
-	class B3D_EXPORT RenderableRTTI : public TRTTIType<Renderable, Component, RenderableRTTI>
+	class RenderableRTTI : public TRTTIType<Renderable, Component, RenderableRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS

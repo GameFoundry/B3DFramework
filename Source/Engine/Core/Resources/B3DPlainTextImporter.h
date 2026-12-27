@@ -12,12 +12,12 @@ namespace b3d
 	 */
 
 	/**	Imports plain text files (.txt, .xml, .json). */
-	class B3D_EXPORT PlainTextImporter : public SpecificImporter
+	class PlainTextImporter : public SpecificImporter
 	{
 	public:
-		bool IsExtensionSupported(const String& ext) const override;
-		bool IsMagicNumberSupported(const u8* magicNumPtr, u32 numBytes) const override;
-		TShared<Resource> Import(const Path& filePath, TShared<const ImportOptions> importOptions) override;
+		B3D_EXPORT bool IsExtensionSupported(const String& ext) const override;
+		B3D_EXPORT bool IsMagicNumberSupported(const u8* magicNumPtr, u32 numBytes) const override;
+		B3D_EXPORT TShared<Resource> Import(const Path& filePath, TShared<const ImportOptions> importOptions) override;
 	};
 
 	/** @} */

@@ -20,40 +20,40 @@ namespace b3d
 	 * Color represented as 4 components, each being a floating point value ranging from 0 to 1. Color components are
 	 * red, green, blue and alpha.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(ExportAsStruct(true)) Color
+	class B3D_SCRIPT_EXPORT(ExportAsStruct(true)) Color
 	{
 	public:
 		constexpr Color(float red = 1.0f, float green = 1.0f, float blue = 1.0f, float alpha = 1.0f)
 			: R(red), G(green), B(blue), A(alpha)
 		{}
 
-		static const Color kZero;
-		static const Color kBlack;
-		static const Color kWhite;
-		static const Color kRed;
-		static const Color kGreen;
-		static const Color kBlue;
-		static const Color kLightGray;
-		static const Color kBansheeOrange;
-		static const Color kPink;
+		B3D_EXPORT static const Color kZero;
+		B3D_EXPORT static const Color kBlack;
+		B3D_EXPORT static const Color kWhite;
+		B3D_EXPORT static const Color kRed;
+		B3D_EXPORT static const Color kGreen;
+		B3D_EXPORT static const Color kBlue;
+		B3D_EXPORT static const Color kLightGray;
+		B3D_EXPORT static const Color kBansheeOrange;
+		B3D_EXPORT static const Color kPink;
 
-		bool operator==(const Color& rhs) const;
-		bool operator!=(const Color& rhs) const;
+		B3D_EXPORT bool operator==(const Color& rhs) const;
+		B3D_EXPORT bool operator!=(const Color& rhs) const;
 
 		/** Compares two colors channel by channel, using tolerance for inaccuracies. */
-		bool ApproxEquals(const Color& other, float tolerance = std::numeric_limits<float>::epsilon()) const;
+		B3D_EXPORT bool ApproxEquals(const Color& other, float tolerance = std::numeric_limits<float>::epsilon()) const;
 
 		/** Returns the color as a 32-bit value in RGBA order. */
-		RGBA GetAsRgba() const;
+		B3D_EXPORT RGBA GetAsRgba() const;
 
 		/** Returns the color as a 32-bit value in ARGB order. */
-		ARGB GetAsArgb() const;
+		B3D_EXPORT ARGB GetAsArgb() const;
 
 		/** Returns the color as a 32-bit value in BGRA order. */
-		BGRA GetAsBgra() const;
+		B3D_EXPORT BGRA GetAsBgra() const;
 
 		/** Returns the color as a 32-bit value in ABGR order. */
-		ABGR GetAsAbgr() const;
+		B3D_EXPORT ABGR GetAsAbgr() const;
 
 		/**
 		 * Convert the current color to hue, saturation and brightness values.
@@ -62,13 +62,13 @@ namespace b3d
 		 * @param	outSaturation	Output saturation level, [0,1].
 		 * @param	outBrightness	Output brightness level, [0,1].
 		 */
-		void GetHsb(float* outHue, float* outSaturation, float* outBrightness) const;
+		B3D_EXPORT void GetHsb(float* outHue, float* outSaturation, float* outBrightness) const;
 
 		/** Converts the current color from gamma to linear space and returns the result. */
-		Color GetLinear() const;
+		B3D_EXPORT Color GetLinear() const;
 
 		/** Converts the current color from linear to gamma space and returns the result. */
-		Color GetGamma() const;
+		B3D_EXPORT Color GetGamma() const;
 
 		/** Clamps color value to the range [0, 1]. */
 		void Saturate()
@@ -221,16 +221,16 @@ namespace b3d
 		}
 
 		/** Creates a color value from a 32-bit value that encodes a RGBA color. */
-		static Color FromRgba(RGBA val);
+		B3D_EXPORT static Color FromRgba(RGBA val);
 
 		/** Creates a color value from a 32-bit value that encodes a ARGB color. */
-		static Color FromArgb(ARGB val);
+		B3D_EXPORT static Color FromArgb(ARGB val);
 
 		/** Creates a color value from a 32-bit value that encodes a BGRA color. */
-		static Color FromBgra(BGRA val);
+		B3D_EXPORT static Color FromBgra(BGRA val);
 
 		/** Creates a color value from a 32-bit value that encodes a ABGR color. */
-		static Color FromAbgr(ABGR val);
+		B3D_EXPORT static Color FromAbgr(ABGR val);
 
 		/**
 		 * Creates a color value from hue, saturation and brightness.
@@ -240,7 +240,7 @@ namespace b3d
 		 * @param brightness	Brightness level, [0,1].
 		 * @param alpha			Transparency level, [0,1].
 		 */
-		static Color FromHSB(float hue, float saturation, float brightness, float alpha = 1.0f);
+		B3D_EXPORT static Color FromHSB(float hue, float saturation, float brightness, float alpha = 1.0f);
 
 		/**
 		 * Creates an RGBA color from a HSL(A) color.
@@ -250,13 +250,13 @@ namespace b3d
 		 * @param lightness		Lightness level, [0,1].
 		 * @param alpha			Transparency level, [0,1].
 		 */
-		static Color FromHSL(float hue, float saturation, float lightness, float alpha = 1.0f);
+		B3D_EXPORT static Color FromHSL(float hue, float saturation, float lightness, float alpha = 1.0f);
 
 		/**
 		 * Linearly interpolates between the two colors using @p t. t should be in [0, 1] range, where t = 0 corresponds
 		 * to the left color, while t = 1 corresponds to the right color.
 		 */
-		static Color Lerp(float t, const Color& a, const Color& b);
+		B3D_EXPORT static Color Lerp(float t, const Color& a, const Color& b);
 
 		/**
 		 * Linearly interpolates between the two colors using @p t. t should be in [0, 255] range, where t = 0 corresponds

@@ -109,10 +109,10 @@ namespace b3d
 	};
 
 	/** Information about an acquired package read lock. */
-	struct B3D_EXPORT PackageReadLock
+	struct PackageReadLock
 	{
-		PackageReadLock(RuntimePackageInformation& runtimePackageInformation, Mutex& lockMutex, const char* lockReason);
-		~PackageReadLock();
+		B3D_EXPORT PackageReadLock(RuntimePackageInformation& runtimePackageInformation, Mutex& lockMutex, const char* lockReason);
+		B3D_EXPORT ~PackageReadLock();
 
 		/** Returns the package this lock is acquired for. */
 		const TShared<Package>& GetPackage() const { return RuntimePackageInformation.LoadedPackage; }
@@ -126,13 +126,13 @@ namespace b3d
 	};
 
 	/** Information about an acquired package write lock. */
-	struct B3D_EXPORT PackageWriteLock
+	struct PackageWriteLock
 	{
-		PackageWriteLock(RuntimePackageInformation* runtimePackageInformation, Mutex& lockMutex, const char* lockReason);
-		~PackageWriteLock();
+		B3D_EXPORT PackageWriteLock(RuntimePackageInformation* runtimePackageInformation, Mutex& lockMutex, const char* lockReason);
+		B3D_EXPORT ~PackageWriteLock();
 
 		/** Returns the package this lock is acquired for. */
-		const TShared<Package>& GetPackage() const;
+		B3D_EXPORT const TShared<Package>& GetPackage() const;
 
 		/** Clears the package information. To be called when a package has been deleted while holding the write lock. */
 		void ClearPackageInformation() { RuntimePackageInformation = nullptr; }
@@ -176,7 +176,7 @@ namespace b3d
 	 *
 	 * @note All methods are thread-safe unless otherwise noted.
 	 */
-	class B3D_EXPORT PackageManager : public Module<PackageManager>
+	class PackageManager : public Module<PackageManager>
 	{
 	public:
 		/**
@@ -203,7 +203,7 @@ namespace b3d
 		 * @return							Lock that can be used for accessing the newly or previously loaded package, if successful. Null otherwise. Lock
 		 *									must be kept alive as long as you are accessing the underlying package.
 		 */
-		TUnique<PackageReadLock> LoadOrGetPackage(const Path& packagePhysicalPath, const Path& virtualPathPrefix = Path::kBlank);
+		B3D_EXPORT TUnique<PackageReadLock> LoadOrGetPackage(const Path& packagePhysicalPath, const Path& virtualPathPrefix = Path::kBlank);
 
 		/**
 		 * Loads all packages within the folder. All loaded packages will remain loaded until explicitly unloaded via a call to Unload(). If a package is already
@@ -218,7 +218,7 @@ namespace b3d
 		 *										resources in those folders. If false, all resources will be registered directly with @p virtualPathPrefix
 		 *										virtual path, provided it is not empty.
 		 */
-		void LoadPackages(const Path& folderPath, bool recursive = true, const Path& virtualPathPrefix = Path::kBlank, bool addSubFoldersToVirtualPath = true);
+		B3D_EXPORT void LoadPackages(const Path& folderPath, bool recursive = true, const Path& virtualPathPrefix = Path::kBlank, bool addSubFoldersToVirtualPath = true);
 
 		/**
 		 * Saves a package to a provided location on disk. 
@@ -236,7 +236,7 @@ namespace b3d
 		 *			is, as long as you ensure no other operations are being performed on it.
 		 *			If a read lock for a package is held, the save operation at that same location will result in a deadlock.
 		 */
-		TUnique<PackageWriteLock> SavePackage(const TShared<Package>& package, const Path& destinationPath, const PackageManagerSavePackageOptions& options);
+		B3D_EXPORT TUnique<PackageWriteLock> SavePackage(const TShared<Package>& package, const Path& destinationPath, const PackageManagerSavePackageOptions& options);
 
 		/**
 		 * Saves several packages as one change: a load sees either all of them as they were or all of them as saved, never some of each.
@@ -250,7 +250,7 @@ namespace b3d
 		 *
 		 * @note	Atomic for this process only. A crash while the files are put in place can leave some saved and others not.
 		 */
-		Vector<TUnique<PackageWriteLock>> SavePackages(const Vector<PackageSaveRequest>& requests);
+		B3D_EXPORT Vector<TUnique<PackageWriteLock>> SavePackages(const Vector<PackageSaveRequest>& requests);
 
 		/**
 		 * Unloads a package at the specified path. The file itself stays where it is, but it stops being managed, so OnPackageFileWillChange is
@@ -258,7 +258,7 @@ namespace b3d
 		 *
 		 * @param	packagePath		Physical path to the package to unload.
 		 */
-		void UnloadPackage(const Path& packagePath);
+		B3D_EXPORT void UnloadPackage(const Path& packagePath);
 
 		/**
 		 * Moves or renames an existing package to a new physical location while keeping all the package references intact.
@@ -267,7 +267,7 @@ namespace b3d
 		 * @param	newPath				New physical path for the package.
 		 * @return						True if the package was moved. False if it stayed at its old location, in which case the failure is logged.
 		 */
-		bool ChangePhysicalPackagePath(const PackageWriteLock& packageWriteLock, const Path& newPath);
+		B3D_EXPORT bool ChangePhysicalPackagePath(const PackageWriteLock& packageWriteLock, const Path& newPath);
 
 		/**
 		 * Changes the virtual paths for all the resources in the provided package. You should call this if you want to change the virtual path prefix
@@ -276,7 +276,7 @@ namespace b3d
 		 * @param	packageWriteLock		Write lock for the package to update the virtual path for.
 		 * @param	newVirtualPathPrefix	New virtual path for the package.
 		 */
-		void ChangeVirtualPackagePath(const PackageWriteLock& packageWriteLock, const Path& newVirtualPathPrefix);
+		B3D_EXPORT void ChangeVirtualPackagePath(const PackageWriteLock& packageWriteLock, const Path& newVirtualPathPrefix);
 
 		/**
 		 * Updates meta-data of a previously saved package. The package file gets opened for writing, so OnPackageFileWillChange is triggered first.
@@ -287,7 +287,7 @@ namespace b3d
 		 * @return						True if no errors occurred during the process. False if errors occurred, or if the meta-data doesn't fit in the package,
 		 *								in which case you should re-attempt a full save.
 		 */
-		bool SavePackageMetaData(const PackageWriteLock& packageWriteLock);
+		B3D_EXPORT bool SavePackageMetaData(const PackageWriteLock& packageWriteLock);
 
 		/**
 		 * Attempts to lock a package for reading. Locking the package before performing read operations ensures that the
@@ -298,7 +298,7 @@ namespace b3d
 		 * @param	outLock						Acquired lock, if successful. Package will remain locked until this object goes out of scope.
 		 * @return								Information if the lock was acquired or not.
 		 */
-		AcquirePackageLockResult AcquireReadLock(const Path& physicalPackagePath, const AcquirePackageReadLockOptions& options, TUnique<PackageReadLock>& outLock);
+		B3D_EXPORT AcquirePackageLockResult AcquireReadLock(const Path& physicalPackagePath, const AcquirePackageReadLockOptions& options, TUnique<PackageReadLock>& outLock);
 
 		/**
 		 * Same as the overload that accepts a path, but locks the registered package that holds a resource. Finds and locks the package in one
@@ -310,7 +310,7 @@ namespace b3d
 		 * @param	outLock						Acquired lock, if successful. Package will remain locked until this object goes out of scope.
 		 * @return								Information if the lock was acquired or not.
 		 */
-		AcquirePackageLockResult AcquireReadLock(const UUID& resourceId, const AcquirePackageReadLockOptions& options, TUnique<PackageReadLock>& outLock);
+		B3D_EXPORT AcquirePackageLockResult AcquireReadLock(const UUID& resourceId, const AcquirePackageReadLockOptions& options, TUnique<PackageReadLock>& outLock);
 
 		/**
 		 * Attempts to lock a package for writing. Locking the package before performing write operations ensures that any existing read or write operations
@@ -321,7 +321,7 @@ namespace b3d
 		 * @param	outLock						Acquired lock, if successful. Package will remain locked until this object goes out of scope.
 		 * @return								Information if the lock was acquired or not.
 		 */
-		AcquirePackageLockResult AcquireWriteLock(const Path& physicalPackagePath, const AcquirePackageWriteLockOptions& options, TUnique<PackageWriteLock>& outLock);
+		B3D_EXPORT AcquirePackageLockResult AcquireWriteLock(const Path& physicalPackagePath, const AcquirePackageWriteLockOptions& options, TUnique<PackageWriteLock>& outLock);
 
 		/**
 		 * Locks several packages for writing at once, as AcquireWriteLock() locks one. Waits, holding none of the locks, until it can acquire
@@ -334,7 +334,7 @@ namespace b3d
 		 *									locked until its lock goes out of scope.
 		 * @return							Acquired if all locks were acquired. Otherwise why one of them wasn't, and no lock is held.
 		 */
-		AcquirePackageLockResult AcquireWriteLocks(const Vector<Path>& physicalPackagePaths, const AcquirePackageWriteLockOptions& options,
+		B3D_EXPORT AcquirePackageLockResult AcquireWriteLocks(const Vector<Path>& physicalPackagePaths, const AcquirePackageWriteLockOptions& options,
 			Vector<TUnique<PackageWriteLock>>& outLocks);
 
 		/**
@@ -348,7 +348,7 @@ namespace b3d
 		 * @return							One entry for each subresource, in no particular order. Each has its own lock, also if they share a
 		 *									package. Empty if there are none.
 		 */
-		Vector<SubresourceReadLock> AcquireSubresourceReadLocks(const PackageReadLock& parentPackageReadLock, const UUID& parentId, const char* lockReason = nullptr);
+		B3D_EXPORT Vector<SubresourceReadLock> AcquireSubresourceReadLocks(const PackageReadLock& parentPackageReadLock, const UUID& parentId, const char* lockReason = nullptr);
 
 		/**
 		 * Resolves a physical path to a resource into a physical path to the package, and a path to the resource within the package.
@@ -357,7 +357,7 @@ namespace b3d
 		 * @return							If the provided path is valid, returns a structure with a physical path to the package, and path to the resource
 		 *									within that package. Returns null otherwise.
 		 */
-		TOptional<ResourcePackagePath> TryResolvePhysicalResourcePath(const Path& physicalResourcePath) const;
+		B3D_EXPORT TOptional<ResourcePackagePath> TryResolvePhysicalResourcePath(const Path& physicalResourcePath) const;
 
 		/**
 		 * Resolves a virtual path to a resource into a physical path to the package, and a path to the resource within the package.
@@ -366,7 +366,7 @@ namespace b3d
 		 * @return							If provided path can be resolved, returns a structure with a physical path to the package, and path to the resource
 		 *									within that package. Returns null otherwise.
 		 */
-		TOptional<ResourcePackagePath> TryResolveVirtualResourcePath(const Path& virtualResourcePath) const;
+		B3D_EXPORT TOptional<ResourcePackagePath> TryResolveVirtualResourcePath(const Path& virtualResourcePath) const;
 
 		/**
 		 * Attempts to retrieve a path to the package the resource is located in.
@@ -374,25 +374,25 @@ namespace b3d
 		 * @param resourceId		ID of the resource.
 		 * @return					Path to the package if the resource was located, or null otherwise.
 		 */
-		TOptional<Path> TryGetPackagePathForResource(const UUID& resourceId);
+		B3D_EXPORT TOptional<Path> TryGetPackagePathForResource(const UUID& resourceId);
 
 		/**
 		 * Returns the package entry of the resource with ID @p resourceId, if a registered package holds the resource. Null otherwise.
 		 * Reads no package and takes no package lock.
 		 */
-		TShared<const PackageResourceMetaData> GetResourceMetaData(const UUID& resourceId) const;
+		B3D_EXPORT TShared<const PackageResourceMetaData> GetResourceMetaData(const UUID& resourceId) const;
 
 		/**
 		 * Returns the size of the resource with ID @p resourceId in the file of the registered package that holds it, in bytes (see
 		 * Package::GetResourceSizeInDataStream()). 0 if no registered package holds the resource. Reads no package and takes no package lock.
 		 */
-		u64 GetResourceSizeInDataStream(const UUID& resourceId) const;
+		B3D_EXPORT u64 GetResourceSizeInDataStream(const UUID& resourceId) const;
 
 		/**
 		 * Returns the IDs of the subresources of @p parentId in registered packages, in no particular order. Empty if it has none. The
 		 * parent itself doesn't need to be registered. Use TryGetPackagePathForResource() to find the package of each.
 		 */
-		Vector<UUID> CreateSubresourceIdList(const UUID& parentId) const;
+		B3D_EXPORT Vector<UUID> CreateSubresourceIdList(const UUID& parentId) const;
 
 		/**
 		 * Calls the provided callback with the meta-data of every resource located directly within the provided virtual
@@ -404,7 +404,7 @@ namespace b3d
 		 *								while the containing package is locked, so it must not call back into PackageManager.
 		 * @param typeId				If non-zero, only resources whose RTTI type matches this ID are enumerated.
 		 */
-		void EnumerateResourceMetaData(const Path& virtualFolderPath, const std::function<void(const Path&, const PackageResourceMetaData&)>& callback, u32 typeId = 0);
+		B3D_EXPORT void EnumerateResourceMetaData(const Path& virtualFolderPath, const std::function<void(const Path&, const PackageResourceMetaData&)>& callback, u32 typeId = 0);
 
 	private:
 		/**

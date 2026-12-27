@@ -16,17 +16,17 @@ namespace b3d
 	 * Allows you to register global keyboard shortcuts that trigger callbacks when a certain key, or a key combination is
 	 * pressed.
 	 */
-	class B3D_EXPORT ShortcutManager : public Module<ShortcutManager>
+	class ShortcutManager : public Module<ShortcutManager>
 	{
 	public:
-		ShortcutManager();
-		~ShortcutManager();
+		B3D_EXPORT ShortcutManager();
+		B3D_EXPORT ~ShortcutManager();
 
 		/**	Registers a new shortcut key and a callback to be called when the shortcut key is triggered. */
-		void AddShortcut(const ShortcutKey& key, std::function<void()> callback);
+		B3D_EXPORT void AddShortcut(const ShortcutKey& key, std::function<void()> callback);
 
 		/** Removes an existing shortcut key (it's callback will no longer be triggered when this combination is pressed). */
-		void RemoveShortcut(const ShortcutKey& key);
+		B3D_EXPORT void RemoveShortcut(const ShortcutKey& key);
 
 	private:
 		/**	Triggered whenever a user presses a button. */

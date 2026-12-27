@@ -17,7 +17,7 @@ namespace b3d
 	 * Tracks the GUI elements under the pointer and the press in progress, and sends GUI elements their mouse events as
 	 * those change. See GUIMouseEventType for which elements receive which events.
 	 */
-	class B3D_EXPORT GUIPointerEventTracker
+	class GUIPointerEventTracker
 	{
 	public:
 		/** An element under the pointer. */
@@ -41,7 +41,7 @@ namespace b3d
 		};
 
 		/** @param	manager		Manager owning the tracker, used to convert screen positions to widget positions. */
-		explicit GUIPointerEventTracker(GUIManager& manager);
+		B3D_EXPORT explicit GUIPointerEventTracker(GUIManager& manager);
 
 		/**
 		 * Replaces the elements under the pointer, and sends the MouseOver, MouseOut, MouseDragAndDropLeft, MouseEnter,
@@ -53,31 +53,31 @@ namespace b3d
 		 * @param	dragAndDrop				Drag and drop operation in progress, if any.
 		 * @return							True if an element handled one of the routed events.
 		 */
-		bool UpdateElementsUnderPointer(TArrayView<GUIInteractable* const> elementsUnderPointer, const PointerEvent& event, const TOptional<DragAndDropOperation>& dragAndDrop);
+		B3D_EXPORT bool UpdateElementsUnderPointer(TArrayView<GUIInteractable* const> elementsUnderPointer, const PointerEvent& event, const TOptional<DragAndDropOperation>& dragAndDrop);
 
 		/**
 		 * Sends the MouseDragStart, MouseDrag, MouseDragAndDropDragged, MouseMove and MouseWheelScroll events for a pointer
 		 * move. Returns true if an element handled one of them.
 		 */
-		bool ProcessPointerMove(const PointerEvent& event, const TOptional<DragAndDropOperation>& dragAndDrop);
+		B3D_EXPORT bool ProcessPointerMove(const PointerEvent& event, const TOptional<DragAndDropOperation>& dragAndDrop);
 
 		/**
 		 * Begins a press unless the press in progress still has pressed elements, sending MousePressBegin and then
 		 * MouseDown. Returns true if an element handled the MouseDown.
 		 */
-		bool ProcessPointerPress(const PointerEvent& event);
+		B3D_EXPORT bool ProcessPointerPress(const PointerEvent& event);
 
 		/**
 		 * Ends the press in progress if the released button began it, sending MouseUp, MouseDragEnd and MousePressEnd.
 		 * Returns true if an element handled the MouseUp or MouseDragEnd.
 		 */
-		bool ProcessPointerRelease(const PointerEvent& event);
+		B3D_EXPORT bool ProcessPointerRelease(const PointerEvent& event);
 
 		/** Sends MouseDoubleClick. Returns true if an element handled it. */
-		bool ProcessPointerDoubleClick(const PointerEvent& event);
+		B3D_EXPORT bool ProcessPointerDoubleClick(const PointerEvent& event);
 
 		/** Sends MouseDragAndDropDropped. Returns true if an element handled it. */
-		bool ProcessDrop(const PointerEvent& event, const DragAndDropOperation& dragAndDrop);
+		B3D_EXPORT bool ProcessDrop(const PointerEvent& event, const DragAndDropOperation& dragAndDrop);
 
 		/**
 		 * Removes elements that are no longer under the pointer because it left their window, sending MouseOut,
@@ -85,10 +85,10 @@ namespace b3d
 		 *
 		 * @param	windowElements	Elements under the pointer that belong to the window the pointer left.
 		 */
-		void ProcessPointerLeftWindow(TArrayView<GUIInteractable* const> windowElements);
+		B3D_EXPORT void ProcessPointerLeftWindow(TArrayView<GUIInteractable* const> windowElements);
 
 		/** Forgets every element that is queued for destruction, without sending it any events. */
-		void RemovePendingDestroyElements();
+		B3D_EXPORT void RemovePendingDestroyElements();
 
 		/** Returns the elements under the pointer, ordered front to back. */
 		TArrayView<const ElementUnderPointer> GetElementsUnderPointer() const { return mElementsUnderPointer; }

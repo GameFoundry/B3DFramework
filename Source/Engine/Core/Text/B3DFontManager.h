@@ -25,14 +25,14 @@ namespace b3d
 	 *
 	 * @note Thread safe.
 	 */
-	class B3D_EXPORT FontManager : public Module<FontManager>
+	class FontManager : public Module<FontManager>
 	{
 	public:
 		/**
 		 * Returns the family registered under the provided name, or null if no faces are registered under it. Name matching
 		 * ignores case. The returned family loads its faces as they are used.
 		 */
-		HFontFamily TryGetFamily(const String& name);
+		B3D_EXPORT HFontFamily TryGetFamily(const String& name);
 
 		/**
 		 * Indexes every font resource within the provided virtual folder so its faces can be found through family lookups.
@@ -40,7 +40,7 @@ namespace b3d
 		 *
 		 * @param virtualFolderPath		Virtual path of the folder holding the font resources, e.g. '/B3D/EngineData/Fonts/'.
 		 */
-		void RegisterFontFolder(const Path& virtualFolderPath);
+		B3D_EXPORT void RegisterFontFolder(const Path& virtualFolderPath);
 
 		/**
 		 * Registers a face under the provided family name, creating the family if it does not exist yet. Intended for fonts
@@ -48,7 +48,7 @@ namespace b3d
 		 *
 		 * Returns false if @p font is null, or if the family already provides a face with the same style.
 		 */
-		bool RegisterFace(const String& familyName, const HFont& font, const FontFaceStyle& style);
+		B3D_EXPORT bool RegisterFace(const String& familyName, const HFont& font, const FontFaceStyle& style);
 
 		/**
 		 * Registers an explicitly authored family, replacing anything previously registered under the same name. Use this to
@@ -56,13 +56,13 @@ namespace b3d
 		 *
 		 * The family is registered under the name it was created with. Returns false if @p family is null or unnamed.
 		 */
-		bool RegisterFamily(const HFontFamily& family);
+		B3D_EXPORT bool RegisterFamily(const HFontFamily& family);
 
 		/** Removes the family registered under the provided name, along with every face indexed for it. */
-		void UnregisterFamily(const String& name);
+		B3D_EXPORT void UnregisterFamily(const String& name);
 
 		/** Returns the names of all registered families, in no particular order. */
-		Vector<String> GetFamilyNames() const;
+		B3D_EXPORT Vector<String> GetFamilyNames() const;
 
 	private:
 		/** A family known to the index. */

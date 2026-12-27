@@ -49,23 +49,23 @@ namespace b3d
 	 * GpuBufferMemory::Device can move. Use GpuBufferUtility::Write() or TextureUtility::Write() to order writes with moves.
 	 * While a texture or buffer is copied in the background, reads continue to use its original allocation. A write invalidates the copy.
 	 */
-	class B3D_EXPORT GpuMemoryDefragmenter
+	class GpuMemoryDefragmenter
 	{
 	public:
-		explicit GpuMemoryDefragmenter(GpuDevice& device);
-		~GpuMemoryDefragmenter();
+		B3D_EXPORT explicit GpuMemoryDefragmenter(GpuDevice& device);
+		B3D_EXPORT ~GpuMemoryDefragmenter();
 
 		GpuMemoryDefragmenter(const GpuMemoryDefragmenter&) = delete;
 		GpuMemoryDefragmenter& operator=(const GpuMemoryDefragmenter&) = delete;
 
 		/** Starts background moves before recording the frame. Called by GpuDevice::BeginFrame(). Pair with EndFrame(). Render thread only. */
-		void BeginFrame();
+		B3D_EXPORT void BeginFrame();
 
 		/**
 		 * Applies completed background moves and queues the frame's other moves. Called by GpuDevice::EndFrame() after
 		 * command buffers have been queued for submission and before bindless heap updates. Render thread only.
 		 */
-		void EndFrame();
+		B3D_EXPORT void EndFrame();
 
 		/** Returns the counters of the moves made so far. */
 		const GpuDefragmentationStatistics& GetStatistics() const { return mStatistics; }

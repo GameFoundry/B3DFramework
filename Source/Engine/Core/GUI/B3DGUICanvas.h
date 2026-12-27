@@ -18,11 +18,11 @@ namespace b3d
 	 * A GUI element that allows the user to draw custom graphics. All drawn elements relative to the canvas, to its origin
 	 * in the top left corner.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUICanvas : public GUIInteractable, public TGUIConstructionMethodsWithoutContent<GUICanvas>
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUICanvas : public GUIInteractable, public TGUIConstructionMethodsWithoutContent<GUICanvas>
 	{
 	public:
 		/** Returns type name of the GUI element used for finding GUI element styles.  */
-		static const String& GetGuiTypeName();
+		B3D_EXPORT static const String& GetGuiTypeName();
 
 		/**
 		 * Draws a line going from @p a to @p b.
@@ -35,7 +35,7 @@ namespace b3d
 		 *					submitted if they share the same depth.
 		 */
 		B3D_SCRIPT_EXPORT()
-		void DrawLine(const GUILogicalPoint& a, const GUILogicalPoint& b, const Color& color, u8 depth = 128);
+		B3D_EXPORT void DrawLine(const GUILogicalPoint& a, const GUILogicalPoint& b, const Color& color, u8 depth = 128);
 
 		/**
 		 * Draws multiple lines following the path by the provided vertices. First vertex connects to the second vertex,
@@ -49,7 +49,7 @@ namespace b3d
 		 *						they are submitted if they share the same depth.
 		 */
 		B3D_SCRIPT_EXPORT()
-		void DrawPolyLine(const Vector<GUILogicalPoint>& vertices, const Color& color, u8 depth = 128);
+		B3D_EXPORT void DrawPolyLine(const Vector<GUILogicalPoint>& vertices, const Color& color, u8 depth = 128);
 
 		/**
 		 * Draws a quad with a the provided image displayed.
@@ -65,7 +65,7 @@ namespace b3d
 		 *						they are submitted if they share the same depth.
 		 */
 		B3D_SCRIPT_EXPORT()
-		void DrawImage(const HSpriteImage& image, const GUILogicalArea& area, const Color& color, TextureScaleMode scaleMode = TextureScaleMode::StretchToFit, u8 depth = 128);
+		B3D_EXPORT void DrawImage(const HSpriteImage& image, const GUILogicalArea& area, const Color& color, TextureScaleMode scaleMode = TextureScaleMode::StretchToFit, u8 depth = 128);
 
 		/**
 		 * Draws a triangle strip. First three vertices are used to form the initial triangle, and every next vertex will
@@ -79,7 +79,7 @@ namespace b3d
 		 *						they are submitted if they share the same depth.
 		 */
 		B3D_SCRIPT_EXPORT()
-		void DrawTriangleStrip(const Vector<GUILogicalPoint>& vertices, const Color& color, u8 depth = 128);
+		B3D_EXPORT void DrawTriangleStrip(const Vector<GUILogicalPoint>& vertices, const Color& color, u8 depth = 128);
 
 		/**
 		 * Draws a triangle list. Every three vertices in the list represent a unique triangle.
@@ -92,7 +92,7 @@ namespace b3d
 		 *						they are submitted if they share the same depth.
 		 */
 		B3D_SCRIPT_EXPORT()
-		void DrawTriangleList(const Vector<GUILogicalPoint>& vertices, const Color& color, u8 depth = 128);
+		B3D_EXPORT void DrawTriangleList(const Vector<GUILogicalPoint>& vertices, const Color& color, u8 depth = 128);
 
 		/**
 		 * Draws a piece of text with the wanted font. The text will be aligned to the top-left corner of the provided
@@ -109,11 +109,11 @@ namespace b3d
 		 *						they are submitted if they share the same depth.
 		 */
 		B3D_SCRIPT_EXPORT()
-		void DrawText(const String& text, const GUILogicalPoint& position, const HFont& font, float size, const Color& color, u8 depth = 128);
+		B3D_EXPORT void DrawText(const String& text, const GUILogicalPoint& position, const HFont& font, float size, const Color& color, u8 depth = 128);
 
 		/** Clears the canvas, removing any previously drawn elements. */
 		B3D_SCRIPT_EXPORT()
-		void Clear();
+		B3D_EXPORT void Clear();
 
 	public: // ***** INTERNAL ******
 		/** @name Internal
@@ -121,9 +121,9 @@ namespace b3d
 		 */
 
 		struct PrivatelyConstruct { };
-		GUICanvas(PrivatelyConstruct, const String& styleName, const GUISizeConstraints& sizeConstraints);
+		B3D_EXPORT GUICanvas(PrivatelyConstruct, const String& styleName, const GUISizeConstraints& sizeConstraints);
 
-		GUILogicalSize CalculateUnconstrainedOptimalSize() const override;
+		B3D_EXPORT GUILogicalSize CalculateUnconstrainedOptimalSize() const override;
 		u32 GetRenderElementDepthRange() const override { return mDepthRange; }
 		StringView GetStyleSheetElement() const override { return "canvas"; }
 
@@ -193,28 +193,28 @@ namespace b3d
 			SpriteMaterialInfo MaterialInfo;
 		};
 
-		virtual ~GUICanvas();
+		B3D_EXPORT virtual ~GUICanvas();
 
-		void FillBuffer(u8* vertices, u32* indices, u32 vertexOffset, u32 indexOffset, const Vector2I& offset, u32 maxVertexCount, u32 maxIndexCount, u32 renderElementIdx) const override;
-		void UpdateRenderElements() override;
+		B3D_EXPORT void FillBuffer(u8* vertices, u32* indices, u32 vertexOffset, u32 indexOffset, const Vector2I& offset, u32 maxVertexCount, u32 maxIndexCount, u32 renderElementIdx) const override;
+		B3D_EXPORT void UpdateRenderElements() override;
 
 		/** Build an image sprite from the provided canvas element. */
-		void BuildImageElement(const CanvasElement& element);
+		B3D_EXPORT void BuildImageElement(const CanvasElement& element);
 
 		/** Build a text sprite from the provided canvas element. */
-		void BuildTextElement(const CanvasElement& element);
+		B3D_EXPORT void BuildTextElement(const CanvasElement& element);
 
 		/** Build a set of clipped triangles from the source triangles provided by the canvas element. */
-		void BuildTriangleElement(const CanvasElement& element, const Vector2& offset, float scale, const Area2I& clipRect) const;
+		B3D_EXPORT void BuildTriangleElement(const CanvasElement& element, const Vector2& offset, float scale, const Area2I& clipRect) const;
 
 		/**
 		 * Rebuilds all triangle elements on the canvas, by constructing a set of clipped and offset triangles from the
 		 * triangles provided by the canvas elements.
 		 */
-		void BuildAllTriangleElementsIfDirty(const Vector2& offset, float scale, const Area2I& clipRect) const;
+		B3D_EXPORT void BuildAllTriangleElementsIfDirty(const Vector2& offset, float scale, const Area2I& clipRect) const;
 
 		/** Finds the canvas element that contains the render element with the specified index. */
-		const CanvasElement& FindElement(u32 renderElementIdx) const;
+		B3D_EXPORT const CanvasElement& FindElement(u32 renderElementIdx) const;
 
 		Vector<CanvasElement> mElements;
 		u8 mDepthRange = 1;
@@ -230,7 +230,7 @@ namespace b3d
 		mutable Area2I mLastClipRect;
 		mutable bool mForceTriangleBuild = false;
 
-		static const float kLineSmoothBorderWidth;
+		B3D_EXPORT static const float kLineSmoothBorderWidth;
 	};
 
 	/** @} */

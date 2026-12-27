@@ -80,17 +80,17 @@ namespace b3d
 	 * specific time of an animation.  All values are stored in the same order as the bones in the skeleton they were
 	 * created by.
 	 */
-	struct B3D_EXPORT LocalSkeletonPose
+	struct LocalSkeletonPose
 	{
 		LocalSkeletonPose() = default;
-		LocalSkeletonPose(u32 numBones, bool individualOverride = false);
-		LocalSkeletonPose(u32 numPos, u32 numRot, u32 numScale);
+		B3D_EXPORT LocalSkeletonPose(u32 numBones, bool individualOverride = false);
+		B3D_EXPORT LocalSkeletonPose(u32 numPos, u32 numRot, u32 numScale);
 		LocalSkeletonPose(const LocalSkeletonPose& other) = delete;
-		LocalSkeletonPose(LocalSkeletonPose&& other);
-		~LocalSkeletonPose();
+		B3D_EXPORT LocalSkeletonPose(LocalSkeletonPose&& other);
+		B3D_EXPORT ~LocalSkeletonPose();
 
 		LocalSkeletonPose& operator=(const LocalSkeletonPose& other) = delete;
-		LocalSkeletonPose& operator=(LocalSkeletonPose&& other);
+		B3D_EXPORT LocalSkeletonPose& operator=(LocalSkeletonPose&& other);
 
 		Vector3* Positions = nullptr; /**< Local bone positions at specific animation time. */
 		Quaternion* Rotations = nullptr; /**< Local bone rotations at specific animation time. */
@@ -115,7 +115,7 @@ namespace b3d
 	 * Contains information about bones required for skeletal animation.
 	 * @endscript
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Animation)) Skeleton : public IReflectable, public IScriptExportable // Note: Must be immutable in order to be usable on multiple threads
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Animation)) Skeleton : public IReflectable, public IScriptExportable // Note: Must be immutable in order to be usable on multiple threads
 	{
 	public:
 		/**
@@ -134,7 +134,7 @@ namespace b3d
 		 * @note	It is more efficient to use the other GetPose overload as sequential calls can benefit from animation
 		 *			evaluator cache.
 		 */
-		void GetPose(Matrix4* outPose, LocalSkeletonPose& outLocalPose, const SkeletonMask& mask, const AnimationClip& clip, float time, bool loop = true);
+		B3D_EXPORT void GetPose(Matrix4* outPose, LocalSkeletonPose& outLocalPose, const SkeletonMask& mask, const AnimationClip& clip, float time, bool loop = true);
 
 		/**
 		 * Outputs a skeleton pose containing required transforms for transforming the skeleton to the values specified by
@@ -148,7 +148,7 @@ namespace b3d
 		 * @param	layers			One or multiple layers, containing one or multiple animation states to evaluate.
 		 * @param	layerCount		Number of layers in the @p layers array.
 		 */
-		void GetPose(Matrix4* outPose, LocalSkeletonPose& outLocalPose, const SkeletonMask& mask, const AnimationStateLayer* layers, u32 layerCount);
+		B3D_EXPORT void GetPose(Matrix4* outPose, LocalSkeletonPose& outLocalPose, const SkeletonMask& mask, const AnimationStateLayer* layers, u32 layerCount);
 
 		/** Returns the total number of bones in the skeleton. */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(NumBones))
@@ -158,13 +158,13 @@ namespace b3d
 		const SkeletonBoneInfo& GetBoneInfo(u32 index) const { return mBoneInfo[index]; }
 
 		/** Searches all bones to find a root bone. Returns -1 if no root can be found. */
-		u32 GetRootBoneIndex() const;
+		B3D_EXPORT u32 GetRootBoneIndex() const;
 
 		/** Returns the inverse bind pose for the bone at the provided index. */
 		const Matrix4& GetInvBindPose(u32 index) const { return mInvBindPoses[index]; }
 
 		/** Calculates the bind-pose transform of the bone at the specified index. */
-		Transform CalcBoneTransform(u32 index) const;
+		B3D_EXPORT Transform CalcBoneTransform(u32 index) const;
 
 		/**
 		 * Creates a new Skeleton.
@@ -172,7 +172,7 @@ namespace b3d
 		 * @param	bones		An array of bones to initialize the skeleton with. Data will be copied.
 		 * @param	boneCount	Number of bones in the @p bones array.
 		 */
-		static TShared<Skeleton> Create(BoneInformation* bones, u32 boneCount);
+		B3D_EXPORT static TShared<Skeleton> Create(BoneInformation* bones, u32 boneCount);
 
 	private:
 		Skeleton() = default;
@@ -188,15 +188,15 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class SkeletonRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 
 		/**
 		 * Creates a Skeleton with no data. You must populate its data manually.
 		 *
 		 * @note	For serialization use only.
 		 */
-		static TShared<Skeleton> CreateEmpty();
+		B3D_EXPORT static TShared<Skeleton> CreateEmpty();
 	};
 
 	/** @} */

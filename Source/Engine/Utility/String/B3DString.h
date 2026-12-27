@@ -429,26 +429,26 @@ namespace b3d
 	 */
 
 	/** Utility class for manipulating Strings. */
-	class B3D_EXPORT StringUtility
+	class StringUtility
 	{
 	public:
 		/** Removes any whitespace characters from beginning or end of the string. */
-		static String Trim(const String& str, bool left = true, bool right = true);
+		B3D_EXPORT static String Trim(const String& str, bool left = true, bool right = true);
 
 		/** @copydoc StringUtility::Trim(String&, bool, bool) */
-		static WString Trim(const WString& str, bool left = true, bool right = true);
+		B3D_EXPORT static WString Trim(const WString& str, bool left = true, bool right = true);
 
 		/** Removes any whitespace characters from beginning or end of the string view. */
-		static StringView Trim(StringView str, bool left = true, bool right = true);
+		B3D_EXPORT static StringView Trim(StringView str, bool left = true, bool right = true);
 
 		/**	Removes specified characters from beginning or end of the string. */
-		static String Trim(const String& str, const String& delims, bool left = true, bool right = true);
+		B3D_EXPORT static String Trim(const String& str, const String& delims, bool left = true, bool right = true);
 
 		/** @copydoc StringUtility::Trim(String&, const String&, bool, bool) */
-		static WString Trim(const WString& str, const WString& delims, bool left = true, bool right = true);
+		B3D_EXPORT static WString Trim(const WString& str, const WString& delims, bool left = true, bool right = true);
 
 		/** Removes specified characters from beginning or end of the string view. */
-		static StringView Trim(StringView str, StringView delims, bool left = true, bool right = true);
+		B3D_EXPORT static StringView Trim(StringView str, StringView delims, bool left = true, bool right = true);
 
 		/**
 		 * Returns a vector of strings containing all the substrings delimited by the provided delimiter characters.
@@ -459,10 +459,10 @@ namespace b3d
 		 * @param[in]	maxSplits	(optional) The maximum number of splits to perform (0 for unlimited splits). If this
 		 *							parameters is > 0, the splitting process will stop after this many splits, left to right.
 		 */
-		static Vector<String> Split(const String& str, const String& delims = "\t\n ", unsigned int maxSplits = 0);
+		B3D_EXPORT static Vector<String> Split(const String& str, const String& delims = "\t\n ", unsigned int maxSplits = 0);
 
 		/** @copydoc StringUtility::Split(const String&, const String&, unsigned int) */
-		static Vector<WString> Split(const WString& str, const WString& delims = L"\t\n ", unsigned int maxSplits = 0);
+		B3D_EXPORT static Vector<WString> Split(const WString& str, const WString& delims = L"\t\n ", unsigned int maxSplits = 0);
 
 		/**
 		 * Returns a vector of strings containing all the substrings delimited by the provided delimiter characters, or the
@@ -477,28 +477,28 @@ namespace b3d
 		 *								If this parameters is > 0, the splitting process will stop after this many splits,
 		 *								left to right.
 		 */
-		static Vector<String> Tokenise(const String& str, const String& delims = "\t\n ", const String& doubleDelims = "\"", unsigned int maxSplits = 0);
+		B3D_EXPORT static Vector<String> Tokenise(const String& str, const String& delims = "\t\n ", const String& doubleDelims = "\"", unsigned int maxSplits = 0);
 
 		/** @copydoc StringUtility::Tokenise(const String&, const String&, const String&, unsigned int) */
-		static Vector<WString> Tokenise(const WString& str, const WString& delims = L"\t\n ", const WString& doubleDelims = L"\"", unsigned int maxSplits = 0);
+		B3D_EXPORT static Vector<WString> Tokenise(const WString& str, const WString& delims = L"\t\n ", const WString& doubleDelims = L"\"", unsigned int maxSplits = 0);
 
 		/** Converts one or multiple 32-bit numbers into a literal hexidecimal representation. Each entry is separated with a desh. */
-		static String HexToLiteral(const u32* input, u32 count);
+		B3D_EXPORT static String HexToLiteral(const u32* input, u32 count);
 
 		/** Converts one or multiple 64-bit numbers into a literal hexidecimal representation. Each entry is separated with a desh. */
-		static String HexToLiteral(const u64* input, u32 count);
+		B3D_EXPORT static String HexToLiteral(const u64* input, u32 count);
 
 		/** Converts all the characters in the string to lower case. Does not handle UTF8 encoded strings. */
-		static void ToLowerCase(String& str);
+		B3D_EXPORT static void ToLowerCase(String& str);
 
 		/** Converts all the characters in the string to lower case. Does not handle UTF8 encoded strings. */
-		static void ToLowerCase(WString& str);
+		B3D_EXPORT static void ToLowerCase(WString& str);
 
 		/** Converts all the characters in the string to upper case. Does not handle UTF8 encoded strings. */
-		static void ToUpperCase(String& str);
+		B3D_EXPORT static void ToUpperCase(String& str);
 
 		/**	Converts all the characters in the string to upper case. Does not handle UTF8 encoded strings. */
-		static void ToUpperCase(WString& str);
+		B3D_EXPORT static void ToUpperCase(WString& str);
 
 		/**
 		 * Returns whether the string begins with the pattern passed in.
@@ -508,10 +508,10 @@ namespace b3d
 		 * @param[in]	lowerCase	(optional) If true, the start of the string will be lower cased before comparison, and
 		 *							the pattern should also be in lower case.
 		 */
-		static bool StartsWith(const String& str, const String& pattern, bool lowerCase = true);
+		B3D_EXPORT static bool StartsWith(const String& str, const String& pattern, bool lowerCase = true);
 
 		/** @copydoc StartsWith(const String&, const String&, bool) */
-		static bool StartsWith(const WString& str, const WString& pattern, bool lowerCase = true);
+		B3D_EXPORT static bool StartsWith(const WString& str, const WString& pattern, bool lowerCase = true);
 
 		/**
 		 * Returns whether the string end with the pattern passed in.
@@ -521,10 +521,10 @@ namespace b3d
 		 * @param[in]	lowerCase	(optional) If true, the start of the string will be lower cased before comparison, and
 		 *							the pattern should also be in lower case.
 		 */
-		static bool EndsWith(const String& str, const String& pattern, bool lowerCase = true);
+		B3D_EXPORT static bool EndsWith(const String& str, const String& pattern, bool lowerCase = true);
 
 		/** @copydoc EndsWith(const String&, const String&, bool) */
-		static bool EndsWith(const WString& str, const WString& pattern, bool lowerCase = true);
+		B3D_EXPORT static bool EndsWith(const WString& str, const WString& pattern, bool lowerCase = true);
 
 		/**
 		 * Returns true if the string matches the provided pattern. Pattern may use a "*" wildcard for matching any
@@ -534,10 +534,10 @@ namespace b3d
 		 * @param[in]	pattern		 	Patterns to look for.
 		 * @param[in]	caseSensitive	(optional) Should the match be case sensitive or not.
 		 */
-		static bool Match(const String& str, const String& pattern, bool caseSensitive = true);
+		B3D_EXPORT static bool Match(const String& str, const String& pattern, bool caseSensitive = true);
 
 		/** @copydoc Match(const String&, const String&, bool) */
-		static bool Match(const WString& str, const WString& pattern, bool caseSensitive = true);
+		B3D_EXPORT static bool Match(const WString& str, const WString& pattern, bool caseSensitive = true);
 
 		/**
 		 * Replace all instances of a substring with a another substring.
@@ -548,13 +548,13 @@ namespace b3d
 		 *
 		 * @return	An updated string with the substrings replaced.
 		 */
-		static const String ReplaceAll(const String& source, const String& replaceWhat, const String& replaceWithWhat);
+		B3D_EXPORT static const String ReplaceAll(const String& source, const String& replaceWhat, const String& replaceWithWhat);
 
 		/** @copydoc ReplaceAll(const String&, const String&, const String&) */
-		static const WString ReplaceAll(const WString& source, const WString& replaceWhat, const WString& replaceWithWhat);
+		B3D_EXPORT static const WString ReplaceAll(const WString& source, const WString& replaceWhat, const WString& replaceWithWhat);
 
 		/** Removes the file extension from the provided string. If string has multiple extensions, only the last extension will be removed. */
-		static String StripExtension(const String& input);
+		B3D_EXPORT static String StripExtension(const String& input);
 
 		/**
 		 * Compares two strings. Returns true if the two compare equal.
@@ -632,10 +632,10 @@ namespace b3d
 		}
 
 		/** Constant blank string, useful for returning by ref where local does not exist. */
-		static const String kBlank;
+		B3D_EXPORT static const String kBlank;
 
 		/**	Constant blank wide string, useful for returning by ref where local does not exist. */
-		static const WString kWblank;
+		B3D_EXPORT static const WString kWblank;
 
 	private:
 		template <class T>

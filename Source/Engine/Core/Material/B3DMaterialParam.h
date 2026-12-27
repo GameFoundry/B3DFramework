@@ -19,7 +19,7 @@ namespace b3d
 
 	/** Common functionality for all material data params. */
 	template <int DATA_TYPE, bool IsRenderProxy>
-	class B3D_EXPORT TMaterialDataCommon
+	class TMaterialDataCommon
 	{
 	protected:
 		using MaterialPtrType = TShared<CoreVariantType<Material, IsRenderProxy>>;
@@ -27,7 +27,7 @@ namespace b3d
 
 	public:
 		TMaterialDataCommon() = default;
-		TMaterialDataCommon(const String& name, const MaterialPtrType& material);
+		B3D_EXPORT TMaterialDataCommon(const String& name, const MaterialPtrType& material);
 
 		/** Checks if param is initialized. */
 		bool operator==(const std::nullptr_t& nullval) const
@@ -58,7 +58,7 @@ namespace b3d
 	 * @see		Material
 	 */
 	template <class T, bool IsRenderProxy>
-	class B3D_EXPORT TMaterialParameterPrimitive : public TMaterialDataCommon<TGpuDataParamInfo<T>::TypeId, IsRenderProxy>
+	class TMaterialParameterPrimitive : public TMaterialDataCommon<TGpuDataParamInfo<T>::TypeId, IsRenderProxy>
 	{
 		using Base = TMaterialDataCommon<TGpuDataParamInfo<T>::TypeId, IsRenderProxy>;
 
@@ -66,15 +66,15 @@ namespace b3d
 		using TMaterialDataCommon<TGpuDataParamInfo<T>::TypeId, IsRenderProxy>::TMaterialDataCommon;
 
 		/** @copydoc TGpuDataParam::Set */
-		void Set(const T& value, u32 arrayIdx = 0) const;
+		B3D_EXPORT void Set(const T& value, u32 arrayIdx = 0) const;
 
 		/** @copydoc TGpuDataParam::Get */
-		T Get(u32 arrayIdx = 0) const;
+		B3D_EXPORT T Get(u32 arrayIdx = 0) const;
 	};
 
 	/** @copydoc TMaterialParameterPrimitive */
 	template <class T, bool IsRenderProxy>
-	class B3D_EXPORT TMaterialParameterCurve : public TMaterialDataCommon<TGpuDataParamInfo<T>::TypeId, IsRenderProxy>
+	class TMaterialParameterCurve : public TMaterialDataCommon<TGpuDataParamInfo<T>::TypeId, IsRenderProxy>
 	{
 		using Base = TMaterialDataCommon<TGpuDataParamInfo<T>::TypeId, IsRenderProxy>;
 
@@ -82,15 +82,15 @@ namespace b3d
 		using TMaterialDataCommon<TGpuDataParamInfo<T>::TypeId, IsRenderProxy>::TMaterialDataCommon;
 
 		/** @copydoc TGpuDataParam::Set */
-		void Set(TAnimationCurve<T> value, u32 arrayIdx = 0) const;
+		B3D_EXPORT void Set(TAnimationCurve<T> value, u32 arrayIdx = 0) const;
 
 		/** @copydoc TGpuDataParam::Get */
-		const TAnimationCurve<T>& Get(u32 arrayIdx = 0) const;
+		B3D_EXPORT const TAnimationCurve<T>& Get(u32 arrayIdx = 0) const;
 	};
 
 	/** @copydoc TMaterialParameterPrimitive */
 	template <bool IsRenderProxy>
-	class B3D_EXPORT TMaterialParameterColorGradient : public TMaterialDataCommon<GPDT_COLOR, IsRenderProxy>
+	class TMaterialParameterColorGradient : public TMaterialDataCommon<GPDT_COLOR, IsRenderProxy>
 	{
 		using Base = TMaterialDataCommon<GPDT_COLOR, IsRenderProxy>;
 
@@ -98,15 +98,15 @@ namespace b3d
 		using TMaterialDataCommon<GPDT_COLOR, IsRenderProxy>::TMaterialDataCommon;
 
 		/** @copydoc TGpuDataParam::Set */
-		void Set(const ColorGradientHDR& value, u32 arrayIdx = 0) const;
+		B3D_EXPORT void Set(const ColorGradientHDR& value, u32 arrayIdx = 0) const;
 
 		/** @copydoc TGpuDataParam::Get */
-		const ColorGradientHDR& Get(u32 arrayIdx = 0) const;
+		B3D_EXPORT const ColorGradientHDR& Get(u32 arrayIdx = 0) const;
 	};
 
 	/** @copydoc TMaterialParameterPrimitive */
 	template <bool IsRenderProxy>
-	class B3D_EXPORT TMaterialParameterStruct : public TMaterialDataCommon<GPDT_STRUCT, IsRenderProxy>
+	class TMaterialParameterStruct : public TMaterialDataCommon<GPDT_STRUCT, IsRenderProxy>
 	{
 		using Base = TMaterialDataCommon<GPDT_STRUCT, IsRenderProxy>;
 
@@ -114,33 +114,33 @@ namespace b3d
 		using TMaterialDataCommon<GPDT_STRUCT, IsRenderProxy>::TMaterialDataCommon;
 
 		/** @copydoc TGpuParamStruct::Set */
-		void Set(const void* value, u32 sizeBytes, u32 arrayIdx = 0) const;
+		B3D_EXPORT void Set(const void* value, u32 sizeBytes, u32 arrayIdx = 0) const;
 
 		/** @copydoc TGpuParamStruct::Get */
-		void Get(void* value, u32 sizeBytes, u32 arrayIdx = 0) const;
+		B3D_EXPORT void Get(void* value, u32 sizeBytes, u32 arrayIdx = 0) const;
 
 		/** @copydoc TGpuParamStruct::GetElementSize */
-		u32 GetElementSize() const;
+		B3D_EXPORT u32 GetElementSize() const;
 	};
 
 	/** @copydoc TMaterialParameterPrimitive */
 	template <bool IsRenderProxy>
-	class B3D_EXPORT TMaterialParameterSampledTexture
+	class TMaterialParameterSampledTexture
 	{
 		using MaterialPtrType = TShared<CoreVariantType<Material, IsRenderProxy>>;
 		using MaterialParamsType = CoreVariantType<MaterialParameters, IsRenderProxy>;
 		using TextureType = CoreVariantHandleType<Texture, IsRenderProxy>;
 
 	public:
-		TMaterialParameterSampledTexture(const String& name, const MaterialPtrType& material);
+		B3D_EXPORT TMaterialParameterSampledTexture(const String& name, const MaterialPtrType& material);
 
 		TMaterialParameterSampledTexture() {}
 
 		/** @copydoc GpuParamTexture::Set */
-		void Set(const TextureType& texture, const TextureSurface& surface = TextureSurface::kComplete) const;
+		B3D_EXPORT void Set(const TextureType& texture, const TextureSurface& surface = TextureSurface::kComplete) const;
 
 		/** @copydoc GpuParamTexture::Get */
-		TextureType Get() const;
+		B3D_EXPORT TextureType Get() const;
 
 		/** Checks if param is initialized. */
 		bool operator==(const std::nullptr_t& nullval) const
@@ -155,7 +155,7 @@ namespace b3d
 
 	/** @copydoc TMaterialParameterPrimitive */
 	template <bool IsRenderProxy>
-	class B3D_EXPORT TMaterialParamSpriteImage
+	class TMaterialParamSpriteImage
 	{
 		using MaterialPtrType = TShared<CoreVariantType<Material, IsRenderProxy>>;
 		using MaterialParamsType = CoreVariantType<MaterialParameters, IsRenderProxy>;
@@ -163,15 +163,15 @@ namespace b3d
 		using TextureType = CoreVariantHandleType<Texture, IsRenderProxy>;
 
 	public:
-		TMaterialParamSpriteImage(const String& name, const MaterialPtrType& material);
+		B3D_EXPORT TMaterialParamSpriteImage(const String& name, const MaterialPtrType& material);
 
 		TMaterialParamSpriteImage() {}
 
 		/** @copydoc GpuParamTexture::Set */
-		void Set(const SpriteImageType& image) const;
+		B3D_EXPORT void Set(const SpriteImageType& image) const;
 
 		/** @copydoc GpuParamTexture::Get */
-		SpriteImageType Get() const;
+		B3D_EXPORT SpriteImageType Get() const;
 
 		/** Checks if param is initialized. */
 		bool operator==(const std::nullptr_t& nullval) const
@@ -186,22 +186,22 @@ namespace b3d
 
 	/** @copydoc TMaterialParameterPrimitive */
 	template <bool IsRenderProxy>
-	class B3D_EXPORT TMaterialParameterStorageTexture
+	class TMaterialParameterStorageTexture
 	{
 		using MaterialPtrType = TShared<CoreVariantType<Material, IsRenderProxy>>;
 		using MaterialParamsType = CoreVariantType<MaterialParameters, IsRenderProxy>;
 		using TextureType = CoreVariantHandleType<Texture, IsRenderProxy>;
 
 	public:
-		TMaterialParameterStorageTexture(const String& name, const MaterialPtrType& material);
+		B3D_EXPORT TMaterialParameterStorageTexture(const String& name, const MaterialPtrType& material);
 
 		TMaterialParameterStorageTexture() {}
 
 		/** @copydoc GpuParamLoadStoreTexture::Set */
-		void Set(const TextureType& texture, const TextureSurface& surface = TextureSurface()) const;
+		B3D_EXPORT void Set(const TextureType& texture, const TextureSurface& surface = TextureSurface()) const;
 
 		/** @copydoc GpuParamLoadStoreTexture::Get */
-		TextureType Get() const;
+		B3D_EXPORT TextureType Get() const;
 
 		/** Checks if param is initialized. */
 		bool operator==(const std::nullptr_t& nullval) const
@@ -216,22 +216,22 @@ namespace b3d
 
 	/** @copydoc TMaterialParameterPrimitive */
 	template <bool IsRenderProxy>
-	class B3D_EXPORT TMaterialParameterBuffer
+	class TMaterialParameterBuffer
 	{
 		using MaterialPtrType = TShared<CoreVariantType<Material, IsRenderProxy>>;
 		using MaterialParamsType = CoreVariantType<MaterialParameters, IsRenderProxy>;
 		using BufferType = TShared<CoreVariantType<GpuBuffer, IsRenderProxy>>;
 
 	public:
-		TMaterialParameterBuffer(const String& name, const MaterialPtrType& material);
+		B3D_EXPORT TMaterialParameterBuffer(const String& name, const MaterialPtrType& material);
 
 		TMaterialParameterBuffer() {}
 
 		/** @copydoc GpuParamBuffer::Set */
-		void Set(const BufferType& buffer) const;
+		B3D_EXPORT void Set(const BufferType& buffer) const;
 
 		/** @copydoc GpuParamBuffer::Get */
-		BufferType Get() const;
+		B3D_EXPORT BufferType Get() const;
 
 		/** Checks if param is initialized. */
 		bool operator==(const std::nullptr_t& nullval) const
@@ -246,21 +246,21 @@ namespace b3d
 
 	/** @copydoc TMaterialParameterPrimitive */
 	template <bool IsRenderProxy>
-	class B3D_EXPORT TMaterialParameterSampler
+	class TMaterialParameterSampler
 	{
 		using MaterialPtrType = TShared<CoreVariantType<Material, IsRenderProxy>>;
 		using MaterialParamsType = CoreVariantType<MaterialParameters, IsRenderProxy>;
 
 	public:
-		TMaterialParameterSampler(const String& name, const MaterialPtrType& material);
+		B3D_EXPORT TMaterialParameterSampler(const String& name, const MaterialPtrType& material);
 
 		TMaterialParameterSampler() {}
 
 		/** @copydoc GpuParamSampState::Set */
-		void Set(const TShared<SamplerState>& sampState) const;
+		B3D_EXPORT void Set(const TShared<SamplerState>& sampState) const;
 
 		/** @copydoc GpuParamSampState::Get */
-		TShared<SamplerState> Get() const;
+		B3D_EXPORT TShared<SamplerState> Get() const;
 
 		/** Checks if param is initialized. */
 		bool operator==(const std::nullptr_t& nullval) const

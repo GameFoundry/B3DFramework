@@ -68,10 +68,10 @@ namespace b3d
 	B3D_FLAGS_OPERATORS(PhysicsFlag)
 
 	/** Provides global physics settings, factory methods for physics objects and scene queries. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) Physics : public Module<Physics>
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) Physics : public Module<Physics>
 	{
 	public:
-		Physics(const PhysicsCreateInformation& init);
+		B3D_EXPORT Physics(const PhysicsCreateInformation& init);
 		virtual ~Physics() = default;
 
 		/******************************************************************************************************************/
@@ -83,11 +83,11 @@ namespace b3d
 		 * you can determine which layers can interact with each other.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(ToggleCollision))
-		void ToggleCollision(u64 groupA, u64 groupB, bool enabled);
+		B3D_EXPORT void ToggleCollision(u64 groupA, u64 groupB, bool enabled);
 
 		/** Checks if two collision layers are allowed to interact. */
 		B3D_SCRIPT_EXPORT(ExportName(IsCollisionEnabled))
-		bool IsCollisionEnabled(u64 groupA, u64 groupB) const;
+		B3D_EXPORT bool IsCollisionEnabled(u64 groupA, u64 groupB) const;
 
 		/** @name Internal
 		 *  @{
@@ -168,7 +168,7 @@ namespace b3d
 	 * Physical representation of a scene, allowing creation of new physical objects in the scene and queries against
 	 * those objects. Objects created in different scenes cannot physically interact with eachother.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) PhysicsScene : public IScriptExportable
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) PhysicsScene : public IScriptExportable
 	{
 	public:
 		/**
@@ -205,7 +205,7 @@ namespace b3d
 		 * @return				True if something was hit, false otherwise.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(RayCast))
-		virtual bool RayCast(const Ray& ray, PhysicsQueryHit& hit, u64 layer = BS_ALL_LAYERS, float max = FLT_MAX) const;
+		B3D_EXPORT virtual bool RayCast(const Ray& ray, PhysicsQueryHit& hit, u64 layer = BS_ALL_LAYERS, float max = FLT_MAX) const;
 
 		/**
 		 * Casts a ray into the scene and returns the closest found hit, if any.
@@ -291,7 +291,7 @@ namespace b3d
 		 * @return				List of all detected hits.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(RayCastAll))
-		virtual Vector<PhysicsQueryHit> RayCastAll(const Ray& ray, u64 layer = BS_ALL_LAYERS, float max = FLT_MAX) const;
+		B3D_EXPORT virtual Vector<PhysicsQueryHit> RayCastAll(const Ray& ray, u64 layer = BS_ALL_LAYERS, float max = FLT_MAX) const;
 
 		/**
 		 * Casts a ray into the scene and returns all found hits.
@@ -373,7 +373,7 @@ namespace b3d
 		 * @return				True if something was hit, false otherwise.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(RayCastAny))
-		virtual bool RayCastAny(const Ray& ray, u64 layer = BS_ALL_LAYERS, float max = FLT_MAX) const;
+		B3D_EXPORT virtual bool RayCastAny(const Ray& ray, u64 layer = BS_ALL_LAYERS, float max = FLT_MAX) const;
 
 		/**
 		 * Casts a ray into the scene and checks if it has hit anything. This can be significantly more efficient than other
@@ -458,7 +458,7 @@ namespace b3d
 		 * @return					List of all colliders that overlap the box.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(BoxOverlap))
-		virtual Vector<HCollider> BoxOverlap(const AABox& box, const Quaternion& rotation, u64 layer = BS_ALL_LAYERS) const;
+		B3D_EXPORT virtual Vector<HCollider> BoxOverlap(const AABox& box, const Quaternion& rotation, u64 layer = BS_ALL_LAYERS) const;
 
 		/**
 		 * Returns a list of all colliders in the scene that overlap the provided sphere.
@@ -468,7 +468,7 @@ namespace b3d
 		 * @return					List of all colliders that overlap the sphere.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(SphereOverlap))
-		virtual Vector<HCollider> SphereOverlap(const Sphere& sphere, u64 layer = BS_ALL_LAYERS) const;
+		B3D_EXPORT virtual Vector<HCollider> SphereOverlap(const Sphere& sphere, u64 layer = BS_ALL_LAYERS) const;
 
 		/**
 		 * Returns a list of all colliders in the scene that overlap the provided capsule.
@@ -479,7 +479,7 @@ namespace b3d
 		 * @return					List of all colliders that overlap the capsule.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(CapsuleOverlap))
-		virtual Vector<HCollider> CapsuleOverlap(const Capsule& capsule, const Quaternion& rotation, u64 layer = BS_ALL_LAYERS) const;
+		B3D_EXPORT virtual Vector<HCollider> CapsuleOverlap(const Capsule& capsule, const Quaternion& rotation, u64 layer = BS_ALL_LAYERS) const;
 
 		/**
 		 * Returns a list of all colliders in the scene that overlap the provided convex mesh.
@@ -491,7 +491,7 @@ namespace b3d
 		 * @return					List of all colliders that overlap the mesh.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(ConvexOverlap))
-		virtual Vector<HCollider> ConvexOverlap(const HPhysicsMesh& mesh, const Vector3& position, const Quaternion& rotation, u64 layer = BS_ALL_LAYERS) const;
+		B3D_EXPORT virtual Vector<HCollider> ConvexOverlap(const HPhysicsMesh& mesh, const Vector3& position, const Quaternion& rotation, u64 layer = BS_ALL_LAYERS) const;
 
 		/**
 		 * Checks if the provided box overlaps any other collider in the scene.

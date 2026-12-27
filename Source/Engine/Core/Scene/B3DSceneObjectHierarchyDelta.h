@@ -37,10 +37,10 @@ namespace b3d
 	B3D_FLAGS_OPERATORS(GameObjectDeltaFlag)
 
 	/** Contains either a fully serialized game object, or a delta between two game objects. Used internally by SceneObjectHierarchyDelta. */
-	struct B3D_EXPORT SceneObjectHierarchyDeltaObject : public IReflectable
+	struct SceneObjectHierarchyDeltaObject : public IReflectable
 	{
-		SceneObjectHierarchyDeltaObject(const HComponent& component, const TShared<SerializedObject>& data);
-		SceneObjectHierarchyDeltaObject(const HSceneObject& sceneObject, const TShared<SerializedObject>& data);
+		B3D_EXPORT SceneObjectHierarchyDeltaObject(const HComponent& component, const TShared<SerializedObject>& data);
+		B3D_EXPORT SceneObjectHierarchyDeltaObject(const HSceneObject& sceneObject, const TShared<SerializedObject>& data);
 
 		UUID Id;
 		UUID ParentId;
@@ -58,8 +58,8 @@ namespace b3d
 		SceneObjectHierarchyDeltaObject() = default; // RTTI only
 
 		friend class SceneObjectHierarchyDeltaObjectRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Flags used to control the creation of SceneObjectHierarchyDelta. */
@@ -76,11 +76,11 @@ namespace b3d
 	 * Contains modifications between two scene object hierarchies. The modifications are a set of added/removed children or
 	 * components and per-field deltas of their components.
 	 */
-	class B3D_EXPORT SceneObjectHierarchyDelta : public IReflectable
+	class SceneObjectHierarchyDelta : public IReflectable
 	{
 	public:
 		/** Creates a new delta by recording changes present in @p modified, compared to @p original. */
-		static TShared<SceneObjectHierarchyDelta> Create(const HSceneObject& original, const HSceneObject& modified, SceneObjectHierarchyDeltaFlags flags = SceneObjectHierarchyDeltaFlag::None);
+		B3D_EXPORT static TShared<SceneObjectHierarchyDelta> Create(const HSceneObject& original, const HSceneObject& modified, SceneObjectHierarchyDeltaFlags flags = SceneObjectHierarchyDeltaFlag::None);
 
 		/**
 		 * Applies the delta to the provided object. 
@@ -89,7 +89,7 @@ namespace b3d
 		 *			that this method will be called on a fresh copy of a scene object hierarchy, and everything to be
 		 *			instantiated at once after delta is applied.
 		 */
-		void Apply(const HSceneObject& original, SceneObjectHierarchyDeltaFlags flags = SceneObjectHierarchyDeltaFlag::None);
+		B3D_EXPORT void Apply(const HSceneObject& original, SceneObjectHierarchyDeltaFlags flags = SceneObjectHierarchyDeltaFlag::None);
 
 	private:
 		/** Recursively generates differences between original and the modified version, for every scene object in the hierarchy. */
@@ -125,8 +125,8 @@ namespace b3d
 
 	public:
 		friend class SceneObjectHierarchyDeltaRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

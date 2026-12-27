@@ -45,7 +45,7 @@ namespace b3d
 	 * modified immediately since that setFocus() call could have originated in sendCommandEvent and elements in focus array
 	 * would be modified while still being iterated upon.
 	 */
-	class B3D_EXPORT GUIManager : public Module<GUIManager>
+	class GUIManager : public Module<GUIManager>
 	{
 		/**	Container for a GUI widget. */
 		struct WidgetInfo
@@ -77,25 +77,25 @@ namespace b3d
 		};
 
 	public:
-		GUIManager();
-		~GUIManager();
+		B3D_EXPORT GUIManager();
+		B3D_EXPORT ~GUIManager();
 
 		/** Registers a newly created widget with the GUI manager. This should be called by every GUI widget on creation. */
-		void RegisterWidget(GUIWidget* widget);
+		B3D_EXPORT void RegisterWidget(GUIWidget* widget);
 
 		/**
 		 * Unregisters a GUI widget from the GUI manager. This should be called by every GUI widget before getting deleted.
 		 */
-		void UnregisterWidget(GUIWidget* widget);
+		B3D_EXPORT void UnregisterWidget(GUIWidget* widget);
 
 		/**	Called once per frame. */
-		void Update();
+		B3D_EXPORT void Update();
 
 		/** Queues the GUI element for destruction. Element will be destroyed during the next call to update(). */
-		void QueueForDestroy(GUIElement* element);
+		B3D_EXPORT void QueueForDestroy(GUIElement* element);
 
 		/** Forces all GUI elements that are queued for destruction to be destroyed immediately. */
-		void ProcessDestroyQueue();
+		B3D_EXPORT void ProcessDestroyQueue();
 
 		/**
 		 * Change the GUI element focus state.
@@ -105,7 +105,7 @@ namespace b3d
 		 * @param[in]	clear		If true the focus will be cleared from any elements currently in focus. Otherwise
 		 *							the element will just be appended to the in-focus list (if enabling focus).
 		 */
-		void SetFocus(GUIInteractable* element, bool focus, bool clear);
+		B3D_EXPORT void SetFocus(GUIInteractable* element, bool focus, bool clear);
 
 		/**	Changes the color of the input caret used in input boxes and similar controls. */
 		void SetCaretColor(const Color& color)
@@ -153,7 +153,7 @@ namespace b3d
 		 * @note
 		 * Bridged element needs to remove itself as the bridge when it is destroyed.
 		 */
-		void SetInputBridge(const TShared<RenderTexture>& renderTex, const GUIInteractable* element);
+		B3D_EXPORT void SetInputBridge(const TShared<RenderTexture>& renderTex, const GUIInteractable* element);
 
 		/**
 		 * Converts window coordinates to coordinates relative to the specified bridged render target (target displayed
@@ -161,13 +161,13 @@ namespace b3d
 		 *
 		 * @return	If provided widget has no bridge, coordinates are returned as is.
 		 */
-		GUIPhysicalPoint WindowToBridgedCoords(const TShared<RenderTarget>& target, const GUIPhysicalPoint& windowPos) const;
+		B3D_EXPORT GUIPhysicalPoint WindowToBridgedCoords(const TShared<RenderTarget>& target, const GUIPhysicalPoint& windowPos) const;
 
 		/**
 		 * Converts screen coordinates to coordinates relative to the specified widget. If the widget is null, coordinates
 		 * are returned as is.
 		 */
-		GUIPhysicalPoint ScreenToWidgetCoords(const GUIWidget* widget, const GUIPhysicalPoint& screenPos) const;
+		B3D_EXPORT GUIPhysicalPoint ScreenToWidgetCoords(const GUIWidget* widget, const GUIPhysicalPoint& screenPos) const;
 
 		/**
 		 * Returns the render window that holds the GUI element that displays the provided render texture.
@@ -176,22 +176,22 @@ namespace b3d
 		 * @return				Window that displays the GUI element with the render texture, or null if the render texture
 		 *						is not bridged.
 		 */
-		TShared<RenderWindow> GetBridgeWindow(const TShared<RenderTexture>& target) const;
+		B3D_EXPORT TShared<RenderWindow> GetBridgeWindow(const TShared<RenderTexture>& target) const;
 
 		/** Returns all GUI elements that have input bridging set up and belong to the provided GUI widget. */
-		void GetBridgedElements(const GUIWidget* widget, TInlineArray<std::pair<const GUIInteractable*, TShared<const RenderTarget>>, 4>& elements);
+		B3D_EXPORT void GetBridgedElements(const GUIWidget* widget, TInlineArray<std::pair<const GUIInteractable*, TShared<const RenderTarget>>, 4>& elements);
 
 		/**	Returns the parent render window of the specified widget. */
-		const RenderWindow* GetWidgetWindow(const GUIWidget& widget) const;
+		B3D_EXPORT const RenderWindow* GetWidgetWindow(const GUIWidget& widget) const;
 
 	private:
 		friend class render::GUIRenderer;
 
 		/**	Recreates the input caret texture. */
-		void UpdateCaretTexture();
+		B3D_EXPORT void UpdateCaretTexture();
 
 		/**	Recreates the input text selection highlight texture. */
-		void UpdateTextSelectionTexture();
+		B3D_EXPORT void UpdateTextSelectionTexture();
 
 		/**
 		 * Destroys the render thread counterpart of the GUI manager.
@@ -348,20 +348,20 @@ namespace b3d
 	namespace render
 	{
 		/**	Handles GUI rendering on the render thread. */
-		class B3D_EXPORT GUIRenderer : public RendererExtension
+		class GUIRenderer : public RendererExtension
 		{
 			friend class b3d::GUIManager;
 
 		public:
-			GUIRenderer();
+			B3D_EXPORT GUIRenderer();
 
-			void Initialize(const Any& data) override;
-			RendererExtensionRequest Check(const Camera& camera) override;
-			void Render(const Camera& camera, const RendererViewContext& viewContext) override;
+			B3D_EXPORT void Initialize(const Any& data) override;
+			B3D_EXPORT RendererExtensionRequest Check(const Camera& camera) override;
+			B3D_EXPORT void Render(const Camera& camera, const RendererViewContext& viewContext) override;
 
 		private:
 			/** Called every frame from the main thread with the time of the current frame. */
-			void Update(float time);
+			B3D_EXPORT void Update(float time);
 
 			/** Updates the data required for rendering draw groups on the specified widget. */
 			void UpdateDrawGroups(const Camera* camera, u64 widgetId, u32 widgetDepth, const Matrix4& worldTransform, const GUIDrawGroupRenderDataUpdate& data);

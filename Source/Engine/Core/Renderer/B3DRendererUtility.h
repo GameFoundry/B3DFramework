@@ -252,10 +252,10 @@ namespace b3d
 		 *
 		 * @note	Render thread only.
 		 */
-		class B3D_EXPORT RendererUtility : public Module<RendererUtility>
+		class RendererUtility : public Module<RendererUtility>
 		{
 		public:
-			RendererUtility();
+			B3D_EXPORT RendererUtility();
 			~RendererUtility() = default;
 
 			/**
@@ -268,7 +268,7 @@ namespace b3d
 			 *
 			 * @note	Render thread.
 			 */
-			void SetPass(GpuCommandBuffer& commandBuffer, const TShared<Material>& material, u32 passIndex = 0, u32 variationIndex = 0);
+			B3D_EXPORT void SetPass(GpuCommandBuffer& commandBuffer, const TShared<Material>& material, u32 passIndex = 0, u32 variationIndex = 0);
 
 			/**
 			 * Activates the specified material pass for compute. Any further dispatch calls will be executed using this pass.
@@ -279,7 +279,7 @@ namespace b3d
 			 *
 			 * @note	Render thread.
 			 */
-			void SetComputePass(GpuCommandBuffer& commandBuffer, const TShared<Material>& material, u32 passIndex = 0);
+			B3D_EXPORT void SetComputePass(GpuCommandBuffer& commandBuffer, const TShared<Material>& material, u32 passIndex = 0);
 
 			/**
 			 * Sets parameters (textures, samplers, buffers) for the currently active pass.
@@ -290,7 +290,7 @@ namespace b3d
 			 *
 			 * @note	Render thread.
 			 */
-			void SetPassParams(GpuCommandBuffer& commandBuffer, const TShared<MaterialParameterAdapter>& adapter, u32 passIndex = 0);
+			B3D_EXPORT void SetPassParams(GpuCommandBuffer& commandBuffer, const TShared<MaterialParameterAdapter>& adapter, u32 passIndex = 0);
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
 			/**
@@ -300,7 +300,7 @@ namespace b3d
 			 *
 			 * @return	True if every pass matches.
 			 */
-			bool ValidateRendererSetLayout(const Material& material, u32 variationIndex, u32 setIndex, const GpuPipelineParameterSetLayout& expected) const;
+			B3D_EXPORT bool ValidateRendererSetLayout(const Material& material, u32 variationIndex, u32 setIndex, const GpuPipelineParameterSetLayout& expected) const;
 #endif
 
 			/**
@@ -312,7 +312,7 @@ namespace b3d
 			 *
 			 * @note	Render thread.
 			 */
-			void Draw(GpuCommandBuffer& commandBuffer, const TShared<MeshBase>& mesh, u32 instanceCount = 1);
+			B3D_EXPORT void Draw(GpuCommandBuffer& commandBuffer, const TShared<MeshBase>& mesh, u32 instanceCount = 1);
 
 			/**
 			 * Draws the specified mesh.
@@ -324,7 +324,7 @@ namespace b3d
 			 *
 			 * @note	Render thread.
 			 */
-			void Draw(GpuCommandBuffer& commandBuffer, const TShared<MeshBase>& mesh, const SubMesh& subMesh, u32 instanceCount = 1);
+			B3D_EXPORT void Draw(GpuCommandBuffer& commandBuffer, const TShared<MeshBase>& mesh, const SubMesh& subMesh, u32 instanceCount = 1);
 
 			/**
 			 * Draws @p subMesh with the vertices of @p vertexData and the indices of @p indexBuffer.
@@ -337,7 +337,7 @@ namespace b3d
 			 *
 			 * @note	Render thread.
 			 */
-			void Draw(GpuCommandBuffer& commandBuffer, const VertexData& vertexData, const TShared<GpuBuffer>& indexBuffer, const SubMesh& subMesh, u32 instanceCount = 1);
+			B3D_EXPORT void Draw(GpuCommandBuffer& commandBuffer, const VertexData& vertexData, const TShared<GpuBuffer>& indexBuffer, const SubMesh& subMesh, u32 instanceCount = 1);
 
 			/**
 			 * Draws a quad over the entire viewport in normalized device coordinates.
@@ -354,7 +354,7 @@ namespace b3d
 			 *
 			 * @note	Render thread.
 			 */
-			void DrawScreenQuad(GpuCommandBuffer& commandBuffer, const Area2& uv, const Vector2I& textureSize = Vector2I(1, 1), u32 numInstances = 1, bool flipUV = false);
+			B3D_EXPORT void DrawScreenQuad(GpuCommandBuffer& commandBuffer, const Area2& uv, const Vector2I& textureSize = Vector2I(1, 1), u32 numInstances = 1, bool flipUV = false);
 
 			/**
 			 * Draws a quad over the entire viewport in normalized device coordinates.

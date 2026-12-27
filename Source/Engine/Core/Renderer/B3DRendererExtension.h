@@ -79,7 +79,7 @@ namespace b3d
 	 *
 	 * @note	Render thread.
 	 */
-	class B3D_EXPORT RendererExtension
+	class RendererExtension
 	{
 	public:
 		/**
@@ -147,10 +147,10 @@ namespace b3d
 
 	private:
 		/** Initializer that triggers when a renderer extension is first constructed. */
-		static void QueueInitializeOnRenderThread(RendererExtension* extension, const Any& data, const TShared<RendererScene>& scene);
+		B3D_EXPORT static void QueueInitializeOnRenderThread(RendererExtension* extension, const Any& data, const TShared<RendererScene>& scene);
 
 		/** Deleter that triggers when a renderer extension object goes out of scope. */
-		static void QueueDeleteOnRenderThread(RendererExtension* extension);
+		B3D_EXPORT static void QueueDeleteOnRenderThread(RendererExtension* extension);
 
 		RenderLocation mLocation;
 		i32 mPriority;

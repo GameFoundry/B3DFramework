@@ -35,7 +35,7 @@ void RenderThread::OnStartUp()
 		mThreadStartedCondition.notify_one();
 
 		mScheduler.BindToCurrentThread();
-		mCommandQueue.ScheduleRunUntilShutdown(mScheduler, true, 10ms, true);
+		mCommandQueue.ScheduleRunUntilShutdown(mScheduler, true, Milliseconds(10), true);
 		Scheduler::UnbindFromCurrentThread();
 	};
 

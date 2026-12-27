@@ -15,7 +15,7 @@ namespace b3d
 	 *  @{
 	 */
 
-	class B3D_EXPORT StringTableRTTI : public TRTTIType<StringTable, Resource, StringTableRTTI>
+	class StringTableRTTI : public TRTTIType<StringTable, Resource, StringTableRTTI>
 	{
 		B3D_RTTI_BEGIN_MEMBERS
 			B3D_RTTI_MEMBER(mActiveLanguage, 0)

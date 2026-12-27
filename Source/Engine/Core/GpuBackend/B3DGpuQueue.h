@@ -42,7 +42,7 @@ namespace b3d
 	};
 
 	/** Mask that represents zero or multiple GPU queues. */
-	struct B3D_EXPORT GpuQueueMask
+	struct GpuQueueMask
 	{
 		GpuQueueMask(u32 mask = 0)
 			: Mask(mask)
@@ -119,8 +119,8 @@ namespace b3d
 
 		u32 Mask = 0;
 
-		static const GpuQueueMask kNone;
-		static const GpuQueueMask kAll;
+		B3D_EXPORT static const GpuQueueMask kNone;
+		B3D_EXPORT static const GpuQueueMask kAll;
 	};
 
 	/**
@@ -138,26 +138,26 @@ namespace b3d
 	 * submission, and every later submission on its queue, after the waited-for work and everything that work is ordered after. Submissions
 	 * the coverage isn't told about only make it miss orderings, so they never cause a missing wait.
 	 */
-	class B3D_EXPORT GpuQueueCoverage
+	class GpuQueueCoverage
 	{
 	public:
 		/** Creates coverage in which no submission is ordered after any work. */
 		GpuQueueCoverage() = default;
 
 		/** Creates coverage in which every later submission, on every queue, is ordered after the work of every queue up to its value in @p fenceValues. */
-		explicit GpuQueueCoverage(const GpuQueueFenceValues& fenceValues);
+		B3D_EXPORT explicit GpuQueueCoverage(const GpuQueueFenceValues& fenceValues);
 
 		/**
 		 * Returns the waits of @p waits that the next submission on @p queue is not already ordered after. Waits on @p queue itself are always
 		 * left out, since its submissions execute in order.
 		 */
-		GpuQueueFenceValues GetUncoveredWaits(GpuQueueId queue, const GpuQueueFenceValues& waits) const;
+		B3D_EXPORT GpuQueueFenceValues GetUncoveredWaits(GpuQueueId queue, const GpuQueueFenceValues& waits) const;
 
 		/**
 		 * Records a submission on @p queue that is ordered after the work of every other queue up to its value in @p waits, whether the submission
 		 * waits for it or is already ordered after it, and that signals the queue's fence with @p fenceValue.
 		 */
-		void AddSubmission(GpuQueueId queue, const GpuQueueFenceValues& waits, u64 fenceValue);
+		B3D_EXPORT void AddSubmission(GpuQueueId queue, const GpuQueueFenceValues& waits, u64 fenceValue);
 
 	private:
 		/** Work of each queue (inner index) that the latest submission on each queue (outer index) is ordered after. Indexed by GpuQueueId::Id. */
@@ -190,7 +190,7 @@ namespace b3d
 	 *
 	 * @note	Thread safe.
 	 */
-	class B3D_EXPORT GpuQueue
+	class GpuQueue
 	{
 	public:
 		virtual ~GpuQueue() = default;
@@ -224,7 +224,7 @@ namespace b3d
 		 *
 		 * @note	Render thread only.
 		 */
-		void PresentRenderWindow(const TShared<render::RenderWindow>& renderWindow, GpuQueueMask syncMask = GpuQueueMask::kAll);
+		B3D_EXPORT void PresentRenderWindow(const TShared<render::RenderWindow>& renderWindow, GpuQueueMask syncMask = GpuQueueMask::kAll);
 
 		/** Blocks the calling thread until all operations on the queue finish executing on the GPU. */
 		virtual void WaitUntilIdle() = 0;
@@ -235,26 +235,26 @@ namespace b3d
 		 * buffers of every submission on the queue up to the one that signals the value, running their completion
 		 * callbacks and making them reusable. Later submissions keep executing and are not waited on.
 		 */
-		void WaitUntilFence(const TShared<GpuTimelineFence>& fence, u64 value);
+		B3D_EXPORT void WaitUntilFence(const TShared<GpuTimelineFence>& fence, u64 value);
 
 		/** @name Internal
 		 *  @{
 		 */
 
 		/** Records the timeline signals of a submission identified by its queue fence value. Submit thread only. */
-		void RecordFenceSignals(u64 queueFenceValue, TArrayView<const GpuTimelineFenceAndValue> signals);
+		B3D_EXPORT void RecordFenceSignals(u64 queueFenceValue, TArrayView<const GpuTimelineFenceAndValue> signals);
 
 		/**
 		 * Returns the queue fence value of the first submission that signals @p fence at or above @p value, or zero
 		 * if the signal has already been retired or wasn't submitted on this queue. Submit thread only.
 		 */
-		u64 GetSignalingSubmission(const GpuTimelineFence& fence, u64 value) const;
+		B3D_EXPORT u64 GetSignalingSubmission(const GpuTimelineFence& fence, u64 value) const;
 
 		/**
 		 * Waits for submissions through @p lastFenceValue and their owner-thread cleanup. Later work stays queued.
 		 * Pass a value returned by render::IGpuSubmitThreadBackend::GetLastSubmittedFenceValue(). Submit thread only.
 		 */
-		void RefreshCompletionState(u64 lastFenceValue);
+		B3D_EXPORT void RefreshCompletionState(u64 lastFenceValue);
 
 		/** Returns the last queue fence value whose submissions and callbacks have completed. Does not poll the GPU. Submit thread only. */
 		u64 GetLastCompletedFenceValue() const { return mLastCompletedFenceValue; }
@@ -262,7 +262,7 @@ namespace b3d
 		/** @} */
 
 	protected:
-		GpuQueue(GpuDevice& gpuDevice, GpuQueueType type, u32 index);
+		B3D_EXPORT GpuQueue(GpuDevice& gpuDevice, GpuQueueType type, u32 index);
 
 		/** Waits for GPU execution and owner-thread cleanup through @p lastFenceValue on this queue. Submit thread only. */
 		virtual void RefreshCompletionStateInternal(u64 lastFenceValue) = 0;

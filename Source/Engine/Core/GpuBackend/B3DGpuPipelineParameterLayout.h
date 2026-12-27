@@ -35,7 +35,7 @@ namespace b3d
 	};
 
 	/** Stores parameter description for all GPU programs used in a particular GPU pipeline. */
-	struct B3D_EXPORT GpuPipelineParameterLayoutInformation
+	struct GpuPipelineParameterLayoutInformation
 	{
 		/**
 		 * Programs of the pipeline. A pipeline may have several programs of one type, as ray tracing pipelines do. Parameters are
@@ -47,7 +47,7 @@ namespace b3d
 		 * Returns the stages of the programs that declare push constants. A stage stands for a program type, so all programs of
 		 * one type share it.
 		 */
-		GpuProgramStageBits GetPushConstantStages() const;
+		B3D_EXPORT GpuProgramStageBits GetPushConstantStages() const;
 	};
 
 	/** Descriptor structure used for initialization of a GpuPipelineParameterLayout. */
@@ -103,7 +103,7 @@ namespace b3d
 	 *
 	 * @note	Thread safe (Immutable).
 	 */
-	class B3D_EXPORT GpuPipelineParameterSetLayout
+	class GpuPipelineParameterSetLayout
 	{
 	public:
 		virtual ~GpuPipelineParameterSetLayout() = default;
@@ -126,7 +126,7 @@ namespace b3d
 		 *
 		 * If the slot or array index is out of valid range, the method logs an error and returns ~0u. Only performs range checking in debug mode.
 		 */
-		u32 GetSequentialResourceIndex(u32 slot, u32 arrayIndex) const;
+		B3D_EXPORT u32 GetSequentialResourceIndex(u32 slot, u32 arrayIndex) const;
 
 		/**
 		 * Converts a slot into a sequential index that maps to the parameter in that parameter type's array. This is similar to
@@ -134,22 +134,22 @@ namespace b3d
 		 *
 		 * If the slot is out of valid range, the method logs an error and returns ~0u. Only performs range checking in debug mode.
 		 */
-		u32 GetSequentialBindingIndex(u32 slot) const;
+		B3D_EXPORT u32 GetSequentialBindingIndex(u32 slot) const;
 
 		/** Retrieves a slot from sequential binding index. */
-		u32 GetSlot(GpuParameterType type, u32 sequentialBindingIndex) const;
+		B3D_EXPORT u32 GetSlot(GpuParameterType type, u32 sequentialBindingIndex) const;
 
 		/** Finds slot index of a parameter with the specified name. Slot index is set to ~0u if parameter cannot be found. */
-		u32 GetSlot(const StringView& name) const;
+		B3D_EXPORT u32 GetSlot(const StringView& name) const;
 
 		/**
 		 * Finds slot index of a parameter with the specified name and type. Returns ~0u if the parameter cannot be found. If a parameter with the
 		 * name exists but has a different type, logs a warning and returns ~0u.
 		 */
-		u32 GetSlot(const StringView& name, GpuParameterType type) const;
+		B3D_EXPORT u32 GetSlot(const StringView& name, GpuParameterType type) const;
 
 		/** Returns the number of entries in the array at the specified sequential binding index. */
-		u32 GetArraySize(GpuParameterType type, u32 sequentialBindingIndex) const;
+		B3D_EXPORT u32 GetArraySize(GpuParameterType type, u32 sequentialBindingIndex) const;
 
 		/** Returns the number of dynamic offset slots in the set. */
 		u32 GetDynamicOffsetCount() const { return mDynamicOffsetCount; }
@@ -161,7 +161,7 @@ namespace b3d
 		 * Returns ~0u if parameter at the specific slot doesn't support dynamic offsets (supported on uniform buffers declared
 		 * with GpuUniformBufferInformation::UsesDynamicOffset), if the parameter is not found, or if @p arrayIndex is nonzero.
 		 */
-		u32 GetDynamicOffsetIndex(u32 slot, u32 arrayIndex = 0) const;
+		B3D_EXPORT u32 GetDynamicOffsetIndex(u32 slot, u32 arrayIndex = 0) const;
 
 		/**
 		 * Returns an index that can be used for applying a dynamic offset for buffer lookup. The index can be provided
@@ -170,28 +170,28 @@ namespace b3d
 		 * Returns ~0u if parameter at the specific set/slot combination doesn't support dynamic offsets (supported on uniform buffers declared
 		 * with GpuUniformBufferInformation::UsesDynamicOffset), if the parameter is not found, or if @p arrayIndex is nonzero.
 		 */
-		u32 GetDynamicOffsetIndex(const StringView& name, u32 arrayIndex = 0) const;
+		B3D_EXPORT u32 GetDynamicOffsetIndex(const StringView& name, u32 arrayIndex = 0) const;
 
 		/** Returns true if the layout has a uniform with the specified name. */
 		bool HasUniform(const StringView& name) const { return mUniformMap.find(name) != mUniformMap.end(); }
 
 		/** Returns true if the layout has a uniform with the specified name and type. */
-		bool HasUniformOfType(const StringView& name, GpuParameterType type) const;
+		B3D_EXPORT bool HasUniformOfType(const StringView& name, GpuParameterType type) const;
 
 		/** Returns information about a uniform parameter by the specified name, or null if not found. */
-		const UniformInformation* TryGetUniformInformation(const StringView& name) const;
+		B3D_EXPORT const UniformInformation* TryGetUniformInformation(const StringView& name) const;
 
 		/** Returns information about a uniform parameter by the specified type and sequential index, or null if not found. */
-		const UniformInformation* TryGetUniformInformation(GpuParameterType type, u32 sequentialBindingIndex) const;
+		B3D_EXPORT const UniformInformation* TryGetUniformInformation(GpuParameterType type, u32 sequentialBindingIndex) const;
 
 		/** Returns information about a uniform parameter by the specified slot, or null if not found. */
-		const UniformInformation* TryGetUniformInformation(u32 slot) const;
+		B3D_EXPORT const UniformInformation* TryGetUniformInformation(u32 slot) const;
 
 		/** Returns true if the layout has a uniform buffer member with the specified name in the set. */
 		bool HasUniformBufferMember(const StringView& name) const { return mUniformBufferMembers.find(name) != mUniformBufferMembers.end(); }
 
 		/** Returns information about a member of a uniform buffer by the specified name, or null if not found. */
-		const GpuUniformBufferMemberInformation* TryGetUniformBufferMemberInformation(const StringView& name) const;
+		B3D_EXPORT const GpuUniformBufferMemberInformation* TryGetUniformBufferMemberInformation(const StringView& name) const;
 
 	private:
 		template <bool IsRenderProxy> friend class TGpuParameterSet;
@@ -231,7 +231,7 @@ namespace b3d
 		}
 
 	protected:
-		GpuPipelineParameterSetLayout(const GpuProgramParameterDescription& parameterDescription);
+		B3D_EXPORT GpuPipelineParameterSetLayout(const GpuProgramParameterDescription& parameterDescription);
 
 		Map<String, UniformInformation, std::less<>> mUniformMap; /**< A map of all uniforms. */ // TODO - Map instead of UnorderedMap to support heterogeneous lookup, until we port to C++20
 		TInlineArray<UniformInformation*, 32> mUniforms; /**< Uniform for each slot index. */
@@ -248,7 +248,7 @@ namespace b3d
 	 *
 	 * @note	Thread safe (Immutable).
 	 */
-	class B3D_EXPORT GpuPipelineParameterLayout
+	class GpuPipelineParameterLayout
 	{
 	public:
 		virtual ~GpuPipelineParameterLayout() = default;
@@ -339,7 +339,7 @@ namespace b3d
 		}
 
 	protected:
-		GpuPipelineParameterLayout(GpuDevice& device, const GpuPipelineParameterLayoutCreateInformation& createInformation);
+		B3D_EXPORT GpuPipelineParameterLayout(GpuDevice& device, const GpuPipelineParameterLayoutCreateInformation& createInformation);
 
 		TInlineArray<TShared<GpuPipelineParameterSetLayout>, 2> mSets;
 		u32 mPushConstantBufferSize = 0;

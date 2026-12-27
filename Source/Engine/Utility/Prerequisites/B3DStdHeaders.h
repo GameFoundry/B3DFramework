@@ -40,8 +40,13 @@
 #include <limits>
 #include <iterator>
 
-// Time
-#include <chrono>
+// Time. Avoid <chrono> in common headers, since its calendar and formatting support makes it one of the slowest standard headers to
+// parse. The standard libraries on Windows and PS5 already provide the durations and clocks in <thread>, but others might not.
+#include <thread>
+
+#if B3D_PLATFORM_LINUX || B3D_PLATFORM_MACOS
+#	include <chrono>
+#endif
 
 // C limits
 #include <float.h>
@@ -472,8 +477,6 @@ namespace b3d
 	 *  @{
 	 */
 
-	using namespace std::chrono_literals;
-
 	using Nanoseconds = std::chrono::nanoseconds;
 	using Microseconds = std::chrono::microseconds;
 	using Milliseconds = std::chrono::milliseconds;
@@ -481,8 +484,8 @@ namespace b3d
 	using Minutes = std::chrono::minutes;
 	using Hours = std::chrono::hours;
 
-	using Clock = std::chrono::high_resolution_clock;
-	using TimePoint = std::chrono::time_point<std::chrono::high_resolution_clock>;
+	using Clock = std::chrono::steady_clock;
+	using TimePoint = std::chrono::time_point<Clock>;
 
 	/** @} */
 

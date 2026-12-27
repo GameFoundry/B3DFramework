@@ -17,7 +17,7 @@ using namespace b3d;
 
 namespace b3d
 {
-	class B3D_EXPORT GUIInteractableRTTI : public TRTTIType<GUIInteractable, GUIRenderable, GUIInteractableRTTI>
+	class GUIInteractableRTTI : public TRTTIType<GUIInteractable, GUIRenderable, GUIInteractableRTTI>
 	{
 	public:
 		const String& GetRttiName() override

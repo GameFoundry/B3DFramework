@@ -32,7 +32,7 @@ namespace b3d
 	 */
 
 	/** Contains various macOS specific platform functionality. */
-	class B3D_EXPORT MacOSPlatform : public Platform
+	class MacOSPlatform : public Platform
 	{
 	public:
 		/** Reports physical keyboard and mouse button transitions. Timestamps are milliseconds since boot. */

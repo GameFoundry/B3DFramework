@@ -12,20 +12,20 @@ namespace b3d
 	 */
 
 	/** Utility class for dealing with files. */
-	class B3D_EXPORT FileSystem
+	class FileSystem
 	{
 	public:
 		/**
 		 * Acquires filesystem services, initializing them on the first call. Each call must be paired with ShutDown().
 		 * Calls must be serialized, and services cannot be acquired again after the final ShutDown().
 		 */
-		static void StartUp();
+		B3D_EXPORT static void StartUp();
 
 		/**
 		 * Releases one acquisition of filesystem services. The final release tears them down; all streams and pending
 		 * I/O must be released beforehand. Calls must be serialized with StartUp() and other ShutDown() calls.
 		 */
-		static void ShutDown();
+		B3D_EXPORT static void ShutDown();
 
 		/**
 		 * Opens a file and returns a data stream capable of reading and/or writing to that file.
@@ -34,7 +34,7 @@ namespace b3d
 		 * @param	access		(optional) Combination of FileAccessFlag values controlling how the file is accessed.
 		 *						Defaults to read-only.
 		 */
-		static TShared<DataStream> OpenFile(const Path& fullPath, FileAccessFlags access = FileAccessFlag::Read);
+		B3D_EXPORT static TShared<DataStream> OpenFile(const Path& fullPath, FileAccessFlags access = FileAccessFlag::Read);
 
 		/**
 		 * Opens a file and returns a data stream capable of writing to that file. If file doesn't exist a new one will
@@ -44,14 +44,14 @@ namespace b3d
 		 * @param	access		(optional) Combination of FileAccessFlag values controlling how the file is accessed.
 		 *						Defaults to write-only with strict exclusive sharing.
 		 */
-		static TShared<DataStream> CreateAndOpenFile(const Path& fullPath, FileAccessFlags access = FileAccessFlag::Write);
+		B3D_EXPORT static TShared<DataStream> CreateAndOpenFile(const Path& fullPath, FileAccessFlags access = FileAccessFlag::Write);
 
 		/**
 		 * Returns the size of a file in bytes.
 		 *
 		 * @param	fullPath	Full path to a file.
 		 */
-		static u64 GetFileSize(const Path& fullPath);
+		B3D_EXPORT static u64 GetFileSize(const Path& fullPath);
 
 		/**
 		 * Deletes a file or a folder at the specified path.
@@ -60,7 +60,7 @@ namespace b3d
 		 * @param	recursively	(optional) If true, folders will have their contents deleted as well. Otherwise an
 		 *						exception will be thrown for non-empty folders.
 		 */
-		static bool Remove(const Path& fullPath, bool recursively = true);
+		B3D_EXPORT static bool Remove(const Path& fullPath, bool recursively = true);
 
 		/**
 		 * Moves a file or a folder from one to another path. This can also be used as a rename operation.
@@ -70,7 +70,7 @@ namespace b3d
 		 * @param	overwriteExisting	(optional) If true, any existing file/folder at the new location will be
 		 *								overwritten, otherwise an exception will be thrown if a file/folder already exists.
 		 */
-		static bool Move(const Path& oldPath, const Path& newPath, bool overwriteExisting = true);
+		B3D_EXPORT static bool Move(const Path& oldPath, const Path& newPath, bool overwriteExisting = true);
 
 		/**
 		 * Makes a copy of a file or a folder in the specified path.
@@ -80,35 +80,35 @@ namespace b3d
 		 * @param	overwriteExisting	(optional) If true, any existing file/folder at the new location will be
 		 *								overwritten, otherwise an exception will be thrown if a file/folder already exists.
 		 */
-		static bool Copy(const Path& oldPath, const Path& newPath, bool overwriteExisting = true);
+		B3D_EXPORT static bool Copy(const Path& oldPath, const Path& newPath, bool overwriteExisting = true);
 
 		/**
 		 * Creates a folder at the specified path.
 		 *
 		 * @param	fullPath	Full path to a full folder to create.
 		 */
-		static bool CreateFolder(const Path& fullPath);
+		B3D_EXPORT static bool CreateFolder(const Path& fullPath);
 
 		/**
 		 * Returns true if a file or a folder exists at the specified path.
 		 *
 		 * @param	fullPath	Full path to a file or folder.
 		 */
-		static bool Exists(const Path& fullPath);
+		B3D_EXPORT static bool Exists(const Path& fullPath);
 
 		/**
 		 * Returns true if a file exists at the specified path.
 		 *
 		 * @param	fullPath	Full path to a file or folder.
 		 */
-		static bool IsFile(const Path& fullPath);
+		B3D_EXPORT static bool IsFile(const Path& fullPath);
 
 		/**
 		 * Returns true if a folder exists at the specified path.
 		 *
 		 * @param	fullPath	Full path to a file or folder.
 		 */
-		static bool IsFolder(const Path& fullPath);
+		B3D_EXPORT static bool IsFolder(const Path& fullPath);
 
 		/**
 		 * Returns all files or folders located in the specified folder.
@@ -117,7 +117,7 @@ namespace b3d
 		 * @param	outFiles	   	Full paths to all files located directly in specified folder.
 		 * @param	outDirectories	Full paths to all folders located directly in specified folder.
 		 */
-		static void GetChildren(const Path& dirPath, Vector<Path>& outFiles, Vector<Path>& outDirectories);
+		B3D_EXPORT static void GetChildren(const Path& dirPath, Vector<Path>& outFiles, Vector<Path>& outDirectories);
 
 		/**
 		 * Iterates over all files and directories in the specified folder and calls the provided callback when a
@@ -131,36 +131,36 @@ namespace b3d
 		 * @return					True if iteration finished iterating over all files/folders, or false if it was
 		 *							interrupted by a callback returning false.
 		 */
-		static bool Iterate(const Path& dirPath, std::function<bool(const Path&)> fileCallback, std::function<bool(const Path&)> dirCallback = nullptr, bool recursive = true);
+		B3D_EXPORT static bool Iterate(const Path& dirPath, std::function<bool(const Path&)> fileCallback, std::function<bool(const Path&)> dirCallback = nullptr, bool recursive = true);
 
 		/**
 		 * Returns the last modified time of a file or a folder at the specified path.
 		 *
 		 * @param	fullPath	Full path to a file or a folder.
 		 */
-		static std::time_t GetLastModifiedTime(const Path& fullPath);
+		B3D_EXPORT static std::time_t GetLastModifiedTime(const Path& fullPath);
 
 		/** Returns the path to the directory containing the current executable. */
-		static Path GetExecutableFolderPath();
+		B3D_EXPORT static Path GetExecutableFolderPath();
 
 		/** Returns the path to the current working directory. */
-		static Path GetWorkingDirectoryPath();
+		B3D_EXPORT static Path GetWorkingDirectoryPath();
 
 		/** Returns the path to a directory where temporary files may be stored. */
-		static Path GetTemporaryFolderPath();
+		B3D_EXPORT static Path GetTemporaryFolderPath();
 
 		/** Returns a path to a file in the temporary directory. The path is guaranteed not to exist currently in the directory. */
-		static Path GetUniqueTemporaryFilePath();
+		B3D_EXPORT static Path GetUniqueTemporaryFilePath();
 
 		/** Returns the application data folder for the current user. */
-		static Path GetApplicationDataFolder();
+		B3D_EXPORT static Path GetApplicationDataFolder();
 
 		/**
 		 * Returns the root under which the development host machine's filesystem is reachable, on platforms where
 		 * development runs are served from a host PC (e.g. console devkits). Returns an empty path when no such mount
 		 * exists - on regular platforms, and in non-development builds.
 		 */
-		static Path GetHostFileSystemRoot();
+		B3D_EXPORT static Path GetHostFileSystemRoot();
 
 		/**
 		 * Resolves a path in the source tree, for development runs that read data from it. Returns @p path if it exists. Otherwise, on
@@ -169,7 +169,7 @@ namespace b3d
 		 *
 		 * @param	path	Absolute path in the source tree, as seen on the host PC.
 		 */
-		static Path ResolveSourceTreePath(const Path& path);
+		B3D_EXPORT static Path ResolveSourceTreePath(const Path& path);
 
 	private:
 		/** Initializes the platform's storage and I/O services. */
@@ -204,7 +204,7 @@ namespace b3d
 	 * Locks access to files on the same drive, allowing only one file to be read at a time, per drive. This prevents
 	 * multiple threads accessing multiple files on the same drive at once, ruining performance on mechanical drives.
 	 */
-	class B3D_EXPORT FileScheduler final
+	class FileScheduler final
 	{
 	public:
 		/**
@@ -238,7 +238,7 @@ namespace b3d
 		}
 
 	private:
-		static Mutex mMutex;
+		B3D_EXPORT static Mutex mMutex;
 	};
 
 	/** @} */

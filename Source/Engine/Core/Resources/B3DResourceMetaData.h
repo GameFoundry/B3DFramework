@@ -13,15 +13,15 @@ namespace b3d
 	 */
 
 	/**	Class containing meta-information describing a resource. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT() ResourceMetaData : public IReflectable, public IScriptExportable
+	class B3D_SCRIPT_EXPORT() ResourceMetaData : public IReflectable, public IScriptExportable
 	{
 		/************************************************************************/
 		/* 								SERIALIZATION                      		*/
 		/************************************************************************/
 	public:
 		friend class ResourceMetaDataRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

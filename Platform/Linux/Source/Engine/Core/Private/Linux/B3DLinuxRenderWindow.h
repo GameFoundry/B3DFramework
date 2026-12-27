@@ -20,7 +20,7 @@ namespace b3d
 	 */
 
 	/** Render window implementation for Linux using Xlib. */
-	class B3D_EXPORT LinuxRenderWindow : public RenderWindow
+	class LinuxRenderWindow : public RenderWindow
 	{
 		using Super = RenderWindow;
 
@@ -64,7 +64,7 @@ namespace b3d
 	namespace render
 	{
 		/** Render thread proxy for b3d::LinuxRenderWindow. */
-		class B3D_EXPORT LinuxRenderWindow : public RenderWindow
+		class LinuxRenderWindow : public RenderWindow
 		{
 			using Super = RenderWindow;
 

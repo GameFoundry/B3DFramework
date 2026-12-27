@@ -258,6 +258,9 @@ namespace b3d
 	/**
 	 * Implements a global pool for the specified type. The pool will initially have enough room for ElemsPerBlock and
 	 * will grow by that amount when exceeded. Global pools are thread safe by default.
+	 *
+	 * @note	Each library has its own pool. Allocate and free objects of the type only from the source files of one library, never from methods
+	 *			defined in headers that other libraries include.
 	 */
 #define B3D_IMPLEMENT_GLOBAL_POOL(Type, ElemsPerBlock)                            \
 	template <>                                                               \

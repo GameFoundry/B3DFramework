@@ -2744,14 +2744,14 @@ void UtilityTestSuite::TestSingleConsumerQueueShutdown()
 	for(u32 iteration = 0; iteration < 512; iteration++)
 	{
 		TUnique<SingleConsumerQueue> queue = B3DMakeUnique<SingleConsumerQueue>();
-		const Milliseconds yieldInterval = iteration % 2 == 0 ? 0ms : 1ms;
+		const Milliseconds yieldInterval = iteration % 2 == 0 ? Milliseconds(0) : Milliseconds(1);
 		queue->ScheduleRunUntilShutdown(scheduler, false, yieldInterval);
 
 		u32 commandCount = 0;
 		queue->PostCommand([yieldInterval]()
 		{
-			if(yieldInterval != 0ms)
-				std::this_thread::sleep_for(2ms);
+			if(yieldInterval != Milliseconds(0))
+				std::this_thread::sleep_for(Milliseconds(2));
 		});
 		for(u32 commandIndex = 0; commandIndex < 8; commandIndex++)
 			queue->PostCommand([&commandCount]() { commandCount++; });

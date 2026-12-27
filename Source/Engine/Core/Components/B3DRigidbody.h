@@ -60,31 +60,31 @@ namespace b3d
 	 * The shape and mass of a rigidbody is governed by its colliders. At least one collider must be attached to the collider.
 	 * To attach a collider, place it on the same scene object as the rigidbody, or a child scene object.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) Rigidbody : public Component
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) Rigidbody : public Component
 	{
 	public:
-		Rigidbody(const HSceneObject& parent);
+		B3D_EXPORT Rigidbody(const HSceneObject& parent);
 
 		/**
 		 * Moves the rigidbody to a specific position. This method will ensure physically correct movement, meaning the body
 		 * will collide with other objects along the way.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(Move))
-		void Move(const Vector3& position);
+		B3D_EXPORT void Move(const Vector3& position);
 
 		/**
 		 * Rotates the rigidbody. This method will ensure physically correct rotation, meaning the body will collide with
 		 * other objects along the way.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(Rotate))
-		void Rotate(const Quaternion& rotation);
+		B3D_EXPORT void Rotate(const Quaternion& rotation);
 
 		/**
 		 * Determines the mass of the object and all of its collider shapes. Only relevant if RigidbodyFlag::AutoMass or
 		 * RigidbodyFlag::AutoTensors is turned off. Value of zero means the object is immovable (but can be rotated).
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(Mass), Property(Setter))
-		void SetMass(float mass);
+		B3D_EXPORT void SetMass(float mass);
 
 		/** @copydoc GetMass */
 		B3D_SCRIPT_EXPORT(ExportName(Mass), Property(Getter))
@@ -96,7 +96,7 @@ namespace b3d
 		 * still move the object and have other dynamic objects respond correctly (meaning it will push other objects).
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(IsKinematic), Property(Setter))
-		void SetIsKinematic(bool kinematic);
+		B3D_EXPORT void SetIsKinematic(bool kinematic);
 
 		/** @copydoc GetIsKinematic */
 		B3D_SCRIPT_EXPORT(ExportName(IsKinematic), Property(Getter))
@@ -107,11 +107,11 @@ namespace b3d
 		 * on the physics system.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(IsSleeping), Property(Getter))
-		bool IsSleeping() const;
+		B3D_EXPORT bool IsSleeping() const;
 
 		/** Forces the object to sleep. Useful if you know the object will not move in any significant way for a while. */
 		B3D_SCRIPT_EXPORT()
-		void Sleep();
+		B3D_EXPORT void Sleep();
 
 		/**
 		 * Wakes an object up. Useful if you modified properties of this object, and potentially surrounding objects which
@@ -119,11 +119,11 @@ namespace b3d
 		 * object up for majority of such cases).
 		 */
 		B3D_SCRIPT_EXPORT()
-		void WakeUp();
+		B3D_EXPORT void WakeUp();
 
 		/** Determines a threshold of force and torque under which the object will be considered to be put to sleep. */
 		B3D_SCRIPT_EXPORT(ExportName(SleepThreshold), Property(Setter), UI(Hide))
-		void SetSleepThreshold(float threshold);
+		B3D_EXPORT void SetSleepThreshold(float threshold);
 
 		/** @copydoc GetSleepThreshold */
 		B3D_SCRIPT_EXPORT(ExportName(SleepThreshold), Property(Getter))
@@ -131,7 +131,7 @@ namespace b3d
 
 		/** Determines whether or not the rigidbody will have the global gravity force applied to it. */
 		B3D_SCRIPT_EXPORT(ExportName(UseGravity), Property(Setter))
-		void SetUseGravity(bool gravity);
+		B3D_EXPORT void SetUseGravity(bool gravity);
 
 		/** @copydoc GetUseGravity */
 		B3D_SCRIPT_EXPORT(ExportName(UseGravity), Property(Getter))
@@ -139,23 +139,23 @@ namespace b3d
 
 		/** Determines the linear velocity of the body. */
 		B3D_SCRIPT_EXPORT(ExportName(Velocity), Property(Setter), UI(Hide))
-		void SetVelocity(const Vector3& velocity);
+		B3D_EXPORT void SetVelocity(const Vector3& velocity);
 
 		/** @copydoc GetVelocity */
 		B3D_SCRIPT_EXPORT(ExportName(Velocity), Property(Getter))
-		Vector3 GetVelocity() const;
+		B3D_EXPORT Vector3 GetVelocity() const;
 
 		/** Determines the angular velocity of the body. */
 		B3D_SCRIPT_EXPORT(ExportName(AngularVelocity), Property(Setter), UI(Hide))
-		void SetAngularVelocity(const Vector3& velocity);
+		B3D_EXPORT void SetAngularVelocity(const Vector3& velocity);
 
 		/** @copydoc GetAngularVelocity */
 		B3D_SCRIPT_EXPORT(ExportName(AngularVelocity), Property(Getter))
-		Vector3 GetAngularVelocity() const;
+		B3D_EXPORT Vector3 GetAngularVelocity() const;
 
 		/** Determines the linear drag of the body. Higher drag values means the object resists linear movement more. */
 		B3D_SCRIPT_EXPORT(ExportName(Drag), Property(Setter))
-		void SetDrag(float drag);
+		B3D_EXPORT void SetDrag(float drag);
 
 		/** @copydoc GetDrag */
 		B3D_SCRIPT_EXPORT(ExportName(Drag), Property(Getter))
@@ -163,7 +163,7 @@ namespace b3d
 
 		/** Determines the angular drag of the body. Higher drag values means the object resists angular movement more. */
 		B3D_SCRIPT_EXPORT(ExportName(AngularDrag), Property(Setter))
-		void SetAngularDrag(float drag);
+		B3D_EXPORT void SetAngularDrag(float drag);
 
 		/** @copydoc GetAngularDrag */
 		B3D_SCRIPT_EXPORT(ExportName(AngularDrag), Property(Getter))
@@ -175,15 +175,15 @@ namespace b3d
 		 * Only relevant if RigidbodyFlag::AutoTensors is turned off.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(InertiaTensor), Property(Setter), UI(Hide))
-		void SetInertiaTensor(const Vector3& tensor);
+		B3D_EXPORT void SetInertiaTensor(const Vector3& tensor);
 
 		/** @copydoc GetInertiaTensor */
 		B3D_SCRIPT_EXPORT(ExportName(InertiaTensor), Property(Getter))
-		Vector3 GetInertiaTensor() const;
+		B3D_EXPORT Vector3 GetInertiaTensor() const;
 
 		/** Determines the maximum angular velocity of the rigidbody. Velocity will be clamped to this value. */
 		B3D_SCRIPT_EXPORT(ExportName(MaxAngularVelocity), Property(Setter), UI(Hide))
-		void SetMaxAngularVelocity(float velocity);
+		B3D_EXPORT void SetMaxAngularVelocity(float velocity);
 
 		/** @copydoc GetMaxAngularVelocity */
 		B3D_SCRIPT_EXPORT(ExportName(MaxAngularVelocity), Property(Getter))
@@ -191,26 +191,26 @@ namespace b3d
 
 		/** Determines the rigidbody's center of mass position. Only relevant if RigibodyFlag::AutoTensors is turned off. */
 		B3D_SCRIPT_EXPORT(ExportName(CenterOfMassPosition), Property(Setter), UI(Hide))
-		void SetCenterOfMassPosition(const Vector3& position);
+		B3D_EXPORT void SetCenterOfMassPosition(const Vector3& position);
 
 		/** @copydoc SetCenterOfMassPosition() */
 		B3D_SCRIPT_EXPORT(ExportName(CenterOfMassPosition), Property(Getter))
-		Vector3 GetCenterOfMassPosition() const;
+		B3D_EXPORT Vector3 GetCenterOfMassPosition() const;
 
 		/** Determines the rigidbody's center of mass rotation. Only relevant if RigibodyFlag::AutoTensors is turned off. */
 		B3D_SCRIPT_EXPORT(ExportName(CenterOfMassRotation), Property(Setter), UI(Hide))
-		void SetCenterOfMassRotation(const Quaternion& rotation);
+		B3D_EXPORT void SetCenterOfMassRotation(const Quaternion& rotation);
 
 		/** @copydoc SetCenterOfMassRotation() */
 		B3D_SCRIPT_EXPORT(ExportName(CenterOfMassRotation), Property(Getter))
-		Quaternion GetCenterOfMassRotation() const;
+		B3D_EXPORT Quaternion GetCenterOfMassRotation() const;
 
 		/**
 		 * Determines the number of iterations to use when solving for position. Higher values can improve precision and
 		 * numerical stability of the simulation.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(PositionSolverCount), Property(Setter), UI(Hide))
-		void SetPositionSolverCount(u32 count);
+		B3D_EXPORT void SetPositionSolverCount(u32 count);
 
 		/** @copydoc GetPositionSolverCount */
 		B3D_SCRIPT_EXPORT(ExportName(PositionSolverCount), Property(Getter))
@@ -221,7 +221,7 @@ namespace b3d
 		 * numerical stability of the simulation.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(VelocitySolverCount), Property(Setter), UI(Hide))
-		void SetVelocitySolverCount(u32 count);
+		B3D_EXPORT void SetVelocitySolverCount(u32 count);
 
 		/** @copydoc GetVelocitySolverCount */
 		B3D_SCRIPT_EXPORT(ExportName(VelocitySolverCount), Property(Getter))
@@ -229,7 +229,7 @@ namespace b3d
 
 		/** Sets a value that determines which (if any) collision events are reported. */
 		B3D_SCRIPT_EXPORT(ExportName(CollisionReportMode), Property(Setter))
-		void SetCollisionReportMode(CollisionReportMode mode);
+		B3D_EXPORT void SetCollisionReportMode(CollisionReportMode mode);
 
 		/** Gets a value that determines which (if any) collision events are reported. */
 		B3D_SCRIPT_EXPORT(ExportName(CollisionReportMode), Property(Getter))
@@ -237,7 +237,7 @@ namespace b3d
 
 		/** Flags that control the behaviour of the rigidbody. */
 		B3D_SCRIPT_EXPORT(ExportName(Flags), Property(Setter), UI(Hide))
-		void SetFlags(RigidbodyFlags flags);
+		B3D_EXPORT void SetFlags(RigidbodyFlags flags);
 
 		/** @copydoc GetFlags */
 		B3D_SCRIPT_EXPORT(ExportName(Flags), Property(Getter))
@@ -250,7 +250,7 @@ namespace b3d
 		 * @param	mode	Determines what is the type of @p force.
 		 */
 		B3D_SCRIPT_EXPORT()
-		void AddForce(const Vector3& force, ForceMode mode = ForceMode::Force);
+		B3D_EXPORT void AddForce(const Vector3& force, ForceMode mode = ForceMode::Force);
 
 		/**
 		 * Applies a torque to the rigidbody. This will produce angular momentum.
@@ -259,7 +259,7 @@ namespace b3d
 		 * @param	mode	Determines what is the type of @p torque.
 		 */
 		B3D_SCRIPT_EXPORT()
-		void AddTorque(const Vector3& torque, ForceMode mode = ForceMode::Force);
+		B3D_EXPORT void AddTorque(const Vector3& torque, ForceMode mode = ForceMode::Force);
 
 		/**
 		 * Applies a force to a specific point on the rigidbody. This will in most cases produce both linear and angular
@@ -270,7 +270,7 @@ namespace b3d
 		 * @param	mode		Determines what is the type of @p force.
 		 */
 		B3D_SCRIPT_EXPORT()
-		void AddForceAtPoint(const Vector3& force, const Vector3& position, PointForceMode mode = PointForceMode::Force);
+		B3D_EXPORT void AddForceAtPoint(const Vector3& force, const Vector3& position, PointForceMode mode = PointForceMode::Force);
 
 		/**
 		 * Returns the total (linear + angular) velocity at a specific point.
@@ -279,7 +279,7 @@ namespace b3d
 		 * @return			Total velocity of the point.
 		 */
 		B3D_SCRIPT_EXPORT()
-		Vector3 GetVelocityAtPoint(const Vector3& point) const;
+		B3D_EXPORT Vector3 GetVelocityAtPoint(const Vector3& point) const;
 
 		/** Triggered when one of the colliders owned by the rigidbody starts colliding with another object. */
 		B3D_SCRIPT_EXPORT()
@@ -310,7 +310,7 @@ namespace b3d
 		 * If automatic tensor calculation is turned off then this will do nothing. If automatic mass calculation is turned
 		 * off then this will use the mass set directly on the body using SetMass().
 		 */
-		void UpdateMassDistribution();
+		B3D_EXPORT void UpdateMassDistribution();
 
 		/** @} */
 	protected:
@@ -320,22 +320,22 @@ namespace b3d
 		 * Searches child scene objects for Collider components and attaches them to the rigidbody. Make sure to call
 		 * ClearColliders() if you need to clear old colliders first.
 		 */
-		void UpdateColliders();
+		B3D_EXPORT void UpdateColliders();
 
 		/** Unregisters all child colliders from the Rigidbody. */
-		void ClearColliders();
+		B3D_EXPORT void ClearColliders();
 
 		/**
 		 * Registers a new collider with the Rigidbody. This collider will then be used to calculate Rigidbody's geometry
 		 * used for collisions, and optionally (depending on set flags) total mass, inertia tensors and center of mass.
 		 */
-		void AddCollider(const HCollider& collider);
+		B3D_EXPORT void AddCollider(const HCollider& collider);
 
 		/** Unregisters the collider from the Rigidbody. */
-		void RemoveCollider(const HCollider& collider);
+		B3D_EXPORT void RemoveCollider(const HCollider& collider);
 
 		/** Checks if the rigidbody is nested under another rigidbody, and throws out a warning if so. */
-		void CheckForNestedRigibody();
+		B3D_EXPORT void CheckForNestedRigibody();
 
 		/************************************************************************/
 		/* 						COMPONENT OVERRIDES                      		*/
@@ -343,11 +343,11 @@ namespace b3d
 	protected:
 		friend class SceneObject;
 
-		void OnCreated() override;
-		void OnDestroyed() override;
-		void OnDisabled() override;
-		void OnEnabled() override;
-		void OnTransformChanged(TransformChangedFlags flags) override;
+		B3D_EXPORT void OnCreated() override;
+		B3D_EXPORT void OnDestroyed() override;
+		B3D_EXPORT void OnDisabled() override;
+		B3D_EXPORT void OnEnabled() override;
+		B3D_EXPORT void OnTransformChanged(TransformChangedFlags flags) override;
 
 		TUnique<IRigidbodyImplementation> mImplementation;
 		Vector<HCollider> mChildColliders;
@@ -373,11 +373,11 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class RigidbodyRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 
 	protected:
-		Rigidbody(); // Serialization only
+		B3D_EXPORT Rigidbody(); // Serialization only
 	};
 
 	/** @} */
@@ -388,7 +388,7 @@ namespace b3d
 	 */
 
 	/** Low-level interface for a rigidbody used by the Rigidbody component. Should be implemented by the physics plugin to provide rigidbody functionality. */
-	class B3D_EXPORT IRigidbodyImplementation
+	class IRigidbodyImplementation
 	{
 	public:
 		virtual ~IRigidbodyImplementation() = default;

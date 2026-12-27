@@ -19,7 +19,7 @@ namespace b3d
 
 	/** Templated base class for both render and main thread implementations of a skybox. */
 	template <bool IsRenderProxy>
-	class B3D_EXPORT TSkybox : public CoreVariantType<CoreObject, IsRenderProxy>
+	class TSkybox : public CoreVariantType<CoreObject, IsRenderProxy>
 	{
 	public:
 		using TextureType = CoreVariantHandleType<Texture, IsRenderProxy>;
@@ -52,7 +52,7 @@ namespace b3d
 
 	protected:
 		/** @copydoc CoreObject::MarkRenderProxyDataDirty */
-		void MarkRenderProxyDataDirty(ComponentDirtyFlag flag = ComponentDirtyFlag::Everything);
+		B3D_EXPORT void MarkRenderProxyDataDirty(ComponentDirtyFlag flag = ComponentDirtyFlag::Everything);
 
 		TextureType mTexture;
 		float mBrightness = 1.0f; /**< Multiplier to apply to evaluated skybox values before using them. */
@@ -65,14 +65,14 @@ namespace b3d
 	 */
 
 	/** Allows you to specify an environment map to use for sampling radiance of the sky. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) Skybox : public Component, public TSkybox<false>
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) Skybox : public Component, public TSkybox<false>
 	{
 	public:
-		Skybox(const HSceneObject& parent);
+		B3D_EXPORT Skybox(const HSceneObject& parent);
 
 		/** @copydoc TSkybox::GetTexture */
 		B3D_SCRIPT_EXPORT(ExportName(Texture), Property(Setter))
-		void SetTexture(const HTexture& texture);
+		B3D_EXPORT void SetTexture(const HTexture& texture);
 
 	protected:
 		friend class render::Skybox;
@@ -82,10 +82,10 @@ namespace b3d
 		 * Filters the skybox radiance texture, generating filtered radiance (for reflections) and irradiance. Should be
 		 * called any time the skybox texture changes.
 		 */
-		void FilterTexture();
+		B3D_EXPORT void FilterTexture();
 
-		TShared<render::RenderProxy> CreateRenderProxy() const override;
-		RenderProxySyncPacket* CreateRenderProxySyncPacket(FrameAllocator& allocator, u32 flags) override;
+		B3D_EXPORT TShared<render::RenderProxy> CreateRenderProxy() const override;
+		B3D_EXPORT RenderProxySyncPacket* CreateRenderProxySyncPacket(FrameAllocator& allocator, u32 flags) override;
 
 		TShared<Texture> mFilteredRadiance;
 		TShared<Texture> mIrradiance;
@@ -97,22 +97,22 @@ namespace b3d
 	protected:
 		friend class SceneObject;
 
-		void Initialize() override;
-		void OnCreated() override;
-		void OnEnabled() override;
-		void OnDisabled() override;
-		void OnDestroyed() override;
+		B3D_EXPORT void Initialize() override;
+		B3D_EXPORT void OnCreated() override;
+		B3D_EXPORT void OnEnabled() override;
+		B3D_EXPORT void OnDisabled() override;
+		B3D_EXPORT void OnDestroyed() override;
 
 		/************************************************************************/
 		/* 								RTTI		                     		*/
 		/************************************************************************/
 	public:
 		friend class SkyboxRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 
 	protected:
-		Skybox(); // Serialization only
+		B3D_EXPORT Skybox(); // Serialization only
 	};
 
 	/** @} */
@@ -124,10 +124,10 @@ namespace b3d
 	namespace render
 	{
 		/** Render thread counterpart of a b3d::Skybox */
-		class B3D_EXPORT Skybox : public TSkybox<true>
+		class Skybox : public TSkybox<true>
 		{
 		public:
-			~Skybox();
+			B3D_EXPORT ~Skybox();
 
 			/**
 			 * Returns a texture containing filtered version of the radiance texture used for reflections. This might not
@@ -143,10 +143,10 @@ namespace b3d
 		protected:
 			friend class b3d::Skybox;
 
-			Skybox(const TShared<SceneInstance>& scene, const TShared<Texture>& radiance, const TShared<Texture>& filteredRadiance, const TShared<Texture>& irradiance);
+			B3D_EXPORT Skybox(const TShared<SceneInstance>& scene, const TShared<Texture>& radiance, const TShared<Texture>& filteredRadiance, const TShared<Texture>& irradiance);
 
-			void Initialize() override;
-			void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
+			B3D_EXPORT void Initialize() override;
+			B3D_EXPORT void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
 
 			TShared<Texture> mFilteredRadiance;
 			TShared<Texture> mIrradiance;

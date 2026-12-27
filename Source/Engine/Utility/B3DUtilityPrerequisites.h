@@ -175,6 +175,10 @@
 // Happens on STL member variables which are not public therefore is ok
 #	pragma warning(disable : 4251)
 
+// disable: non dll-interface class used as base for dll-interface class
+// Base classes export only the methods that need it, rather than the entire class
+#	pragma warning(disable : 4275)
+
 // disable: 'X' Function call with parameters that may be unsafe
 #	pragma warning(disable : 4996)
 

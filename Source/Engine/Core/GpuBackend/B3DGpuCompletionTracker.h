@@ -20,7 +20,7 @@ namespace b3d
 	 * opaque, monotonically increasing value handed out at record/submit time; the GPU is said to
 	 * have "completed" a marker once every submission tagged with a value <= that marker has drained.
 	 */
-	class B3D_EXPORT IGpuCompletionTracker
+	class IGpuCompletionTracker
 	{
 	public:
 		virtual ~IGpuCompletionTracker() = default;
@@ -38,7 +38,7 @@ namespace b3d
 	 * RenderThread::kMaximumFramesInFlight lag, since at end-of-frame the device blocks until the
 	 * previous frame's resources are safe to reuse.
 	 */
-	class B3D_EXPORT GpuFrameCompletionTracker : public IGpuCompletionTracker
+	class GpuFrameCompletionTracker : public IGpuCompletionTracker
 	{
 	public:
 		/** Index of the frame currently being recorded. Monotonic; starts at 0. */
@@ -49,7 +49,7 @@ namespace b3d
 		 * any queue — i.e. the current frame index has advanced by at least
 		 * RenderThread::kMaximumFramesInFlight beyond it.
 		 */
-		bool IsMarkerComplete(u64 marker) const override;
+		B3D_EXPORT bool IsMarkerComplete(u64 marker) const override;
 
 		/** Advances to the next frame. */
 		void AdvanceFrame() { mFrameIndex.fetch_add(1, std::memory_order_acq_rel); }
@@ -69,29 +69,29 @@ namespace b3d
 	 * records NotifyWillSubmit() (which yields that value and advances the marker), so a page retired
 	 * right before the submit is stamped with exactly the value its submit signals.
 	 */
-	class B3D_EXPORT GpuFenceCompletionTracker : public IGpuCompletionTracker
+	class GpuFenceCompletionTracker : public IGpuCompletionTracker
 	{
 	public:
 		/**
 		 * @param	device	Device whose queues the tracked work runs on, and which creates the per-queue fences.
 		 *					Must outlive the tracker.
 		 */
-		explicit GpuFenceCompletionTracker(GpuDevice& device);
+		B3D_EXPORT explicit GpuFenceCompletionTracker(GpuDevice& device);
 
 		/** Value the next submit will signal. Monotonic; starts at 1 (0 is the timeline's unsignaled state). */
 		u64 GetCurrentMarker() const override { return mNextValue; }
 
 		/** Exact: true once every submission tagged with a value <= @p marker has signaled, on every queue. */
-		bool IsMarkerComplete(u64 marker) const override;
+		B3D_EXPORT bool IsMarkerComplete(u64 marker) const override;
 
 		/**
 		 * Records an impending submission on @p queue: returns the queue's fence + value to signal, and advances
 		 * the marker. Must be added to the submission's signal fences.
 		 */
-		GpuTimelineFenceAndValue NotifyWillSubmit(GpuQueueId queue);
+		B3D_EXPORT GpuTimelineFenceAndValue NotifyWillSubmit(GpuQueueId queue);
 
 		/** Blocks until every submission recorded so far completes. No-op if nothing was submitted. */
-		void WaitUntilComplete();
+		B3D_EXPORT void WaitUntilComplete();
 
 		/** Marker value of the most recent submission, or 0 if nothing has been submitted yet. */
 		u64 GetLastSubmittedMarker() const { return mLastSubmitted; }

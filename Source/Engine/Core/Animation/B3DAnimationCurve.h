@@ -64,7 +64,7 @@ namespace b3d
 	 * spline can be evaluated at any time, and uses caching to speed up multiple sequential evaluations.
 	 */
 	template <class T>
-	class B3D_EXPORT TAnimationCurve : public IScriptExportable // Note: Curves are expected to be immutable for threading purposes
+	class TAnimationCurve : public IScriptExportable // Note: Curves are expected to be immutable for threading purposes
 	{
 	public:
 		typedef TKeyframe<T> KeyFrame;
@@ -77,7 +77,7 @@ namespace b3d
 		 * @param	keyframes	Keyframes to initialize the curve with. They must be sorted by time.
 		 */
 		B3D_SCRIPT_EXPORT()
-		TAnimationCurve(const Vector<KeyFrame>& keyframes);
+		B3D_EXPORT TAnimationCurve(const Vector<KeyFrame>& keyframes);
 
 		/**
 		 * Evaluate the animation curve using caching. Caching can significantly speed of evaluation if the evaluation
@@ -92,7 +92,7 @@ namespace b3d
 		 *						curve value will be clamped.
 		 * @return				Interpolated value from the curve at provided time.
 		 */
-		T Evaluate(float time, const TCurveCache<T>& cache, bool loop = true) const;
+		B3D_EXPORT T Evaluate(float time, const TCurveCache<T>& cache, bool loop = true) const;
 
 		/**
 		 * Evaluate the animation curve at the specified time. If evaluating multiple values in a sequential order consider
@@ -104,7 +104,7 @@ namespace b3d
 		 * @return			Interpolated value from the curve at provided time.
 		 */
 		B3D_SCRIPT_EXPORT()
-		T Evaluate(float time, bool loop = true) const;
+		B3D_EXPORT T Evaluate(float time, bool loop = true) const;
 
 		/**
 		 * Evaluates the integrated animation curve. (e.g. evaluating a curve containing velocity values will return
@@ -117,7 +117,7 @@ namespace b3d
 		 *									need to be used for single and double integration evaluation.
 		 * @return						Interpolated value from the curve at provided time.
 		 */
-		T EvaluateIntegrated(float time, const TCurveIntegrationCache<T>& integrationCache) const;
+		B3D_EXPORT T EvaluateIntegrated(float time, const TCurveIntegrationCache<T>& integrationCache) const;
 
 		/**
 		 * Evaluates the double integrated animation curve. (e.g. evaluating a curve containing acceleration values will
@@ -130,7 +130,7 @@ namespace b3d
 		 *									need to be used for single and double integration evaluation.
 		 * @return						Interpolated value from the curve at provided time.
 		 */
-		T EvaluateIntegratedDouble(float time, const TCurveIntegrationCache<T>& integrationCache) const;
+		B3D_EXPORT T EvaluateIntegratedDouble(float time, const TCurveIntegrationCache<T>& integrationCache) const;
 
 		/**
 		 * Evaluate the animation curve at the specified time and returns a new keyframe containing the evaluated value
@@ -141,7 +141,7 @@ namespace b3d
 		 *					value will be clamped.
 		 * @return			Keyframe containing the interpolated value and tangents at provided time.
 		 */
-		KeyFrame EvaluateKey(float time, bool loop = true) const;
+		B3D_EXPORT KeyFrame EvaluateKey(float time, bool loop = true) const;
 
 		/**
 		 * Splits a piece of the animation curve into a separate animation curve.
@@ -150,26 +150,26 @@ namespace b3d
 		 * @param	end		End time of the split curve.
 		 * @return				New curve with data corresponding to the provided split times.
 		 */
-		TAnimationCurve<T> Split(float start, float end);
+		B3D_EXPORT TAnimationCurve<T> Split(float start, float end);
 
 		/**
 		 * Converts a normal curve into an additive curve. It is assumed the first keyframe in the curve is the reference
 		 * key from which to generate the additive curve. Such curves can then be added on top of a curve containing
 		 * reference keys.
 		 */
-		void MakeAdditive();
+		B3D_EXPORT void MakeAdditive();
 
 		/** Returns the time of the first and last keyframe in the curve. */
-		std::pair<float, float> GetTimeRange() const;
+		B3D_EXPORT std::pair<float, float> GetTimeRange() const;
 
 		/** Calculates the minimal and maximal value of the curve. */
-		std::pair<T, T> CalculateRange() const;
+		B3D_EXPORT std::pair<T, T> CalculateRange() const;
 
 		/** Calculates the minimal and maximal value of the integrated curve. */
-		std::pair<T, T> CalculateRangeIntegrated(const TCurveIntegrationCache<T>& cache) const;
+		B3D_EXPORT std::pair<T, T> CalculateRangeIntegrated(const TCurveIntegrationCache<T>& cache) const;
 
 		/** Calculates the minimal and maximal value of the doubly integrated curve. */
-		std::pair<T, T> CalculateRangeIntegratedDouble(const TCurveIntegrationCache<T>& cache) const;
+		B3D_EXPORT std::pair<T, T> CalculateRangeIntegratedDouble(const TCurveIntegrationCache<T>& cache) const;
 
 		/** Returns the length of the animation curve, from time zero to last keyframe. */
 		float GetLength() const { return mEnd; }
@@ -185,7 +185,7 @@ namespace b3d
 
 		const Vector<TKeyframe<T>>& GetKeyFrames() const { return mKeyframes; }
 
-		bool operator==(const TAnimationCurve<T>& rhs) const;
+		B3D_EXPORT bool operator==(const TAnimationCurve<T>& rhs) const;
 
 		bool operator!=(const TAnimationCurve<T>& rhs) const { return !operator==(rhs); }
 
@@ -227,7 +227,7 @@ namespace b3d
 		 * @param	time	Curve time to interpolate the keys at.
 		 * @return				Interpolated key value.
 		 */
-		KeyFrame EvaluateKey(const KeyFrame& lhs, const KeyFrame& rhs, float time) const;
+		B3D_EXPORT KeyFrame EvaluateKey(const KeyFrame& lhs, const KeyFrame& rhs, float time) const;
 
 		/** Creates a cache used for quick evaluation of single integrated curves. */
 		void BuildIntegrationCache(const TCurveIntegrationCache<T>& cache) const;

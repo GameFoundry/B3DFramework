@@ -13,7 +13,7 @@ namespace b3d
 	 * Writes versioned UTF-8 JSON Lines. File and network outputs can be used together. A failed destination is
 	 * disabled independently. The file remains owned by the supplied stream and is flushed after each batch.
 	 */
-	class B3D_EXPORT TraceWriter final : public ITraceConsumer
+	class TraceWriter final : public ITraceConsumer
 	{
 	public:
 		/**
@@ -21,10 +21,10 @@ namespace b3d
 		 * @param port		TCP port of a listening receiver, or zero to disable network output.
 		 * @param host		Numeric IPv4 address of the receiver. Use a trusted network, as traces are sent in plain text.
 		 */
-		TraceWriter(TShared<DataStream> stream, u16 port, String host = "127.0.0.1");
-		~TraceWriter() override;
+		B3D_EXPORT TraceWriter(TShared<DataStream> stream, u16 port, String host = "127.0.0.1");
+		B3D_EXPORT ~TraceWriter() override;
 
-		void Consume(TArrayView<const TraceEvent> events) override;
+		B3D_EXPORT void Consume(TArrayView<const TraceEvent> events) override;
 
 	private:
 		TShared<DataStream> mStream;

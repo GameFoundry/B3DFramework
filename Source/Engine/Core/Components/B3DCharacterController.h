@@ -139,10 +139,10 @@ namespace b3d
 	 * of the standard physics model to handle various issues with manually moving kinematic objects. Uses a capsule to
 	 * represent the character's bounds.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) CharacterController : public Component
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) CharacterController : public Component
 	{
 	public:
-		CharacterController(const HSceneObject& parent);
+		B3D_EXPORT CharacterController(const HSceneObject& parent);
 
 		/**
 		 * Moves the controller in the specified direction by the specified amount, while interacting with surrounding
@@ -151,22 +151,22 @@ namespace b3d
 		 * Does not account for gravity, you must apply it manually.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(Move))
-		CharacterCollisionFlags Move(const Vector3& displacement);
+		B3D_EXPORT CharacterCollisionFlags Move(const Vector3& displacement);
 
 		/**
 		 * Determines the  position of the bottom of the controller. Position takes contact offset into account. Changing
 		 * this will teleport the character to the location. Use Move() for movement that includes physics.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(FootPosition), Property(Setter), UI(Hide))
-		void SetFootPosition(const Vector3& position);
+		B3D_EXPORT void SetFootPosition(const Vector3& position);
 
 		/** @copydoc GetFootPosition */
 		B3D_SCRIPT_EXPORT(ExportName(FootPosition), Property(Getter), UI(Hide))
-		Vector3 GetFootPosition() const;
+		B3D_EXPORT Vector3 GetFootPosition() const;
 
 		/** Determines the radius of the controller capsule. */
 		B3D_SCRIPT_EXPORT(ExportName(Radius), Property(Setter))
-		void SetRadius(float radius);
+		B3D_EXPORT void SetRadius(float radius);
 
 		/** @copydoc SetRadius */
 		B3D_SCRIPT_EXPORT(ExportName(Radius), Property(Getter))
@@ -174,7 +174,7 @@ namespace b3d
 
 		/** Determines the height between the centers of the two spheres of the controller capsule. */
 		B3D_SCRIPT_EXPORT(ExportName(Height), Property(Setter))
-		void SetHeight(float height);
+		B3D_EXPORT void SetHeight(float height);
 
 		/** @copydoc SetHeight */
 		B3D_SCRIPT_EXPORT(ExportName(Height), Property(Getter))
@@ -182,7 +182,7 @@ namespace b3d
 
 		/** Determines the up direction of capsule. Determines capsule orientation. */
 		B3D_SCRIPT_EXPORT(ExportName(Up), Property(Setter))
-		void SetUp(const Vector3& up);
+		B3D_EXPORT void SetUp(const Vector3& up);
 
 		/** @copydoc SetUp */
 		B3D_SCRIPT_EXPORT(ExportName(Up), Property(Getter))
@@ -190,7 +190,7 @@ namespace b3d
 
 		/** @copydoc CharacterControllerCreateInformation::ClimbingMode */
 		B3D_SCRIPT_EXPORT(ExportName(ClimbingMode), Property(Setter))
-		void SetClimbingMode(CharacterClimbingMode mode);
+		B3D_EXPORT void SetClimbingMode(CharacterClimbingMode mode);
 
 		/** @copydoc SetClimbingMode */
 		B3D_SCRIPT_EXPORT(ExportName(ClimbingMode), Property(Getter))
@@ -198,7 +198,7 @@ namespace b3d
 
 		/** @copydoc CharacterControllerCreateInformation::NonWalkableMode */
 		B3D_SCRIPT_EXPORT(ExportName(NonWalkableMode), Property(Setter))
-		void SetNonWalkableMode(CharacterNonWalkableMode mode);
+		B3D_EXPORT void SetNonWalkableMode(CharacterNonWalkableMode mode);
 
 		/** @copydoc SetNonWalkableMode */
 		B3D_SCRIPT_EXPORT(ExportName(NonWalkableMode), Property(Getter))
@@ -206,7 +206,7 @@ namespace b3d
 
 		/** @copydoc CharacterControllerCreateInformation::MinMoveDistance */
 		B3D_SCRIPT_EXPORT(ExportName(MinMoveDistance), Property(Setter))
-		void SetMinMoveDistance(float value);
+		B3D_EXPORT void SetMinMoveDistance(float value);
 
 		/** @copydoc SetMinMoveDistance */
 		B3D_SCRIPT_EXPORT(ExportName(MinMoveDistance), Property(Getter))
@@ -214,7 +214,7 @@ namespace b3d
 
 		/** @copydoc CharacterControllerCreateInformation::ContactOffset */
 		B3D_SCRIPT_EXPORT(ExportName(ContactOffset), Property(Setter))
-		void SetContactOffset(float value);
+		B3D_EXPORT void SetContactOffset(float value);
 
 		/** @copydoc SetContactOffset */
 		B3D_SCRIPT_EXPORT(ExportName(ContactOffset), Property(Getter))
@@ -222,7 +222,7 @@ namespace b3d
 
 		/** @copydoc CharacterControllerCreateInformation::StepOffset */
 		B3D_SCRIPT_EXPORT(ExportName(StepOffset), Property(Setter))
-		void SetStepOffset(float value);
+		B3D_EXPORT void SetStepOffset(float value);
 
 		/** @copydoc SetStepOffset */
 		B3D_SCRIPT_EXPORT(ExportName(StepOffset), Property(Getter))
@@ -230,7 +230,7 @@ namespace b3d
 
 		/** @copydoc CharacterControllerCreateInformation::SlopeLimit */
 		B3D_SCRIPT_EXPORT(ExportName(SlopeLimit), Property(Setter), UIValueRange([ 0, 180 ]), UI(AsSlider))
-		void SetSlopeLimit(Radian value);
+		B3D_EXPORT void SetSlopeLimit(Radian value);
 
 		/** @copydoc SetSlopeLimit */
 		B3D_SCRIPT_EXPORT(ExportName(SlopeLimit), Property(Getter), UIValueRange([ 0, 180 ]), UI(AsSlider))
@@ -258,25 +258,25 @@ namespace b3d
 	protected:
 		friend class SceneObject;
 
-		void OnDestroyed() override;
-		void OnDisabled() override;
-		void OnEnabled() override;
-		void OnTransformChanged(TransformChangedFlags flags) override;
+		B3D_EXPORT void OnDestroyed() override;
+		B3D_EXPORT void OnDisabled() override;
+		B3D_EXPORT void OnEnabled() override;
+		B3D_EXPORT void OnTransformChanged(TransformChangedFlags flags) override;
 
 		/** Updates the position by copying it from the controller to the component's scene object. */
-		void UpdateSceneObjectPositionFromController();
+		B3D_EXPORT void UpdateSceneObjectPositionFromController();
 
 		/** Updates the dimensions of the controller by taking account scale of the parent scene object. */
-		void UpdateDimensions();
+		B3D_EXPORT void UpdateDimensions();
 
 		/** Destroys the internal character controller representation. */
-		void DestroyInternal();
+		B3D_EXPORT void DestroyInternal();
 
 		/** Triggered when the internal controller hits a collider. */
-		void TriggerOnColliderHit(const ControllerColliderCollision& value);
+		B3D_EXPORT void TriggerOnColliderHit(const ControllerColliderCollision& value);
 
 		/** Triggered when the internal controller hits another controller. */
-		void TriggerOnControllerHit(const ControllerControllerCollision& value);
+		B3D_EXPORT void TriggerOnControllerHit(const ControllerControllerCollision& value);
 
 		TUnique<ICharacterControllerImplementation> mImplementation;
 		CharacterControllerCreateInformation mInformation;
@@ -287,11 +287,11 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class CharacterControllerRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 
 	protected:
-		CharacterController(); // Serialization only
+		B3D_EXPORT CharacterController(); // Serialization only
 	};
 
 	/** @} */
@@ -302,7 +302,7 @@ namespace b3d
 	 */
 
 	/** Low-level interface for a character controller. Should be implemented by the physics plugin to provide functionality. */
-	class B3D_EXPORT ICharacterControllerImplementation
+	class ICharacterControllerImplementation
 	{
 	public:
 		virtual ~ICharacterControllerImplementation() = default;

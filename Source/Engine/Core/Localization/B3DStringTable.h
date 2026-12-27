@@ -251,12 +251,12 @@ namespace b3d
 	 */
 
 	/** Used for string localization. Stores strings and their translations in various languages. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Localization)) StringTable : public Resource
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Localization)) StringTable : public Resource
 	{
 		// TODO - When editing string table I will need to ensure that all languages of the same string have the same number of parameters
 
 	public:
-		StringTable();
+		B3D_EXPORT StringTable();
 
 		/**
 		 * Checks does the string table contain the provided identifier.
@@ -265,7 +265,7 @@ namespace b3d
 		 * @return					True if the identifier exists in the table, false otherwise.
 		 */
 		B3D_SCRIPT_EXPORT()
-		bool Contains(const String& identifier);
+		B3D_EXPORT bool Contains(const String& identifier);
 
 		/** Returns a total number of strings in the table. */
 		B3D_SCRIPT_EXPORT(ExportName(NumStrings), Property(Getter))
@@ -274,19 +274,19 @@ namespace b3d
 
 		/** Returns all identifiers that the string table contains localized strings for. */
 		B3D_SCRIPT_EXPORT(ExportName(Identifiers), Property(Getter))
-		Vector<String> GetIdentifiers() const;
+		B3D_EXPORT Vector<String> GetIdentifiers() const;
 
 		/**	Adds or modifies string translation for the specified language. */
 		B3D_SCRIPT_EXPORT()
-		void SetString(const String& identifier, Language language, const String& value);
+		B3D_EXPORT void SetString(const String& identifier, Language language, const String& value);
 
 		/**	Returns a string translation for the specified language. Returns the identifier itself if one doesn't exist. */
 		B3D_SCRIPT_EXPORT()
-		String GetString(const String& identifier, Language language);
+		B3D_EXPORT String GetString(const String& identifier, Language language);
 
 		/** Removes the string described by identifier, from all languages. */
 		B3D_SCRIPT_EXPORT()
-		void RemoveString(const String& identifier);
+		B3D_EXPORT void RemoveString(const String& identifier);
 
 		/**
 		 * Gets a string data for the specified string identifier and currently active language.
@@ -297,7 +297,7 @@ namespace b3d
 		 *								identifier as the translation string.
 		 * @return						The string data. Don't store reference to this data as it may get deleted.
 		 */
-		TShared<LocalizedStringData> GetStringData(const String& identifier, bool insertIfNonExisting = true);
+		B3D_EXPORT TShared<LocalizedStringData> GetStringData(const String& identifier, bool insertIfNonExisting = true);
 
 		/**
 		 * Gets a string data for the specified string identifier and language.
@@ -309,13 +309,13 @@ namespace b3d
 		 *								identifier as the translation string.
 		 * @return						The string data. Don't store reference to this data as it may get deleted.
 		 */
-		TShared<LocalizedStringData> GetStringData(const String& identifier, Language language, bool insertIfNonExisting = true);
+		B3D_EXPORT TShared<LocalizedStringData> GetStringData(const String& identifier, Language language, bool insertIfNonExisting = true);
 
 		/** Creates a new empty string table resource. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(StringTable))
-		static HStringTable Create();
+		B3D_EXPORT static HStringTable Create();
 
-		static const Language kDefaultLanguage;
+		B3D_EXPORT static const Language kDefaultLanguage;
 
 	public: // ***** INTERNAL ******
 		/** @name Internal
@@ -327,7 +327,7 @@ namespace b3d
 		 *
 		 * @note	Internal method. Use create() for normal use.
 		 */
-		static TShared<StringTable> CreateShared();
+		B3D_EXPORT static TShared<StringTable> CreateShared();
 
 		/** @} */
 	private:
@@ -353,8 +353,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class StringTableRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

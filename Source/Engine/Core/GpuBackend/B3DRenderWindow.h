@@ -2,16 +2,22 @@
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #pragma once
 
-#include "B3DGpuDevice.h"
 #include "B3DPrerequisites.h"
+#include "GpuBackend/B3DGpuQueue.h"
+#include "GpuBackend/B3DGpuTextureSubresource.h"
 #include "GpuBackend/B3DRenderTarget.h"
 #include "GpuBackend/B3DVideoModeInfo.h"
-#include "Image/B3DTexture.h"
+#include "Image/B3DColor.h"
 
 namespace b3d
 {
 	class GpuQueue;
 	class RenderWindowManager;
+
+	namespace render
+	{
+		class GpuCommandBufferPool;
+	}
 
 	/** @addtogroup GpuBackend-Internal
 	 *  @{
@@ -61,7 +67,7 @@ namespace b3d
 	 */
 
 	/** Structure that is used for initializing a render window. */
-	struct B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(GpuBackend), ExportAsStruct(true), API(FrameworkOnly)) RenderWindowCreateInformation
+	struct B3D_SCRIPT_EXPORT(DocumentationGroup(GpuBackend), ExportAsStruct(true), API(FrameworkOnly)) RenderWindowCreateInformation
 	{
 		/** Output monitor, frame buffer resize and refresh rate. This is the size of the window's client area (which means actual window may be larger due to title bar and border. */
 		VideoMode VideoMode;
@@ -138,7 +144,7 @@ namespace b3d
 	};
 
 	/**	Contains various properties that describe a render window. */
-	class B3D_EXPORT RenderWindowProperties
+	class RenderWindowProperties
 	{
 	public:
 		RenderWindowProperties() = default;
@@ -186,7 +192,7 @@ namespace b3d
 	 * Operating system window with a specific position, size and style. Each window serves as a surface that can be
 	 * rendered into by GpuBackend operations.
 	 */
-	class B3D_EXPORT RenderWindow : public RenderTarget
+	class RenderWindow : public RenderTarget
 	{
 		struct SyncPacket;
 	public:
@@ -246,7 +252,7 @@ namespace b3d
 		 *
 		 * @param	videoMode	Mode retrieved from VideoModeInfo in GpuDevice.
 		 */
-		virtual void SetFullscreen(const VideoMode& videoMode);
+		B3D_EXPORT virtual void SetFullscreen(const VideoMode& videoMode);
 
 		/**
 		 * Switches the window to windowed mode.
@@ -274,13 +280,13 @@ namespace b3d
 		const RenderWindowProperties& GetRenderWindowProperties() const { return mRenderWindowProperties; }
 
 		/** Closes and destroys the window. */
-		void Destroy() override;
+		B3D_EXPORT void Destroy() override;
 
 		/**
 		 * Creates a new render window using the specified options. Optionally makes the created window a child of another
 		 * window.
 		 */
-		static TShared<RenderWindow> Create(const RenderWindowCreateInformation& createInformation, const TShared<RenderWindow>& parentWindow = nullptr);
+		B3D_EXPORT static TShared<RenderWindow> Create(const RenderWindowCreateInformation& createInformation, const TShared<RenderWindow>& parentWindow = nullptr);
 
 		/** Triggers when the OS requests that the window is closed (e.g. user clicks on the X button in the title bar). */
 		Event<void()> OnCloseRequested;
@@ -290,7 +296,7 @@ namespace b3d
 		 */
 
 		/** Notifies the window that a specific event occurred as reported by the OS event loop. */
-		void NotifyWindowEvent(WindowEventType type);
+		B3D_EXPORT void NotifyWindowEvent(WindowEventType type);
 
 		/** Method that triggers whenever the window changes size or position. */
 		virtual void DoOnWindowMovedOrResized() {}
@@ -304,8 +310,8 @@ namespace b3d
 		friend class RenderWindowManager;
 		friend class render::RenderWindow;
 
-		RenderWindow(const RenderWindowCreateInformation& createInformation, u32 windowId, const TShared<RenderWindow>& parentWindow);
-		RenderProxySyncPacket* CreateRenderProxySyncPacket(FrameAllocator& allocator, u32 flags) override;
+		B3D_EXPORT RenderWindow(const RenderWindowCreateInformation& createInformation, u32 windowId, const TShared<RenderWindow>& parentWindow);
+		B3D_EXPORT RenderProxySyncPacket* CreateRenderProxySyncPacket(FrameAllocator& allocator, u32 flags) override;
 
 	protected:
 		RenderWindowCreateInformation mCreateInformation;
@@ -318,8 +324,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class RenderWindowRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */
@@ -333,15 +339,15 @@ namespace b3d
 		class IRenderWindowSurface;
 
 		/** Render thread counterpart of b3d::RenderWindow. */
-		class B3D_EXPORT RenderWindow : public RenderTarget
+		class RenderWindow : public RenderTarget
 		{
 			using Super = RenderTarget;
 		public:
-			RenderWindow(const RenderWindowCreateInformation& createInformation, u32 windowId, u64 platformWindowHandle, const TShared<RenderWindow>& parentWindow);
+			B3D_EXPORT RenderWindow(const RenderWindowCreateInformation& createInformation, u32 windowId, u64 platformWindowHandle, const TShared<RenderWindow>& parentWindow);
 			~RenderWindow() override = default;
 
-			void Initialize() override;
-			void Destroy() override;
+			B3D_EXPORT void Initialize() override;
+			B3D_EXPORT void Destroy() override;
 
 			/**
 			 * Requests a capture of the next image presented to the window. The image is read when GpuQueue::PresentRenderWindow()
@@ -352,7 +358,7 @@ namespace b3d
 			 *
 			 * @note	Render thread only.
 			 */
-			void RequestCapture(TAsyncOp<TShared<PixelData>> asyncOp);
+			B3D_EXPORT void RequestCapture(TAsyncOp<TShared<PixelData>> asyncOp);
 
 			/**
 			 * Returns true if a capture of the next presented image was requested. See RequestCapture().
@@ -366,13 +372,13 @@ namespace b3d
 			 *
 			 * @note	Render thread only.
 			 */
-			void CancelCaptures();
+			B3D_EXPORT void CancelCaptures();
 
 			/** Called by the GPU backend after it requests swap chain back buffer to be presented. */
-			virtual void NotifySwapBuffersRequested();
+			B3D_EXPORT virtual void NotifySwapBuffersRequested();
 
 			/** Rebuilds the swap chain according to the currently set properties. */
-			virtual void RebuildSwapChain();
+			B3D_EXPORT virtual void RebuildSwapChain();
 
 			/** Returns true if the operating system has requested the window to be redrawn. This state is cleared when NotifySwapBuffersRequested() is called. */
 			bool IsRedrawRequested() const { return mIsRedrawRequested; }
@@ -387,13 +393,13 @@ namespace b3d
 			const TShared<IRenderWindowSurface>& GetRenderWindowSurface() const { return mRenderWindowSurface; }
 
 			/** Triggers whenever the window changes properties that are relevant for the swap chain. */
-			virtual void DoOnSwapChainPropertiesModified();
+			B3D_EXPORT virtual void DoOnSwapChainPropertiesModified();
 
 			/** Triggered when the window swap chain has been recreated. */
 			mutable Event<void()> OnSwapChainDidRebuild;
 
 		protected:
-			void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
+			B3D_EXPORT void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
 
 		private:
 			friend class b3d::GpuQueue;
@@ -453,7 +459,7 @@ namespace b3d
 		 * Interface that acts as a bridge between a RenderWindow and a GpuBackend. One such interface should be implemented for each GPU backend.
 		 * Internally creates the swap chain that allows the GPU to render to the window.
 		 */
-		class B3D_EXPORT IRenderWindowSurface
+		class IRenderWindowSurface
 		{
 		public:
 			IRenderWindowSurface() = default;

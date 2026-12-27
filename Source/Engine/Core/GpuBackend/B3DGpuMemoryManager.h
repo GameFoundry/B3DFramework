@@ -35,10 +35,10 @@ namespace b3d
 	 *
 	 * @note	Thread safe unless noted otherwise.
 	 */
-	class B3D_EXPORT GpuMemoryManager
+	class GpuMemoryManager
 	{
 	public:
-		virtual ~GpuMemoryManager();
+		B3D_EXPORT virtual ~GpuMemoryManager();
 
 		/** Returns current device memory usage in bytes, or no value if unavailable. On unified devices it may overlap process memory. */
 		virtual TOptional<u64> GetDeviceMemoryUsage() const { return std::nullopt; }
@@ -83,7 +83,7 @@ namespace b3d
 		 * in @p flags the allocator must only be used by one thread at a time. Returns null if the manager doesn't support scratch allocators,
 		 * which is the default.
 		 */
-		virtual TUnique<IGpuAllocator> CreateScratchAllocator(GpuMemoryType memoryType, IGpuCompletionTracker& completionTracker, GpuScratchAllocatorFlags flags = GpuScratchAllocatorFlag::None);
+		B3D_EXPORT virtual TUnique<IGpuAllocator> CreateScratchAllocator(GpuMemoryType memoryType, IGpuCompletionTracker& completionTracker, GpuScratchAllocatorFlags flags = GpuScratchAllocatorFlag::None);
 
 		/** @} */
 
@@ -95,10 +95,10 @@ namespace b3d
 		 * Returns the transient heap pool that aliased resources of memory type @p memoryType, as reported by GetMemoryRequirements(), are
 		 * placed in. Several memory types may share one pool. Null if the memory type cannot be aliased, which is the default.
 		 */
-		virtual IGpuTransientHeapPool* GetTransientHeapPool(GpuMemoryType memoryType);
+		B3D_EXPORT virtual IGpuTransientHeapPool* GetTransientHeapPool(GpuMemoryType memoryType);
 
 		/** Returns every transient heap pool. */
-		TArrayView<IGpuTransientHeapPool* const> GetTransientHeapPools() const;
+		B3D_EXPORT TArrayView<IGpuTransientHeapPool* const> GetTransientHeapPools() const;
 
 		/** @} */
 
@@ -111,25 +111,25 @@ namespace b3d
 		 * whose memory GpuPageTable commits to the pages of virtual buffers and textures. Null if there is none, which is the default: managers
 		 * of devices with RSC_VIRTUAL_BUFFERS or RSC_VIRTUAL_TEXTURES override it.
 		 */
-		virtual IGpuPagePool* GetPagePool(GpuMemoryType memoryType);
+		B3D_EXPORT virtual IGpuPagePool* GetPagePool(GpuMemoryType memoryType);
 
 		/** @} */
 
 		/** Reclaims unused memory of every transient heap pool and page pool. Render thread only. */
-		void ReclaimUnusedMemory();
+		B3D_EXPORT void ReclaimUnusedMemory();
 
 	protected:
 		/** Registers @p pool, takes ownership of it, and returns it. Must only be called during construction. */
-		IGpuTransientHeapPool* AddTransientHeapPool(TUnique<IGpuTransientHeapPool> pool);
+		B3D_EXPORT IGpuTransientHeapPool* AddTransientHeapPool(TUnique<IGpuTransientHeapPool> pool);
 
 		/** Registers @p pool, takes ownership of it, and returns it. Must only be called during construction. */
-		IGpuPagePool* AddPagePool(TUnique<IGpuPagePool> pool);
+		B3D_EXPORT IGpuPagePool* AddPagePool(TUnique<IGpuPagePool> pool);
 
 		/**
 		 * Destroys the pools added by AddTransientHeapPool() and AddPagePool(). Subclasses call it in their destructor, before destroying the
 		 * heap backends the pools create heaps with. Every resource placed in the pools must be destroyed by then.
 		 */
-		void DestroyPools();
+		B3D_EXPORT void DestroyPools();
 
 		/** Set by the backend during construction if it can determine the size of the device memory pool. */
 		TOptional<u64> mDeviceMemoryCapacity;

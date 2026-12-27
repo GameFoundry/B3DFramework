@@ -16,7 +16,7 @@ namespace b3d
 	 */
 
 	/** Descriptor structure used for describing a shader pass. */
-	struct B3D_EXPORT PassInformation : public IReflectable
+	struct PassInformation : public IReflectable
 	{
 		BlendStateInformation BlendStateInformation;
 		RasterizerStateInformation RasterizerStateInformation;
@@ -31,8 +31,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class PassInformationRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Descriptor structure used for creating a Pass. */
@@ -52,19 +52,19 @@ namespace b3d
 
 	/** Contains common functionality used by both main and render thread counterparts of Pass. */
 	template <bool IsRenderProxy>
-	class B3D_EXPORT TPass
+	class TPass
 	{
 	public:
 		virtual ~TPass() = default;
 
 		/**	Returns true if this pass has some element of transparency. */
-		bool HasBlending() const;
+		B3D_EXPORT bool HasBlending() const;
 
 		/** Returns true if the pass executes a compute program. */
-		bool IsCompute() const;
+		B3D_EXPORT bool IsCompute() const;
 
 		/** Returns true if the pass holds ray tracing programs, rather than graphics or compute programs. */
-		bool IsRayTracing() const;
+		B3D_EXPORT bool IsRayTracing() const;
 
 		/** Gets the stencil reference value that is used when performing operations using the stencil buffer. */
 		u32 GetStencilRefValue() const { return mData.StencilRefValue; }
@@ -76,7 +76,7 @@ namespace b3d
 		 * @param	type	Type of the program to look up.
 		 * @return			The program descriptor, or an empty one if the pass has no program of @p type.
 		 */
-		const GpuProgramCreateInformation& GetGpuProgramCreateInformation(GpuProgramType type) const;
+		B3D_EXPORT const GpuProgramCreateInformation& GetGpuProgramCreateInformation(GpuProgramType type) const;
 
 		/** Returns the pass description, including the compiled GPU program bytecode. */
 		const PassInformation& GetInformation() const { return mData; }
@@ -99,16 +99,16 @@ namespace b3d
 		 * @param	entryPoint	Name of the entry point function.
 		 * @return				The program, or null if the pass has no such entry point or the device can't run the program.
 		 */
-		TShared<GpuProgram> GetProgram(const StringView& entryPoint) const;
+		B3D_EXPORT TShared<GpuProgram> GetProgram(const StringView& entryPoint) const;
 	protected:
-		TPass();
-		TPass(const PassCreateInformation& createInformation);
+		B3D_EXPORT TPass();
+		B3D_EXPORT TPass(const PassCreateInformation& createInformation);
 
 		/**
 		 * Creates the programs and, unless this is a ray tracing pass, the graphics or compute pipeline state from the stored
 		 * pass data.
 		 */
-		void CreatePrograms();
+		B3D_EXPORT void CreatePrograms();
 
 		PassInformation mData;
 
@@ -133,7 +133,7 @@ namespace b3d
 	 *
 	 * @note	Main thread.
 	 */
-	class B3D_EXPORT Pass : public IReflectable, public CoreObject, public TPass<false>
+	class Pass : public IReflectable, public CoreObject, public TPass<false>
 	{
 	public:
 		virtual ~Pass() = default;
@@ -144,10 +144,10 @@ namespace b3d
 		 * method will perform no operation. Does nothing for a ray tracing pass, whose programs only the render thread
 		 * creates (see render::Pass::Compile()).
 		 */
-		void Compile();
+		B3D_EXPORT void Compile();
 
 		/**	Creates a new empty pass. */
-		static TShared<Pass> Create(const PassCreateInformation& createInformation);
+		B3D_EXPORT static TShared<Pass> Create(const PassCreateInformation& createInformation);
 
 	protected:
 		friend class Variation;
@@ -155,21 +155,21 @@ namespace b3d
 		struct SyncPacket;
 
 		Pass() = default;
-		Pass(const PassCreateInformation& createInformation);
+		B3D_EXPORT Pass(const PassCreateInformation& createInformation);
 
-		RenderProxySyncPacket* CreateRenderProxySyncPacket(FrameAllocator& allocator, u32 flags) override;
-		TShared<render::RenderProxy> CreateRenderProxy() const override;
+		B3D_EXPORT RenderProxySyncPacket* CreateRenderProxySyncPacket(FrameAllocator& allocator, u32 flags) override;
+		B3D_EXPORT TShared<render::RenderProxy> CreateRenderProxy() const override;
 
 		/**	Creates a new empty pass but doesn't initialize it. */
-		static TShared<Pass> CreateEmpty();
+		B3D_EXPORT static TShared<Pass> CreateEmpty();
 
 		/************************************************************************/
 		/* 								RTTI		                     		*/
 		/************************************************************************/
 	public:
 		friend class PassRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */
@@ -187,40 +187,40 @@ namespace b3d
 		 *
 		 * @note	Render thread.
 		 */
-		class B3D_EXPORT Pass : public IReflectable, public RenderProxy, public TPass<true>
+		class Pass : public IReflectable, public RenderProxy, public TPass<true>
 		{
 		public:
 			virtual ~Pass() = default;
 
 			/**	Creates a new pass. */
-			static TShared<Pass> Create(const PassCreateInformation& createInformation);
+			B3D_EXPORT static TShared<Pass> Create(const PassCreateInformation& createInformation);
 
 			/**	Creates a new empty pass. */
-			static TShared<Pass> CreateEmpty();
+			B3D_EXPORT static TShared<Pass> CreateEmpty();
 
 			/**
 			 * @copydoc b3d::Pass::Compile
 			 *
 			 * A ray tracing pass gets its programs, on devices with RSC_RAY_TRACING_PIPELINE.
 			 */
-			void Compile();
+			B3D_EXPORT void Compile();
 
 		protected:
 			friend class b3d::Pass;
 			friend class Variation;
 
 			Pass() = default;
-			Pass(const PassCreateInformation& createInformation);
+			B3D_EXPORT Pass(const PassCreateInformation& createInformation);
 
-			void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
+			B3D_EXPORT void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
 
 			/************************************************************************/
 			/* 								RTTI		                     		*/
 			/************************************************************************/
 		public:
 			friend class b3d::PassRenderProxyRTTI;
-			static RTTIType* GetRttiStatic();
-			RTTIType* GetRtti() const override;
+			B3D_EXPORT static RTTIType* GetRttiStatic();
+			B3D_EXPORT RTTIType* GetRtti() const override;
 		};
 
 		/** @} */

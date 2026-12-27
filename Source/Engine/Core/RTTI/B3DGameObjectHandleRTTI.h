@@ -20,7 +20,7 @@ namespace b3d
 	 */
 
 	/** Specializes delta handler that is only used for GameObjectHandle type. Allows the system to perform ad-hoc ID remapping while comparing handles. */
-	class B3D_EXPORT GameObjectHandleDeltaHandler : public BinaryDeltaHandler
+	class GameObjectHandleDeltaHandler : public BinaryDeltaHandler
 	{
 	protected:
 		TShared<SerializedObject> GenerateDeltaRecursive(IReflectable* original, IReflectable* modified, ObjectMap& objectMap, RTTIOperationContext& context, bool replicableOnly) override;
@@ -74,7 +74,7 @@ namespace b3d
 		return SerializedObject::Create(*modifiedHandle);
 	}
 
-	class B3D_EXPORT GameObjectHandleRTTI : public TRTTIType<GameObjectHandle, IReflectable, GameObjectHandleRTTI>
+	class GameObjectHandleRTTI : public TRTTIType<GameObjectHandle, IReflectable, GameObjectHandleRTTI>
 	{
 		UUID mId;
 

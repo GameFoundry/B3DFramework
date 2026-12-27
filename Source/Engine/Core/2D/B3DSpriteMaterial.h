@@ -6,7 +6,6 @@
 #include "Material/B3DMaterialParam.h"
 #include "Image/B3DColor.h"
 #include "Material/B3DShaderVariation.h"
-#include "Renderer/B3DGpuUniformBuffer.h"
 #include "Utility/B3DConfigVariable.h"
 
 namespace b3d
@@ -109,11 +108,11 @@ namespace b3d
 	};
 
 	/** Interfaced implemented by materials used for rendering sprites. This is expected to be used as a singleton. */
-	class B3D_EXPORT SpriteMaterial
+	class SpriteMaterial
 	{
 	public:
-		SpriteMaterial(u32 id, const HMaterial& material, ShaderVariationParameters variation = ShaderVariationParameters::kEmpty, bool allowBatching = true);
-		virtual ~SpriteMaterial();
+		B3D_EXPORT SpriteMaterial(u32 id, const HMaterial& material, ShaderVariationParameters variation = ShaderVariationParameters::kEmpty, bool allowBatching = true);
+		B3D_EXPORT virtual ~SpriteMaterial();
 
 		/** Returns the unique ID of the sprite material. */
 		u32 GetId() const { return mId; }
@@ -126,7 +125,7 @@ namespace b3d
 		 * guarantee that the two objects with the same hash are identical, but rather that the objects are mergeable via
 		 * Merge().
 		 */
-		virtual u64 GetMergeHash(const SpriteMaterialInfo& info) const;
+		B3D_EXPORT virtual u64 GetMergeHash(const SpriteMaterialInfo& info) const;
 
 		/**
 		 * Merges two SpriteMaterialInfo%s into one structure. User must guarantee that the two objects are mergeable
@@ -144,7 +143,7 @@ namespace b3d
 		 *
 		 * @param	supportClipping		If true, parameter adapter will be created for use with the clip region buffer variant of the material.
 		 */
-		virtual TShared<render::MaterialParameterAdapter> CreateParameterAdapter(bool supportClipping);
+		B3D_EXPORT virtual TShared<render::MaterialParameterAdapter> CreateParameterAdapter(bool supportClipping);
 
 		/**
 		 * Prepares the provided parameters for use with the current material.
@@ -156,7 +155,7 @@ namespace b3d
 		 * @param	uniformBuffer		Buffer containing data GPU parameters, created from GUISpriteUniformBufferDefinition.
 		 * @param	clipRegionBuffer	Buffer containing regions against all rendered sprite quads will be culled/clipped against.
 		 */
-		virtual void Prepare(const TShared<render::MaterialParameterAdapter>& parameterAdapter, const TShared<render::MeshBase>& mesh, const TShared<render::Texture>& texture, const TShared<SamplerState>& sampler, const render::GpuBufferSuballocation& uniformBuffer, const TShared<render::GpuBuffer>& clipRegionBuffer) const;
+		B3D_EXPORT virtual void Prepare(const TShared<render::MaterialParameterAdapter>& parameterAdapter, const TShared<render::MeshBase>& mesh, const TShared<render::Texture>& texture, const TShared<SamplerState>& sampler, const render::GpuBufferSuballocation& uniformBuffer, const TShared<render::GpuBuffer>& clipRegionBuffer) const;
 
 		/**
 		 * Renders the provided mesh using the current material.
@@ -169,16 +168,16 @@ namespace b3d
 		 * @param	clipRegionCount		Number of regions in @p clipRegionBuffer.
 		 * @param	additionalData		Optional additional data that might be required by the renderer.
 		 */
-		virtual void Render(render::GpuCommandBuffer& commandBuffer, const TShared<render::GpuParameterSet>& parameters, const TShared<render::MeshBase>& mesh, const SubMesh& subMesh, const TShared<render::GpuBuffer>& clipRegionBuffer, u32 clipRegionCount, const TShared<SpriteMaterialExtraInfo>& additionalData) const;
+		B3D_EXPORT virtual void Render(render::GpuCommandBuffer& commandBuffer, const TShared<render::GpuParameterSet>& parameters, const TShared<render::MeshBase>& mesh, const SubMesh& subMesh, const TShared<render::GpuBuffer>& clipRegionBuffer, u32 clipRegionCount, const TShared<SpriteMaterialExtraInfo>& additionalData) const;
 
 		/** Writes the provided parameters into a uniform buffer created from GUISpriteUniformBufferDefinition. */
-		static void PopulateUniformBuffer(const render::GpuBufferMappedScope& uniforms, const Vector2I& viewportOffset, float inverseViewportWidth, float inverseViewportHeight, bool flipY, float animationTime, u32 clipRegionCount, const Matrix4& transform, GUIMeshType meshType, const render::SpriteMaterialInfo& materialInformation);
+		B3D_EXPORT static void PopulateUniformBuffer(const render::GpuBufferMappedScope& uniforms, const Vector2I& viewportOffset, float inverseViewportWidth, float inverseViewportHeight, bool flipY, float animationTime, u32 clipRegionCount, const Matrix4& transform, GUIMeshType meshType, const render::SpriteMaterialInfo& materialInformation);
 	protected:
 		/** Perform initialization of render-thread specific objects. */
-		virtual void Initialize();
+		B3D_EXPORT virtual void Initialize();
 
 		/** Destroys the render thread material. */
-		static void Destroy(const TShared<render::Material>& material);
+		B3D_EXPORT static void Destroy(const TShared<render::Material>& material);
 
 		u32 mId;
 		bool mAllowBatching;
@@ -196,22 +195,6 @@ namespace b3d
 
 	namespace render
 	{
-		B3D_UNIFORM_BUFFER_BEGIN(GUISpriteUniformBufferDefinition)
-			B3D_UNIFORM_BUFFER_MEMBER(Matrix4, gWorldTransform)
-			B3D_UNIFORM_BUFFER_MEMBER(float, gInvViewportWidth)
-			B3D_UNIFORM_BUFFER_MEMBER(float, gInvViewportHeight)
-			B3D_UNIFORM_BUFFER_MEMBER(Vector2I, gViewportOffset)
-			B3D_UNIFORM_BUFFER_MEMBER(Color, gTint)
-			B3D_UNIFORM_BUFFER_MEMBER(Vector4, gUVSizeOffset)
-			B3D_UNIFORM_BUFFER_MEMBER(float, gViewportYFlip)
-			B3D_UNIFORM_BUFFER_MEMBER(u32, gClipRegionCount)
-			B3D_UNIFORM_BUFFER_MEMBER(u32, gUseQuadClipping)
-			B3D_UNIFORM_BUFFER_MEMBER(Vector4, gTextCoverageParams)
-			B3D_UNIFORM_BUFFER_MEMBER(Vector2, gTextCoverageBlend)
-		B3D_UNIFORM_BUFFER_END
-
-		extern GUISpriteUniformBufferDefinition gGUISpriteUniformBufferDefinition;
-
 		/** @copydoc b3d::SpriteMaterialInfo */
 		struct SpriteMaterialInfo : TSpriteMaterialInfo<true>
 		{

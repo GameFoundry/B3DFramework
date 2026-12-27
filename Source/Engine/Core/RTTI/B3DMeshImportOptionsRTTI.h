@@ -16,7 +16,7 @@ namespace b3d
 	 *  @{
 	 */
 
-	class B3D_EXPORT MeshImportOptionsRTTI : public TRTTIType<MeshImportOptions, ImportOptions, MeshImportOptionsRTTI>
+	class MeshImportOptionsRTTI : public TRTTIType<MeshImportOptions, ImportOptions, MeshImportOptionsRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -52,7 +52,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT ImportedAnimationEventsRTTI : public TRTTIType<ImportedAnimationEvents, IReflectable, ImportedAnimationEventsRTTI>
+	class ImportedAnimationEventsRTTI : public TRTTIType<ImportedAnimationEvents, IReflectable, ImportedAnimationEventsRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -77,7 +77,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT AnimationSplitInfoRTTI : public TRTTIType<AnimationSplitInfo, IReflectable, AnimationSplitInfoRTTI>
+	class AnimationSplitInfoRTTI : public TRTTIType<AnimationSplitInfo, IReflectable, AnimationSplitInfoRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS

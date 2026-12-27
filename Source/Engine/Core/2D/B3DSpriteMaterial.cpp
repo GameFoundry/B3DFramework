@@ -2,6 +2,7 @@
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "2D/B3DSprite.h"
 #include "2D/B3DSpriteMaterial.h"
+#include "2D/B3DSpriteUniformBuffer.h"
 #include "CoreObject/B3DCoreObjectManager.h"
 #include "Material/B3DMaterial.h"
 #include "Image/B3DTexture.h"

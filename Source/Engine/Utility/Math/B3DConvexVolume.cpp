@@ -160,6 +160,6 @@ const TPlane<T>& TConvexVolume<T>::GetPlane(FrustumPlane whichPlane) const
 
 namespace b3d
 {
-	template struct B3D_EXPORT TConvexVolume<float>;
-	template struct B3D_EXPORT TConvexVolume<double>;
+	template struct TConvexVolume<float>;
+	template struct TConvexVolume<double>;
 } // namespace b3d

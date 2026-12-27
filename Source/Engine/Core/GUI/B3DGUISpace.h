@@ -12,10 +12,10 @@ namespace b3d
 	 */
 
 	/** GUI element that may be inserted into layouts in order to make a space of a fixed size. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIFixedSpace : public GUIElement
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIFixedSpace : public GUIElement
 	{
 	public:
-		GUIFixedSpace(GUILogicalUnit size);
+		B3D_EXPORT GUIFixedSpace(GUILogicalUnit size);
 		~GUIFixedSpace() override = default;
 
 		/**	Returns the size of the space in pixels. */
@@ -35,7 +35,7 @@ namespace b3d
 
 		/**	Creates a new fixed space GUI element. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(GUIFixedSpace))
-		static GUIFixedSpace* Create(GUILogicalUnit size);
+		B3D_EXPORT static GUIFixedSpace* Create(GUILogicalUnit size);
 
 	public: // ***** INTERNAL ******
 		/** @name Internal
@@ -43,7 +43,7 @@ namespace b3d
 		 */
 
 		GUILogicalSize CalculateUnconstrainedOptimalSize() const override { return GUILogicalSize(GetSize(), GetSize()); }
-		GUIConstrainedSizeRange CalculateConstrainedSizeRange() const override;
+		B3D_EXPORT GUIConstrainedSizeRange CalculateConstrainedSizeRange() const override;
 
 		/** @} */
 	protected:
@@ -54,8 +54,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class GUIFixedSpaceRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/**
@@ -67,15 +67,15 @@ namespace b3d
 	 * For example if you had a horizontal layout with a button, and you wanted to align that button to the right of the
 	 * layout, you would insert a flexible space before the button in the layout.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIFlexibleSpace : public GUIElement
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIFlexibleSpace : public GUIElement
 	{
 	public:
-		GUIFlexibleSpace();
+		B3D_EXPORT GUIFlexibleSpace();
 		~GUIFlexibleSpace() override = default;
 
 		/**	Creates a new flexible space GUI element. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(GUIFlexibleSpace))
-		static GUIFlexibleSpace* Create();
+		B3D_EXPORT static GUIFlexibleSpace* Create();
 
 	public: // ***** INTERNAL ******
 		/** @name Internal
@@ -83,7 +83,7 @@ namespace b3d
 		 */
 
 		GUILogicalSize CalculateUnconstrainedOptimalSize() const override { return GUILogicalSize(0, 0); }
-		GUIConstrainedSizeRange CalculateConstrainedSizeRange() const override;
+		B3D_EXPORT GUIConstrainedSizeRange CalculateConstrainedSizeRange() const override;
 
 		/** @} */
 
@@ -92,8 +92,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class GUIFlexibleSpaceRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

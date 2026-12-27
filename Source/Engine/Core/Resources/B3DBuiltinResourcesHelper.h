@@ -12,7 +12,7 @@ namespace b3d
 	 */
 
 	/**	Provides various methods commonly used for managing builtin resources. */
-	class B3D_EXPORT BuiltinResourcesHelper
+	class BuiltinResourcesHelper
 	{
 	public:
 		/** Flags that can control asset import. */
@@ -41,19 +41,19 @@ namespace b3d
 		 * @param[in]	compress		True if the imported asset should be compressed when saved to the disk.
 		 * @param[in]	mipmap			True if mipmaps should be generated.
 		 */
-		static void ImportAssets(const nlohmann::json& entries, const Vector<bool>& importFlags, const Path& inputFolder, const Path& outputFolder, AssetType mode = AssetType::Normal, bool compress = false, bool mipmap = false);
+		B3D_EXPORT static void ImportAssets(const nlohmann::json& entries, const Vector<bool>& importFlags, const Path& inputFolder, const Path& outputFolder, AssetType mode = AssetType::Normal, bool compress = false, bool mipmap = false);
 
 		/**
 		 * Imports a font from the specified file. Imported font assets are saved in the output folder. All saved resources
 		 * are registered in the provided resource manifest.
 		 */
-		static void ImportFont(const Path& inputFile, const String& outputName, const Path& outputFolder, bool antialiasing, const UUID& UUID);
+		B3D_EXPORT static void ImportFont(const Path& inputFile, const String& outputName, const Path& outputFolder, bool antialiasing, const UUID& UUID);
 
 		/**
 		 * Returns a handle with the provided ID, which points to @p resource. If a resource with that ID is already loaded, every handle to it
 		 * points to @p resource afterwards. Main thread only.
 		 */
-		static HResource CreateOrReplaceResource(const TShared<Resource>& resource, const UUID& id);
+		B3D_EXPORT static HResource CreateOrReplaceResource(const TShared<Resource>& resource, const UUID& id);
 
 		/**
 		 * Iterates over all the provided entries and generates a list of flags that determine should the asset be imported
@@ -72,7 +72,7 @@ namespace b3d
 		 * @return							An array of the same size as the @p entries array, containing value true if
 		 *									an asset should be imported, or false otherwise.
 		 */
-		static Vector<bool> GenerateImportFlags(const nlohmann::json& entries, const Path& inputFolder, time_t lastUpdateTime, bool forceImport, const nlohmann::json* dependencies = nullptr, const Path& dependencyFolder = Path::kBlank);
+		B3D_EXPORT static Vector<bool> GenerateImportFlags(const nlohmann::json& entries, const Path& inputFolder, time_t lastUpdateTime, bool forceImport, const nlohmann::json* dependencies = nullptr, const Path& dependencyFolder = Path::kBlank);
 
 		/**
 		 * Scans the provided folder for any files that are currently not part of the provided JSON entries. If some are
@@ -82,17 +82,17 @@ namespace b3d
 		 * @param[in]		type		Type of entries in the folder. Determines the type of JSON data generated.
 		 * @param[in, out]	entries		Current data file entries.
 		 */
-		static bool UpdateJson(const Path& folder, AssetType type, nlohmann::json& entries);
+		B3D_EXPORT static bool UpdateJson(const Path& folder, AssetType type, nlohmann::json& entries);
 
 		/** Writes a timestamp with the current date and time in the specified file. */
-		static void WriteTimestamp(const Path& file);
+		B3D_EXPORT static void WriteTimestamp(const Path& file);
 
 		/**
 		 * Checks all files in the specified folder for modifications compared to the time stored in the timestamp file.
 		 * Timestamp file must have been saved using writeTimestamp(). Returns 0 if no changes, 1 if timestamp is out date,
 		 * or 2 if timestamp doesn't exist. @p lastUpdateTime will contain the time stored in the timestamp, if it exist.
 		 */
-		static u32 CheckForModifications(const Path& folder, const Path& timeStampFile, time_t& lastUpdateTime);
+		B3D_EXPORT static u32 CheckForModifications(const Path& folder, const Path& timeStampFile, time_t& lastUpdateTime);
 	};
 
 	/** @} */

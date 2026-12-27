@@ -20,7 +20,7 @@ namespace b3d
 	 * 			context menus may want to have them placed around a single point in any direction.
 	 */
 	template<typename PositionType, typename SizeType = PositionType>
-	class B3D_EXPORT TDropDownAreaPlacement
+	class TDropDownAreaPlacement
 	{
 	public:
 		/**	Determines how will the drop down box be positioned. */
@@ -58,28 +58,28 @@ namespace b3d
 		 * box to correspond to the position, but if other corners offer more space for the contents, those will be used
 		 * instead.
 		 */
-		static TDropDownAreaPlacement AroundPosition(const TVector2<PositionType>& position);
+		B3D_EXPORT static TDropDownAreaPlacement AroundPosition(const TVector2<PositionType>& position);
 
 		/**
 		 * Drop down box will be placed at the specified bounds. Box will be horizontally aligned to the left of the
 		 * provided bounds. Vertically system prefers placing the box at the bottom of the bounds, but may choose to align
 		 * it with the top of the bounds if it offers more space for the contents.
 		 */
-		static TDropDownAreaPlacement AroundBoundsVertical(const TArea2<PositionType, SizeType>& bounds);
+		B3D_EXPORT static TDropDownAreaPlacement AroundBoundsVertical(const TArea2<PositionType, SizeType>& bounds);
 
 		/**
 		 * Drop down box will be placed at the specified bounds. Box will be vertically aligned to the top of the provided
 		 * bounds. Horizontally system prefers placing the box at the right of the bounds, but may choose to align it with
 		 * the left of the bounds if it offers more space for the contents.
 		 */
-		static TDropDownAreaPlacement AroundBoundsHorizontal(const TArea2<PositionType, SizeType>& bounds);
+		B3D_EXPORT static TDropDownAreaPlacement AroundBoundsHorizontal(const TArea2<PositionType, SizeType>& bounds);
 
 		/**
 		 * Drop down box will be placed at the specified bounds. Box will be vertically aligned to the top or bottom of the
 		 * provided bounds, with bottom being preferred. Horizontally system prefers placing the box at the right of the
 		 * bounds, but may choose to align it with the left of the bounds if it offers more space for the contents.
 		 */
-		static TDropDownAreaPlacement AroundBounds(const TArea2<PositionType, SizeType>& bounds);
+		B3D_EXPORT static TDropDownAreaPlacement AroundBounds(const TArea2<PositionType, SizeType>& bounds);
 
 		/**	Returns drop down box positioning type. */
 		Type GetType() const { return mType; }
@@ -99,7 +99,7 @@ namespace b3d
 		 * @param	outHorizontalDirection		Output parameter that signals the preferred horizontal direction of the bounds (left or right).
 		 * @param	outVerticalDirection		Output parameter that signals the preferred vertical direction of the bounds (up or down).
 		 */
-		TArea2<PositionType, SizeType> GetOptimalBounds(const TSize2<SizeType>& size, const TArea2<PositionType, SizeType>& availableArea, HorizontalDirection& outHorizontalDirection, VerticalDirection& outVerticalDirection) const;
+		B3D_EXPORT TArea2<PositionType, SizeType> GetOptimalBounds(const TSize2<SizeType>& size, const TArea2<PositionType, SizeType>& availableArea, HorizontalDirection& outHorizontalDirection, VerticalDirection& outVerticalDirection) const;
 
 	private:
 		Type mType;

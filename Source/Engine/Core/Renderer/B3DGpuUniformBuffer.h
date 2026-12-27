@@ -146,9 +146,9 @@ namespace b3d
 		};
 
 		/** Base class for all uniform buffers. */
-		struct B3D_EXPORT GpuUniformBuffer
+		struct GpuUniformBuffer
 		{
-			virtual ~GpuUniformBuffer();
+			B3D_EXPORT virtual ~GpuUniformBuffer();
 			virtual void Initialize() = 0;
 			virtual void Destroy()
 			{
@@ -235,20 +235,20 @@ namespace b3d
 		 *
 		 * Render thread only.
 		 */
-		class B3D_EXPORT GpuUniformBufferManager : public Module<GpuUniformBufferManager>
+		class GpuUniformBufferManager : public Module<GpuUniformBufferManager>
 		{
 		public:
-			GpuUniformBufferManager();
-			~GpuUniformBufferManager();
+			B3D_EXPORT GpuUniformBufferManager();
+			B3D_EXPORT ~GpuUniformBufferManager();
 
 			/** Notifies the uniform buffer pools that a new frame has begun. */
-			void AdvanceFrame();
+			B3D_EXPORT void AdvanceFrame();
 
 			/** Removes the uniform buffer from the active buffer list. */
-			void UnregisterBuffer(GpuUniformBuffer* buffer);
+			B3D_EXPORT void UnregisterBuffer(GpuUniformBuffer* buffer);
 
 			/** Registers a new uniform buffer, and initializes it when ready. */
-			static void RegisterBuffer(GpuUniformBuffer* buffer);
+			B3D_EXPORT static void RegisterBuffer(GpuUniformBuffer* buffer);
 
 		private:
 			/** Retrieves the list of uniform buffers to initialize when the module is started. */

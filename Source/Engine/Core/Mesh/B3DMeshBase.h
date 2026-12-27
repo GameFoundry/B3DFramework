@@ -54,12 +54,12 @@ namespace b3d
 	B3D_FLAGS_OPERATORS(MeshFlag);
 
 	/** Properties of a Mesh. Shared between main and render thread counterparts of a Mesh. */
-	class B3D_EXPORT MeshProperties
+	class MeshProperties
 	{
 	public:
-		MeshProperties();
-		MeshProperties(u32 vertexCount, u32 indexCount, DrawOperationType primitiveType);
-		MeshProperties(u32 vertexCount, u32 indexCount, const Vector<SubMesh>& subMeshes);
+		B3D_EXPORT MeshProperties();
+		B3D_EXPORT MeshProperties(u32 vertexCount, u32 indexCount, DrawOperationType primitiveType);
+		B3D_EXPORT MeshProperties(u32 vertexCount, u32 indexCount, const Vector<SubMesh>& subMeshes);
 
 		/** Contains data used for rendering a certain portion(s) of this mesh. */
 		Vector<SubMesh> SubMeshes;
@@ -86,7 +86,7 @@ namespace b3d
 	 *
 	 * @note	Main thread.
 	 */
-	class B3D_EXPORT MeshBase : public Resource
+	class MeshBase : public Resource
 	{
 	public:
 		/**
@@ -97,7 +97,7 @@ namespace b3d
 		 * @param	drawOp			Determines how should the provided indices be interpreted by the pipeline. Default
 		 *								option is triangles, where three indices represent a single triangle.
 		 */
-		MeshBase(u32 vertexCount, u32 indexCount, DrawOperationType drawOp = DOT_TRIANGLE_LIST);
+		B3D_EXPORT MeshBase(u32 vertexCount, u32 indexCount, DrawOperationType drawOp = DOT_TRIANGLE_LIST);
 
 		/**
 		 * Constructs a new mesh with one or multiple sub-meshes. (When using just one sub-mesh it is equivalent to using
@@ -108,9 +108,9 @@ namespace b3d
 		 * @param	subMeshes		Defines how are indices separated into sub-meshes, and how are those sub-meshes
 		 *								rendered.
 		 */
-		MeshBase(u32 vertexCount, u32 indexCount, const Vector<SubMesh>& subMeshes);
+		B3D_EXPORT MeshBase(u32 vertexCount, u32 indexCount, const Vector<SubMesh>& subMeshes);
 
-		virtual ~MeshBase();
+		B3D_EXPORT virtual ~MeshBase();
 
 		/**	Returns properties that contain information about the mesh. */
 		const MeshProperties& GetProperties() const { return mProperties; }
@@ -126,8 +126,8 @@ namespace b3d
 
 	public:
 		friend class MeshBaseRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	namespace render
@@ -139,10 +139,10 @@ namespace b3d
 		 *
 		 * @note	Render thread.
 		 */
-		class B3D_EXPORT MeshBase : public RenderProxy
+		class MeshBase : public RenderProxy
 		{
 		public:
-			MeshBase(u32 vertexCount, u32 indexCount, const Vector<SubMesh>& subMeshes);
+			B3D_EXPORT MeshBase(u32 vertexCount, u32 indexCount, const Vector<SubMesh>& subMeshes);
 
 			virtual ~MeshBase() {}
 

@@ -22,7 +22,7 @@ namespace b3d
 	};
 
 	/** Static class containing various utility methods that do not fit anywhere else. */
-	class B3D_EXPORT Utility
+	class Utility
 	{
 	public:
 		/**
@@ -33,7 +33,7 @@ namespace b3d
 		 *							children).
 		 * @return					A list of unique, non-null resources.
 		 */
-		static Vector<ResourceDependency> FindResourceDependencies(IReflectable& object, bool recursive = true);
+		B3D_EXPORT static Vector<ResourceDependency> FindResourceDependencies(IReflectable& object, bool recursive = true);
 
 		/**
 		 * Finds all components of a specific type on a scene object and any of its children.
@@ -42,14 +42,14 @@ namespace b3d
 		 * @param[in]	typeId		RTTI type ID of the component type to search for.
 		 * @return					A list of all components of the specified type.
 		 */
-		static Vector<HComponent> FindComponents(const HSceneObject& object, u32 typeId);
+		B3D_EXPORT static Vector<HComponent> FindComponents(const HSceneObject& object, u32 typeId);
 
 		/** Calculates how deep in the scene object hierarchy is the provided object. Zero means root. */
-		static u32 GetSceneObjectDepth(const HSceneObject& so);
+		B3D_EXPORT static u32 GetSceneObjectDepth(const HSceneObject& so);
 	};
 
 	/** Extended version of RTTIOperationContext for various operations performed on classes in the engine layer. */
-	struct B3D_EXPORT RTTIOperationEngineContext : RTTIOperationContext
+	struct RTTIOperationEngineContext : RTTIOperationContext
 	{
 		/**
 		 * By default deserialization will persist existing IDs for game objects. Setting this to false will generate brand new IDs on deserialization.
@@ -69,8 +69,8 @@ namespace b3d
 		/** Where the bytes of the last encoded StreamingData were written. Set by StreamingData, for Package::Save(). */
 		TOptional<RTTIEncodedField> EncodedStreamingData;
 
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const;
 	};
 
 	/** @} */

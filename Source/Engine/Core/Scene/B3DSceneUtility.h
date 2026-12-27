@@ -12,7 +12,7 @@ namespace b3d
 	 */
 
 	/** Performs various scene specific operations. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Scene), Assembly(Editor), Static) SceneUtility
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Scene), Assembly(Editor), Static) SceneUtility
 	{
 	public:
 		/**
@@ -22,7 +22,7 @@ namespace b3d
 		 * @param	root	Root object to traverse and record.
 		 * @return			A map of object IDs to instance data. 
 		 */
-		static UnorderedMap<UUID, TShared<GameObjectInstanceData>> RecordSceneObjectHierarchyInstanceData(const HSceneObject& root);
+		B3D_EXPORT static UnorderedMap<UUID, TShared<GameObjectInstanceData>> RecordSceneObjectHierarchyInstanceData(const HSceneObject& root);
 
 		/**
 		 * Restores instance data in the provided hierarchy, using object ids to determine what data maps to which objects.
@@ -30,7 +30,7 @@ namespace b3d
 		 * @param	root			Root object to traverse and restore.
 		 * @param	instanceData	A map of object IDs to instance data, as output by RecordSceneObjectHierarchyInstanceData() method.
 		 */
-		static void RestoreSceneObjectHierarchyInstanceData(const HSceneObject& root, const UnorderedMap<UUID, TShared<GameObjectInstanceData>>& instanceData);
+		B3D_EXPORT static void RestoreSceneObjectHierarchyInstanceData(const HSceneObject& root, const UnorderedMap<UUID, TShared<GameObjectInstanceData>>& instanceData);
 	};
 
 	/** @} */

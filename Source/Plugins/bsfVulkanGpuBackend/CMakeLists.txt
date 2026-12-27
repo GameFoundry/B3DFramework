@@ -25,6 +25,7 @@ endif()
 
 # Common flags
 B3DSetDefaultLinkAndCompileFlags(bsfVulkanGpuBackend)
+B3DUsePrecompiledHeader(bsfVulkanGpuBackend)
 
 # Includes
 target_include_directories(bsfVulkanGpuBackend PRIVATE

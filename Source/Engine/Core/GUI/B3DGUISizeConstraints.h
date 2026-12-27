@@ -16,7 +16,7 @@ namespace b3d
 	 */
 
 	/**	Contains valid size range for a GUI element, based on element's optimal size and size constraints. */
-	struct B3D_EXPORT GUIConstrainedSizeRange
+	struct GUIConstrainedSizeRange
 	{
 		GUILogicalSize Optimal{kZeroTag}; /**< Optimal GUI element size, constrained by the size constraints. */
 		GUILogicalSize Minimum{kZeroTag}; /**< In case of flexible size, minimum allowed size. Equivalent to Optimal if size is fixed. */
@@ -29,7 +29,7 @@ namespace b3d
 		 * @param	sizeConstraints	Size constrains this size range was originally created with. New size will respect these constraints (e.g. if width is fixed, parent width will have no impact).
 		 * @param	parentSize		Size of the parent element to constrain the current size within.
 		 */
-		GUILogicalSize CalculateSizeConstrainedByParentSize(const GUISizeConstraints& sizeConstraints, const GUILogicalSize& parentSize) const;
+		B3D_EXPORT GUILogicalSize CalculateSizeConstrainedByParentSize(const GUISizeConstraints& sizeConstraints, const GUILogicalSize& parentSize) const;
 	};
 
 	/**	Flags that identify the type of data stored in a GUIDimensions structure. */
@@ -48,27 +48,27 @@ namespace b3d
 	B3D_FLAGS_OPERATORS(GUISizeConstraintFlag)
 
 	/**	Options that control how is a GUI element size constrained */
-	struct B3D_EXPORT GUISizeConstraints
+	struct GUISizeConstraints
 	{
 		/**	Creates new object with no constraints. */
-		static GUISizeConstraints Create();
+		B3D_EXPORT static GUISizeConstraints Create();
 
 		/**	Creates new constraints from user defined options. */
-		static GUISizeConstraints Create(const GUIOptions& options);
+		B3D_EXPORT static GUISizeConstraints Create(const GUIOptions& options);
 
 		/**	Creates new constraints from user defined options. */
-		static GUISizeConstraints Create(const TInlineArray<GUIOption, 4>& options);
+		B3D_EXPORT static GUISizeConstraints Create(const TInlineArray<GUIOption, 4>& options);
 
 		GUISizeConstraints() = default;
 
 		/** Updates constraints from the provided style sheet rule. If user has not manually set a specific constraint, that property will be inherited from the rule. */
-		void UpdateWithStyleSheetRule(const GUIStyleSheetRules& rule);
+		B3D_EXPORT void UpdateWithStyleSheetRule(const GUIStyleSheetRules& rule);
 
 		/** Constrains the provided optimal element size based on active constraints. */
-		GUILogicalSize CalculateConstrainedOptimalSize(const GUILogicalSize& unconstrainedOptimalSize) const;
+		B3D_EXPORT GUILogicalSize CalculateConstrainedOptimalSize(const GUILogicalSize& unconstrainedOptimalSize) const;
 
 		/** Constrains the provided optimal element size based on active constraints. */
-		GUIConstrainedSizeRange CalculateConstrainedSizeRange(const GUILogicalSize& unconstrainedOptimalSize) const;
+		B3D_EXPORT GUIConstrainedSizeRange CalculateConstrainedSizeRange(const GUILogicalSize& unconstrainedOptimalSize) const;
 
 		/**	Checks do the constraint contain fixed width. */
 		bool IsWidthFixed() const { return Flags.IsSet(GUISizeConstraintFlag::FixedWidth); }

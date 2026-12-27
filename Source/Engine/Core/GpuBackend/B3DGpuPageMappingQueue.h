@@ -52,10 +52,10 @@ namespace b3d
 	 * @note	Thread safe, except for QueueMap() and NotifyBatchesCompleted(), which only the submit thread calls. State of the backend
 	 *			implementation is only accessed by the submit thread, unless noted otherwise.
 	 */
-	class B3D_EXPORT GpuPageMappingQueue
+	class GpuPageMappingQueue
 	{
 	public:
-		virtual ~GpuPageMappingQueue();
+		B3D_EXPORT virtual ~GpuPageMappingQueue();
 
 		/**
 		 * Gives memory from the device's page pool to the pages of @p range in @p pageTable that have none. Its contents are undefined, except
@@ -67,7 +67,7 @@ namespace b3d
 		 * then execute while the GPU is still busy with the previous frame, instead of making the first submission that uses them wait. Group
 		 * commits under one flush, since every flush has a fixed cost regardless of how many pages it maps.
 		 */
-		bool TryCommit(GpuPageTable& pageTable, const GpuPageRange& range);
+		B3D_EXPORT bool TryCommit(GpuPageTable& pageTable, const GpuPageRange& range);
 
 		/**
 		 * Same as TryCommit(GpuPageTable&, const GpuPageRange&), except the memory is mapped before this method returns, so the CPU can access
@@ -75,7 +75,7 @@ namespace b3d
 		 * GpuVirtualMemoryCapabilities::SupportsImmediateMapping) or mappings of the resource are queued. Call TryCommit() then instead.
 		 * Mappings stay queued until the submit thread executes them, after Flush() or the next submission.
 		 */
-		bool TryCommitImmediately(GpuPageTable& pageTable, const GpuPageRange& range);
+		B3D_EXPORT bool TryCommitImmediately(GpuPageTable& pageTable, const GpuPageRange& range);
 
 		/**
 		 * Gives @p memory to the pages of @p pageTable starting at @p firstPageIndex, one page of the table per page of @p memory. The table
@@ -83,24 +83,24 @@ namespace b3d
 		 * between resources. Returns false and changes nothing if a page already has memory or a pending removal. To give pages different
 		 * memory, Decommit() them first; this succeeds once the GPU finishes the frame of the decommit.
 		 */
-		bool TryCommit(GpuPageTable& pageTable, u32 firstPageIndex, const GpuPageAllocation& memory);
+		B3D_EXPORT bool TryCommit(GpuPageTable& pageTable, u32 firstPageIndex, const GpuPageAllocation& memory);
 
 		/**
 		 * Removes the memory of the pages of @p range in @p pageTable. The memory stays mapped until the GPU finishes the current frame, so
 		 * work submitted in this frame may still access the pages, and work of later frames must not. Memory from the page pool then goes back
 		 * to it.
 		 */
-		void Decommit(GpuPageTable& pageTable, const GpuPageRange& range);
+		B3D_EXPORT void Decommit(GpuPageTable& pageTable, const GpuPageRange& range);
 
 		/**
 		 * Submits the queued page mappings to the submit thread immediately, instead of waiting for the next submission. Call it right after
 		 * commits, before recording the work that uses them, so the mappings execute while the GPU is still busy with earlier work. Make all
 		 * commits first and flush once, since every flush pays a fixed cost regardless of how many pages it maps.
 		 */
-		void Flush();
+		B3D_EXPORT void Flush();
 
 		/** Returns true if mappings are queued and not yet handed to the submit thread. */
-		bool HasQueuedMappings() const;
+		B3D_EXPORT bool HasQueuedMappings() const;
 
 		/**
 		 * @name Internal
@@ -111,13 +111,13 @@ namespace b3d
 		 * Queues the pending removals of every page table whose frame has completed, and returns their owned memory to the page pool. Tables
 		 * left without pending removals are unregistered.
 		 */
-		void QueueCompletedRemovals();
+		B3D_EXPORT void QueueCompletedRemovals();
 
 		/**
 		 * Unregisters @p pageTable, which Decommit() registers while it has pending removals. Its destructor calls it, before the table is
 		 * gone, so QueueCompletedRemovals() never takes removals of a destroyed table. Does nothing if it is not registered.
 		 */
-		void UnregisterTable(GpuPageTable& pageTable);
+		B3D_EXPORT void UnregisterTable(GpuPageTable& pageTable);
 
 		/**
 		 * Queues the mappings of @p batch, which Flush() handed to the submit thread, on the GPU. They apply after every mapping queued on the
@@ -128,19 +128,19 @@ namespace b3d
 		 * @param	signalFence		Submit thread's page mapping fence, and the value the batch signals once its mappings apply. The value
 		 *							increases with every batch.
 		 */
-		void QueueMap(GpuPageMappingBatch&& batch, const GpuTimelineFenceAndValue& signalFence);
+		B3D_EXPORT void QueueMap(GpuPageMappingBatch&& batch, const GpuTimelineFenceAndValue& signalFence);
 
 		/** Releases the pins of the executed batches whose fence value is @p completedFenceValue or less, see QueueMap(). */
-		void NotifyBatchesCompleted(u64 completedFenceValue);
+		B3D_EXPORT void NotifyBatchesCompleted(u64 completedFenceValue);
 
 		/** Drops the queued and executed batches and releases their pins. The GPU must be idle. */
-		void Clear();
+		B3D_EXPORT void Clear();
 
 		/** @} */
 
 	protected:
 		/** @p frameCompletionTracker decides when pending removals are queued. Its marker is the device's frame index. */
-		GpuPageMappingQueue(GpuDevice& device, const IGpuCompletionTracker& frameCompletionTracker);
+		B3D_EXPORT GpuPageMappingQueue(GpuDevice& device, const IGpuCompletionTracker& frameCompletionTracker);
 
 		/** Returns the device whose virtual buffers and textures the mappings change. */
 		GpuDevice& GetDevice() const { return mDevice; }
@@ -161,7 +161,7 @@ namespace b3d
 		virtual void QueueMapInternal(TArrayView<const GpuPageMapping> mappings, const GpuTimelineFenceAndValue& signalFence) = 0;
 
 		/** Native operation of TryCommitImmediately(). The default implementation reports an error. Thread safe. */
-		virtual void MapImmediatelyInternal(TArrayView<const GpuPageMapping> mappings);
+		B3D_EXPORT virtual void MapImmediatelyInternal(TArrayView<const GpuPageMapping> mappings);
 
 	private:
 		/** When the mappings of a commit execute. */

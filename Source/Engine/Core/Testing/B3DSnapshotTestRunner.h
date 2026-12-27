@@ -91,7 +91,7 @@ namespace b3d
 	 * - Collect log output during execution
 	 * - Output results as JSON and log files
 	 */
-	class B3D_EXPORT SnapshotTestRunner
+	class SnapshotTestRunner
 	{
 		/** Determines current state of the test runner state machine. */
 		enum class CaptureState
@@ -107,25 +107,25 @@ namespace b3d
 		 *
 		 * @param configuration	Configuration from command-line arguments.
 		 */
-		SnapshotTestRunner(const SnapshotTestConfiguration& configuration);
-		~SnapshotTestRunner();
+		B3D_EXPORT SnapshotTestRunner(const SnapshotTestConfiguration& configuration);
+		B3D_EXPORT ~SnapshotTestRunner();
 
 		/**
 		 * Advances the capture state when the configured capture frame is reached.
 		 *
 		 * Must be called before rendering so a capture can be queued for the current frame.
 		 */
-		void PrepareForScreenCapture();
+		B3D_EXPORT void PrepareForScreenCapture();
 
 		/**
 		 * If redraw is required this frame, queues a screen capture request.
 		 *
 		 * Must be called before rendering, so the capture reads the window when the frame presents it.
 		 */
-		void RequestScreenCapture();
+		B3D_EXPORT void RequestScreenCapture();
 
 		/** Called from Application::EndMainLoop() to finalize results. */
-		void Finalize();
+		B3D_EXPORT void Finalize();
 
 	private:
 		/** Save the captured screenshot to disk. */

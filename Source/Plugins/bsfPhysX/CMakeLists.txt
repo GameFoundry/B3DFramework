@@ -11,6 +11,7 @@ B3DAddPlugin(bsfPhysX ENGINE ${BS_PHYSX_SRC})
 
 # Common flags
 B3DSetDefaultLinkAndCompileFlags(bsfPhysX)
+B3DUsePrecompiledHeader(bsfPhysX)
 
 # Includes
 target_include_directories(bsfPhysX PRIVATE "./")

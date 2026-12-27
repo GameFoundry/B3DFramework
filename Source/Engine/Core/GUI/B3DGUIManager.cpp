@@ -1,6 +1,7 @@
 //************************************* B3D Framework - Copyright 2026 Marko Pintera *************************************//
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "GUI/B3DGUIManager.h"
+#include "2D/B3DSpriteUniformBuffer.h"
 #include "GUI/B3DGUIWidget.h"
 #include "GUI/B3DGUIInteractable.h"
 #include "Image/B3DSpriteTexture.h"

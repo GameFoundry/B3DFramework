@@ -14,11 +14,11 @@ namespace b3d
 	struct RTTIOperationContext;
 
 	/** Encodes the provided object to the specified file using the RTTI system. */
-	class B3D_EXPORT FileEncoder
+	class FileEncoder
 	{
 	public:
-		FileEncoder(const Path& fileLocation);
-		FileEncoder(const TShared<DataStream>& stream);
+		B3D_EXPORT FileEncoder(const Path& fileLocation);
+		B3D_EXPORT FileEncoder(const TShared<DataStream>& stream);
 
 		/**
 		 * Parses the provided object, serializes all of its data as specified by its RTTIType and saves the serialized
@@ -30,21 +30,21 @@ namespace b3d
 		 *						maintaining state or sharing information between objects during
 		 *						serialization.
 		 */
-		void Encode(IReflectable* object, RTTIOperationContext& context);
+		B3D_EXPORT void Encode(IReflectable* object, RTTIOperationContext& context);
 
 		/** Overload of Encode(IReflectable*, RTTIOperationContext&) that uses a default-constructed context. */
-		void Encode(IReflectable* object);
+		B3D_EXPORT void Encode(IReflectable* object);
 
 	private:
 		TShared<DataStream> mOutputStream;
 	};
 
 	/** Decodes objects from the specified file using the RTTI system. */
-	class B3D_EXPORT FileDecoder
+	class FileDecoder
 	{
 	public:
-		FileDecoder(const Path& fileLocation);
-		FileDecoder(const TShared<DataStream>& stream);
+		B3D_EXPORT FileDecoder(const Path& fileLocation);
+		B3D_EXPORT FileDecoder(const TShared<DataStream>& stream);
 
 		/**
 		 * Deserializes an IReflectable object by reading the binary data at the provided file location.
@@ -54,16 +54,16 @@ namespace b3d
 		 *						maintaining state or sharing information between objects during
 		 *						deserialization.
 		 */
-		TShared<IReflectable> Decode(RTTIOperationContext& context);
+		B3D_EXPORT TShared<IReflectable> Decode(RTTIOperationContext& context);
 
 		/** Deserializes an IReflectable object by reading the binary data at the provided file location. */
-		TShared<IReflectable> Decode();
+		B3D_EXPORT TShared<IReflectable> Decode();
 
 		/** Gets the size in bytes of the next object in the file. Returns 0 if no next object. */
-		u32 GetSize() const;
+		B3D_EXPORT u32 GetSize() const;
 
 		/** Skips over than object in the file. Calling decode() will decode the next object. */
-		void Skip();
+		B3D_EXPORT void Skip();
 
 	private:
 		TShared<DataStream> mInputStream;

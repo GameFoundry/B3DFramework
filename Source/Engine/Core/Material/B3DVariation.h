@@ -47,7 +47,7 @@ namespace b3d
 	 * Serializable snapshot of a compiled shader variation, holding only the shared compiled pass data
 	 * (and the variation's language/parameters). Used to cache a variation once and reconstruct later.
 	 */
-	struct B3D_EXPORT PrecompiledVariationData : IReflectable
+	struct PrecompiledVariationData : IReflectable
 	{
 		PrecompiledVariationData() = default;
 
@@ -65,19 +65,19 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class PrecompiledVariationDataRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Base class that is used for implementing both main and render thread versions of Variation. */
-	class B3D_EXPORT VariationBase
+	class VariationBase
 	{
 	public:
-		VariationBase(const String& language, const ShaderVariationParameters& variationParameters);
+		B3D_EXPORT VariationBase(const String& language, const ShaderVariationParameters& variationParameters);
 		virtual ~VariationBase() = default;
 
 		/**	Checks if this variation is supported based on current render and other systems. */
-		bool IsSupported() const;
+		B3D_EXPORT bool IsSupported() const;
 
 		/** Returns a set of preprocessor defines used for compiling this particular variation. */
 		const ShaderVariationParameters& GetVariationParameters() const { return mVariationParameters; }
@@ -95,25 +95,25 @@ namespace b3d
 
 	/** Templated class that is used for implementing both main and render thread versions of Variation. */
 	template <bool IsRenderProxy>
-	class B3D_EXPORT TVariation : public VariationBase
+	class TVariation : public VariationBase
 	{
 	public:
 		using PassType = CoreVariantType<Pass, IsRenderProxy>;
 		using ShaderType = CoreVariantType<Shader, IsRenderProxy>;
 		using VariationType = CoreVariantType<Variation, IsRenderProxy>;
 
-		TVariation();
-		TVariation(const WeakSPtr<ShaderType>& owner, const String& language, const ShaderVariationParameters& variationParameters, const TOptional<TPrecompiledVariationPasses<IsRenderProxy>>& precompiledData);
+		B3D_EXPORT TVariation();
+		B3D_EXPORT TVariation(const WeakSPtr<ShaderType>& owner, const String& language, const ShaderVariationParameters& variationParameters, const TOptional<TPrecompiledVariationPasses<IsRenderProxy>>& precompiledData);
 		virtual ~TVariation() = default;
 
 		/**	Returns a pass with the specified index. */
-		TShared<PassType> GetPass(u32 passIndex) const;
+		B3D_EXPORT TShared<PassType> GetPass(u32 passIndex) const;
 
 		/**	Returns total number of passes. */
-		u32 GetPassCount() const;
+		B3D_EXPORT u32 GetPassCount() const;
 
 		/** Compiles the variation in case it was not initialized with precompiled data. */
-		TAsyncOp<bool> Compile();
+		B3D_EXPORT TAsyncOp<bool> Compile();
 
 		/** Returns true if the variation has been fully compiled. */
 		bool IsCompiled() const { return mIsCompiled; }
@@ -124,13 +124,13 @@ namespace b3d
 		 */
 
 		/** Assigns a set of compiled passes to the variation. This should be called only when a variation has not been initialized with precompiled pass data, and compilation for the variation finished. */
-		void SetCompiledPassData(TInlineArray<TShared<PassType>, 1> compiledPasses);
+		B3D_EXPORT void SetCompiledPassData(TInlineArray<TShared<PassType>, 1> compiledPasses);
 
 		/** Captures the compiled pass data of this variation into a serializable snapshot that can be cached and reconstructed later. */
-		TShared<PrecompiledVariationData> GetPrecompiledData() const;
+		B3D_EXPORT TShared<PrecompiledVariationData> GetPrecompiledData() const;
 
 		/** Sets the shader that owns this variation. */
-		void SetOwner(const WeakSPtr<ShaderType>& owner);
+		B3D_EXPORT void SetOwner(const WeakSPtr<ShaderType>& owner);
 
 		/** @} */
 
@@ -155,10 +155,10 @@ namespace b3d
 	 * Each variation is typically compiled with different set of preprocessor defines enabling or disabling specific features of the shader.
 	 * A shader may also have multiple variations for different rendering backends (e.g. DirectX, OpenGL, Vulkan, etc.).
 	 */
-	class B3D_EXPORT Variation : public IReflectable, public CoreObject, public TVariation<false>
+	class Variation : public IReflectable, public CoreObject, public TVariation<false>
 	{
 	public:
-		Variation(const WeakSPtr<Shader>& owner, const String& language, const ShaderVariationParameters& variationParameters, const TOptional<PrecompiledVariationPasses>& precompiledData);
+		B3D_EXPORT Variation(const WeakSPtr<Shader>& owner, const String& language, const ShaderVariationParameters& variationParameters, const TOptional<PrecompiledVariationPasses>& precompiledData);
 
 		/**
 		 * Creates a new variation.
@@ -169,19 +169,19 @@ namespace b3d
 		 * @param precompiledData		Optional set of precompiled variation data. If not provided, you must manually call Compile() on the variation before use.
 		 * @return						Newly creted variation.
 		 */
-		static TShared<Variation> Create(const WeakSPtr<Shader>& owner, const String& language, const ShaderVariationParameters& variationParameters, const TOptional<PrecompiledVariationPasses>& precompiledData = {});
+		B3D_EXPORT static TShared<Variation> Create(const WeakSPtr<Shader>& owner, const String& language, const ShaderVariationParameters& variationParameters, const TOptional<PrecompiledVariationPasses>& precompiledData = {});
 
 	protected:
-		TShared<render::RenderProxy> CreateRenderProxy() const override;
-		void GetCoreDependencies(Vector<CoreObject*>& dependencies) override;
-		void MarkRenderProxyDirty(ShaderVariationDirtyFlags flags) override;
-		RenderProxySyncPacket* CreateRenderProxySyncPacket(FrameAllocator& allocator, u32 flags) override;
-		void SyncToRenderProxy() override;
+		B3D_EXPORT TShared<render::RenderProxy> CreateRenderProxy() const override;
+		B3D_EXPORT void GetCoreDependencies(Vector<CoreObject*>& dependencies) override;
+		B3D_EXPORT void MarkRenderProxyDirty(ShaderVariationDirtyFlags flags) override;
+		B3D_EXPORT RenderProxySyncPacket* CreateRenderProxySyncPacket(FrameAllocator& allocator, u32 flags) override;
+		B3D_EXPORT void SyncToRenderProxy() override;
 
 		TShared<Variation> GetSelf() override { return std::static_pointer_cast<Variation>(GetShared()); }
 
 		/**	Creates a new variation but doesn't initialize it. */
-		static TShared<Variation> CreateEmpty();
+		B3D_EXPORT static TShared<Variation> CreateEmpty();
 
 	private:
 		struct SyncPacket;
@@ -196,8 +196,8 @@ namespace b3d
 
 	public:
 		friend class VariationRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */
@@ -211,21 +211,21 @@ namespace b3d
 		 */
 
 		/** Render thread version of b3d::Variation. */
-		class B3D_EXPORT Variation : public IReflectable, public RenderProxy, public TVariation<true>
+		class Variation : public IReflectable, public RenderProxy, public TVariation<true>
 		{
 		public:
-			Variation(const WeakSPtr<Shader>& owner, const String& language, const ShaderVariationParameters& variationParameters, const TOptional<PrecompiledVariationPasses>& precompiledData);
+			B3D_EXPORT Variation(const WeakSPtr<Shader>& owner, const String& language, const ShaderVariationParameters& variationParameters, const TOptional<PrecompiledVariationPasses>& precompiledData);
 
 			/** @copydoc b3d::Variation::Create(const WeakSPtr<Shader>&, const String&, const ShaderVariationParameters&, const Optional<PrecompiledVariationPasses>&) */
-			static TShared<Variation> Create(const WeakSPtr<Shader>& owner, const String& language, const ShaderVariationParameters& variationParameters, const TOptional<PrecompiledVariationPasses>& precompiledData = {});
+			B3D_EXPORT static TShared<Variation> Create(const WeakSPtr<Shader>& owner, const String& language, const ShaderVariationParameters& variationParameters, const TOptional<PrecompiledVariationPasses>& precompiledData = {});
 
 			/**	Creates a new empty variation. */
-			static TShared<Variation> CreateEmpty();
+			B3D_EXPORT static TShared<Variation> CreateEmpty();
 
 		protected:
 			friend class b3d::Variation;
 
-			void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
+			B3D_EXPORT void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
 			TShared<Variation> GetSelf() override { return std::static_pointer_cast<Variation>(GetShared()); }
 
 		private:
@@ -238,8 +238,8 @@ namespace b3d
 
 		public:
 			friend class b3d::VariationRenderProxyRTTI;
-			static RTTIType* GetRttiStatic();
-			RTTIType* GetRtti() const override;
+			B3D_EXPORT static RTTIType* GetRttiStatic();
+			B3D_EXPORT RTTIType* GetRtti() const override;
 		};
 
 		/** @} */

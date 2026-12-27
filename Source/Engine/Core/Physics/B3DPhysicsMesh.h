@@ -17,10 +17,10 @@ namespace b3d
 	 * Represents a physics mesh that can be used with a MeshCollider. Physics mesh can be a generic triangle mesh
 	 * or a convex mesh. Convex meshes are limited to 255 faces.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) PhysicsMesh : public Resource
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) PhysicsMesh : public Resource
 	{
 	public:
-		PhysicsMesh(const TShared<MeshData>& meshData, PhysicsMeshType type);
+		B3D_EXPORT PhysicsMesh(const TShared<MeshData>& meshData, PhysicsMeshType type);
 		virtual ~PhysicsMesh() = default;
 
 		/** Returns the type of the physics mesh. */
@@ -28,7 +28,7 @@ namespace b3d
 		PhysicsMeshType GetType() const { return mType; }
 
 		/** Returns the mesh's indices and vertices. */
-		TShared<MeshData> GetMeshData() const;
+		B3D_EXPORT TShared<MeshData> GetMeshData() const;
 
 		/**
 		 * Creates a new physics mesh.
@@ -37,7 +37,7 @@ namespace b3d
 		 * @param	type		Type of the mesh. If convex the provided mesh geometry will be converted into a convex
 		 *							mesh (that might not be the same as the provided mesh data).
 		 */
-		static HPhysicsMesh Create(const TShared<MeshData>& meshData, PhysicsMeshType type = PhysicsMeshType::Convex);
+		B3D_EXPORT static HPhysicsMesh Create(const TShared<MeshData>& meshData, PhysicsMeshType type = PhysicsMeshType::Convex);
 
 		/** @name Internal
 		 *  @{
@@ -51,16 +51,16 @@ namespace b3d
 		 *
 		 * For internal use. Requires manual initialization after creation.
 		 */
-		static TShared<PhysicsMesh> CreateShared(const TShared<MeshData>& meshData, PhysicsMeshType type);
+		B3D_EXPORT static TShared<PhysicsMesh> CreateShared(const TShared<MeshData>& meshData, PhysicsMeshType type);
 
 		/** Creates an empty and uninitialized object instance. To be used by serialization. */
-		static TShared<PhysicsMesh> CreateEmpty();
+		B3D_EXPORT static TShared<PhysicsMesh> CreateEmpty();
 
 		/** @} */
 
 	protected:
-		void Initialize() override;
-		void Destroy() override;
+		B3D_EXPORT void Initialize() override;
+		B3D_EXPORT void Destroy() override;
 
 		TShared<IPhysicsMeshImplementation> mImplementation;
 		TShared<MeshData> mInitMeshData; // Transient, only used during initalization
@@ -71,8 +71,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class PhysicsMeshRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */
@@ -81,7 +81,7 @@ namespace b3d
 	 */
 
 	/** Low-level interface for a physics mesh, to be implemented by the physics plugin to provide functionality. */
-	class B3D_EXPORT IPhysicsMeshImplementation : public IReflectable
+	class IPhysicsMeshImplementation : public IReflectable
 	{
 	public:
 		virtual ~IPhysicsMeshImplementation() = default;
@@ -97,8 +97,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class PhysicsMeshImplementationRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

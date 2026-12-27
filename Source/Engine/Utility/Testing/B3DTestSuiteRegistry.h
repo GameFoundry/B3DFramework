@@ -13,11 +13,11 @@ namespace b3d
 	 */
 
 	/** Keeps track of all registered test suites. */
-	class B3D_EXPORT TestSuiteRegistry : public Module<TestSuiteRegistry>
+	class TestSuiteRegistry : public Module<TestSuiteRegistry>
 	{
 	public:
 		/** Register a test suite. */
-		void RegisterSuite(const TShared<TestSuite>& suite);
+		B3D_EXPORT void RegisterSuite(const TShared<TestSuite>& suite);
 
 		/** Get all registered suites. */
 		const Vector<TShared<TestSuite>>& GetSuites() const { return mSuites; }

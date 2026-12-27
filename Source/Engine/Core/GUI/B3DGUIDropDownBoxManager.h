@@ -13,10 +13,10 @@ namespace b3d
 	 */
 
 	/**	Manages opening and closing of a drop down box. */
-	class B3D_EXPORT GUIDropDownBoxManager : public Module<GUIDropDownBoxManager>
+	class GUIDropDownBoxManager : public Module<GUIDropDownBoxManager>
 	{
 	public:
-		~GUIDropDownBoxManager();
+		B3D_EXPORT ~GUIDropDownBoxManager();
 
 		/**
 		 * Opens a new drop down box at the specified location, look and elements. This will close any previously open drop
@@ -26,10 +26,10 @@ namespace b3d
 		 * @param	type				Specific type of drop down box to display.
 		 * @param	onClosedCallback	Callback triggered when drop down box is closed.
 		 */
-		TGameObjectHandle<GUIDropDownMenu> OpenDropDownBox(const DropDownBoxCreateInformation& createInformation, GUIDropDownType type, std::function<void()> onClosedCallback);
+		B3D_EXPORT TGameObjectHandle<GUIDropDownMenu> OpenDropDownBox(const DropDownBoxCreateInformation& createInformation, GUIDropDownType type, std::function<void()> onClosedCallback);
 
 		/**	Closes the currently active drop down box (if any). */
-		void CloseDropDownBox();
+		B3D_EXPORT void CloseDropDownBox();
 
 	private:
 		HSceneObject mDropDownSO;

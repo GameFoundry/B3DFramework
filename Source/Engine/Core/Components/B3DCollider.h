@@ -22,15 +22,15 @@ namespace b3d
 	 * This object is intended to remain static in the world. You /can/ move it, but it will not interact with the physics world correctly when moved. For that case
 	 * use Rigidbody instead.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) Collider : public Component
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) Collider : public Component
 	{
 	public:
-		Collider(const HSceneObject& parent);
+		B3D_EXPORT Collider(const HSceneObject& parent);
 		virtual ~Collider() = default;
 
 		/** Determines if the collider is a trigger. Trigger collider will not prevent objects from going through its shapes but it will still report collision events. */
 		B3D_SCRIPT_EXPORT(ExportName(Trigger), Property(Setter))
-		void SetIsTrigger(bool value);
+		B3D_EXPORT void SetIsTrigger(bool value);
 
 		/** @copydoc SetIsTrigger */
 		B3D_SCRIPT_EXPORT(ExportName(Trigger), Property(Getter))
@@ -38,7 +38,7 @@ namespace b3d
 
 		/** @copydoc ColliderShape::SetMass */
 		B3D_SCRIPT_EXPORT(ExportName(Mass), Property(Setter))
-		void SetMass(float mass);
+		B3D_EXPORT void SetMass(float mass);
 
 		/** @copydoc ColliderShape::GetMass */
 		B3D_SCRIPT_EXPORT(ExportName(Mass), Property(Getter))
@@ -46,7 +46,7 @@ namespace b3d
 
 		/** @copydoc ColliderShape::SetMaterial */
 		B3D_SCRIPT_EXPORT(ExportName(Material), Property(Setter))
-		void SetMaterial(const HPhysicsMaterial& material);
+		B3D_EXPORT void SetMaterial(const HPhysicsMaterial& material);
 
 		/** @copydoc ColliderShape::GetMaterial */
 		B3D_SCRIPT_EXPORT(ExportName(Material), Property(Getter))
@@ -54,7 +54,7 @@ namespace b3d
 
 		/** @copydoc ColliderShape::SetContactOffset */
 		B3D_SCRIPT_EXPORT(ExportName(ContactOffset), Property(Setter))
-		void SetContactOffset(float value);
+		B3D_EXPORT void SetContactOffset(float value);
 
 		/** @copydoc ColliderShape::GetContactOffset */
 		B3D_SCRIPT_EXPORT(ExportName(ContactOffset), Property(Getter))
@@ -62,7 +62,7 @@ namespace b3d
 
 		/** @copydoc ColliderShape::SetRestOffset */
 		B3D_SCRIPT_EXPORT(ExportName(RestOffset), Property(Setter))
-		void SetRestOffset(float value);
+		B3D_EXPORT void SetRestOffset(float value);
 
 		/** @copydoc ColliderShape::GetRestOffset */
 		B3D_SCRIPT_EXPORT(ExportName(RestOffset), Property(Getter))
@@ -70,7 +70,7 @@ namespace b3d
 
 		/** @copydoc ColliderShape::SetLayer */
 		B3D_SCRIPT_EXPORT(ExportName(Layer), Property(Setter), UI(AsLayerMask))
-		void SetLayer(u64 layer);
+		B3D_EXPORT void SetLayer(u64 layer);
 
 		/** @copydoc ColliderShape::GetLayer */
 		B3D_SCRIPT_EXPORT(ExportName(Layer), Property(Getter), UI(AsLayerMask))
@@ -78,7 +78,7 @@ namespace b3d
 
 		/** @copydoc ColliderShape::SetCollisionReportMode */
 		B3D_SCRIPT_EXPORT(ExportName(CollisionReportMode), Property(Setter))
-		void SetCollisionReportMode(CollisionReportMode mode);
+		B3D_EXPORT void SetCollisionReportMode(CollisionReportMode mode);
 
 		/** @copydoc ColliderShape::GetCollisionReportMode */
 		B3D_SCRIPT_EXPORT(ExportName(CollisionReportMode), Property(Getter))
@@ -98,7 +98,7 @@ namespace b3d
 		 * @param	maximumDistance	Maximum distance from the ray origin to search for hits.
 		 * @return					True if the ray has hit the collider.
 		 */
-		bool RayCast(const Ray& ray, PhysicsQueryHit& outHit, float maximumDistance = FLT_MAX) const;
+		B3D_EXPORT bool RayCast(const Ray& ray, PhysicsQueryHit& outHit, float maximumDistance = FLT_MAX) const;
 
 		/**
 		 * Checks does the ray hit this collider.
@@ -109,7 +109,7 @@ namespace b3d
 		 * @param	maximumDistance	Maximum distance from the ray origin to search for hits.
 		 * @return					True if the ray has hit the collider.
 		 */
-		bool RayCast(const Vector3& origin, const Vector3& direction, PhysicsQueryHit& outHit, float maximumDistance = FLT_MAX) const;
+		B3D_EXPORT bool RayCast(const Vector3& origin, const Vector3& direction, PhysicsQueryHit& outHit, float maximumDistance = FLT_MAX) const;
 
 		/** Triggered when some object starts interacting with the collider. Only triggered if proper collision report mode is turned on. */
 		B3D_SCRIPT_EXPORT(ExportName(OnCollisionBegin))
@@ -141,11 +141,11 @@ namespace b3d
 		friend class SceneObject;
 		friend class Rigidbody;
 
-		void OnCreated() override;
-		void OnDestroyed() override;
-		void OnDisabled() override;
-		void OnEnabled() override;
-		void OnTransformChanged(TransformChangedFlags flags) override;
+		B3D_EXPORT void OnCreated() override;
+		B3D_EXPORT void OnDestroyed() override;
+		B3D_EXPORT void OnDisabled() override;
+		B3D_EXPORT void OnEnabled() override;
+		B3D_EXPORT void OnTransformChanged(TransformChangedFlags flags) override;
 
 	protected:
 		/**
@@ -158,22 +158,22 @@ namespace b3d
 		 * Changes the rigidbody parent of the collider. When set all shapes are parented to this rigidbody instead of the body backed
 		 * by internal collider implementation. Returns true if the provided rigidbody is different from existing one.
 		 */
-		bool SetRigidbody(const HRigidbody& rigidbody);
+		B3D_EXPORT bool SetRigidbody(const HRigidbody& rigidbody);
 
 		/**
 		 * Updates the transform of the internal collider representation from the transform of the component's scene object. Optionally also updates
 		 * all shape transforms as they may have changed if they depend on the parent.
 		 */
-		void UpdateTransform(bool updateShapeTransforms = true);
+		B3D_EXPORT void UpdateTransform(bool updateShapeTransforms = true);
 
 		/** Applies the collision report mode to the internal collider depending on the current state. */
-		void UpdateCollisionReportMode();
+		B3D_EXPORT void UpdateCollisionReportMode();
 
 		/**
 		 * Searches the parent scene object hierarchy to find a parent Rigidbody component, and determines if shapes need to be
 		 * detached/attached if the parent rigidbody changed, was added or removed. Returns true if parent changed.
 		 */
-		bool RefreshParentRigidbody();
+		B3D_EXPORT bool RefreshParentRigidbody();
 
 		TInlineArray<TShared<ColliderShape>, 1> mShapes;
 		TUnique<IColliderImplementation> mImplementation;
@@ -197,11 +197,11 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ColliderRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 
 	protected:
-		Collider(); // Serialization only
+		B3D_EXPORT Collider(); // Serialization only
 	};
 
 	/** @} */
@@ -212,7 +212,7 @@ namespace b3d
 	 */
 
 	/** Low-level interface for a collider used by the Collider component. Should be implemented by the physics plugin to provide collider functionality. */
-	class B3D_EXPORT IColliderImplementation
+	class IColliderImplementation
 	{
 	public:
 		virtual ~IColliderImplementation() = default;

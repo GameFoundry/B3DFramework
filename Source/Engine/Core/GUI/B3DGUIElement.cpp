@@ -21,7 +21,7 @@ using namespace b3d;
 
 namespace b3d
 {
-	class B3D_EXPORT GUIElementRTTI : public TRTTIType<GUIElement, IReflectable, GUIElementRTTI>
+	class GUIElementRTTI : public TRTTIType<GUIElement, IReflectable, GUIElementRTTI>
 	{
 	public:
 		const String& GetRttiName() override

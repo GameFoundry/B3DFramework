@@ -18,7 +18,7 @@ namespace b3d::ecs
 	 *  @{
 	 */
 
-	class B3D_EXPORT ECSReflectionProbeRTTI : public TRTTIType<ReflectionProbe, IReflectable, ECSReflectionProbeRTTI>
+	class ECSReflectionProbeRTTI : public TRTTIType<ReflectionProbe, IReflectable, ECSReflectionProbeRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -59,7 +59,7 @@ namespace b3d
 	 *  @{
 	 */
 
-	class B3D_EXPORT ReflectionProbeRTTI : public TRTTIType<ReflectionProbe, Component, ReflectionProbeRTTI>
+	class ReflectionProbeRTTI : public TRTTIType<ReflectionProbe, Component, ReflectionProbeRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS

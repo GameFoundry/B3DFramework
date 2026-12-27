@@ -17,7 +17,7 @@ namespace b3d
 	 * A single vertex moved by a morph shape: the difference between the base mesh and the shape, and the index of the vertex in the mesh.
 	 * Input of MorphShapeDeltas::Create().
 	 */
-	struct B3D_EXPORT MorphVertex
+	struct MorphVertex
 	{
 		MorphVertex() = default;
 
@@ -34,10 +34,10 @@ namespace b3d
 	 * Name and weight of a single shape in a morph target animation. The vertices the shape moves are part of the mesh's
 	 * MorphShapeDeltas.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Animation)) MorphShape : public IReflectable, public IScriptExportable
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Animation)) MorphShape : public IReflectable, public IScriptExportable
 	{
 	public:
-		MorphShape(const String& name, float weight);
+		B3D_EXPORT MorphShape(const String& name, float weight);
 
 		/** Returns the name of the shape. */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(Name))
@@ -55,7 +55,7 @@ namespace b3d
 		 *						morph channel. e.g. if there is a shape A with weight 0.3 and shape B with weight 0.8
 		 *						then shape A will be displayed first and then be blended towards shape B as time passes.
 		 */
-		static TShared<MorphShape> Create(const String& name, float weight);
+		B3D_EXPORT static TShared<MorphShape> Create(const String& name, float weight);
 
 	private:
 		String mName;
@@ -66,8 +66,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class MorphShapeRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const;
 
 		MorphShape() = default; // Serialization only
 	};
@@ -77,7 +77,7 @@ namespace b3d
 	 * determines at what point is that shape blended. As the channel percent moves from 0 to 1, different shapes will be
 	 * blended with those before or after them, depending on their weight.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Animation)) MorphChannel : public IReflectable, public IScriptExportable
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Animation)) MorphChannel : public IReflectable, public IScriptExportable
 	{
 	public:
 		/** Returns the unique name of the channel. */
@@ -95,7 +95,7 @@ namespace b3d
 		const Vector<TShared<MorphShape>>& GetShapes() const { return mShapes; }
 
 		/** Creates a new channel from a set of morph shapes. */
-		static TShared<MorphChannel> Create(const String& name, const Vector<TShared<MorphShape>>& shapes);
+		B3D_EXPORT static TShared<MorphChannel> Create(const String& name, const Vector<TShared<MorphShape>>& shapes);
 
 	private:
 		MorphChannel() = default;
@@ -109,15 +109,15 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class MorphChannelRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const;
 
 		/**
 		 * Creates MorphShapes with no data. You must populate its data manually.
 		 *
 		 * @note	For serialization use only.
 		 */
-		static TShared<MorphChannel> CreateEmpty();
+		B3D_EXPORT static TShared<MorphChannel> CreateEmpty();
 	};
 
 	/**
@@ -125,7 +125,7 @@ namespace b3d
 	 * which are blended together depending on frame animation. Each channel is then additively blended together depending
 	 * on some weight.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Animation)) MorphShapes : public IReflectable, public IScriptExportable // Note: Must be immutable in order to be usable on multiple threads
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Animation)) MorphShapes : public IReflectable, public IScriptExportable // Note: Must be immutable in order to be usable on multiple threads
 	{
 	public:
 		/** Returns the number of available morph channels. */
@@ -142,10 +142,10 @@ namespace b3d
 		u32 GetVertexCount() const { return mVertexCount; }
 
 		/** Returns the number of morph shapes, in all channels. */
-		u32 GetShapeCount() const;
+		B3D_EXPORT u32 GetShapeCount() const;
 
 		/** Creates a new set of morph shapes. */
-		static TShared<MorphShapes> Create(const Vector<TShared<MorphChannel>>& channels, u32 numVertices);
+		B3D_EXPORT static TShared<MorphShapes> Create(const Vector<TShared<MorphChannel>>& channels, u32 numVertices);
 
 	private:
 		MorphShapes() = default;
@@ -159,15 +159,15 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class MorphShapesRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const;
 
 		/**
 		 * Creates MorphShapes with no data. You must populate its data manually.
 		 *
 		 * @note	For serialization use only.
 		 */
-		static TShared<MorphShapes> CreateEmpty();
+		B3D_EXPORT static TShared<MorphShapes> CreateEmpty();
 	};
 
 	/**
@@ -175,7 +175,7 @@ namespace b3d
 	 * deltas sorted by vertex. Shapes are numbered in the order of MorphShapes: its channels, then the shapes within a channel. Pass these to
 	 * Mesh::Create() or Mesh::WriteData() alongside the geometry or on their own.
 	 */
-	class B3D_EXPORT MorphShapeDeltas : public GpuResourceData
+	class MorphShapeDeltas : public GpuResourceData
 	{
 	public:
 		/** Size of a delta, in bytes: a position delta and a normal delta of three floats each, then the index of the shape as a u32. */
@@ -209,10 +209,10 @@ namespace b3d
 		 * Creates the deltas of a mesh with @p vertexCount vertices from the vertices each shape moves: one list per shape in
 		 * @p shapeVertices, in the order of the mesh's MorphShapes. A vertex a shape moves outside the mesh is skipped, with an error.
 		 */
-		static TShared<MorphShapeDeltas> Create(u32 vertexCount, TArrayView<const Vector<MorphVertex>> shapeVertices);
+		B3D_EXPORT static TShared<MorphShapeDeltas> Create(u32 vertexCount, TArrayView<const Vector<MorphVertex>> shapeVertices);
 
 		/** Creates a zeroed buffer for the vertex ranges and packed deltas. */
-		static TShared<MorphShapeDeltas> Create(u32 vertexCount, u32 deltaCount, u32 shapeCount);
+		B3D_EXPORT static TShared<MorphShapeDeltas> Create(u32 vertexCount, u32 deltaCount, u32 shapeCount);
 
 		/** Returns the total size of the vertex ranges and deltas in bytes. */
 		u32 GetSize() const { return GetInternalBufferSize(); }
@@ -237,8 +237,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class MorphShapeDeltasRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

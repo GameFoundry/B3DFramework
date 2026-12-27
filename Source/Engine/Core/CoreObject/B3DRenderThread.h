@@ -18,13 +18,13 @@ namespace b3d
 	 *
 	 * Commands from various threads can be queued for execution on the render thread by calling PostCommand()
 	 */
-	class B3D_EXPORT RenderThread : public Module<RenderThread>
+	class RenderThread : public Module<RenderThread>
 	{
 	public:
-		RenderThread();
-		~RenderThread();
+		B3D_EXPORT RenderThread();
+		B3D_EXPORT ~RenderThread();
 
-		void OnStartUp() override;
+		B3D_EXPORT void OnStartUp() override;
 
 		/** Returns the id of the render thread.  */
 		ThreadId GetThreadId() const { return mRenderThreadId; }
@@ -39,7 +39,7 @@ namespace b3d
 		 *
 		 * @note	Thread safe.
 		 */
-		void PostCommand(std::function<void()>&& commandCallback, const char* debugName = "Render thread command", bool waitUntilComplete = false, const String& extraDebugInformation = StringUtility::kBlank);
+		B3D_EXPORT void PostCommand(std::function<void()>&& commandCallback, const char* debugName = "Render thread command", bool waitUntilComplete = false, const String& extraDebugInformation = StringUtility::kBlank);
 
 		/**
 		 * Queues a task for execution on the render thread's fiber scheduler. Unlike PostCommand(), the task
@@ -49,7 +49,7 @@ namespace b3d
 		 *
 		 * @note	Thread safe.
 		 */
-		void PostTask(SchedulerTask&& task);
+		B3D_EXPORT void PostTask(SchedulerTask&& task);
 
 		/**
 		 * @name Internal
@@ -58,7 +58,7 @@ namespace b3d
 
 #if B3D_SWAP_RENDER_AND_MAIN_THREAD
 		/** Runs the render thread loop as soon as RenderThread module is started. */
-		static void RunInternal();
+		B3D_EXPORT static void RunInternal();
 #endif
 
 		/** @} */

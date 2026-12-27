@@ -26,7 +26,7 @@ namespace b3d::render
 	 * The halves are recorded on command buffers of the queue types the split barrier was created for. If the types differ, the split
 	 * barrier transfers the resources between the queues.
 	 */
-	class B3D_EXPORT GpuSplitBarrier
+	class GpuSplitBarrier
 	{
 	public:
 		/**
@@ -34,8 +34,8 @@ namespace b3d::render
 		 * @param	acquireQueue	Type of the queue the acquire is recorded for. Empty if it matches @p releaseQueue. If both are
 		 *							empty, the halves are recorded for one queue of any type.
 		 */
-		GpuSplitBarrier(TOptional<GpuQueueType> releaseQueue = {}, TOptional<GpuQueueType> acquireQueue = {});
-		virtual ~GpuSplitBarrier();
+		B3D_EXPORT GpuSplitBarrier(TOptional<GpuQueueType> releaseQueue = {}, TOptional<GpuQueueType> acquireQueue = {});
+		B3D_EXPORT virtual ~GpuSplitBarrier();
 
 		GpuSplitBarrier(const GpuSplitBarrier& other) = delete;
 		GpuSplitBarrier& operator=(const GpuSplitBarrier& other) = delete;

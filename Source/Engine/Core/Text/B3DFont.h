@@ -64,7 +64,7 @@ namespace b3d
 	};
 
 	/** Information about a single page containing font bitmaps. */
-	struct B3D_EXPORT B3D_SCRIPT_EXPORT(ExportAsStruct(true), DocumentationGroup(Text)) FontBitmapPage : IReflectable
+	struct B3D_SCRIPT_EXPORT(ExportAsStruct(true), DocumentationGroup(Text)) FontBitmapPage : IReflectable
 	{
 		HTexture Texture;
 		FontBitmapPageType Type = FontBitmapPageType::Runtime;
@@ -77,16 +77,16 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class FontBitmapPageRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/**	Contains information about font characters rendered into one or multiple bitmaps, for specific font size. */
-	struct B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Text)) FontBitmapInformation : IReflectable, IScriptExportable
+	struct B3D_SCRIPT_EXPORT(DocumentationGroup(Text)) FontBitmapInformation : IReflectable, IScriptExportable
 	{
 		/**	Returns a character description for the character with the specified Unicode key. */
 		B3D_SCRIPT_EXPORT()
-		const CharacterInformation& GetCharacterInformation(u32 characterId) const;
+		B3D_EXPORT const CharacterInformation& GetCharacterInformation(u32 characterId) const;
 
 		/** Font size for which the bitmaps are rendered. */
 		B3D_SCRIPT_EXPORT()
@@ -123,8 +123,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class FontBitmapInformationRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/**	Determines how is a font rendered into the bitmap texture. */
@@ -141,7 +141,7 @@ namespace b3d
 	 * the resource in its package and remains available without loading the font itself, allowing font families to be indexed
 	 * without paying for the font data of every face.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT() FontMetaData : public ResourceMetaData
+	class B3D_SCRIPT_EXPORT() FontMetaData : public ResourceMetaData
 	{
 	public:
 		/** Name of the family the face belongs to, as reported by the font file. Empty if the font file provides no name. */
@@ -157,8 +157,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class FontMetaDataRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Information about a Font. */
@@ -193,10 +193,10 @@ namespace b3d
 	 * Font resource containing data about textual characters and how to render text. Contains one or multiple font
 	 * bitmaps, each for a specific size.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Text)) Font : public Resource
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Text)) Font : public Resource
 	{
 	public:
-		virtual ~Font();
+		B3D_EXPORT virtual ~Font();
 
 		/**
 		 * Returns font bitmap information for a specific font size.
@@ -205,7 +205,7 @@ namespace b3d
 		 * @return			Bitmap object if it exists, false otherwise.
 		 */
 		B3D_SCRIPT_EXPORT()
-		TShared<FontBitmapInformation> GetBitmap(float size) const;
+		B3D_EXPORT TShared<FontBitmapInformation> GetBitmap(float size) const;
 
 		/**
 		 * Finds a rendered bitmap closest to the provided size.
@@ -214,16 +214,16 @@ namespace b3d
 		 * @return				Nearest available bitmap size.
 		 */
 		B3D_SCRIPT_EXPORT()
-		float GetClosestExistingBitmapSize(float size) const;
+		B3D_EXPORT float GetClosestExistingBitmapSize(float size) const;
 
 		/** Calculates the required font size (in points) in order to render a glyph that fits within an area of @p size pixels, without stretching or cropping. */
-		float GetPointSizeForGlyphThatFitsArea(u32 glyphId, const Size2I& size) const;
+		B3D_EXPORT float GetPointSizeForGlyphThatFitsArea(u32 glyphId, const Size2I& size) const;
 
 		/** Attempts to find information about a character with the specified id and size. Returns null if character was not yet rendered via RenderGlyphs. */
-		const CharacterInformation* FindCharacterInformation(u32 characterId, float sizeInPoints) const;
+		B3D_EXPORT const CharacterInformation* FindCharacterInformation(u32 characterId, float sizeInPoints) const;
 
 		/** Returns a font page information for a page at the specified index. */
-		const FontBitmapPage& GetPage(u32 pageIndex) const;
+		B3D_EXPORT const FontBitmapPage& GetPage(u32 pageIndex) const;
 
 		/**
 		 * Renders glyphs for particular characters in a particular size. The rendered glyphs will be added to the first free texture page,
@@ -234,14 +234,14 @@ namespace b3d
 		 * @param	bake			If true the rendered glyph will be saved with the font the next time it is serialized, so it doesn't
 		 *							need to be re-rendered the next time its loaded. 
 		 */
-		bool RenderGlyphs(float sizeInPoints, const TArrayView<u32>& characterIds, bool bake = false);
+		B3D_EXPORT bool RenderGlyphs(float sizeInPoints, const TArrayView<u32>& characterIds, bool bake = false);
 
 		/**
 		 * Clears all the rendered glyph information.
 		 * 
 		 * @param onlyRuntime	If true, only data for runtime rendered glyphs will be cleared, baked data will remain.
 		 */
-		void ClearGlyphs(bool onlyRuntime = true);
+		B3D_EXPORT void ClearGlyphs(bool onlyRuntime = true);
 
 		/**
 		 * Clears all the rendered glyph information for a specific font size.
@@ -249,10 +249,10 @@ namespace b3d
 		 * @param size			Font size in points.
 		 * @param onlyRuntime	If true, only data for runtime rendered glyphs will be cleared, baked data will remain.
 		 */
-		void ClearGlyphs(float size, bool onlyRuntime = true);
+		B3D_EXPORT void ClearGlyphs(float size, bool onlyRuntime = true);
 
 		/** Creates a new font. */
-		static HFont Create(const FontCreateInformation& createInformation);
+		B3D_EXPORT static HFont Create(const FontCreateInformation& createInformation);
 
 	public: // ***** INTERNAL ******
 		/** @name Internal
@@ -265,43 +265,43 @@ namespace b3d
 		 * @param bitmapInformation		Structure containing all character and other information for a particular font size.
 		 * @param onlyRuntime			If true, only data for runtime rendered glyphs will be cleared, baked data will remain.
 		 */
-		void ClearGlyphs(FontBitmapInformation& bitmapInformation, bool onlyRuntime = true);
+		B3D_EXPORT void ClearGlyphs(FontBitmapInformation& bitmapInformation, bool onlyRuntime = true);
 
 		/**
 		 * Removes a page at the specified index and updates all the existing character information to point to the next page. All characters referencing this particular
 		 * page must have been removed before calling this method. 
 		 */
-		void RemovePage(u32 pageIndex);
+		B3D_EXPORT void RemovePage(u32 pageIndex);
 
-		void Initialize() override;
-		void Destroy() override;
+		B3D_EXPORT void Initialize() override;
+		B3D_EXPORT void Destroy() override;
 
 		/** Creates a new font as a pointer instead of a resource handle. */
-		static TShared<Font> CreateShared(const FontCreateInformation& createInformation);
+		B3D_EXPORT static TShared<Font> CreateShared(const FontCreateInformation& createInformation);
 
 		/** Creates a Font without initializing it. */
-		static TShared<Font> CreateEmpty();
+		B3D_EXPORT static TShared<Font> CreateEmpty();
 
 		/** Retrieves font size that is quantized in a way we can use it to perform bitmap lookup. */
-		static float GetQuantizedFontSize(float size);
+		B3D_EXPORT static float GetQuantizedFontSize(float size);
 
 		/** @} */
 
 	protected:
 		friend class FontManager;
 
-		Font(const FontCreateInformation& createInformation);
+		B3D_EXPORT Font(const FontCreateInformation& createInformation);
 
 		/**
 		 * Creates the font renderer for the currently assigned font data. This must be called before RenderGlyph() is called.
 		 * Returns false if the renderer cannot be initialized (usually means the font data is missing, or the renderer is already initialized).
 		 */ 
-		bool InitializeFontRenderer();
+		B3D_EXPORT bool InitializeFontRenderer();
 
 		/** Destroys the font renderer created in InitializeFontRenderer(). */
-		void DestroyFontRenderer();
+		B3D_EXPORT void DestroyFontRenderer();
 
-		void GetCoreDependencies(Vector<CoreObject*>& dependencies) override;
+		B3D_EXPORT void GetCoreDependencies(Vector<CoreObject*>& dependencies) override;
 
 		static constexpr u32 kFontPageSize = 1024;
 		static constexpr u32 kFontQuantizeAmount = 100; // Font sizes with 2 decimal places or lower are treated as unique size bitmaps
@@ -321,8 +321,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class FontRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Contains a rendered bitmap for a single glyph. */

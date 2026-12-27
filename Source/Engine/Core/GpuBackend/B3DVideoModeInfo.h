@@ -14,7 +14,7 @@ namespace b3d
 	 * Video mode contains information about how a render window presents its information to an output device like a
 	 * monitor.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(GpuBackend), ExportAsStruct(true), API(FrameworkOnly)) VideoMode
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(GpuBackend), ExportAsStruct(true), API(FrameworkOnly)) VideoMode
 	{
 	public:
 		VideoMode() = default;
@@ -34,7 +34,7 @@ namespace b3d
 
 		virtual ~VideoMode() = default;
 
-		bool operator==(const VideoMode& other) const;
+		B3D_EXPORT bool operator==(const VideoMode& other) const;
 
 		/**	Width of the front/back buffer in pixels. */
 		u32 Width = 1280;
@@ -56,11 +56,11 @@ namespace b3d
 	};
 
 	/** Contains information about a video output device, including a list of all available video modes. */
-	class B3D_EXPORT VideoOutputInfo
+	class VideoOutputInfo
 	{
 	public:
 		VideoOutputInfo() = default;
-		virtual ~VideoOutputInfo();
+		B3D_EXPORT virtual ~VideoOutputInfo();
 
 		VideoOutputInfo(const VideoOutputInfo&) = delete; // Make non-copyable
 		VideoOutputInfo& operator=(const VideoOutputInfo&) = delete; // Make non-copyable
@@ -84,11 +84,11 @@ namespace b3d
 	};
 
 	/** Contains information about available output devices (for example monitor) and their video modes. */
-	class B3D_EXPORT VideoModeInfo
+	class VideoModeInfo
 	{
 	public:
 		VideoModeInfo() = default;
-		virtual ~VideoModeInfo();
+		B3D_EXPORT virtual ~VideoModeInfo();
 
 		VideoModeInfo(const VideoModeInfo&) = delete; // Make non-copyable
 		VideoModeInfo& operator=(const VideoModeInfo&) = delete; // Make non-copyable

@@ -108,10 +108,10 @@ namespace b3d
 	 * and execution will continue from the point it yielded. To allow for this behaviour internally the fibers maintain their
 	 * own stack and registers.
 	 */
-	class B3D_EXPORT Fiber
+	class Fiber
 	{
 	public:
-		Fiber(TUnique<marl::OSFiber>&& osFiber, u32 id);
+		B3D_EXPORT Fiber(TUnique<marl::OSFiber>&& osFiber, u32 id);
 
 		/** Returns the thread that the fiber is running on. */
 		const SchedulerThread& GetSchedulerThread() const { return *mOwningThread; }
@@ -125,7 +125,7 @@ namespace b3d
 		 * @param predicate		Predicate to check when determining when to resume the fiber. This will be checked when
 		 *						TryResume() is called, and if it returns false the fiber will continue to be suspended.
 		 */
-		void Wait(Lock& lock, const Function<bool()>& predicate);
+		B3D_EXPORT void Wait(Lock& lock, const Function<bool()>& predicate);
 
 		/**
 		 * Yields execution of the current fiber and continues yielding until the provided predicate returns true, or the provided
@@ -136,8 +136,7 @@ namespace b3d
 		 * @param predicate		Predicate to check when determining when to resume the fiber. This will be checked when
 		 *						TryResume() is called, and if it returns false the fiber will continue to be suspended (unless the timeout expired).
 		 */
-		template <typename Clock, typename Duration>
-		bool Wait(Lock& lock, const std::chrono::time_point<Clock, Duration>& timeout, const Function<bool()>& predicate);
+		inline bool Wait(Lock& lock, const TimePoint& timeout, const Function<bool()>& predicate);
 
 		/**
 		 * Yields execution of the current fiber so other tasks may run. Execution will be resumed after TryResume() has been called.
@@ -155,14 +154,13 @@ namespace b3d
 		 * Note that this call requires no explicit lock, and therefore you cannot guarantee that a Wait() and TryResume() call from different
 		 * threads will happen in the correct order. Only use if this ordering is not important.
 		 */
-		template <typename Clock, typename Duration>
-		bool Wait(const std::chrono::time_point<Clock, Duration>& timeout);
+		inline bool Wait(const TimePoint& timeout);
 
 		/**
 		 * Attempts to resume the execution of the fiber that was suspended via one of the Wait() methods. If the wait provided a predicate, the
 		 * predicate will be re-checked and execution resumed only if the predicate returns true. Otherwise execution is resumed unconditionally.
 		 */
-		void TryResume();
+		B3D_EXPORT void TryResume();
 
 		/**
 		 * Creates a new fiber.
@@ -172,7 +170,7 @@ namespace b3d
 		 * @param	workerFunction	Function to execute when the fiber gets switched to.
 		 * @return					Newly allocated fiber.
 		 */
-		static TUnique<Fiber> Create(u32 id, u64 stackSize, const std::function<void()>& workerFunction);
+		B3D_EXPORT static TUnique<Fiber> Create(u32 id, u64 stackSize, const std::function<void()>& workerFunction);
 
 		/**
 		 * Creates a new fiber using the current thread's context.
@@ -180,19 +178,16 @@ namespace b3d
 		 * @param	id		Unique id of the fiber within the current thread.
 		 * @return			Newly allocated fiber.
 		 */
-		static TUnique<Fiber> CreateFromCurrentThread(u32 id);
+		B3D_EXPORT static TUnique<Fiber> CreateFromCurrentThread(u32 id);
 
 		/** Returns the currently executing fiber, or null if no scheduler is bound to this thread. */
-		static Fiber* Get();
+		B3D_EXPORT static Fiber* Get();
 
 		const u32 Id; /**< Unique identifier of the fiber within the thread. */
 
 	private:
 		friend class Scheduler;
 		friend class SchedulerThread;
-
-		using ToDuration = std::chrono::system_clock::time_point::duration;
-		using ToClock = std::chrono::system_clock::time_point::clock;
 
 		/** Describes the state a fiber may be in. */
 		enum class State
@@ -221,8 +216,6 @@ namespace b3d
 	/** Represents a single worker thread within Scheduler. */
 	class SchedulerThread : public std::enable_shared_from_this<SchedulerThread>
 	{
-		using TimePoint = std::chrono::system_clock::time_point;
-
 		/** Contains all fibers waiting for a timeout. */
 		struct WaitingFibers
 		{
@@ -396,12 +389,9 @@ namespace b3d
 		void* mAutoreleasePool = nullptr; /**< Autorelease pool of the task executing on the current fiber, or null if none. */
 	};
 	
-	template <typename Clock, typename Duration>
-	bool Fiber::Wait(Lock& lock, const std::chrono::time_point<Clock, Duration>& timeout, const Function<bool()>& predicate)
+	bool Fiber::Wait(Lock& lock, const TimePoint& timeout, const Function<bool()>& predicate)
 	{
-		auto timePoint = std::chrono::time_point_cast<ToDuration, ToClock>(timeout);
-
-		return mOwningThread->Wait(lock, &timePoint, predicate);
+		return mOwningThread->Wait(lock, &timeout, predicate);
 	}
 
 	void Fiber::Wait()
@@ -409,11 +399,9 @@ namespace b3d
 		mOwningThread->Wait(nullptr);
 	}
 
-	template <typename Clock, typename Duration>
-	bool Fiber::Wait(const std::chrono::time_point<Clock, Duration>& timeout)
+	bool Fiber::Wait(const TimePoint& timeout)
 	{
-		auto timePoint = std::chrono::time_point_cast<ToDuration, ToClock>(timeout);
-		return mOwningThread->Wait(&timePoint);
+		return mOwningThread->Wait(&timeout);
 	}
 
 	/** Information describing a Scheduler. */

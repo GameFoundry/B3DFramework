@@ -11,7 +11,7 @@ namespace b3d
 	 */
 
 	/**	Manipulates icons in executable files. */
-	class B3D_EXPORT IconUtility
+	class IconUtility
 	{
 	public:
 		/**
@@ -22,7 +22,7 @@ namespace b3d
 		 * @param[in]	icons   	Pixels of images to replace. Each entry maps an icon width (and height, since they're
 		 *							square) to its pixels.
 		 */
-		static void UpdateIconExe(const Path& filePath, const Map<u32, TShared<PixelData>>& icons);
+		B3D_EXPORT static void UpdateIconExe(const Path& filePath, const Map<u32, TShared<PixelData>>& icons);
 
 	private:
 		/**

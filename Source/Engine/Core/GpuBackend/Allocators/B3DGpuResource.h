@@ -89,25 +89,25 @@ namespace b3d
 	 *
 	 * A lock may be acquired, moved and released on any thread. Callers must still synchronize their use of the resource.
 	 */
-	class B3D_EXPORT GpuRelocationLock
+	class GpuRelocationLock
 	{
 	public:
 		GpuRelocationLock() = default;
-		GpuRelocationLock(GpuRelocationLock&& other) noexcept;
-		GpuRelocationLock& operator=(GpuRelocationLock&& other) noexcept;
-		~GpuRelocationLock();
+		B3D_EXPORT GpuRelocationLock(GpuRelocationLock&& other) noexcept;
+		B3D_EXPORT GpuRelocationLock& operator=(GpuRelocationLock&& other) noexcept;
+		B3D_EXPORT ~GpuRelocationLock();
 
 		GpuRelocationLock(const GpuRelocationLock&) = delete;
 		GpuRelocationLock& operator=(const GpuRelocationLock&) = delete;
 
 		/** Releases this lock. Does nothing if it is empty. */
-		void Release();
+		B3D_EXPORT void Release();
 
 	private:
 		friend class render::GpuBuffer;
 		friend class render::Texture;
 
-		GpuRelocationLock(GpuDevice& device, TShared<render::RenderProxy> owner, std::atomic<u32>& lockCount);
+		B3D_EXPORT GpuRelocationLock(GpuDevice& device, TShared<render::RenderProxy> owner, std::atomic<u32>& lockCount);
 
 		TShared<render::RenderProxy> mOwner; /**< Keeps the buffer or texture alive until the lock is released. */
 		std::atomic<u32>* mLockCount = nullptr; /**< Relocation lock count in mOwner. */
@@ -306,7 +306,7 @@ namespace b3d
 	 * Resources must be created via GpuResourceManager::Create<T> so that allocation and free are
 	 * symmetric.
 	 */
-	class B3D_EXPORT IGpuResource
+	class IGpuResource
 	{
 	public:
 		/**
@@ -315,9 +315,9 @@ namespace b3d
 		 * @param	owner	Manager responsible for freeing this resource. Must be non-null.
 		 * @param	name	Optional debug name.
 		 */
-		IGpuResource(GpuResourceManager* owner, const StringView& name);
+		B3D_EXPORT IGpuResource(GpuResourceManager* owner, const StringView& name);
 
-		virtual ~IGpuResource();
+		B3D_EXPORT virtual ~IGpuResource();
 
 		/** Returns the resource as a buffer, or null if it isn't one. */
 		virtual IGpuBufferResource* AsBuffer() { return nullptr; }
@@ -350,7 +350,7 @@ namespace b3d
 		 * Notifies the resource that it is currently bound to a command buffer. Buffer hasn't yet been queued for submission so
 		 * the resource isn't being used on the GPU yet. Must eventually be followed by a NotifyUsed() or NotifyUnbound().
 		 */
-		void NotifyBound();
+		B3D_EXPORT void NotifyBound();
 
 		/**
 		 * Notifies the resource that it is currently being used on a command buffer queued for submission. Must follow a
@@ -359,13 +359,13 @@ namespace b3d
 		 * @param	queueId		ID of the queue the resource is being used in.
 		 * @param	useFlags	Flags that determine in what way is the resource being used.
 		 */
-		void NotifyUsed(GpuQueueId queueId, GpuAccessFlags useFlags);
+		B3D_EXPORT void NotifyUsed(GpuQueueId queueId, GpuAccessFlags useFlags);
 
 		/**
 		 * Notifies the resource that a submission on @p queueId that signals @p fenceValue accesses it as @p access. Must follow a
 		 * NotifyUsed(). Submit thread only.
 		 */
-		void NotifySubmitted(GpuQueueId queueId, GpuAccessFlags access, u64 fenceValue);
+		B3D_EXPORT void NotifySubmitted(GpuQueueId queueId, GpuAccessFlags access, u64 fenceValue);
 
 		/**
 		 * Notifies the resource that it is no longer being used on the GPU. Must follow a NotifyUsed().
@@ -373,35 +373,35 @@ namespace b3d
 		 * @param	queueId		ID of the queue the resource was being used in.
 		 * @param	useFlags	Use flags that specify how was the resource being used.
 		 */
-		void NotifyDone(GpuQueueId queueId, GpuAccessFlags useFlags);
+		B3D_EXPORT void NotifyDone(GpuQueueId queueId, GpuAccessFlags useFlags);
 
 		/**
 		 * Notifies the resource that it is no longer queued on the command buffer without ever being queued for submission to the GPU.
 		 * Must follow a NotifyBound() if NotifyUsed() wasn't called.
 		 */
-		void NotifyUnbound();
+		B3D_EXPORT void NotifyUnbound();
 
 		/**
 		 * Keeps the resource alive while something other than a command buffer references it, such as a bindless heap
 		 * descriptor, or a transfer queue. A pin doesn't count as a binding. Must eventually be followed by a NotifyUnpinned().
 		 */
-		void NotifyPinned();
+		B3D_EXPORT void NotifyPinned();
 
 		/** Releases a pin taken by NotifyPinned(). Destroys the resource if it was the last reference to a destroyed resource. */
-		void NotifyUnpinned();
+		B3D_EXPORT void NotifyUnpinned();
 
 		/**
 		 * Notifies the resource that transfers to it were queued on GpuTransferQueue. HasQueuedTransfers() returns true until each call is
 		 * followed by a NotifyTransfersDequeued().
 		 */
-		void NotifyTransfersQueued();
+		B3D_EXPORT void NotifyTransfersQueued();
 
 		/**
 		 * Notifies the resource that transfers announced by NotifyTransfersQueued() left the queue, either recorded into a command buffer or
 		 * dropped. A thread that then sees HasQueuedTransfers() return false also sees what the caller did before this call, such as marking
 		 * the resource used.
 		 */
-		void NotifyTransfersDequeued();
+		B3D_EXPORT void NotifyTransfersDequeued();
 
 		/**
 		 * Notifies the resource that something other than a command buffer will write it: the CPU through a mapping, or GPU work submitted
@@ -422,13 +422,13 @@ namespace b3d
 		 * HasQueuedPageMappingAdds() (when @p isAdd is true) or HasQueuedPageMappingRemovals() (when false) returns true until it is followed
 		 * by a matching NotifyPageMappingDequeued().
 		 */
-		void NotifyPageMappingQueued(bool isAdd);
+		B3D_EXPORT void NotifyPageMappingQueued(bool isAdd);
 
 		/**
 		 * Notifies the resource that a mapping announced by NotifyPageMappingQueued(@p isAdd) left the queue, either executed or dropped. A
 		 * thread that then sees the count drop also sees the memory the mapping mapped.
 		 */
-		void NotifyPageMappingDequeued(bool isAdd);
+		B3D_EXPORT void NotifyPageMappingDequeued(bool isAdd);
 
 		/**
 		 * Checks if the resource is currently in use by the GPU.
@@ -510,7 +510,7 @@ namespace b3d
 		}
 
 		/** Returns queues on which the resource currently has in-flight accesses matching @p useFlags. */
-		GpuQueueMask GetUseInfo(GpuAccessFlags useFlags) const;
+		B3D_EXPORT GpuQueueMask GetUseInfo(GpuAccessFlags useFlags) const;
 
 		/** Returns true while transfers to the resource are queued on GpuTransferQueue, see NotifyTransfersQueued(). Thread safe. */
 		bool HasQueuedTransfers() const { return mQueuedTransfersCount.load(std::memory_order_acquire) > 0; }
@@ -529,7 +529,7 @@ namespace b3d
 		 * latest submission that wrote the resource, and for a write also of the latest that read it. 0 for queues with no such submission.
 		 * See GetRequiredPageMappingWait() for the other wait a submission may need. Submit thread only.
 		 */
-		GpuQueueFenceValues GetRequiredQueueWaits(GpuAccessFlags access) const;
+		B3D_EXPORT GpuQueueFenceValues GetRequiredQueueWaits(GpuAccessFlags access) const;
 
 		/**
 		 * Returns the value of the page mapping fence that a submission accessing the resource waits for, so that it sees the latest memory
@@ -547,7 +547,7 @@ namespace b3d
 		 * draining a message queue). Overrides must call the base implementation as their last step — once the base
 		 * returns, this may already have been freed by the deferred-destroy path.
 		 */
-		virtual void Destroy();
+		B3D_EXPORT virtual void Destroy();
 
 	protected:
 		/**
@@ -641,7 +641,7 @@ namespace b3d
 #endif
 
 	/** Base for GPU buffer resources. */
-	class B3D_EXPORT IGpuBufferResource : public IGpuResource
+	class IGpuBufferResource : public IGpuResource
 	{
 	public:
 		IGpuBufferResource(GpuResourceManager* owner, const StringView& name)
@@ -658,34 +658,34 @@ namespace b3d
 		 * @param suballocationCount	Number of suballocations in the buffer.
 		 * @param suballocationSize		Size of each suballocation in bytes.
 		 */
-		void InitializeSuballocationTracking(u32 suballocationCount, u32 suballocationSize);
+		B3D_EXPORT void InitializeSuballocationTracking(u32 suballocationCount, u32 suballocationSize);
 
 		/** Notifies that a suballocation is bound to a command buffer. */
-		void NotifySuballocationBound(u32 suballocationIndex);
+		B3D_EXPORT void NotifySuballocationBound(u32 suballocationIndex);
 
 		/** Notifies that a suballocation is used (command buffer submitted). */
-		void NotifySuballocationUsed(u32 suballocationIndex);
+		B3D_EXPORT void NotifySuballocationUsed(u32 suballocationIndex);
 
 		/** Notifies that a suballocation is done being used (command buffer completed). */
-		void NotifySuballocationDone(u32 suballocationIndex);
+		B3D_EXPORT void NotifySuballocationDone(u32 suballocationIndex);
 
 		/** Notifies that a suballocation is unbound (command buffer destroyed without submit). */
-		void NotifySuballocationUnbound(u32 suballocationIndex);
+		B3D_EXPORT void NotifySuballocationUnbound(u32 suballocationIndex);
 
 		/** Checks if a suballocation is currently bound to any command buffer. */
-		bool IsSuballocationBound(u32 suballocationIndex) const;
+		B3D_EXPORT bool IsSuballocationBound(u32 suballocationIndex) const;
 
 		/** Checks if a suballocation is currently in use on the GPU. */
-		bool IsSuballocationInUse(u32 suballocationIndex) const;
+		B3D_EXPORT bool IsSuballocationInUse(u32 suballocationIndex) const;
 
 		/** Checks if any suballocation overlapping the given byte range is bound. */
-		bool IsRangeBound(u32 offset, u32 size) const;
+		B3D_EXPORT bool IsRangeBound(u32 offset, u32 size) const;
 
 		/** Checks if any suballocation overlapping the given byte range is in use. */
-		bool IsRangeInUse(u32 offset, u32 size) const;
+		B3D_EXPORT bool IsRangeInUse(u32 offset, u32 size) const;
 
 		/** Returns the suballocation index for the given byte offset. */
-		u32 GetSuballocationIndexForOffset(u32 offset) const;
+		B3D_EXPORT u32 GetSuballocationIndexForOffset(u32 offset) const;
 #endif
 
 	protected:
@@ -701,7 +701,7 @@ namespace b3d
 	 * Use counters and native layout of one face × mip × aspect of an image, or of the image's full range. Owned by the image, which
 	 * creates and destroys it; not owned by a GpuResourceManager.
 	 */
-	class B3D_EXPORT GpuImageSubresource final : public IGpuResource
+	class GpuImageSubresource final : public IGpuResource
 	{
 	public:
 		GpuImageSubresource() = default;
@@ -720,13 +720,13 @@ namespace b3d
 	 * Native layouts are either uniform or split. While uniform, the full-range subresource holds the native layout of every subresource.
 	 * While split, each subresource holds its own. Only single-aspect images can be uniform, and an image stays split once split.
 	 */
-	class B3D_EXPORT IGpuImageResource : public IGpuResource
+	class IGpuImageResource : public IGpuResource
 	{
 	public:
 		/** Constructs a manager-owned image resource of the specified shape, and its subresources. */
-		IGpuImageResource(GpuResourceManager* owner, const StringView& name, u32 faceCount, u32 mipLevelCount, GpuTextureAspectFlags aspectMask);
+		B3D_EXPORT IGpuImageResource(GpuResourceManager* owner, const StringView& name, u32 faceCount, u32 mipLevelCount, GpuTextureAspectFlags aspectMask);
 
-		~IGpuImageResource() override;
+		B3D_EXPORT ~IGpuImageResource() override;
 
 		IGpuImageResource* AsImage() override { return this; }
 
@@ -738,19 +738,19 @@ namespace b3d
 		 * the image. A zero face or mip count covers everything from the first face or mip onward, and explicit counts
 		 * are clamped to the subresources that remain.
 		 */
-		GpuTextureSubresourceRange GetRange(const TextureSurface& surface) const;
+		B3D_EXPORT GpuTextureSubresourceRange GetRange(const TextureSurface& surface) const;
 
 		/** Returns true if @p range covers every subresource of the image. */
-		bool IsFullRange(const GpuTextureSubresourceRange& range) const;
+		B3D_EXPORT bool IsFullRange(const GpuTextureSubresourceRange& range) const;
 
 		/** Retrieves the subresource holding use counters of partial accesses to one face, mip level and aspect. */
-		GpuImageSubresource* GetSubresource(u32 face, u32 mipLevel, GpuTextureAspectFlag aspect) const;
+		B3D_EXPORT GpuImageSubresource* GetSubresource(u32 face, u32 mipLevel, GpuTextureAspectFlag aspect) const;
 
 		/** Retrieves the subresource holding use counters of accesses that cover the image's full range. */
 		GpuImageSubresource* GetFullRangeSubresource() const { return &mSubresources[GetSubresourceCount()]; }
 
 		/** Returns the native layout of one face, mip level and aspect. Submit thread only. */
-		u32 GetNativeLayout(u32 face, u32 mipLevel, GpuTextureAspectFlag aspect) const;
+		B3D_EXPORT u32 GetNativeLayout(u32 face, u32 mipLevel, GpuTextureAspectFlag aspect) const;
 
 		/** Visits disjoint ranges covering @p aspect, each with a single native layout. @p visit may change the layout of its range. Submit thread only. */
 		template<class Visitor>
@@ -794,24 +794,24 @@ namespace b3d
 		 * Sets the native layout of every subresource in @p range. Switches the image to per-subresource layouts if @p range does not cover
 		 * the whole image. Submit thread only.
 		 */
-		void SetNativeLayout(const GpuTextureSubresourceRange& range, u32 nativeLayout);
+		B3D_EXPORT void SetNativeLayout(const GpuTextureSubresourceRange& range, u32 nativeLayout);
 
 		/** Returns queues using any aspect of the specified face and mip level. */
-		GpuQueueMask GetSubresourceUseInfo(u32 face, u32 mipLevel, GpuAccessFlags useFlags) const;
+		B3D_EXPORT GpuQueueMask GetSubresourceUseInfo(u32 face, u32 mipLevel, GpuAccessFlags useFlags) const;
 
 		/** Returns the total bound count across every aspect of the specified face and mip level. */
-		u32 GetSubresourceBoundCount(u32 face, u32 mipLevel) const;
+		B3D_EXPORT u32 GetSubresourceBoundCount(u32 face, u32 mipLevel) const;
 
 		/** Returns the total in-flight use count across every aspect of the specified face and mip level. */
-		u32 GetSubresourceUseCount(u32 face, u32 mipLevel) const;
+		B3D_EXPORT u32 GetSubresourceUseCount(u32 face, u32 mipLevel) const;
 
 		/** Same as HasBeenWritten(), for any aspect of the specified face and mip level. Thread safe. */
-		bool HasSubresourceBeenWritten(u32 face, u32 mipLevel) const;
+		B3D_EXPORT bool HasSubresourceBeenWritten(u32 face, u32 mipLevel) const;
 
-		void NotifyWrittenOutsideCommandBuffers() override;
+		B3D_EXPORT void NotifyWrittenOutsideCommandBuffers() override;
 
 		/** Same as NotifyWrittenOutsideCommandBuffers(), for every aspect of the specified face and mip level. */
-		void NotifySubresourceWrittenOutsideCommandBuffers(u32 face, u32 mipLevel);
+		B3D_EXPORT void NotifySubresourceWrittenOutsideCommandBuffers(u32 face, u32 mipLevel);
 
 		/**
 		 * Makes the next submission that uses the image bring every subresource of it from its native layout to @p layout, the backend's
@@ -823,7 +823,7 @@ namespace b3d
 		 * Returns the layout requested by RequestRestingTransition() and forgets it, or GpuImageLayout::Undefined if there is none. Called
 		 * by the next submission that uses the image. Submit thread only.
 		 */
-		render::GpuImageLayout ConsumeRestingTransition();
+		B3D_EXPORT render::GpuImageLayout ConsumeRestingTransition();
 
 		/** Returns true if the image is a virtual texture resource with a page layout, see GetVirtualLayout(). */
 		bool IsVirtual() const { return mVirtualLayout != nullptr; }
@@ -833,16 +833,16 @@ namespace b3d
 
 	protected:
 		/** Sets the page layout of the image of a virtual texture, see GetVirtualLayout(). Backends call it once, from the constructor of the image. */
-		void SetVirtualLayout(const GpuVirtualTextureLayout& layout);
+		B3D_EXPORT void SetVirtualLayout(const GpuVirtualTextureLayout& layout);
 
 		/** Constructs an unmanaged image resource (no owner). Reserved for test mocks, see IGpuResource(). */
-		IGpuImageResource(u32 faceCount, u32 mipLevelCount, GpuTextureAspectFlags aspectMask);
+		B3D_EXPORT IGpuImageResource(u32 faceCount, u32 mipLevelCount, GpuTextureAspectFlags aspectMask);
 
 		/** Sets the native layout of every subresource of @p aspects, and of the full-range subresource. Backends call this during construction. */
-		void InitializeNativeLayout(GpuTextureAspectFlags aspects, u32 nativeLayout);
+		B3D_EXPORT void InitializeNativeLayout(GpuTextureAspectFlags aspects, u32 nativeLayout);
 
 		/** Returns the storage index of one face, mip level and aspect. */
-		u32 GetSubresourceIndex(u32 face, u32 mipLevel, GpuTextureAspectFlag aspect) const;
+		B3D_EXPORT u32 GetSubresourceIndex(u32 face, u32 mipLevel, GpuTextureAspectFlag aspect) const;
 
 		/** Returns the number of face × mip × aspect subresources owned by the image, excluding the full-range subresource. */
 		u32 GetSubresourceCount() const { return mFaceCount * mMipLevelCount * mFullRange.GetAspectCount(); }
@@ -864,7 +864,7 @@ namespace b3d
 	};
 
 	/** Base GPU swap chain resources. */
-	class B3D_EXPORT IGpuSwapChainResource : public IGpuResource
+	class IGpuSwapChainResource : public IGpuResource
 	{
 	public:
 		IGpuSwapChainResource(GpuResourceManager* owner, const StringView& name)

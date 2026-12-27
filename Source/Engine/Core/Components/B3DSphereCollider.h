@@ -12,14 +12,14 @@ namespace b3d
 	 */
 
 	/** A collider with sphere geometry. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) SphereCollider : public Collider
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) SphereCollider : public Collider
 	{
 	public:
-		SphereCollider(const HSceneObject& parent, float radius = 1.0f);
+		B3D_EXPORT SphereCollider(const HSceneObject& parent, float radius = 1.0f);
 
 		/** Determines the radius of the sphere geometry. */
 		B3D_SCRIPT_EXPORT(ExportName(Radius), Property(Setter))
-		void SetRadius(float radius);
+		B3D_EXPORT void SetRadius(float radius);
 
 		/** @copydoc GetRadius */
 		B3D_SCRIPT_EXPORT(ExportName(Radius), Property(Getter))
@@ -27,7 +27,7 @@ namespace b3d
 
 		/** Determines position of the sphere shape, relative to the component's scene object. */
 		B3D_SCRIPT_EXPORT(ExportName(Center), Property(Setter))
-		void SetCenter(const Vector3& center);
+		B3D_EXPORT void SetCenter(const Vector3& center);
 
 		/** @copydoc SetCenter() */
 		B3D_SCRIPT_EXPORT(ExportName(Center), Property(Getter))
@@ -39,7 +39,7 @@ namespace b3d
 	protected:
 		friend class SceneObject;
 
-		void OnCreated() override;
+		B3D_EXPORT void OnCreated() override;
 
 	protected:
 		Vector3 mShapeLocalPosition = Vector3::kZero;
@@ -50,11 +50,11 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class CSphereColliderRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 
 	protected:
-		SphereCollider(); // Serialization only
+		B3D_EXPORT SphereCollider(); // Serialization only
 	};
 
 	/** @} */

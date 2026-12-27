@@ -38,7 +38,7 @@ namespace b3d
 		 * buffer element that feeds it. Serves as backend-agnostic input for building API-specific vertex input
 		 * descriptions.
 		 */
-		struct B3D_EXPORT GpuVertexInputLayout
+		struct GpuVertexInputLayout
 		{
 			/** Value of NullStreamIndex when every shader input has a matching vertex buffer element. */
 			static constexpr u32 kNoNullStream = ~0u;
@@ -70,14 +70,14 @@ namespace b3d
 			 * semantic and semantic index. Unmatched shader inputs are assigned to an extra null stream, which the
 			 * backend is expected to serve with an empty vertex buffer so such inputs read zero.
 			 */
-			void Resolve(const VertexDescription& vertexBufferDescription, const VertexDescription& shaderInputDescription);
+			B3D_EXPORT void Resolve(const VertexDescription& vertexBufferDescription, const VertexDescription& shaderInputDescription);
 		};
 
 		/**
 		 * Maps the elements of a vertex buffer layout onto the inputs of a vertex shader. Backends derive from it to hold the
 		 * API-specific description built from a GpuVertexInputLayout. Created and cached by GpuVertexInputManager.
 		 */
-		class B3D_EXPORT GpuVertexInput : public IGpuResource
+		class GpuVertexInput : public IGpuResource
 		{
 		public:
 			/** Returns an identifier which uniquely represents this vertex input configuration. */
@@ -104,12 +104,12 @@ namespace b3d
 		 *
 		 * @note	Thread safe.
 		 */
-		class B3D_EXPORT GpuVertexInputManager
+		class GpuVertexInputManager
 		{
 		public:
 			/** @param	device	Device that creates the vertex input objects. */
-			GpuVertexInputManager(GpuDevice& device);
-			~GpuVertexInputManager();
+			B3D_EXPORT GpuVertexInputManager(GpuDevice& device);
+			B3D_EXPORT ~GpuVertexInputManager();
 
 			/**
 			 * Returns an object mapping vertex buffer elements to vertex shader inputs, building and caching it on
@@ -120,7 +120,7 @@ namespace b3d
 			 * @param	resourceTracker				Tracker of the command buffer that uses the object. The object is tracked on it
 			 *										before the cache is unlocked, so another thread cannot evict and destroy it first.
 			 */
-			GpuVertexInput* GetVertexInput(const TShared<VertexDescription>& vertexBufferDescription, const TShared<VertexDescription>& shaderInputDescription, GpuResourceTracker& resourceTracker);
+			B3D_EXPORT GpuVertexInput* GetVertexInput(const TShared<VertexDescription>& vertexBufferDescription, const TShared<VertexDescription>& shaderInputDescription, GpuResourceTracker& resourceTracker);
 
 		private:
 			/**	Key uniquely identifying buffer and shader vertex declarations. */

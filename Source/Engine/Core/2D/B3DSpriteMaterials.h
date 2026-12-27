@@ -12,24 +12,24 @@ namespace b3d
 	 */
 
 	/** Sprite material used for rendering images. */
-	class B3D_EXPORT SpriteImageMaterial : public SpriteMaterial
+	class SpriteImageMaterial : public SpriteMaterial
 	{
 	public:
-		SpriteImageMaterial(SpriteMaterialTransparency transparency, bool animated = false);
+		B3D_EXPORT SpriteImageMaterial(SpriteMaterialTransparency transparency, bool animated = false);
 	};
 
 	/** Sprite material used for rendering text. */
-	class B3D_EXPORT SpriteTextMaterial : public SpriteMaterial
+	class SpriteTextMaterial : public SpriteMaterial
 	{
 	public:
-		SpriteTextMaterial();
+		B3D_EXPORT SpriteTextMaterial();
 	};
 
 	/** Sprite material used for antialiased lines. */
-	class B3D_EXPORT SpriteLineMaterial : public SpriteMaterial
+	class SpriteLineMaterial : public SpriteMaterial
 	{
 	public:
-		SpriteLineMaterial();
+		B3D_EXPORT SpriteLineMaterial();
 	};
 
 	/** @} */

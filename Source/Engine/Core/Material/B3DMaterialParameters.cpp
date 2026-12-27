@@ -183,22 +183,44 @@ MaterialParametersBase::MaterialParametersBase(
 MaterialParametersBase::~MaterialParametersBase()
 {
 	for(auto& entry : mDataParameterMetaData)
-	{
-		if(entry.FloatCurve)
-		{
-			B3DPoolFree(entry.FloatCurve);
-			entry.FloatCurve = nullptr;
-		}
-
-		if(entry.ColorGradient)
-		{
-			B3DPoolFree(entry.ColorGradient);
-			entry.ColorGradient = nullptr;
-		}
-	}
+		FreeCurveAndGradient(entry);
 
 	mAlloc.Free(mDataParamsBuffer);
 	mAlloc.Clear();
+}
+
+void MaterialParametersBase::FreeCurveAndGradient(DataParamInfo& outParameterInformation)
+{
+	if(outParameterInformation.FloatCurve)
+	{
+		B3DPoolDelete(outParameterInformation.FloatCurve);
+		outParameterInformation.FloatCurve = nullptr;
+	}
+
+	if(outParameterInformation.ColorGradient)
+	{
+		B3DPoolDelete(outParameterInformation.ColorGradient);
+		outParameterInformation.ColorGradient = nullptr;
+	}
+}
+
+void MaterialParametersBase::SetFloatCurve(TAnimationCurve<float> curve, DataParamInfo& outParameterInformation)
+{
+	if(outParameterInformation.FloatCurve)
+		B3DPoolDelete(outParameterInformation.FloatCurve);
+
+	outParameterInformation.FloatCurve = B3DPoolNew<TAnimationCurve<float>>(std::move(curve));
+}
+
+void MaterialParametersBase::SetColorGradient(const ColorGradientHDR& gradient, DataParamInfo& outParameterInformation)
+{
+	// Copied before the old gradient is freed, as the new one can be a reference to it
+	ColorGradientHDR* const newGradient = B3DPoolNew<ColorGradientHDR>(gradient);
+
+	if(outParameterInformation.ColorGradient)
+		B3DPoolDelete(outParameterInformation.ColorGradient);
+
+	outParameterInformation.ColorGradient = newGradient;
 }
 
 const ColorGradientHDR& MaterialParametersBase::GetColorGradientParam(const String& name, u32 arrayIdx) const
@@ -235,11 +257,7 @@ const ColorGradientHDR& MaterialParametersBase::GetColorGradientParam(const Para
 
 void MaterialParametersBase::SetColorGradientParam(const ParamData& param, u32 arrayIdx, const ColorGradientHDR& input)
 {
-	DataParamInfo& paramInfo = mDataParameterMetaData[param.Index + arrayIdx];
-	if(paramInfo.ColorGradient)
-		B3DPoolFree(paramInfo.ColorGradient);
-
-	paramInfo.ColorGradient = B3DPoolNew<ColorGradientHDR>(input);
+	SetColorGradient(input, mDataParameterMetaData[param.Index + arrayIdx]);
 
 	param.Version = ++mParamVersion;
 }
@@ -1058,10 +1076,10 @@ MaterialParameters::MaterialParameters(const TShared<Shader>& shader, const TSha
 						DataParamInfo& dstParamInfo = mDataParameterMetaData[param.Index + i];
 
 						if(srcParamInfo.FloatCurve)
-							dstParamInfo.FloatCurve = B3DPoolNew<TAnimationCurve<float>>(*srcParamInfo.FloatCurve);
+							SetFloatCurve(*srcParamInfo.FloatCurve, dstParamInfo);
 
 						if(srcParamInfo.ColorGradient)
-							dstParamInfo.ColorGradient = B3DPoolNew<ColorGradientHDR>(*srcParamInfo.ColorGradient);
+							SetColorGradient(*srcParamInfo.ColorGradient, dstParamInfo);
 					}
 				}
 			}
@@ -1142,21 +1160,9 @@ void MaterialParameters::ApplyAndDestroySyncPacket(FrameAllocator& allocator, co
 
 				DataParamInfo& arrayEntryParameterInformation = mDataParameterMetaData[parameterData.Index + dirtyCurveMetaData.ArrayIndex];
 				if(parameterData.DataType == GPDT_FLOAT1)
-				{
-					if(arrayEntryParameterInformation.FloatCurve)
-						B3DPoolFree(arrayEntryParameterInformation.FloatCurve);
-
-					arrayEntryParameterInformation.FloatCurve = B3DPoolNew<TAnimationCurve<float>>();
-					*arrayEntryParameterInformation.FloatCurve = syncPacket.FloatCurves[dirtyCurveMetaData.CurveIndex];
-				}
+					SetFloatCurve(syncPacket.FloatCurves[dirtyCurveMetaData.CurveIndex], arrayEntryParameterInformation);
 				else if(parameterData.DataType == GPDT_COLOR)
-				{
-					if(arrayEntryParameterInformation.ColorGradient)
-						B3DPoolFree(arrayEntryParameterInformation.ColorGradient);
-
-					arrayEntryParameterInformation.ColorGradient = B3DPoolNew<ColorGradientHDR>();
-					*arrayEntryParameterInformation.ColorGradient = syncPacket.ColorGradients[dirtyCurveMetaData.CurveIndex];
-				}
+					SetColorGradient(syncPacket.ColorGradients[dirtyCurveMetaData.CurveIndex], arrayEntryParameterInformation);
 			}
 		}
 	}

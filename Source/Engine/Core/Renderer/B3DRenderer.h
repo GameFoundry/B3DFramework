@@ -79,7 +79,7 @@ namespace b3d
 		 */
 
 		/**	Set of options that can be used for controlling the renderer. */
-		struct B3D_EXPORT RendererOptions
+		struct RendererOptions
 		{
 			virtual ~RendererOptions() = default;
 		};
@@ -88,7 +88,7 @@ namespace b3d
 		 * Describes the view a renderer extension renders for, at the extension's RenderLocation. Extensions add their passes to the graph
 		 * of the view, and render into the attachments of the location with SetAttachments().
 		 */
-		struct B3D_EXPORT RendererViewContext
+		struct RendererViewContext
 		{
 			RendererViewContext(FrameGraph& graph)
 				: Graph(graph)
@@ -98,7 +98,7 @@ namespace b3d
 			 * Attaches the attachments of the location to @p pass, loading their contents: Target if set, otherwise ColorAttachments and
 			 * DepthStencilAttachment.
 			 */
-			void SetAttachments(FrameGraphRasterPass& pass) const;
+			B3D_EXPORT void SetAttachments(FrameGraphRasterPass& pass) const;
 
 			/**
 			 * Graph of the view. Extensions add their passes to it. The graph executes once every view of the render target has added its
@@ -189,7 +189,7 @@ namespace b3d
 		 * Normally you would iterate over all cameras, find visible objects for each camera and render those objects in some
 		 * way.
 		 */
-		class B3D_EXPORT Renderer
+		class Renderer
 		{
 		public:
 			Renderer() = default;
@@ -201,7 +201,7 @@ namespace b3d
 			 *
 			 * @note	Render thread only.
 			 */
-			GpuWorkContext& GetGpuContext();
+			B3D_EXPORT GpuWorkContext& GetGpuContext();
 
 			/**
 			 * Returns completion tracker that lets us know when a GPU has finished executing a frame.
@@ -213,7 +213,7 @@ namespace b3d
 			 * Call once per frame before recording regular frame rendering commands onto the 
 			 * renderer's GPU context. Pair with EndFrame(). Render thread only.
 			 */
-			void BeginFrame();
+			B3D_EXPORT void BeginFrame();
 
 			/**
 			 * Ends the current frame: runs the incremental defragmentation pass on GPU memory, flushes
@@ -222,7 +222,7 @@ namespace b3d
 			 * scratch memory) and finally advances the frame completion tracker. Call once per frame after the
 			 * frame's GPU work is recorded, paired with BeginFrame(). Render thread only.
 			 */
-			void EndFrame();
+			B3D_EXPORT void EndFrame();
 
 			/**
 			 * Binds the GPU device the renderer performs its work against and creates the renderer's GPU
@@ -230,7 +230,7 @@ namespace b3d
 			 * any GPU resources are created, so the work context is reachable via GetGpuContext() from that
 			 * point on.
 			 */
-			virtual void Initialize(const TShared<GpuDevice>& gpuDevice);
+			B3D_EXPORT virtual void Initialize(const TShared<GpuDevice>& gpuDevice);
 
 			/**
 			 * Completes renderer initialization, making it ready to render. Must be called after Initialize() and
@@ -239,7 +239,7 @@ namespace b3d
 			virtual void Activate() {}
 
 			/** Called every frame. Triggers render task callbacks. */
-			void Update();
+			B3D_EXPORT void Update();
 
 			/**	Cleans up the renderer. Must be called before the renderer is deleted. */
 			virtual void Destroy() {}
@@ -273,7 +273,7 @@ namespace b3d
 			 *
 			 * @see		RendererMeshData
 			 */
-			virtual TShared<RendererMeshData> CreateMeshDataInternal(u32 numVertices, u32 numIndices, VertexLayout layout, IndexType indexType = IT_32BIT);
+			B3D_EXPORT virtual TShared<RendererMeshData> CreateMeshDataInternal(u32 numVertices, u32 numIndices, VertexLayout layout, IndexType indexType = IT_32BIT);
 
 			/**
 			 * Creates a new renderer mesh data using an existing generic mesh data buffer.
@@ -282,7 +282,7 @@ namespace b3d
 			 *
 			 * @see		RendererMeshData
 			 */
-			virtual TShared<RendererMeshData> CreateMeshDataInternal(const TShared<MeshData>& meshData);
+			B3D_EXPORT virtual TShared<RendererMeshData> CreateMeshDataInternal(const TShared<MeshData>& meshData);
 
 			/** Queues capture of the next frame's GPU commands, if a command capture tool is available. */
 			virtual void RequestGPUCommandCapture() { }
@@ -317,7 +317,7 @@ namespace b3d
 			 *
 			 * @note	Thread safe.
 			 */
-			void AddTask(const TShared<RendererTask>& task);
+			B3D_EXPORT void AddTask(const TShared<RendererTask>& task);
 
 			/**	Sets options used for controlling the rendering. */
 			virtual void SetOptions(const TShared<RendererOptions>& options) {}
@@ -343,17 +343,17 @@ namespace b3d
 			 * Creates the renderer's GPU work context on the render thread. Queued from Initialize()
 			 * Distinct from ActivateOnRenderThread(), which runs later.
 			 */
-			virtual void InitializeOnRenderThread();
+			B3D_EXPORT virtual void InitializeOnRenderThread();
 
 			/**
 			 * Performs per-renderer render-thread activation - command buffer pool ring, uniform buffer
 			 * manager, and any derived-renderer render-thread setup. Queued from the Activate(). Runs after
 			 * InitializeOnRenderThread().
 			 */
-			virtual void ActivateOnRenderThread();
+			B3D_EXPORT virtual void ActivateOnRenderThread();
 
 			/** Performs tear-down on the render thread. */
-			virtual void DestroyOnRenderThread();
+			B3D_EXPORT virtual void DestroyOnRenderThread();
 
 			/**
 			 * Executes all renderer tasks queued for this frame. The tasks of each round add their work to one frame graph, which is
@@ -365,7 +365,7 @@ namespace b3d
 			 *
 			 * @note	Render thread.
 			 */
-			virtual void ProcessTasks(bool forceAll, u64 upToFrame = std::numeric_limits<u64>::max());
+			B3D_EXPORT virtual void ProcessTasks(bool forceAll, u64 upToFrame = std::numeric_limits<u64>::max());
 
 			/**
 			 * Executes the provided renderer task. Each round of the task adds its work to a frame graph of its own.
@@ -375,7 +375,7 @@ namespace b3d
 			 *
 			 * @note	Render thread.
 			 */
-			void ProcessTask(RendererTask& task, bool forceAll);
+			B3D_EXPORT void ProcessTask(RendererTask& task, bool forceAll);
 
 			TShared<GpuDevice> mDevice;
 
@@ -412,13 +412,13 @@ namespace b3d
 		 *
 		 * @note	Thread safe except where stated otherwise.
 		 */
-		class B3D_EXPORT RendererTask
+		class RendererTask
 		{
 			struct PrivatelyConstruct
 			{};
 
 		public:
-			RendererTask(const PrivatelyConstruct& dummy, String name, std::function<bool(FrameGraph&)> taskWorker);
+			B3D_EXPORT RendererTask(const PrivatelyConstruct& dummy, String name, std::function<bool(FrameGraph&)> taskWorker);
 
 			/**
 			 * Creates a new task. Task should be provided to Renderer in order for it to start.
@@ -430,19 +430,19 @@ namespace b3d
 			 *							frames, in which case this method should return false (if there's more work to be
 			 *							done), or true (if the task has completed).
 			 */
-			static TShared<RendererTask> Create(String name, std::function<bool(FrameGraph&)> taskWorker);
+			B3D_EXPORT static TShared<RendererTask> Create(String name, std::function<bool(FrameGraph&)> taskWorker);
 
 			/** Returns true if the task has completed, and the graph holding its work has executed. */
-			bool IsComplete() const;
+			B3D_EXPORT bool IsComplete() const;
 
 			/**	Returns true if the task has been canceled. */
-			bool IsCanceled() const;
+			B3D_EXPORT bool IsCanceled() const;
 
 			/** Blocks the current thread until the task has completed. */
-			void Wait();
+			B3D_EXPORT void Wait();
 
 			/** Cancels the task and removes it from the Renderer's queue. */
-			void Cancel();
+			B3D_EXPORT void Cancel();
 
 			/**
 			 * Callback triggered on the main thread, when the task completes. Is not triggered if the task is cancelled.

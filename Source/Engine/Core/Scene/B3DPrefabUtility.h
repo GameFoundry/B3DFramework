@@ -45,7 +45,7 @@ namespace b3d
 	 */
 
 	/** Performs various prefab specific operations. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Scene), Assembly(Editor), Static) PrefabUtility
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Scene), Assembly(Editor), Static) PrefabUtility
 	{
 	public:
 		/**
@@ -53,7 +53,7 @@ namespace b3d
 		 * restore it to the exact copy of the linked prefab.
 		 */
 		B3D_SCRIPT_EXPORT()
-		static void RevertToPrefab(const HSceneObject& sceneObject);
+		B3D_EXPORT static void RevertToPrefab(const HSceneObject& sceneObject);
 
 		/**
 		 * Updates the provided prefab resource so it stores a copy of the provided scene hierarchy. Provided
@@ -62,7 +62,7 @@ namespace b3d
 		 * match the updated hierarchy.
 		 */
 		B3D_SCRIPT_EXPORT()
-		static void UpdatePrefab(B3D_NO_RREF const HPrefab& prefabToUpdate, const HSceneObject& sceneObjectToUpdateWith);
+		B3D_EXPORT static void UpdatePrefab(B3D_NO_RREF const HPrefab& prefabToUpdate, const HSceneObject& sceneObjectToUpdateWith);
 
 		/** @name Internal
 		 *  @{
@@ -73,33 +73,33 @@ namespace b3d
 		 * that is part of another prefab is reached, iteration stops. Prefab instance IDs are assigned to their corresponding
 		 * game object IDs (i.e. objects reference themselves).
 		 */
-		static void AssignPrefabResourceId(const HSceneObject& sceneObject, const UUID& newPrefabResourceId);
+		B3D_EXPORT static void AssignPrefabResourceId(const HSceneObject& sceneObject, const UUID& newPrefabResourceId);
 
 		/**
 		 * Assigns prefab object and resource IDs to the provided scene object hierarchy. The object IDs are retrieved from the provided
 		 * @p prefabRoot hierarchy, which must exactly match @p instanceRoot hierarchy (i.e. @p instanceRoot should be a clone of @p prefabRoot).
 		 * All objects will be assigned @p prefabResourceId as the prefab resource ID.
 		 */
-		static void AssignPrefabInstanceIds(const HSceneObject& instanceRoot, const HSceneObject& prefabRoot, const UUID& prefabResourceId);
+		B3D_EXPORT static void AssignPrefabInstanceIds(const HSceneObject& instanceRoot, const HSceneObject& prefabRoot, const UUID& prefabResourceId);
 
 		/**
 		 * Iterates the hierarchy in @p root, and if a scene object or component is found in @p remappingTable, assigns it the prefab object ID
 		 * from the remapping table, and provided @p prefabId as the prefab resource ID.
 		 */
-		static void RemapPrefabInstanceIds(const HSceneObject& root, const UnorderedMap<UUID, UUID>& remappingTable, const UUID& prefabId);
+		B3D_EXPORT static void RemapPrefabInstanceIds(const HSceneObject& root, const UnorderedMap<UUID, UUID>& remappingTable, const UUID& prefabId);
 
 		/**
 		 * Iterates the hierarchy in @p root, and if a scene object or component is found in @p remappingTable, assigns it the prefab object ID
 		 * and prefab resource ID from the remapping table.
 		 */
-		static void RemapPrefabInstanceIds(const HSceneObject& root, const UnorderedMap<UUID, PrefabLinkInformation>& remappingTable);
+		B3D_EXPORT static void RemapPrefabInstanceIds(const HSceneObject& root, const UnorderedMap<UUID, PrefabLinkInformation>& remappingTable);
 
 		/**
 		 * Clears all prefab IDs in the provided object and its children (includes both the prefab object and prefab resource IDs).
 		 *
 		 * @note	If any of its children belong to another prefab they will not be cleared.
 		 */
-		static void ClearPrefabIds(const HSceneObject& sceneObject);
+		B3D_EXPORT static void ClearPrefabIds(const HSceneObject& sceneObject);
 
 		/**
 		 * Iterates over the provided scene object hierarchy and records a map of game object id -> { prefab object id, prefab resource id } for each
@@ -110,7 +110,7 @@ namespace b3d
 		 *									we iterate until leaf of the hierarchy is reached.
 		 * @return							Generated game object id -> { prefab object id, prefab resource id } map.
 		 */
-		static UnorderedMap<UUID, PrefabLinkInformation> GetInstanceToPrefabLinkInformationMap(const HSceneObject& sceneObject, bool visitChildPrefabs);
+		B3D_EXPORT static UnorderedMap<UUID, PrefabLinkInformation> GetInstanceToPrefabLinkInformationMap(const HSceneObject& sceneObject, bool visitChildPrefabs);
 
 		/**
 		 * Iterates over the provided scene object hierarchy and records a map of prefab object id -> game object id for each scene object and
@@ -121,7 +121,7 @@ namespace b3d
 		 *									we iterate until leaf of the hierarchy is reached.
 		 * @return							Generated prefab object id -> game object id map.
 		 */
-		static UnorderedMap<UUID, UUID> GetPrefabToInstanceIdMap(const HSceneObject& sceneObject, bool visitChildPrefabs);
+		B3D_EXPORT static UnorderedMap<UUID, UUID> GetPrefabToInstanceIdMap(const HSceneObject& sceneObject, bool visitChildPrefabs);
 
 		/** @} */
 	private:

@@ -23,12 +23,12 @@ namespace b3d
 	 * interactive, turns it into a `container` element in the style sheet, which draws a background, border, radius and
 	 * shadow, insets its children by its padding and border, and can be restyled per state.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUILayout : public GUIInteractable
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUILayout : public GUIInteractable
 	{
 		using Super = GUIInteractable;
 	public:
-		GUILayout();
-		GUILayout(const String& styleClass, const GUISizeConstraints& dimensions);
+		B3D_EXPORT GUILayout();
+		B3D_EXPORT GUILayout(const String& styleClass, const GUISizeConstraints& dimensions);
 		virtual ~GUILayout() = default;
 
 		/** Layouts stay class-less when no style class is provided, which is what keeps them layout only. */
@@ -54,19 +54,19 @@ namespace b3d
 
 		/**	Adds a new element to the layout after all existing elements. */
 		B3D_SCRIPT_EXPORT()
-		void AddElement(GUIElement* element);
+		B3D_EXPORT void AddElement(GUIElement* element);
 
 		/**	Removes the specified element from the layout. */
 		B3D_SCRIPT_EXPORT()
-		void RemoveElement(GUIElement* element);
+		B3D_EXPORT void RemoveElement(GUIElement* element);
 
 		/**	Removes a child element at the specified index. */
 		B3D_SCRIPT_EXPORT()
-		void RemoveElementAt(u32 index);
+		B3D_EXPORT void RemoveElementAt(u32 index);
 
 		/**	Inserts a GUI element before the element at the specified index. */
 		B3D_SCRIPT_EXPORT()
-		void InsertElement(u32 index, GUIElement* element);
+		B3D_EXPORT void InsertElement(u32 index, GUIElement* element);
 
 		/** Returns the number of children in the layout. */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(ChildCount))
@@ -78,7 +78,7 @@ namespace b3d
 
 		/** Removes all child elements and destroys them. */
 		B3D_SCRIPT_EXPORT()
-		void Clear();
+		B3D_EXPORT void Clear();
 
 		/**
 		 * Enables/disables culling of child elements. If culling is enabled all child elements that are fully outside of the parent visible bounds will be marked as culled.
@@ -87,7 +87,7 @@ namespace b3d
 		 * which may still be expensive with many elements.
 		 */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(EnableCulling))
-		void SetEnableCulling(bool enable);
+		B3D_EXPORT void SetEnableCulling(bool enable);
 
 		/**
 		 * Makes the layout take part in pointer hit-testing, so that it tracks the `:hover`, `:active` and `:focus` states
@@ -95,7 +95,7 @@ namespace b3d
 		 * and the layout only receives the clicks none of them handled. 
 		 */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(Interactive))
-		void SetInteractive(bool interactive);
+		B3D_EXPORT void SetInteractive(bool interactive);
 
 		/** @copydoc SetInteractive */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(Interactive))
@@ -103,7 +103,7 @@ namespace b3d
 
 		/** Toggles the `:checked` state of the layout, whether or not it is interactive. */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(Checked))
-		void SetChecked(bool value);
+		B3D_EXPORT void SetChecked(bool value);
 
 		/** @copydoc SetChecked */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(Checked))
@@ -138,35 +138,35 @@ namespace b3d
 		const Vector<GUIConstrainedSizeRange>& GetChildrenConstrainedSizes() const { return mChildConstrainedSizeRanges; }
 
 		GUILogicalSize CalculateUnconstrainedOptimalSize() const override { return mConstrainedSizeRange.Optimal; }
-		void UpdateAbsoluteCoordinates(const GUIPhysicalPointF& parentOrigin, float parentScale, const GUIPhysicalAreaF& parentVisibleArea) override;
+		B3D_EXPORT void UpdateAbsoluteCoordinates(const GUIPhysicalPointF& parentOrigin, float parentScale, const GUIPhysicalAreaF& parentVisibleArea) override;
 		const TInlineArray<GUIElement*, 4>& GetVisibleChildren() const override { return mCulling != nullptr ? mCulling->GetVisibleElements() : Super::GetVisibleChildren(); }
 
 		/** @} */
 
 	protected:
-		void RegisterChildElement(GUIElement* element) override;
-		void UnregisterChildElement(GUIElement* element) override;
-		void UpdateAbsoluteCoordinatesForChildren() override;
-		void UpdateRenderElements() override;
-		bool DoOnMouseEvent(const GUIMouseEvent& event) override;
-		bool DoOnCommandEvent(const GUICommandEvent& event) override;
-		void NotifyStyleChanged() override;
+		B3D_EXPORT void RegisterChildElement(GUIElement* element) override;
+		B3D_EXPORT void UnregisterChildElement(GUIElement* element) override;
+		B3D_EXPORT void UpdateAbsoluteCoordinatesForChildren() override;
+		B3D_EXPORT void UpdateRenderElements() override;
+		B3D_EXPORT bool DoOnMouseEvent(const GUIMouseEvent& event) override;
+		B3D_EXPORT bool DoOnCommandEvent(const GUICommandEvent& event) override;
+		B3D_EXPORT void NotifyStyleChanged() override;
 
 		/**
 		 * Returns the area the child elements are laid out in, relative to the layout origin. This is the whole layout,
 		 * minus the style padding and border if the layout is styled.
 		 */
-		GUILogicalArea GetChildLayoutArea() const;
+		B3D_EXPORT GUILogicalArea GetChildLayoutArea() const;
 
 		/** Grows the size of the child elements by the style padding and border, giving the size of the layout itself. */
-		GUILogicalSize AddStylePaddingAndBorder(const GUILogicalSize& childrenSize) const;
+		B3D_EXPORT GUILogicalSize AddStylePaddingAndBorder(const GUILogicalSize& childrenSize) const;
 
 		/**
 		 * Returns the layout data to hand down to the child elements. This is the layout's own data, except that a styled
 		 * layout moves its children one step towards the viewer, so that its own background is drawn behind them rather
 		 * than at the same depth.
 		 */
-		GUILayoutData GetChildLayoutData() const;
+		B3D_EXPORT GUILayoutData GetChildLayoutData() const;
 
 	protected:
 		Vector<GUIConstrainedSizeRange> mChildConstrainedSizeRanges;
@@ -181,8 +181,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class GUILayoutRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

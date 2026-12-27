@@ -14,7 +14,7 @@ namespace b3d
 	 *  @{
 	 */
 
-	class B3D_EXPORT SkyboxRTTI : public TRTTIType<Skybox, Component, SkyboxRTTI>
+	class SkyboxRTTI : public TRTTIType<Skybox, Component, SkyboxRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS

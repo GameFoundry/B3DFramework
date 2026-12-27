@@ -25,11 +25,11 @@ namespace b3d
 	 *
 	 * @note	Thread safe.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Debug), Singleton(GetDebug)) Debug
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Debug), Singleton(GetDebug)) Debug
 	{
 	public:
-		Debug();
-		~Debug();
+		B3D_EXPORT Debug();
+		B3D_EXPORT ~Debug();
 
 		/**
 		 * Logs a new message.
@@ -39,7 +39,7 @@ namespace b3d
 		 * @param	categoryName	Category of the message, determining which system is it relevant to.
 		 */
 		B3D_SCRIPT_EXPORT()
-		void Log(String message, LogVerbosity verbosity, String categoryName);
+		B3D_EXPORT void Log(String message, LogVerbosity verbosity, String categoryName);
 
 		/**
 		 * Removes all log entries for a specific category and/or verbosity level.
@@ -58,7 +58,7 @@ namespace b3d
 		class Log& GetLog() { return mLog; }
 
 		/** Converts raw pixels into a BMP image and saves it as a file */
-		void WriteAsBmp(u8* rawPixels, u32 bytesPerPixel, u32 width, u32 height, const Path& filePath, bool overwrite = true) const;
+		B3D_EXPORT void WriteAsBmp(u8* rawPixels, u32 bytesPerPixel, u32 width, u32 height, const Path& filePath, bool overwrite = true) const;
 
 		/**
 		 * Saves a log about the current state of the application to the specified location.
@@ -66,21 +66,21 @@ namespace b3d
 		 * @param	path	Absolute path to the log filename.
 		 * @param   type    Format of the saved log.
 		 */
-		void SaveLog(const Path& path, SavedLogType type = SavedLogType::HTML) const;
+		B3D_EXPORT void SaveLog(const Path& path, SavedLogType type = SavedLogType::HTML) const;
 
 		/**
 		 * Saves a log about the current state of the application to the specified location as a HTML file.
 		 *
 		 * @param	path	Absolute path to the log filename.
 		 */
-		void SaveHtmlLog(const Path& path) const;
+		B3D_EXPORT void SaveHtmlLog(const Path& path) const;
 
 		/**
 		 * Saves a log about the current state of the application to the specified location as a text file.
 		 *
 		 * @param	path	Absolute path to the log filename.
 		 */
-		void SaveTextLog(const Path& path) const;
+		B3D_EXPORT void SaveTextLog(const Path& path) const;
 
 		/**
 		 * Triggered when a new entry in the log is added.
@@ -117,10 +117,10 @@ namespace b3d
 		 *
 		 * @note	Main thread only.
 		 */
-		void TriggerCallbacksInternal();
+		B3D_EXPORT void TriggerCallbacksInternal();
 
 		/** When enabled, non-fatal entries wait for an explicit Log::Flush() call. Disabling it flushes pending entries. */
-		void SetLogRequiresExplicitFlush(bool requiresExplicitFlush);
+		B3D_EXPORT void SetLogRequiresExplicitFlush(bool requiresExplicitFlush);
 
 #if B3D_PROFILING_ENABLED
 		/** Signals that fatal output must be flushed before termination. Runs on the reporting thread. */
@@ -218,32 +218,36 @@ namespace b3d
 		return function();
 	}
 
-	// Workaround for MSVC traditional preprocessor not splitting __VA_ARGS__
-	// correctly when passed to another variadic macro. The extra indirection
-	// forces a rescan that properly separates the arguments.
-	#define B3D_EXPAND_VA(x) x
+	/**
+	 * Logs an error about a failed ensure check, together with its location.
+	 *
+	 * @param	message		Message describing the failure. Can be empty.
+	 * @param	function	Name of the function containing the check.
+	 * @param	file		Path to the file containing the check.
+	 * @param	line		Line the check is on.
+	 * @return				True if the caller should break into the debugger.
+	 */
+	B3D_EXPORT bool ReportEnsureFailure(const String& message, const char* function, const char* file, u32 line);
 
-	#define B3D_ENSURE_IMPLEMENTATION(captureScope, alwaysCheck, expression, ...) \
-	(B3D_LIKELY(!!(expression)) || (ExecuteEnsureCallback<bool>([captureScope]() B3D_FORCENOINLINE B3D_CODE_SECTION(".debug.") { \
-			static bool sHasFailureBeenReported = false; \
-			if (!sHasFailureBeenReported || alwaysCheck) \
-			{ \
-				sHasFailureBeenReported = true; \
-				B3D_EXPAND_VA(B3D_LOG(Error, LogUncategorized, __VA_ARGS__)); \
-				return true; \
-			} \
-			return false; }) && ([]() { \
-				if (::b3d::PlatformUtility::IsDebuggerAttached() && !::b3d::PlatformUtility::AreEnsureBreaksDisabled()) \
-				{ \
-					::b3d::GetDebug().GetLog().Flush(); \
-					B3D_BREAK(); \
-				} \
-			}(), false)))
+	#define B3D_ENSURE_BREAK() ([]() { B3D_BREAK(); }(), false)
 
-	#define B3D_ENSURE(InExpression) B3D_ENSURE_IMPLEMENTATION(, true, InExpression,"")
-	#define B3D_ENSURE_LOG(InExpression, InFormat, ...) B3D_ENSURE_IMPLEMENTATION(&, true, InExpression, InFormat, ##__VA_ARGS__)
-	#define B3D_ENSURE_ONCE(InExpression) B3D_ENSURE_IMPLEMENTATION(, false, InExpression, "")
-	#define B3D_ENSURE_ONCE_LOG(InExpression, InFormat, ...) B3D_ENSURE_IMPLEMENTATION(&, false, InExpression, InFormat, ##__VA_ARGS__)
+	// Evaluates to true only the first time it's executed
+	#define B3D_ENSURE_IS_FIRST_FAILURE() \
+		(::b3d::ExecuteEnsureCallback<bool>([]() B3D_FORCENOINLINE B3D_CODE_SECTION(".debug.") { \
+			static std::atomic<bool> sHasFailureBeenReported{false}; \
+			return !sHasFailureBeenReported.exchange(true); }))
+
+	#define B3D_ENSURE_REPORT() ::b3d::ReportEnsureFailure(::b3d::StringUtility::kBlank, __PRETTY_FUNCTION__, __FILE__, __LINE__)
+
+	// Message is formatted in a separate function so the formatting code isn't inlined at the location of the check
+	#define B3D_ENSURE_REPORT_LOG(InFormat, ...) \
+		::b3d::ReportEnsureFailure(::b3d::ExecuteEnsureCallback<::b3d::String>([&]() B3D_FORCENOINLINE B3D_CODE_SECTION(".debug.") { \
+			return ::b3d::StringUtility::Format(InFormat, ##__VA_ARGS__); }), __PRETTY_FUNCTION__, __FILE__, __LINE__)
+
+	#define B3D_ENSURE(InExpression) (B3D_LIKELY(!!(InExpression)) || (B3D_ENSURE_REPORT() && B3D_ENSURE_BREAK()))
+	#define B3D_ENSURE_LOG(InExpression, InFormat, ...) (B3D_LIKELY(!!(InExpression)) || (B3D_ENSURE_REPORT_LOG(InFormat, ##__VA_ARGS__) && B3D_ENSURE_BREAK()))
+	#define B3D_ENSURE_ONCE(InExpression) (B3D_LIKELY(!!(InExpression)) || (B3D_ENSURE_IS_FIRST_FAILURE() && B3D_ENSURE_REPORT() && B3D_ENSURE_BREAK()))
+	#define B3D_ENSURE_ONCE_LOG(InExpression, InFormat, ...) (B3D_LIKELY(!!(InExpression)) || (B3D_ENSURE_IS_FIRST_FAILURE() && B3D_ENSURE_REPORT_LOG(InFormat, ##__VA_ARGS__) && B3D_ENSURE_BREAK()))
 
 
 	/** @} */

@@ -38,12 +38,12 @@ namespace b3d
 	 * Represents a GUI element that can be rendered (i.e. has a visual representation). Renderable element can have a particular style, and provides
 	 * one or multiple render elements to be drawn.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIRenderable : public GUIElement
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIRenderable : public GUIElement
 	{
 		using Super = GUIElement;
 	public:
-		GUIRenderable(String styleClass, const GUISizeConstraints& sizeConstraints);
-		GUIRenderable(const char* styleClass, const GUISizeConstraints& sizeConstraints);
+		B3D_EXPORT GUIRenderable(String styleClass, const GUISizeConstraints& sizeConstraints);
+		B3D_EXPORT GUIRenderable(const char* styleClass, const GUISizeConstraints& sizeConstraints);
 		~GUIRenderable() override = default;
 
 		/** Returns the name of the GUI element type to be used for style lookup in the style sheet. */
@@ -54,7 +54,7 @@ namespace b3d
 		 * string if the element has no classes. See GetStyleSheetClasses() for the full set.
 		 */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(StyleSheetClass))
-		const String& GetStyleSheetClass() const;
+		B3D_EXPORT const String& GetStyleSheetClass() const;
 
 		/** Returns all user-specified classes that are used for style lookup in the style sheet. */
 		const TInlineArray<String, 1>& GetStyleSheetClasses() const { return mStyleClasses; }
@@ -64,33 +64,33 @@ namespace b3d
 
 		/**	Replaces all style classes of the element with a single new one. An empty string clears all classes. */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(StyleSheetClass))
-		void SetStyleSheetClass(const String& styleClass);
+		B3D_EXPORT void SetStyleSheetClass(const String& styleClass);
 
 		/** Checks if the element carries the provided style class. */
 		B3D_SCRIPT_EXPORT()
-		bool HasStyleClass(const String& styleClass) const;
+		B3D_EXPORT bool HasStyleClass(const String& styleClass) const;
 
 		/** Adds a style class to the element, restyling it. Does nothing if the class is already present. */
 		B3D_SCRIPT_EXPORT()
-		void AddStyleClass(const String& styleClass);
+		B3D_EXPORT void AddStyleClass(const String& styleClass);
 
 		/** Removes a style class from the element, restyling it. Does nothing if the class is not present. */
 		B3D_SCRIPT_EXPORT()
-		void RemoveStyleClass(const String& styleClass);
+		B3D_EXPORT void RemoveStyleClass(const String& styleClass);
 
 		/** Adds or removes a style class depending on @p enabled. */
 		B3D_SCRIPT_EXPORT()
-		void ToggleStyleClass(const String& styleClass, bool enabled);
+		B3D_EXPORT void ToggleStyleClass(const String& styleClass, bool enabled);
 
 		/** Replaces all style classes of the element with the provided set. */
-		void SetStyleClasses(TInlineArray<String, 1> styleClasses);
+		B3D_EXPORT void SetStyleClasses(TInlineArray<String, 1> styleClasses);
 
 		/** Removes all style classes from the element. */
 		B3D_SCRIPT_EXPORT()
-		void ClearStyleClasses();
+		B3D_EXPORT void ClearStyleClasses();
 
 		/** Returns true if the GUI elements wants to use the new style sheet approach for styling. */
-		bool IsUsingStyleSheets() const; // TODO - Temporary only while we transition styles out
+		B3D_EXPORT bool IsUsingStyleSheets() const; // TODO - Temporary only while we transition styles out
 
 		/** Returns the set of states the GUI element is currently in. */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(StateFlags))
@@ -98,13 +98,13 @@ namespace b3d
 
 		/**	Sets the tint of the GUI element. */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(Tint))
-		virtual void SetTint(const Color& color);
+		B3D_EXPORT virtual void SetTint(const Color& color);
 
 		/**	Returns the tint that is applied to the GUI element. */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(Tint))
-		Color GetTint() const;
+		B3D_EXPORT Color GetTint() const;
 
-		void ResetSizeConstraints() override;
+		B3D_EXPORT void ResetSizeConstraints() override;
 
 	public: // ***** INTERNAL ******
 		/** @name Internal
@@ -184,7 +184,7 @@ namespace b3d
 		 *										size and data type match the mesh type and index count retrieved from
 		 *										GetRenderElements() for the specified element.
 		 */
-		virtual void GetRenderElementVertexAndIndexData(
+		B3D_EXPORT virtual void GetRenderElementVertexAndIndexData(
 			u32 renderElementIndex,
 			u32 vertexOffset,
 			u32 indexOffset,
@@ -200,10 +200,10 @@ namespace b3d
 		virtual void UpdateRenderElements() { }
 
 		/** Set element part of element depth. Less significant than both widget and area depth. */
-		void SetElementDepth(u8 depth);
+		B3D_EXPORT void SetElementDepth(u8 depth);
 
 		/** Retrieve element part of element depth. Less significant than both widget and area depth. */
-		u8 GetElementDepth() const;
+		B3D_EXPORT u8 GetElementDepth() const;
 
 		/**
 		 * Returns the range of depths that the child elements can be rendered it.
@@ -215,13 +215,13 @@ namespace b3d
 		virtual u32 GetRenderElementDepthRange() const { return 1; }
 
 		/** Updates element style based on active GUI style sheet. Call this after active style sheet changes, or element class/id changes. */
-		void RefreshStyle();
+		B3D_EXPORT void RefreshStyle();
 
 		/**
 		 * Recalculates the style keys and restyles the element, then continues into the elements below it if the key they
 		 * build their own keys on changed.
 		 */
-		void RefreshStyleRecursive() override;
+		B3D_EXPORT void RefreshStyleRecursive() override;
 
 		/**
 		 * Returns a value that identifies everything the style sheet selectors can match on for this element: its type,
@@ -229,13 +229,13 @@ namespace b3d
 		 * GUIStyleSheetCascade::MatchAncestorSelectors()). The element's own state is not part of the key. Two elements
 		 * with an equal style key always resolve to the same set of style sheet rulesets.
 		 */
-		u64 GetStyleKey() const;
+		B3D_EXPORT u64 GetStyleKey() const;
 
 		/**
 		 * Returns the states of this element that the style sheet rules of its descendants depend on. A change to any other
 		 * state never needs to restyle the descendants.
 		 */
-		GUIElementStates GetStatesAffectingDescendants() const;
+		B3D_EXPORT GUIElementStates GetStatesAffectingDescendants() const;
 
 		/**
 		 * Returns true if the element only arranges its children. Such elements are not registered with the parent widget,
@@ -246,7 +246,7 @@ namespace b3d
 		virtual bool IsLayoutOnly() const { return false; }
 
 		/** Returns the closest ancestor that takes part in style sheet matching, skipping elements that are layout only. */
-		const GUIRenderable* GetStyleParent() const;
+		B3D_EXPORT const GUIRenderable* GetStyleParent() const;
 
 		/**
 		 * Returns GUI element depth. This includes widget and area depth, but does not include specific per-render-element
@@ -254,11 +254,11 @@ namespace b3d
 		 */
 		u32 GetDepth() const { return mLayoutData.Depth; }
 
-		const RectOffset& GetMargins() const override;
-		const RectOffset& GetPadding() const override;
+		B3D_EXPORT const RectOffset& GetMargins() const override;
+		B3D_EXPORT const RectOffset& GetPadding() const override;
 
-		void SetLayoutData(const GUILayoutData& data) override;
-		void ChangeParentWidget(GUIWidget* widget) override;
+		B3D_EXPORT void SetLayoutData(const GUILayoutData& data) override;
+		B3D_EXPORT void ChangeParentWidget(GUIWidget* widget) override;
 
 		/** @} */
 	protected:
@@ -273,46 +273,46 @@ namespace b3d
 		 *
 		 * @param	wasLayoutOnly	Result of IsLayoutOnly() before the change.
 		 */
-		void RefreshStyleAndRegistration(bool wasLayoutOnly);
+		B3D_EXPORT void RefreshStyleAndRegistration(bool wasLayoutOnly);
 
 		/**
 		 * Re-registers the element with its parent widget after the result of IsLayoutOnly() changed. Only called while the
 		 * element has a parent widget and is not pending destroy.
 		 */
-		virtual void RefreshWidgetRegistration();
+		B3D_EXPORT virtual void RefreshWidgetRegistration();
 
 		/** Returns the style sheet cascade of the parent widget, or an empty cascade if the element is not in a widget. */
-		const GUIStyleSheetCascade& GetActiveStyleSheetCascade() const;
+		B3D_EXPORT const GUIStyleSheetCascade& GetActiveStyleSheetCascade() const;
 
 		/**
 		 * Recalculates the style key, the descendant style key and the states affecting descendants if they were never
 		 * calculated, or were calculated against a different revision of the style sheet cascade.
 		 */
-		void EnsureStyleKeys() const;
+		B3D_EXPORT void EnsureStyleKeys() const;
 
 		/** Recalculates the style key, the descendant style key and the states affecting descendants. */
-		void UpdateStyleKeys() const;
+		B3D_EXPORT void UpdateStyleKeys() const;
 
 		/**
 		 * Similar to GetAbsoluteContentBounds(), except the bounds are relative to the parent GUI element rather than the
 		 * parent widget.
 		 */
-		virtual GUILogicalArea GetContentBounds() const;
+		B3D_EXPORT virtual GUILogicalArea GetContentBounds() const;
 
 		/** Similar to GetContentBounds(), but scaling has been applied to the position/size. */
-		GUIPhysicalArea GetScaledContentBounds() const;
+		B3D_EXPORT GUIPhysicalArea GetScaledContentBounds() const;
 
 		/**
 		 * Returns bounds of the content contained within the GUI element. This will be the bounds returned by GetAbsoluteBounds(),
 		 * minus the border and the padding. Relative to parent widget.
 		 */
-		GUIPhysicalArea GetAbsoluteContentBounds() const;
+		B3D_EXPORT GUIPhysicalArea GetAbsoluteContentBounds() const;
 
 		/** Calculates the offset from the origin of the GUI element to the area containing content (combined border + padding offsets). */
-		GUILogicalPoint GetContentOffset() const;
+		B3D_EXPORT GUILogicalPoint GetContentOffset() const;
 
 		/** Similar to GetContentOffset(), but scaling has been applied. */
-		GUIPhysicalPoint GetScaledContentOffset() const;
+		B3D_EXPORT GUIPhysicalPoint GetScaledContentOffset() const;
 
 		/**
 		 * Registers a new pseudo-element for the GUI element. Pseudo-element can be used for providing additional style sheet rules for a GUI element.
@@ -323,13 +323,13 @@ namespace b3d
 		 *
 		 * @note	Pseudo-elements cannot be removed. They are intended to be registered once on GUI element construction.
 		 */
-		u32 RegisterPseudoElement(const char* name);
+		B3D_EXPORT u32 RegisterPseudoElement(const char* name);
 
 		/** Returns style information for a pseudo-element at the specified index. */
-		const GUIStyleSheetRuleInformation& GetPseudoElementStyleSheetRuleInformation(u32 pseudoElementIndex) const;
+		B3D_EXPORT const GUIStyleSheetRuleInformation& GetPseudoElementStyleSheetRuleInformation(u32 pseudoElementIndex) const;
 
 	protected:
-		static const Color kDisabledColor;
+		B3D_EXPORT static const Color kDisabledColor;
 
 		TInlineArray<GUIRenderElement, 4> mRenderElements;
 		GUIElementStates mStateFlags = GUIElementState::Normal;
@@ -352,8 +352,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class GUIRenderableRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

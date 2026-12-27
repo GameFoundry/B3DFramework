@@ -18,7 +18,7 @@ namespace b3d
 	 */
 
 	/** The immutable bytes of an upload. Keep the memory or file contents unchanged until the batch completes. */
-	struct B3D_EXPORT GpuUploadSource
+	struct GpuUploadSource
 	{
 		/** Keeps @p memory alive until the upload completes. It must contain at least @p byteCount bytes. */
 		GpuUploadSource(TShared<const void> memory, u32 byteCount)
@@ -43,7 +43,7 @@ namespace b3d
 	};
 
 	/** A set of disjoint writes whose destinations become usable together. See GpuAsyncUploader::QueueBatch(). */
-	class B3D_EXPORT GpuAsyncUploadBatch
+	class GpuAsyncUploadBatch
 	{
 	public:
 		GpuAsyncUploadBatch() = default;
@@ -51,13 +51,13 @@ namespace b3d
 		GpuAsyncUploadBatch& operator=(GpuAsyncUploadBatch&&) noexcept = default;
 
 		/** Writes a range starting at @p destinationOffset bytes from the start of the buffer. */
-		void AddBufferUpload(TShared<render::GpuBuffer> destination, u32 destinationOffset, GpuUploadSource source);
+		B3D_EXPORT void AddBufferUpload(TShared<render::GpuBuffer> destination, u32 destinationOffset, GpuUploadSource source);
 
 		/**
 		 * Writes consecutive mip levels of one face, starting with @p firstMipLevel. Pack the levels tightly in increasing
 		 * mip index order, in @p sourceFormat. If either format is block-compressed, @p sourceFormat must match the native texture format. Faces use Texture::WriteData() numbering.
 		 */
-		void AddTextureUpload(TShared<render::Texture> destination, u32 face, u32 firstMipLevel, u32 mipLevelCount, PixelFormat sourceFormat, GpuUploadSource source);
+		B3D_EXPORT void AddTextureUpload(TShared<render::Texture> destination, u32 face, u32 firstMipLevel, u32 mipLevelCount, PixelFormat sourceFormat, GpuUploadSource source);
 
 		/** Returns true if no uploads were added. GpuAsyncUploader::QueueBatch() fails an empty batch. */
 		bool IsEmpty() const { return mUploads.Empty(); }
@@ -96,7 +96,7 @@ namespace b3d
 	};
 
 	/** Uploads buffer ranges and texture mip levels in the background. All public operations are render thread only. */
-	class B3D_EXPORT GpuAsyncUploader
+	class GpuAsyncUploader
 	{
 	public:
 		/**
@@ -106,10 +106,10 @@ namespace b3d
 		 * @param	genericLoader	Loads the uploads that @p nativeLoader refuses, or all of them if there is none.
 		 * @param	nativeLoader	Loader that is offered each upload first. Can be null.
 		 */
-		GpuAsyncUploader(GpuDevice& device, TUnique<IGpuLoader> genericLoader, TUnique<IGpuLoader> nativeLoader = nullptr);
+		B3D_EXPORT GpuAsyncUploader(GpuDevice& device, TUnique<IGpuLoader> genericLoader, TUnique<IGpuLoader> nativeLoader = nullptr);
 
 		/** Fails queued uploads, drains work in flight and waits for all callbacks. */
-		~GpuAsyncUploader();
+		B3D_EXPORT ~GpuAsyncUploader();
 
 		/**
 		 * Queues a nonempty batch of writes to non-staging buffers in device memory and single-sample, sample-only textures.
@@ -122,10 +122,10 @@ namespace b3d
 		 * it runs. The callback runs once on the render thread, including on failure. On success the uploaded ranges
 		 * are ready for use. On failure their contents are undefined. Other ranges retain their contents.
 		 */
-		void QueueBatch(GpuAsyncUploadBatch&& batch, GpuUploadPriority priority, Function<void(Result)> fnDoOnComplete);
+		B3D_EXPORT void QueueBatch(GpuAsyncUploadBatch&& batch, GpuUploadPriority priority, Function<void(Result)> fnDoOnComplete);
 
 		/** Waits for queued batches and their callbacks. Do not call from a completion callback. */
-		void WaitForAllBatches();
+		B3D_EXPORT void WaitForAllBatches();
 
 	private:
 		struct State;

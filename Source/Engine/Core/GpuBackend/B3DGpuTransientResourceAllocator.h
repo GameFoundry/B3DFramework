@@ -106,30 +106,30 @@ namespace b3d
 	 *
 	 * @note	Same threading rules as the allocator.
 	 */
-	class B3D_EXPORT GpuTransientScope
+	class GpuTransientScope
 	{
 	public:
 		/**
 		 * Allocates a texture that is only accessed by the GPU: gets or creates it and places it in one call. Its first use is in
 		 * submission @p firstSubmission of the scope's timeline, and must not be on a transfer queue.
 		 */
-		GpuTransientTexture AllocateTexture(const TextureCreateInformation& createInformation, u32 firstSubmission);
+		B3D_EXPORT GpuTransientTexture AllocateTexture(const TextureCreateInformation& createInformation, u32 firstSubmission);
 
 		/**
 		 * Allocates a buffer in GPU memory (GpuBufferMemory::Device). Its first use is in submission @p firstSubmission
 		 * of the scope's timeline. See AllocateTexture().
 		 */
-		GpuTransientBuffer AllocateBuffer(const GpuBufferCreateInformation& createInformation, u32 firstSubmission);
+		B3D_EXPORT GpuTransientBuffer AllocateBuffer(const GpuBufferCreateInformation& createInformation, u32 firstSubmission);
 
 		/**
 		 * Places memory for a texture returned by GpuTransientResourceAllocator::GetOrCreateTexture(), whose first use is in submission
 		 * @p firstSubmission of the scope's timeline. The texture keeps its memory from an earlier scope if that memory is free,
 		 * otherwise it is recreated at other memory. The first use must not be on a transfer queue.
 		 */
-		GpuTransientPlacement PlaceTexture(const render::Texture& texture, u32 firstSubmission);
+		B3D_EXPORT GpuTransientPlacement PlaceTexture(const render::Texture& texture, u32 firstSubmission);
 
 		/** Places memory for a buffer returned by GpuTransientResourceAllocator::GetOrCreateBuffer(). See PlaceTexture(). */
-		GpuTransientPlacement PlaceBuffer(const render::GpuBuffer& buffer, u32 firstSubmission);
+		B3D_EXPORT GpuTransientPlacement PlaceBuffer(const render::GpuBuffer& buffer, u32 firstSubmission);
 
 		/**
 		 * Releases a texture placed in this scope. Its memory may be reused by later placements of the scope, once
@@ -138,10 +138,10 @@ namespace b3d
 		 * @param	texture		Texture to release.
 		 * @param	lastUses	Last accesses of the texture, with one entry per queue that used it. Empty if the texture was never used.
 		 */
-		void Release(const render::Texture& texture, TArrayView<const GpuTransientLastUse> lastUses);
+		B3D_EXPORT void Release(const render::Texture& texture, TArrayView<const GpuTransientLastUse> lastUses);
 
 		/** @copydoc Release(const render::Texture&, TArrayView<const GpuTransientLastUse>) */
-		void Release(const render::GpuBuffer& buffer, TArrayView<const GpuTransientLastUse> lastUses);
+		B3D_EXPORT void Release(const render::GpuBuffer& buffer, TArrayView<const GpuTransientLastUse> lastUses);
 
 	private:
 		friend class GpuTransientResourceAllocator;
@@ -185,13 +185,13 @@ namespace b3d
 	 * @note	Not thread safe. Each scope's GPU work must be submitted in	timeline order. Two scopes must not record into
 	 *			the same command buffer.
 	 */
-	class B3D_EXPORT GpuTransientResourceAllocator
+	class GpuTransientResourceAllocator
 	{
 	public:
-		explicit GpuTransientResourceAllocator(GpuDevice& device);
+		B3D_EXPORT explicit GpuTransientResourceAllocator(GpuDevice& device);
 
 		/** Releases all cached resources. The GPU must have finished using them. */
-		~GpuTransientResourceAllocator();
+		B3D_EXPORT ~GpuTransientResourceAllocator();
 
 		GpuTransientResourceAllocator(const GpuTransientResourceAllocator&) = delete;
 		GpuTransientResourceAllocator& operator=(const GpuTransientResourceAllocator&) = delete;
@@ -203,16 +203,16 @@ namespace b3d
 		 * same textures in the same order as an earlier scope gets the same textures. Otherwise creates a new, uninitialized
 		 * texture. Returns null if the texture cannot be created.
 		 */
-		TShared<render::Texture> GetOrCreateTexture(const TextureCreateInformation& createInformation);
+		B3D_EXPORT TShared<render::Texture> GetOrCreateTexture(const TextureCreateInformation& createInformation);
 
 		/** Returns a buffer in GPU memory (GpuBufferMemory::Device), without memory. See GetOrCreateTexture(). */
-		TShared<render::GpuBuffer> GetOrCreateBuffer(const GpuBufferCreateInformation& createInformation);
+		B3D_EXPORT TShared<render::GpuBuffer> GetOrCreateBuffer(const GpuBufferCreateInformation& createInformation);
 
 		/** Gives back a texture returned by GetOrCreateTexture() and never placed. */
-		void Return(const render::Texture& texture);
+		B3D_EXPORT void Return(const render::Texture& texture);
 
 		/** Gives back a buffer returned by GetOrCreateBuffer() and never placed. */
-		void Return(const render::GpuBuffer& buffer);
+		B3D_EXPORT void Return(const render::GpuBuffer& buffer);
 
 		/**
 		 * Removes a texture returned by GetOrCreateTexture() and never placed from the allocator. The caller owns the
@@ -222,32 +222,32 @@ namespace b3d
 		 * A texture that GetOrCreateTexture() took from the cache has a native resource on transient memory, so moving it costs a recreation,
 		 * and the next texture with its description must be created anew.
 		 */
-		void Detach(const render::Texture& texture);
+		B3D_EXPORT void Detach(const render::Texture& texture);
 
 		/** Removes a buffer returned by GetOrCreateBuffer() and never placed from the allocator. See Detach(const render::Texture&). */
-		void Detach(const render::GpuBuffer& buffer);
+		B3D_EXPORT void Detach(const render::GpuBuffer& buffer);
 
 		/**
 		 * Opens a scope in which transient resources may be placed, and releases cached resources that went unused for
 		 * gGpuTransientIdleFrames frames. @p timeline describes the GPU work of the scope, and must remain valid and unchanged
 		 * until EndScope(). Only one scope of this allocator may be open at a time.
 		 */
-		GpuTransientScope& BeginScope(const GpuSubmissionTimeline& timeline);
+		B3D_EXPORT GpuTransientScope& BeginScope(const GpuSubmissionTimeline& timeline);
 
 		/**
 		 * Closes the scope opened with BeginScope(), and releases the least recently used cached resources beyond the cache
 		 * size. Must be called after all of the scope's GPU work was recorded.
 		 */
-		void EndScope();
+		B3D_EXPORT void EndScope();
 
 		/**
 		 * Releases cached resources that are not held and went unused for gGpuTransientIdleFrames frames, along with their heap
 		 * references.
 		 */
-		void EvictIdleResources();
+		B3D_EXPORT void EvictIdleResources();
 
 		/** Returns memory use and resource counts of the allocator. */
-		GpuTransientStatistics GetStatistics() const;
+		B3D_EXPORT GpuTransientStatistics GetStatistics() const;
 
 	private:
 		friend class GpuTransientScope;

@@ -18,7 +18,7 @@ namespace b3d
 	struct AnimationCurveMapping;
 
 	/** A set of animation curves representing translation/rotation/scale and generic animation. */
-	struct B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Animation)) AnimationCurves : public IScriptExportable
+	struct B3D_SCRIPT_EXPORT(DocumentationGroup(Animation)) AnimationCurves : public IScriptExportable
 	{
 		B3D_SCRIPT_EXPORT()
 		AnimationCurves() = default;
@@ -31,7 +31,7 @@ namespace b3d
 		 * @param	curve		Curve to add to the clip.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(AddPositionCurve))
-		void AddPositionCurve(const String& name, const TAnimationCurve<Vector3>& curve);
+		B3D_EXPORT void AddPositionCurve(const String& name, const TAnimationCurve<Vector3>& curve);
 
 		/**
 		 * Registers a new curve used for animating rotation.
@@ -41,7 +41,7 @@ namespace b3d
 		 * @param	curve		Curve to add to the clip.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(AddRotationCurve))
-		void AddRotationCurve(const String& name, const TAnimationCurve<Quaternion>& curve);
+		B3D_EXPORT void AddRotationCurve(const String& name, const TAnimationCurve<Quaternion>& curve);
 
 		/**
 		 * Registers a new curve used for animating scale.
@@ -51,7 +51,7 @@ namespace b3d
 		 * @param	curve		Curve to add to the clip.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(AddScaleCurve))
-		void AddScaleCurve(const String& name, const TAnimationCurve<Vector3>& curve);
+		B3D_EXPORT void AddScaleCurve(const String& name, const TAnimationCurve<Vector3>& curve);
 
 		/**
 		 * Registers a new curve used for generic animation.
@@ -61,23 +61,23 @@ namespace b3d
 		 * @param	curve		Curve to add to the clip.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(AddGenericCurve))
-		void AddGenericCurve(const String& name, const TAnimationCurve<float>& curve);
+		B3D_EXPORT void AddGenericCurve(const String& name, const TAnimationCurve<float>& curve);
 
 		/** Removes an existing curve from the clip. */
 		B3D_SCRIPT_EXPORT(ExportName(RemovePositionCurve))
-		void RemovePositionCurve(const String& name);
+		B3D_EXPORT void RemovePositionCurve(const String& name);
 
 		/** Removes an existing curve from the clip. */
 		B3D_SCRIPT_EXPORT(ExportName(RemoveRotationCurve))
-		void RemoveRotationCurve(const String& name);
+		B3D_EXPORT void RemoveRotationCurve(const String& name);
 
 		/** Removes an existing curve from the clip. */
 		B3D_SCRIPT_EXPORT(ExportName(RemoveScaleCurve))
-		void RemoveScaleCurve(const String& name);
+		B3D_EXPORT void RemoveScaleCurve(const String& name);
 
 		/** Removes an existing curve from the clip. */
 		B3D_SCRIPT_EXPORT(ExportName(RemoveGenericCurve))
-		void RemoveGenericCurve(const String& name);
+		B3D_EXPORT void RemoveGenericCurve(const String& name);
 
 		/** Curves for animating scene object's position. */
 		Vector<TNamedAnimationCurve<Vector3>> Position;
@@ -146,7 +146,7 @@ namespace b3d
 	 * Contains animation curves for translation/rotation/scale of scene objects/skeleton bones, as well as curves for
 	 * generic property animation.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Animation)) AnimationClip : public Resource
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Animation)) AnimationClip : public Resource
 	{
 	public:
 		virtual ~AnimationClip() = default;
@@ -161,7 +161,7 @@ namespace b3d
 		 * added or removed, as it is a copy of clip's internal values.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(Curves), Property(Setter))
-		void SetCurves(const AnimationCurves& curves);
+		B3D_EXPORT void SetCurves(const AnimationCurves& curves);
 
 		/** @copydoc SetEvents() */
 		B3D_SCRIPT_EXPORT(ExportName(Events), Property(Getter))
@@ -184,7 +184,7 @@ namespace b3d
 
 		/** Checks if animation clip has root motion curves separate from the normal animation curves. */
 		B3D_SCRIPT_EXPORT(ExportName(HasRootMotion), Property(Getter))
-		bool HasRootMotion() const;
+		B3D_EXPORT bool HasRootMotion() const;
 
 		/**
 		 * Maps skeleton bone names to animation curve names, and returns a set of indices that can be easily used for
@@ -195,7 +195,7 @@ namespace b3d
 		 *								be large enough to store an index for every bone in the @p skeleton. Bones that have
 		 *								no related animation curves will be assigned value -1.
 		 */
-		void GetBoneMapping(const Skeleton& skeleton, AnimationCurveMapping* outMapping) const;
+		B3D_EXPORT void GetBoneMapping(const Skeleton& skeleton, AnimationCurveMapping* outMapping) const;
 
 		/**
 		 * Attempts to find translation/rotation/scale curves with the specified name and fills the mapping structure with
@@ -205,7 +205,7 @@ namespace b3d
 		 * @param	outMapping		Triple containing the translation/rotation/scale indices of the found curves. Indices
 		 *								will be -1 for curves that haven't been found.
 		 */
-		void GetCurveMapping(const String& name, AnimationCurveMapping& outMapping) const;
+		B3D_EXPORT void GetCurveMapping(const String& name, AnimationCurveMapping& outMapping) const;
 
 		/**
 		 * Attempts to find a generic curve with the specified name and fills output with found index, which can then be
@@ -215,7 +215,7 @@ namespace b3d
 		 * @param	outFrameIndex		Index of the curve animating the morph shape frames, or -1 if not found.
 		 * @param	outWeightIndex		Index of the curve animating the channel weight, or -1 if not found.
 		 */
-		void GetMorphMapping(const String& name, u32& outFrameIndex, u32& outWeightIndex) const;
+		B3D_EXPORT void GetMorphMapping(const String& name, u32& outFrameIndex, u32& outWeightIndex) const;
 
 		/**
 		 * Checks are the curves contained within the clip additive. Additive clips are intended to be added on top of
@@ -255,7 +255,7 @@ namespace b3d
 		 * using it.
 		 */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(AnimationClip))
-		static HAnimationClip Create(bool isAdditive = false);
+		B3D_EXPORT static HAnimationClip Create(bool isAdditive = false);
 
 		/**
 		 * Creates an animation clip with specified curves.
@@ -269,7 +269,7 @@ namespace b3d
 		 *							animation system directly but is instead provided to the user for manual evaluation.
 		 */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(AnimationClip))
-		static HAnimationClip Create(const TShared<AnimationCurves>& curves, bool isAdditive = false, u32 sampleRate = 1, const TShared<RootMotion>& rootMotion = nullptr);
+		B3D_EXPORT static HAnimationClip Create(const TShared<AnimationCurves>& curves, bool isAdditive = false, u32 sampleRate = 1, const TShared<RootMotion>& rootMotion = nullptr);
 
 	public: // ***** INTERNAL ******
 		/** @name Internal
@@ -277,21 +277,21 @@ namespace b3d
 		 */
 
 		/** Creates a new AnimationClip without initializing it. Use Create() for normal use. */
-		static TShared<AnimationClip> CreateShared(const TShared<AnimationCurves>& curves, bool isAdditive = false, u32 sampleRate = 1, const TShared<RootMotion>& rootMotion = nullptr);
+		B3D_EXPORT static TShared<AnimationClip> CreateShared(const TShared<AnimationCurves>& curves, bool isAdditive = false, u32 sampleRate = 1, const TShared<RootMotion>& rootMotion = nullptr);
 
 		/** @} */
 
 	protected:
-		AnimationClip();
-		AnimationClip(const TShared<AnimationCurves>& curves, bool isAdditive, u32 sampleRate, const TShared<RootMotion>& rootMotion);
+		B3D_EXPORT AnimationClip();
+		B3D_EXPORT AnimationClip(const TShared<AnimationCurves>& curves, bool isAdditive, u32 sampleRate, const TShared<RootMotion>& rootMotion);
 
-		void Initialize() override;
+		B3D_EXPORT void Initialize() override;
 
 		/** Creates a name -> curve index mapping for quicker curve lookup by name. */
-		void BuildNameMapping();
+		B3D_EXPORT void BuildNameMapping();
 
 		/** Calculate the length of the clip based on assigned curves. */
-		void CalculateLength();
+		B3D_EXPORT void CalculateLength();
 
 		u64 mVersion;
 
@@ -324,15 +324,15 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class AnimationClipRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 
 		/**
 		 * Creates an AnimationClip with no data. You must populate its data manually followed by a call to Initialize().
 		 *
 		 * @note	For serialization use only.
 		 */
-		static TShared<AnimationClip> CreateEmpty();
+		B3D_EXPORT static TShared<AnimationClip> CreateEmpty();
 	};
 
 	/** @} */

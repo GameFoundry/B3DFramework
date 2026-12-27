@@ -15,7 +15,7 @@ namespace b3d
 	B3D_EXPORT B3D_LOG_CATEGORY_EXTERN(LogPrefab, Log)
 
 	/** Keeps track of all live prefabs and ensures they are kept up to date. */
-	class B3D_EXPORT PrefabManager : public Module<PrefabManager>
+	class PrefabManager : public Module<PrefabManager>
 	{
 	public:
 		/** Returns all prefabs that are currently loaded. */
@@ -43,11 +43,11 @@ namespace b3d
 	 * can also contain per instance modifications that will be preserved even if the prefab they were created from
 	 * changes.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Scene)) Prefab : public Resource
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Scene)) Prefab : public Resource
 	{
 	public:
-		Prefab();
-		~Prefab();
+		B3D_EXPORT Prefab();
+		B3D_EXPORT ~Prefab();
 
 		/**
 		 * Instantiates a prefab by creating an instance of the prefab's scene object hierarchy. The returned hierarchy
@@ -57,7 +57,7 @@ namespace b3d
 		 * @return					Instantiated clone of the prefab's scene object hierarchy.
 		 */
 		B3D_SCRIPT_EXPORT()
-		HSceneObject Instantiate(const TShared<SceneInstance>& sceneInstance) const;
+		B3D_EXPORT HSceneObject Instantiate(const TShared<SceneInstance>& sceneInstance) const;
 
 		/**
 		 * Returns a version value that gets updated every time the prefab contents update. Can be used for detecting if a prefab instance
@@ -72,7 +72,7 @@ namespace b3d
 		 * be broken. After the prefab is created the scene object will be automatically linked to it.
 		 */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(Prefab))
-		static HPrefab Create(const HSceneObject& sceneObject);
+		B3D_EXPORT static HPrefab Create(const HSceneObject& sceneObject);
 
 	public: // ***** INTERNAL ******
 		/** @name Internal
@@ -96,7 +96,7 @@ namespace b3d
 		 *									otherwise IDs would conflict.
 		 * @return							Clone of the prefab's scene object hierarchy.
 		 */
-		HSceneObject Clone(const TShared<GameObjectCollection>& cloneOwnerCollection) const;
+		B3D_EXPORT HSceneObject Clone(const TShared<GameObjectCollection>& cloneOwnerCollection) const;
 
 		/**
 		 * Instantiates a prefab by creating an instance of the prefab's scene object hierarchy as a brand new scene instance, whose
@@ -104,19 +104,19 @@ namespace b3d
 		 *
 		 * @return					Newly created scene instance.
 		 */
-		TShared<SceneInstance> InstantiateAsScene() const;
+		B3D_EXPORT TShared<SceneInstance> InstantiateAsScene() const;
 
 		/**
 		 * Replaces the contents of this prefab with new contents from the provided object. Returns a map of @p sceneObject IDs
 		 * that were remapped to new IDs within the prefab.
 		 */
-		UnorderedMap<UUID, UUID> ReplaceInternalHierarchy(const HSceneObject& sceneObject);
+		B3D_EXPORT UnorderedMap<UUID, UUID> ReplaceInternalHierarchy(const HSceneObject& sceneObject);
 
 		/** Updates the internal prefab version to a new value. You should call this after modifying the prefab hierarchy. */
-		void TickPrefabVersion();
+		B3D_EXPORT void TickPrefabVersion();
 
 		/** Updates deltas for any nested prefab instances. */
-		void RecordNestedPrefabInstanceDeltas();
+		B3D_EXPORT void RecordNestedPrefabInstanceDeltas();
 
 		/** @} */
 
@@ -135,8 +135,8 @@ namespace b3d
 		 */
 		HSceneObject InstantiateInternal(TShared<SceneInstance>& inOutSceneInstance) const;
 
-		void Initialize() override;
-		void Destroy() override;
+		B3D_EXPORT void Initialize() override;
+		B3D_EXPORT void Destroy() override;
 
 		HSceneObject mRoot;
 		UUID mPrefabVersion = UUID::kEmpty;
@@ -149,8 +149,8 @@ namespace b3d
 
 	public:
 		friend class PrefabRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

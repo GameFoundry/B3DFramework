@@ -15,7 +15,7 @@ namespace b3d
 	 * Material that controls how two physical objects interact with each other. Materials of both objects are used during
 	 * their interaction and their combined values are used.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) PhysicsMaterial : public Resource
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) PhysicsMaterial : public Resource
 	{
 	public:
 		virtual ~PhysicsMaterial() = default;
@@ -67,7 +67,7 @@ namespace b3d
 		 *								[0, 1] range.
 		 */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(PhysicsMaterial))
-		static HPhysicsMaterial Create(float staticFriction = 0.0f, float dynamicFriction = 0.0f, float restitution = 0.0f);
+		B3D_EXPORT static HPhysicsMaterial Create(float staticFriction = 0.0f, float dynamicFriction = 0.0f, float restitution = 0.0f);
 
 		/** @name Internal
 		 *  @{
@@ -78,7 +78,7 @@ namespace b3d
 		 *
 		 * For internal use. Requires manual initialization after creation.
 		 */
-		static TShared<PhysicsMaterial> CreateShared(float staticFriction = 0.0f, float dynamicFriction = 0.0f, float restitution = 0.0f);
+		B3D_EXPORT static TShared<PhysicsMaterial> CreateShared(float staticFriction = 0.0f, float dynamicFriction = 0.0f, float restitution = 0.0f);
 
 		/** @} */
 
@@ -87,8 +87,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class PhysicsMaterialRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

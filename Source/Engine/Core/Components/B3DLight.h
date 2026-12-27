@@ -39,7 +39,7 @@ namespace b3d
 
 	/** Common data used by both main and render thread variants of Light. */
 	template <bool IsRenderProxy>
-	struct B3D_EXPORT TLightData
+	struct TLightData
 	{
 		LightType Type = LightType::Radial; /**< Type of light that determines how are the rest of the parameters interpreted. */
 		bool CastsShadows = false; /**< Determines whether the light casts shadows. */
@@ -54,7 +54,7 @@ namespace b3d
 		float ShadowBias = 0.5f; /**< See Light::SetShadowBias() */
 
 		/** Computes the world space bounding sphere for a light and updates the Bounds field. */
-		void ComputeBounds(const Transform& transform);
+		B3D_EXPORT void ComputeBounds(const Transform& transform);
 
 		/**
 		 * Returns the luminance of the light source. This is the value that should be used in lighting equations.
@@ -63,10 +63,10 @@ namespace b3d
 		 * For point light sources this returns luminous intensity and not luminance. We use the same method for both
 		 * as a convenience since in either case its used as a measure of intensity in lighting equations.
 		 */
-		float ComputeLuminance() const;
+		B3D_EXPORT float ComputeLuminance() const;
 
 		/** Calculates maximum light range based on light intensity and updates AttRadius and Bounds. */
-		void ComputeAttenuationRange(const Transform& transform);
+		B3D_EXPORT void ComputeAttenuationRange(const Transform& transform);
 	};
 
 	/** CRTP getter interface providing shared read access for light data to both Light and render::LightProxy. */
@@ -165,14 +165,14 @@ namespace b3d
 		class ECSLightRTTI;
 
 		/** ECS fragment storing light visual data (type, color, intensity, bounds, etc.). */
-		struct B3D_EXPORT Light : TLightData<false>, IReflectable
+		struct Light : TLightData<false>, IReflectable
 		{
 			struct FullSyncPacket;
 			struct TransformSyncPacket;
 
 			friend class ECSLightRTTI;
-			static RTTIType* GetRttiStatic();
-			RTTIType* GetRtti() const override;
+			B3D_EXPORT static RTTIType* GetRttiStatic();
+			B3D_EXPORT RTTIType* GetRtti() const override;
 		};
 
 		/** ECS fragment storing the persistent render object ID for a light. */
@@ -212,54 +212,54 @@ namespace b3d
 	 *
 	 * @note	Wraps Light as a Component.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) Light : public Component, public TLightGetters<Light, false>, public CoreObject
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) Light : public Component, public TLightGetters<Light, false>, public CoreObject
 	{
 		friend class TLightGetters<Light, false>;
 	public:
-		Light(const HSceneObject& parent);
+		B3D_EXPORT Light(const HSceneObject& parent);
 
 		/** @copydoc TLightGetters::GetType */
 		B3D_SCRIPT_EXPORT(ExportName(Type), Property(Setter))
-		void SetType(LightType type);
+		B3D_EXPORT void SetType(LightType type);
 
 		/** @copydoc TLightGetters::GetCastsShadow */
 		B3D_SCRIPT_EXPORT(ExportName(CastsShadow), Property(Setter))
-		void SetCastsShadow(bool castsShadow);
+		B3D_EXPORT void SetCastsShadow(bool castsShadow);
 
 		/** @copydoc TLightGetters::GetShadowBias */
 		B3D_SCRIPT_EXPORT(ExportName(ShadowBias), Property(Setter), UIValueRange([ -1, 1 ]), UI(AsSlider))
-		void SetShadowBias(float bias);
+		B3D_EXPORT void SetShadowBias(float bias);
 
 		/** @copydoc TLightGetters::GetColor */
 		B3D_SCRIPT_EXPORT(ExportName(Color), Property(Setter))
-		void SetColor(const Color& color);
+		B3D_EXPORT void SetColor(const Color& color);
 
 		/** @copydoc TLightGetters::GetAttenuationRadius */
 		B3D_SCRIPT_EXPORT(ExportName(AttenuationRadius), Property(Setter))
-		void SetAttenuationRadius(float radius);
+		B3D_EXPORT void SetAttenuationRadius(float radius);
 
 		/** @copydoc TLightGetters::GetSourceRadius */
 		B3D_SCRIPT_EXPORT(ExportName(SourceRadius), Property(Setter))
-		void SetSourceRadius(float radius);
+		B3D_EXPORT void SetSourceRadius(float radius);
 
 		/** @copydoc TLightGetters::GetUseAutoAttenuation */
 		B3D_SCRIPT_EXPORT(ExportName(UseAutoAttenuation), Property(Setter))
-		void SetUseAutoAttenuation(bool enabled);
+		B3D_EXPORT void SetUseAutoAttenuation(bool enabled);
 
 		/** @copydoc TLightGetters::GetIntensity */
 		B3D_SCRIPT_EXPORT(ExportName(Intensity), Property(Setter))
-		void SetIntensity(float intensity);
+		B3D_EXPORT void SetIntensity(float intensity);
 
 		/** @copydoc TLightGetters::GetSpotAngle */
 		B3D_SCRIPT_EXPORT(ExportName(SpotAngle), Property(Setter), UIValueRange([ 1, 180 ]), UI(AsSlider))
-		void SetSpotAngle(const Degree& spotAngle);
+		B3D_EXPORT void SetSpotAngle(const Degree& spotAngle);
 
 		/** @copydoc TLightGetters::GetSpotFalloffAngle */
 		B3D_SCRIPT_EXPORT(ExportName(SpotAngleFalloff), Property(Setter), UIValueRange([ 1, 180 ]), UI(AsSlider))
-		void SetSpotFalloffAngle(const Degree& spotFallofAngle);
+		B3D_EXPORT void SetSpotFalloffAngle(const Degree& spotFallofAngle);
 
 		/** @copydoc TLightData::ComputeLuminance */
-		float GetLuminance() const;
+		B3D_EXPORT float GetLuminance() const;
 
 		/************************************************************************/
 		/* 						COMPONENT OVERRIDES                      		*/
@@ -267,31 +267,31 @@ namespace b3d
 	protected:
 		friend class SceneObject;
 
-		void Initialize() override;
-		void OnCreated() override;
-		void OnEnabled() override;
-		void OnDisabled() override;
-		void OnDestroyed() override;
-		void OnSceneChanged(SceneInstance* oldScene, ecs::Entity oldEntity) override;
-		void OnTransformChanged(TransformChangedFlags flags) override;
+		B3D_EXPORT void Initialize() override;
+		B3D_EXPORT void OnCreated() override;
+		B3D_EXPORT void OnEnabled() override;
+		B3D_EXPORT void OnDisabled() override;
+		B3D_EXPORT void OnDestroyed() override;
+		B3D_EXPORT void OnSceneChanged(SceneInstance* oldScene, ecs::Entity oldEntity) override;
+		B3D_EXPORT void OnTransformChanged(TransformChangedFlags flags) override;
 
 		/************************************************************************/
 		/* 								RTTI		                     		*/
 		/************************************************************************/
 	public:
 		friend class LightRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 
 	protected:
-		Light(); // Serialization only
+		B3D_EXPORT Light(); // Serialization only
 
 	private:
 		/** @copydoc CoreObject::MarkRenderProxyDataDirty */
 		void MarkRenderProxyDataDirty(ComponentDirtyFlag flag = ComponentDirtyFlag::Everything);
 
 		/** Returns a reference to the light data for the CRTP getter interface. */
-		const TLightData<false>& GetLightData() const;
+		B3D_EXPORT const TLightData<false>& GetLightData() const;
 
 		/** Returns a mutable reference to the ECS light fragment. */
 		ecs::Light& GetFragment();
@@ -315,7 +315,7 @@ namespace b3d
 	namespace render
 	{
 		/** Render-thread representation of a light, stored in packed arrays in LightObjectStorageBase. */
-		class B3D_EXPORT LightProxy : public TLightGetters<LightProxy, true>
+		class LightProxy : public TLightGetters<LightProxy, true>
 		{
 			friend class TLightGetters<LightProxy, true>;
 			friend struct b3d::LightFullUpdateChannel;
@@ -357,11 +357,11 @@ namespace b3d
 	 * Contains render thread representation of light objects, stored in packed arrays accessible by PackedRendererId.
 	 * Implements main -> render thread synchronization logic for light objects.
 	 */
-	class B3D_EXPORT LightObjectStorageBase : public RendererObjectStorage
+	class LightObjectStorageBase : public RendererObjectStorage
 	{
 	public:
-		void* SyncRead(ecs::Registry& registry, FrameAllocator& allocator) override;
-		void SyncWrite(void* batchData, FrameAllocator& allocator) override;
+		B3D_EXPORT void* SyncRead(ecs::Registry& registry, FrameAllocator& allocator) override;
+		B3D_EXPORT void SyncWrite(void* batchData, FrameAllocator& allocator) override;
 
 		/** Returns the light proxy at the given slot. */
 		render::LightProxy& GetLightProxy(PackedRendererId slotId) { return mLightProxies[slotId]; }

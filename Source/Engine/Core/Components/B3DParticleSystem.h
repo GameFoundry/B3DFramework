@@ -88,7 +88,7 @@ namespace b3d
 	};
 
 	/** Controls depth buffer collisions for GPU simulated particles. */
-	struct B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleDepthCollisionSettings : IReflectable, IScriptExportable
+	struct B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleDepthCollisionSettings : IReflectable, IScriptExportable
 	{
 		struct SyncPacket;
 
@@ -123,8 +123,8 @@ namespace b3d
 
 	public:
 		friend class ParticleDepthCollisonSettingsRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */
@@ -317,7 +317,7 @@ namespace b3d
 	 */
 
 	/** Settings used for controlling a vector field in a GPU simulated particle system. */
-	struct B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Particles))
+	struct B3D_SCRIPT_EXPORT(DocumentationGroup(Particles))
 	ParticleVectorFieldSettings : TParticleVectorFieldSettings<false>, IReflectable, IScriptExportable
 	{
 		friend struct render::ParticleVectorFieldSettings;
@@ -329,8 +329,8 @@ namespace b3d
 
 	public:
 		friend class ParticleVectorFieldSettingsRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */
@@ -387,7 +387,7 @@ namespace b3d
 	 */
 
 	/** Generic settings used for controlling a ParticleSystem. */
-	struct B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Particles))
+	struct B3D_SCRIPT_EXPORT(DocumentationGroup(Particles))
 	ParticleSystemSettings : TParticleSystemSettings<false>, IReflectable, IScriptExportable
 	{
 		friend struct render::ParticleSystemSettings;
@@ -398,12 +398,12 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ParticleSystemSettingsRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Settings used for controlling particle system GPU simulation. */
-	struct B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Particles))
+	struct B3D_SCRIPT_EXPORT(DocumentationGroup(Particles))
 	ParticleGpuSimulationSettings : TParticleGpuSimulationSettings<false>, IReflectable, IScriptExportable
 	{
 		friend struct render::ParticleGpuSimulationSettings;
@@ -415,8 +415,8 @@ namespace b3d
 
 	public:
 		friend class ParticleGpuSimulationSettingsRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */
@@ -444,7 +444,7 @@ namespace b3d
 
 	/** Shared particle system property data used by both main and render thread variants. */
 	template <bool IsRenderProxy>
-	struct B3D_EXPORT TParticleSystemData
+	struct TParticleSystemData
 	{
 		using SettingsType = CoreVariantType<ParticleSystemSettings, IsRenderProxy>;
 		using GpuSimSettingsType = CoreVariantType<ParticleGpuSimulationSettings, IsRenderProxy>;
@@ -491,7 +491,7 @@ namespace b3d
 		class ECSParticleSystemRTTI;
 
 		/** ECS fragment storing particle system configuration data (settings, gpu simulation settings, layer, emitters, evolvers). */
-		struct B3D_EXPORT ParticleSystem : TParticleSystemData<false>, IReflectable
+		struct ParticleSystem : TParticleSystemData<false>, IReflectable
 		{
 			/** Unique identifier for this particle system. */
 			u32 Id = 0;
@@ -506,8 +506,8 @@ namespace b3d
 			struct TransformSyncPacket;
 
 			friend class ECSParticleSystemRTTI;
-			static RTTIType* GetRttiStatic();
-			RTTIType* GetRtti() const override;
+			B3D_EXPORT static RTTIType* GetRttiStatic();
+			B3D_EXPORT RTTIType* GetRtti() const override;
 		};
 
 		/** Determines current state of the particle system simulation. */
@@ -578,49 +578,49 @@ namespace b3d
 	 * The particle system requires you to specify at least one ParticleEmitter, which controls how are new particles
 	 * generated. You will also want to specify one or more ParticleEvolver%s, which change particle properties over time.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleSystem : public Component, public TParticleSystemGetters<ParticleSystem, false>, public CoreObject
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) ParticleSystem : public Component, public TParticleSystemGetters<ParticleSystem, false>, public CoreObject
 	{
 		friend class TParticleSystemGetters<ParticleSystem, false>;
 
 	public:
-		ParticleSystem(const HSceneObject& parent);
+		B3D_EXPORT ParticleSystem(const HSceneObject& parent);
 		virtual ~ParticleSystem() = default;
 
 		using Component::CalculateBounds;
 
 		/** @copydoc TParticleSystemGetters::GetSettings */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(Settings), PassByCopy(true), UI(Inline))
-		void SetSettings(const ParticleSystemSettings& settings);
+		B3D_EXPORT void SetSettings(const ParticleSystemSettings& settings);
 
 		/** @copydoc TParticleSystemGetters::GetGpuSimulationSettings */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(GpuSimulationSettings), PassByCopy(true))
-		void SetGpuSimulationSettings(const ParticleGpuSimulationSettings& settings);
+		B3D_EXPORT void SetGpuSimulationSettings(const ParticleGpuSimulationSettings& settings);
 
 		/**
 		 * Set of objects that determine initial position, normal and other properties of newly spawned particles. Each
 		 * particle system must have at least one emitter.
 		 */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(Emitters))
-		void SetEmitters(const Vector<TShared<ParticleEmitter>>& emitters);
+		B3D_EXPORT void SetEmitters(const Vector<TShared<ParticleEmitter>>& emitters);
 
 		/** @copydoc SetEmitters */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(Emitters))
-		const Vector<TShared<ParticleEmitter>>& GetEmitters() const;
+		B3D_EXPORT const Vector<TShared<ParticleEmitter>>& GetEmitters() const;
 
 		/**
 		 * Set of objects that determine how particle properties change during their lifetime. Evolvers only affect
 		 * CPU simulated particles.
 		 */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(Evolvers))
-		void SetEvolvers(const Vector<TShared<ParticleEvolver>>& evolvers);
+		B3D_EXPORT void SetEvolvers(const Vector<TShared<ParticleEvolver>>& evolvers);
 
 		/** @copydoc SetEvolvers */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(Evolvers))
-		const Vector<TShared<ParticleEvolver>>& GetEvolvers() const;
+		B3D_EXPORT const Vector<TShared<ParticleEvolver>>& GetEvolvers() const;
 
 		/** @copydoc TParticleSystemGetters::GetLayer */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(Layer), UI(AsLayerMask))
-		void SetLayer(u64 layer);
+		B3D_EXPORT void SetLayer(u64 layer);
 
 		/** @name Internal
 		 *  @{
@@ -638,19 +638,19 @@ namespace b3d
 		 * disabled or enabling preview failed.
 		 */
 		B3D_SCRIPT_EXPORT(Visibility(Internal))
-		bool TogglePreviewMode(bool enabled);
+		B3D_EXPORT bool TogglePreviewMode(bool enabled);
 
 		/**
 		 * Updates the particle simulation by advancing it by @p timeDelta. New state will be updated in the internal
 		 * ParticleSet.
 		 */
-		void Simulate(float timeDelta, const EvaluatedAnimationData* animData);
+		B3D_EXPORT void Simulate(float timeDelta, const EvaluatedAnimationData* animData);
 
 		/**
 		 * Calculates the bounds of all the particles in the system. Should be called after a call to SimulateInternal() to get
 		 * up-to-date bounds. The bounds are in the simulation space of the particle system.
 		 */
-		AABox CalculateBounds() const;
+		B3D_EXPORT AABox CalculateBounds() const;
 
 		/**
 		 * Advances the particle system time according to the current time, time delta and the provided settings.
@@ -665,7 +665,7 @@ namespace b3d
 		 *						@p timeDelta but might be a different value if time was clamped.
 		 * @return				New time value.
 		 */
-		static float AdvanceTime(float time, float timeDelta, float duration, bool loop, float& outTimeStep);
+		B3D_EXPORT static float AdvanceTime(float time, float timeDelta, float duration, bool loop, float& outTimeStep);
 
 		/** @} */
 
@@ -675,39 +675,39 @@ namespace b3d
 	protected:
 		friend class SceneObject;
 
-		void Initialize() override;
-		void OnCreated() override;
-		void OnDestroyed() override;
-		void OnDisabled() override;
-		void OnEnabled() override;
-		void OnSceneChanged(SceneInstance* oldScene, ecs::Entity oldEntity) override;
-		void OnTransformChanged(TransformChangedFlags flags) override;
+		B3D_EXPORT void Initialize() override;
+		B3D_EXPORT void OnCreated() override;
+		B3D_EXPORT void OnDestroyed() override;
+		B3D_EXPORT void OnDisabled() override;
+		B3D_EXPORT void OnEnabled() override;
+		B3D_EXPORT void OnSceneChanged(SceneInstance* oldScene, ecs::Entity oldEntity) override;
+		B3D_EXPORT void OnTransformChanged(TransformChangedFlags flags) override;
 
 	protected:
 		friend class ParticleScene;
 
 		/** Starts the particle system. New particles will be emitted and existing particles will be evolved. */
-		void Play();
+		B3D_EXPORT void Play();
 
 		/** Pauses the particle system. New particles will stop being emitted and existing particle state will be frozen. */
-		void Pause();
+		B3D_EXPORT void Pause();
 
 		/** Stops the particle system and resets it to initial state, clearing all particles. */
-		void Stop();
+		B3D_EXPORT void Stop();
 
-		void GetCoreDependencies(Vector<CoreObject*>& dependencies) override;
+		B3D_EXPORT void GetCoreDependencies(Vector<CoreObject*>& dependencies) override;
 
 		bool mPreviewMode = false;
 
 	private:
 		/** Returns a reference to the particle system data for the CRTP getter interface. */
-		const TParticleSystemData<false>& GetParticleSystemData() const;
+		B3D_EXPORT const TParticleSystemData<false>& GetParticleSystemData() const;
 
 		/** Returns a mutable reference to the particle system ECS fragment. */
-		ecs::ParticleSystem& GetFragment();
+		B3D_EXPORT ecs::ParticleSystem& GetFragment();
 
 		/** Returns a const reference to the particle system ECS fragment. */
-		const ecs::ParticleSystem& GetFragment() const;
+		B3D_EXPORT const ecs::ParticleSystem& GetFragment() const;
 
 		/** Returns a mutable reference to the particle simulation ECS fragment. */
 		ecs::ParticleSimulation& GetSimulationFragment();
@@ -723,11 +723,11 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ParticleSystemRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 
 	protected:
-		ParticleSystem(); // Serialization only
+		B3D_EXPORT ParticleSystem(); // Serialization only
 	};
 
 	/** @} */
@@ -739,7 +739,7 @@ namespace b3d
 	namespace render
 	{
 		/** Render-thread representation of a particle system, stored in packed arrays in ParticleSystemObjectStorageBase. */
-		class B3D_EXPORT ParticleSystemProxy : public TParticleSystemGetters<ParticleSystemProxy, true>
+		class ParticleSystemProxy : public TParticleSystemGetters<ParticleSystemProxy, true>
 		{
 			friend class TParticleSystemGetters<ParticleSystemProxy, true>;
 			friend struct b3d::ParticleSystemFullUpdateChannel;
@@ -782,11 +782,11 @@ namespace b3d
 	 * Contains render thread representation of particle system objects, stored in packed arrays accessible by PackedRendererId.
 	 * Implements main -> render thread synchronization logic for particle system objects.
 	 */
-	class B3D_EXPORT ParticleSystemObjectStorageBase : public RendererObjectStorage
+	class ParticleSystemObjectStorageBase : public RendererObjectStorage
 	{
 	public:
-		void* SyncRead(ecs::Registry& registry, FrameAllocator& allocator) override;
-		void SyncWrite(void* batchData, FrameAllocator& allocator) override;
+		B3D_EXPORT void* SyncRead(ecs::Registry& registry, FrameAllocator& allocator) override;
+		B3D_EXPORT void SyncWrite(void* batchData, FrameAllocator& allocator) override;
 
 		/** Returns the particle system proxy at the given slot. */
 		render::ParticleSystemProxy& GetParticleSystemProxy(PackedRendererId slotId) { return mParticleSystemProxies[slotId]; }

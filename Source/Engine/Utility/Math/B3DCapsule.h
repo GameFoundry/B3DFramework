@@ -14,17 +14,17 @@ namespace b3d
 
 	/** Represents a capsule with a line segment and a radius. */
 	template<typename T>
-	struct B3D_EXPORT TCapsule
+	struct TCapsule
 	{
 		TCapsule() = default;
-		TCapsule(const TLineSegment3<T>& segment, T radius);
+		B3D_EXPORT TCapsule(const TLineSegment3<T>& segment, T radius);
 
 		/**
 		 * Ray/capsule intersection.
 		 *
 		 * @return	Boolean result and distance to the nearest intersection point.
 		 */
-		std::pair<bool, T> Intersects(const TRay<T>& ray) const;
+		B3D_EXPORT std::pair<bool, T> Intersects(const TRay<T>& ray) const;
 
 		/**
 		 * Returns the line segment along which the capsule lies. All capsule points are at equal distance from this

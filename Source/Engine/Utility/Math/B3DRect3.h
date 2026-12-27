@@ -16,7 +16,7 @@ namespace b3d
 	 * origin. Axes should be perpendicular to each other and they extend in both positive and negative directions from the
 	 * origin by the amount specified by extents.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(ExportAsStruct(true)) Rect3
+	class B3D_SCRIPT_EXPORT(ExportAsStruct(true)) Rect3
 	{
 	public:
 		Rect3() = default;
@@ -34,21 +34,21 @@ namespace b3d
 		 *			When ray is parallel to the rectangle there are two sets of nearest points but only one the set nearest
 		 *			to the ray origin is returned.
 		 */
-		std::pair<std::array<Vector3, 2>, float> GetNearestPoint(const Ray& ray) const;
+		B3D_EXPORT std::pair<std::array<Vector3, 2>, float> GetNearestPoint(const Ray& ray) const;
 
 		/**
 		 * Find the nearest point on the rectangle to the provided point.
 		 *
 		 * @return	Nearest point and distance to nearest point.
 		 */
-		std::pair<Vector3, float> GetNearestPoint(const Vector3& point) const;
+		B3D_EXPORT std::pair<Vector3, float> GetNearestPoint(const Vector3& point) const;
 
 		/**
 		 * Ray/rectangle intersection.
 		 *
 		 * @return	Boolean result and distance to intersection point.
 		 */
-		std::pair<bool, float> Intersects(const Ray& ray) const;
+		B3D_EXPORT std::pair<bool, float> Intersects(const Ray& ray) const;
 
 		Vector3 Center = Vector3::kZero;
 		Vector3 HorizontalAxis = Vector3::kZero;

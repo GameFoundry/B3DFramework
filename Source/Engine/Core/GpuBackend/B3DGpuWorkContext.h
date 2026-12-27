@@ -31,7 +31,7 @@ namespace b3d
 	 * thread - after the context's GPU work has drained, but before the context's pools are torn down, so
 	 * locals may release pool-allocated resources (e.g. parameter sets) from their destructors.
 	 */
-	class B3D_EXPORT IGpuWorkContextLocal
+	class IGpuWorkContextLocal
 	{
 	public:
 		virtual ~IGpuWorkContextLocal() = default;
@@ -48,7 +48,7 @@ namespace b3d
 	 *
 	 * @note	Not thread safe. A single thread/fiber must own and drive a given context.
 	 */
-	class B3D_EXPORT GpuWorkContext
+	class GpuWorkContext
 	{
 		struct PrivatelyConstruct {};
 
@@ -59,7 +59,7 @@ namespace b3d
 		 *
 		 * @param	device	Device this context performs work against. Must outlive the context.
 		 */
-		GpuWorkContext(PrivatelyConstruct, GpuDevice& device);
+		B3D_EXPORT GpuWorkContext(PrivatelyConstruct, GpuDevice& device);
 
 		/**
 		 * Constructs a context that borrows an externally-owned completion tracker. The PrivatelyConstruct
@@ -68,14 +68,14 @@ namespace b3d
 		 * @param	device	Device this context performs work against. Must outlive the context.
 		 * @param	tracker	Externally-owned tracker the context borrows (not owned). Must outlive the context.
 		 */
-		GpuWorkContext(PrivatelyConstruct, GpuDevice& device, IGpuCompletionTracker& tracker);
+		B3D_EXPORT GpuWorkContext(PrivatelyConstruct, GpuDevice& device, IGpuCompletionTracker& tracker);
 
 		/**
 		 * For contexts owning their own fence tracker this settles all outstanding GPU work first, via
 		 * WaitAndReclaim(). Contexts borrowing an external tracker must only be destroyed once their GPU
 		 * work is known complete (e.g. after a device idle at shutdown). Must run on the owning thread.
 		 */
-		~GpuWorkContext();
+		B3D_EXPORT ~GpuWorkContext();
 
 		GpuWorkContext(const GpuWorkContext&) = delete;
 		GpuWorkContext& operator=(const GpuWorkContext&) = delete;
@@ -88,7 +88,7 @@ namespace b3d
 		 *
 		 * @param	device	Device the context performs work against. Must outlive the returned context.
 		 */
-		static TShared<GpuWorkContext> Create(GpuDevice& device);
+		B3D_EXPORT static TShared<GpuWorkContext> Create(GpuDevice& device);
 
 		/**
 		 * Creates a context that borrows an externally-owned completion tracker instead of owning a
@@ -99,7 +99,7 @@ namespace b3d
 		 * @param	device	Device the context performs work against. Must outlive the returned context.
 		 * @param	tracker	Externally-owned tracker the context borrows (not owned). Must outlive the returned context.
 		 */
-		static TShared<GpuWorkContext> Create(GpuDevice& device, IGpuCompletionTracker& tracker);
+		B3D_EXPORT static TShared<GpuWorkContext> Create(GpuDevice& device, IGpuCompletionTracker& tracker);
 
 		/** Device this context performs its GPU work against. */
 		GpuDevice& GetDevice() const { return mDevice; }
@@ -113,7 +113,7 @@ namespace b3d
 		 * from the device's shared per-type page pool and retires them against this context's completion
 		 * tracker.
 		 */
-		IGpuAllocator& GetOrCreateScratchAllocator(GpuMemoryType memoryType);
+		B3D_EXPORT IGpuAllocator& GetOrCreateScratchAllocator(GpuMemoryType memoryType);
 
 		/**
 		 * Creates a buffer whose backing memory comes from this context's scratch (linear/bump) allocator
@@ -126,7 +126,7 @@ namespace b3d
 		 *
 		 * @param	createInformation	Object describing the buffer to create.
 		 */
-		TShared<render::GpuBuffer> CreateScratchGpuBuffer(const GpuBufferCreateInformation& createInformation);
+		B3D_EXPORT TShared<render::GpuBuffer> CreateScratchGpuBuffer(const GpuBufferCreateInformation& createInformation);
 
 		/**
 		 * Returns this context's pool for allocating GPU parameter sets. Parameter sets allocated from it must not
@@ -139,14 +139,14 @@ namespace b3d
 		 * allocator and the resources it caches are destroyed with the context, once its GPU work drains. Must be called from
 		 * the owning thread.
 		 */
-		GpuTransientResourceAllocator& GetTransientResourceAllocator();
+		B3D_EXPORT GpuTransientResourceAllocator& GetTransientResourceAllocator();
 
 		/**
 		 * Returns the context-local object registered under @p key, or null if none is. Context-local objects
 		 * let systems cache per-context state (e.g. renderer material instances) with the context's lifetime.
 		 * Must be called from the owning thread.
 		 */
-		IGpuWorkContextLocal* GetLocal(const void* key) const;
+		B3D_EXPORT IGpuWorkContextLocal* GetLocal(const void* key) const;
 
 		/**
 		 * Registers @p object as a context-local object under @p key, transferring its ownership to the
@@ -154,7 +154,7 @@ namespace b3d
 		 * context, on the owning thread, after the context's GPU work drains but before its pools are torn
 		 * down. Must be called from the owning thread.
 		 */
-		IGpuWorkContextLocal& AddLocal(const void* key, TUnique<IGpuWorkContextLocal> object);
+		B3D_EXPORT IGpuWorkContextLocal& AddLocal(const void* key, TUnique<IGpuWorkContextLocal> object);
 
 		/**
 		 * Returns the context-local object registered under @p key, creating it on first use via @p factory
@@ -177,13 +177,13 @@ namespace b3d
 		 * @param	information	Command buffer + sync mask + signal fences to submit.
 		 * @param	queueIndex	Index of the queue (of the command buffer's type) to submit on.
 		 */
-		void SubmitCommandBuffer(const GpuSubmissionInformation& information, u32 queueIndex = 0);
+		B3D_EXPORT void SubmitCommandBuffer(const GpuSubmissionInformation& information, u32 queueIndex = 0);
 
 		/**
 		 * Convenience overload of SubmitCommandBuffer that submits @p commandBuffer with the provided sync
 		 * mask. See SubmitCommandBuffer(const GpuSubmissionInformation&, u32).
 		 */
-		void SubmitCommandBuffer(const TShared<render::GpuCommandBuffer>& commandBuffer, GpuQueueMask syncMask = GpuQueueMask::kAll, u32 queueIndex = 0);
+		B3D_EXPORT void SubmitCommandBuffer(const TShared<render::GpuCommandBuffer>& commandBuffer, GpuQueueMask syncMask = GpuQueueMask::kAll, u32 queueIndex = 0);
 
 		/**
 		 * Advances to the next frame at the frame boundary: reclaims scratch memory the GPU has finished with -
@@ -193,7 +193,7 @@ namespace b3d
 		 * work is known safe to reuse, and before the frame index advances so retired pages are stamped with
 		 * the correct frame.
 		 */
-		void AdvanceFrame();
+		B3D_EXPORT void AdvanceFrame();
 
 		/**
 		 * Blocking teardown of all outstanding GPU work owned by this context: blocks (yieldably) until the
@@ -202,7 +202,7 @@ namespace b3d
 		 * device's shared page pool. Called automatically by the destructor for contexts that own their
 		 * fence tracker. Must run on the owning thread.
 		 */
-		void WaitAndReclaim();
+		B3D_EXPORT void WaitAndReclaim();
 
 	private:
 		/**

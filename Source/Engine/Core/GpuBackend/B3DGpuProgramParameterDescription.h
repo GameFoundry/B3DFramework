@@ -74,7 +74,7 @@ namespace b3d
 	};
 
 	/** Contains information about all parameters (i.e. uniforms) for a single GPU program, including data/object parameters and uniform buffers. */
-	struct B3D_EXPORT GpuProgramParameterDescription : IReflectable
+	struct GpuProgramParameterDescription : IReflectable
 	{
 		Map<String, GpuUniformBufferInformation> UniformBuffers;
 		Map<String, GpuUniformBufferMemberInformation> UniformBufferMembers;
@@ -100,7 +100,7 @@ namespace b3d
 		 * @param stage		The GPU program stage bit to apply to all parameters from @p other.
 		 * @return			Result indicating success or failure with an error message.
 		 */
-		Result TryCombine(const GpuProgramParameterDescription& other, GpuProgramStageBit stage);
+		B3D_EXPORT Result TryCombine(const GpuProgramParameterDescription& other, GpuProgramStageBit stage);
 
 		/**
 		 * Splits this parameter description into multiple descriptions, one per set. Each output description
@@ -108,15 +108,15 @@ namespace b3d
 		 *
 		 * @param output	Array to receive the per-set parameter descriptions. Will be resized as needed.
 		 */
-		void SplitBySet(TInlineArray<GpuProgramParameterDescription, 4>& output) const;
+		B3D_EXPORT void SplitBySet(TInlineArray<GpuProgramParameterDescription, 4>& output) const;
 
 		/************************************************************************/
 		/* 								SERIALIZATION                      		*/
 		/************************************************************************/
 	public:
 		friend class GpuProgramParameterDescriptionRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const;
 	};
 
 	/** @} */

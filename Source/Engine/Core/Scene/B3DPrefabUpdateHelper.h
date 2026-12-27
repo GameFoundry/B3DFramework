@@ -14,7 +14,7 @@ namespace b3d
 	 * Helper class that updates a prefab from scene object hierarchy, and makes sure the scene object hierarchy has correct
 	 * prefab links to the prefabs that were updated.
 	 */
-	class B3D_EXPORT PrefabUpdateHelper
+	class PrefabUpdateHelper
 	{
 	public:
 		/**
@@ -129,7 +129,7 @@ namespace b3d
 		 * This means the code below must keep careful track of the prefab object IDs as we're updating the prefab hierarchy chain.
 		 * @endcode
 		 */
-		static void UpdatePrefab(const HPrefab& prefabToUpdate, const HSceneObject& sceneObjectToUpdateWith);
+		B3D_EXPORT static void UpdatePrefab(const HPrefab& prefabToUpdate, const HSceneObject& sceneObjectToUpdateWith);
 
 	private:
 		/** Contains a reference to a scene object in some prefab's internal hierarchy and the prefab the scene object is part of. */

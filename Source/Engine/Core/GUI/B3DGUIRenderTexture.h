@@ -15,11 +15,11 @@ namespace b3d
 	 * Allows you to display a render texture in the GUI. Has the same functionality as GUITexture, but also forwards any
 	 * input to underlying GUI elements being rendered on the provided render texture.
 	 */
-	class B3D_EXPORT GUIRenderTexture : public GUITexture
+	class GUIRenderTexture : public GUITexture
 	{
 	public:
 		/** Returns type name of the GUI element used for finding GUI element styles. */
-		static const String& GetGuiTypeName();
+		B3D_EXPORT static const String& GetGuiTypeName();
 
 		/**
 		 * Creates a new element with the provided render texture.
@@ -29,7 +29,7 @@ namespace b3d
 		 * @param	styleName		Optional style to use for the element. Style will be retrieved from GUISkin of the
 		 *							GUIWidget the element is used on. If not specified default style is used.
 		 */
-		static GUIRenderTexture* Create(const TShared<RenderTexture>& texture, bool transparent, const String& styleName = StringUtility::kBlank);
+		B3D_EXPORT static GUIRenderTexture* Create(const TShared<RenderTexture>& texture, bool transparent, const String& styleName = StringUtility::kBlank);
 
 		/**
 		 * Creates a new element with the provided render texture.
@@ -41,7 +41,7 @@ namespace b3d
 		 * @param	styleName		Optional style to use for the element. Style will be retrieved from GUISkin of the
 		 *							GUIWidget the element is used on. If not specified default style is used.
 		 */
-		static GUIRenderTexture* Create(const TShared<RenderTexture>& texture, bool transparent, const GUIOptions& options, const String& styleName = StringUtility::kBlank);
+		B3D_EXPORT static GUIRenderTexture* Create(const TShared<RenderTexture>& texture, bool transparent, const GUIOptions& options, const String& styleName = StringUtility::kBlank);
 
 		/**
 		 * Creates a new element with the provided render texture.
@@ -50,7 +50,7 @@ namespace b3d
 		 * @param	styleName		Optional style to use for the element. Style will be retrieved from GUISkin of the
 		 *							GUIWidget the element is used on. If not specified default style is used.
 		 */
-		static GUIRenderTexture* Create(const TShared<RenderTexture>& texture, const String& styleName = StringUtility::kBlank);
+		B3D_EXPORT static GUIRenderTexture* Create(const TShared<RenderTexture>& texture, const String& styleName = StringUtility::kBlank);
 
 		/**
 		 * Creates a new element with the provided render texture.
@@ -61,16 +61,16 @@ namespace b3d
 		 * @param	styleName		Optional style to use for the element. Style will be retrieved from GUISkin of the
 		 *							GUIWidget the element is used on. If not specified default style is used.
 		 */
-		static GUIRenderTexture* Create(const TShared<RenderTexture>& texture, const GUIOptions& options, const String& styleName = StringUtility::kBlank);
+		B3D_EXPORT static GUIRenderTexture* Create(const TShared<RenderTexture>& texture, const GUIOptions& options, const String& styleName = StringUtility::kBlank);
 
 		/** Changes the active render texture whose contents to display in the GUI element. */
-		void SetRenderTexture(const TShared<RenderTexture>& texture);
+		B3D_EXPORT void SetRenderTexture(const TShared<RenderTexture>& texture);
 
 	protected:
-		GUIRenderTexture(const String& styleName, const TShared<RenderTexture>& texture, bool transparent, const GUISizeConstraints& dimensions);
-		virtual ~GUIRenderTexture();
+		B3D_EXPORT GUIRenderTexture(const String& styleName, const TShared<RenderTexture>& texture, bool transparent, const GUISizeConstraints& dimensions);
+		B3D_EXPORT virtual ~GUIRenderTexture();
 
-		void UpdateRenderElements() override;
+		B3D_EXPORT void UpdateRenderElements() override;
 
 		TShared<RenderTexture> mSourceTexture;
 		bool mTransparent;

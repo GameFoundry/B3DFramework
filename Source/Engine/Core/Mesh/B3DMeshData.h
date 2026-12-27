@@ -94,15 +94,15 @@ namespace b3d
 	};
 
 	/** Contains mesh vertex and index data used for initializing, updating and reading mesh data from Mesh. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT() MeshData : public GpuResourceData, public IScriptExportable
+	class B3D_SCRIPT_EXPORT() MeshData : public GpuResourceData, public IScriptExportable
 	{
 	public:
 		/**
 		 * Constructs a new object that can hold number of vertices described by the provided vertex data description. As
 		 * well as a number of indices of the provided type.
 		 */
-		MeshData(u32 vertexCount, u32 indexCount, const TShared<VertexDescription>& vertexDescription, IndexType indexType = IT_32BIT);
-		~MeshData();
+		B3D_EXPORT MeshData(u32 vertexCount, u32 indexCount, const TShared<VertexDescription>& vertexDescription, IndexType indexType = IT_32BIT);
+		B3D_EXPORT ~MeshData();
 
 		/**
 		 * Copies data from @p data parameter into the internal buffer for the specified semantic.
@@ -116,7 +116,7 @@ namespace b3d
 		 * @param	streamIndex   	(optional) Zero-based index of the stream. Each stream will internally be
 		 *								represented as a single vertex buffer.
 		 */
-		void SetVertexData(VertexElementSemantic semantic, void* data, u32 size, u32 semanticIndex = 0, u32 streamIndex = 0);
+		B3D_EXPORT void SetVertexData(VertexElementSemantic semantic, void* data, u32 size, u32 semanticIndex = 0, u32 streamIndex = 0);
 
 		/**
 		 * Copies data from the internal buffer to the pre-allocated buffer for the specified semantic.
@@ -130,7 +130,7 @@ namespace b3d
 		 * @param	streamIndex   	(optional) Zero-based index of the stream. Each stream will internally be
 		 *								represented as a single vertex buffer.
 		 */
-		void GetVertexData(VertexElementSemantic semantic, void* data, u32 size, u32 semanticIndex = 0, u32 streamIndex = 0) const;
+		B3D_EXPORT void GetVertexData(VertexElementSemantic semantic, void* data, u32 size, u32 semanticIndex = 0, u32 streamIndex = 0) const;
 
 		/**
 		 * Returns an iterator you can use for easily retrieving or setting Vector2 vertex elements. This is the preferred
@@ -138,7 +138,7 @@ namespace b3d
 		 *
 		 * @note	If vertex data of this type/semantic/index/stream doesn't exist and exception will be thrown.
 		 */
-		VertexElemIterator<Vector2> GetVec2DataIter(VertexElementSemantic semantic, u32 semanticIndex = 0, u32 streamIndex = 0);
+		B3D_EXPORT VertexElemIterator<Vector2> GetVec2DataIter(VertexElementSemantic semantic, u32 semanticIndex = 0, u32 streamIndex = 0);
 
 		/**
 		 * Returns an iterator you can use for easily retrieving or setting Vector3 vertex elements. This is the preferred
@@ -146,7 +146,7 @@ namespace b3d
 		 *
 		 * @note	If vertex data of this type/semantic/index/stream doesn't exist and exception will be thrown.
 		 */
-		VertexElemIterator<Vector3> GetVec3DataIter(VertexElementSemantic semantic, u32 semanticIndex = 0, u32 streamIndex = 0);
+		B3D_EXPORT VertexElemIterator<Vector3> GetVec3DataIter(VertexElementSemantic semantic, u32 semanticIndex = 0, u32 streamIndex = 0);
 
 		/**
 		 * Returns an iterator you can use for easily retrieving or setting Vector4 vertex elements. This is the preferred
@@ -154,7 +154,7 @@ namespace b3d
 		 *
 		 * @note	If vertex data of this type/semantic/index/stream doesn't exist and exception will be thrown.
 		 */
-		VertexElemIterator<Vector4> GetVec4DataIter(VertexElementSemantic semantic, u32 semanticIndex = 0, u32 streamIndex = 0);
+		B3D_EXPORT VertexElemIterator<Vector4> GetVec4DataIter(VertexElementSemantic semantic, u32 semanticIndex = 0, u32 streamIndex = 0);
 
 		/**
 		 * Returns an iterator you can use for easily retrieving or setting DWORD vertex elements. This is the preferred
@@ -162,7 +162,7 @@ namespace b3d
 		 *
 		 * @note	If vertex data of this type/semantic/index/stream doesn't exist and exception will be thrown.
 		 */
-		VertexElemIterator<u32> GetDwordDataIter(VertexElementSemantic semantic, u32 semanticIndex = 0, u32 streamIndex = 0);
+		B3D_EXPORT VertexElemIterator<u32> GetDwordDataIter(VertexElementSemantic semantic, u32 semanticIndex = 0, u32 streamIndex = 0);
 
 		/**
 		 * Returns an iterator you can use for easily retrieving or setting vertex elements. This is the preferred
@@ -187,10 +187,10 @@ namespace b3d
 		u32 GetIndexCount() const { return mIndexCount; }
 
 		/**	Returns a 16-bit pointer to the start of the internal index buffer. */
-		u16* GetIndices16() const;
+		B3D_EXPORT u16* GetIndices16() const;
 
 		/**	Returns a 32-bit pointer to the start of the internal index buffer. */
-		u32* GetIndices32() const;
+		B3D_EXPORT u32* GetIndices32() const;
 
 		/**	Returns the size of an index element in bytes. */
 		u32 GetIndexElementSize() const { return mIndexType == IT_32BIT ? sizeof(u32) : sizeof(u16); }
@@ -209,7 +209,7 @@ namespace b3d
 		 *								represented as a single vertex buffer.
 		 * @return						null if it fails, else the element data.
 		 */
-		u8* GetElementData(VertexElementSemantic semantic, u32 semanticIndex = 0, u32 streamIndex = 0) const;
+		B3D_EXPORT u8* GetElementData(VertexElementSemantic semantic, u32 semanticIndex = 0, u32 streamIndex = 0) const;
 
 		/**
 		 * Returns an offset into the internal buffer where this element with the provided semantic starts. Offset is
@@ -221,19 +221,19 @@ namespace b3d
 		 * @param	streamIndex   	(optional) Zero-based index of the stream. Each stream will internally be
 		 *								represented as a single vertex buffer.
 		 */
-		u32 GetElementOffset(VertexElementSemantic semantic, u32 semanticIndex = 0, u32 streamIndex = 0) const;
+		B3D_EXPORT u32 GetElementOffset(VertexElementSemantic semantic, u32 semanticIndex = 0, u32 streamIndex = 0) const;
 
 		/**	Returns a pointer to the start of the index buffer. */
 		u8* GetIndexData() const { return GetData(); }
 
 		/**	Returns a pointer to the start of the specified vertex stream. */
-		u8* GetStreamData(u32 streamIndex) const;
+		B3D_EXPORT u8* GetStreamData(u32 streamIndex) const;
 
 		/**	Returns the size of the specified stream in bytes. */
-		u32 GetStreamSize(u32 streamIndex) const;
+		B3D_EXPORT u32 GetStreamSize(u32 streamIndex) const;
 
 		/**	Returns the size of all the streams in bytes. */
-		u32 GetStreamSize() const;
+		B3D_EXPORT u32 GetStreamSize() const;
 
 		/** Returns an object that describes data contained in a single vertex. */
 		const TShared<VertexDescription>& GetVertexDescription() const { return mVertexDescription; }
@@ -242,7 +242,7 @@ namespace b3d
 		u32 GetSize() const { return GetInternalBufferSize(); }
 
 		/**	Calculates the bounds of all vertices stored in the internal buffer. */
-		Bounds CalculateBounds() const;
+		B3D_EXPORT Bounds CalculateBounds() const;
 
 		/**
 		 * Combines a number of submeshes and their mesh data into one large mesh data buffer. Attributes are matched by semantic, semantic
@@ -258,7 +258,7 @@ namespace b3d
 		 * @return						Combined mesh data containing all vertices and indexes references by the provided
 		 *								sub-meshes.
 		 */
-		static TShared<MeshData> Combine(const Vector<TShared<MeshData>>& elements, const Vector<Vector<SubMesh>>& allSubMeshes, Vector<SubMesh>& subMeshes);
+		B3D_EXPORT static TShared<MeshData> Combine(const Vector<TShared<MeshData>>& elements, const Vector<Vector<SubMesh>>& allSubMeshes, Vector<SubMesh>& subMeshes);
 
 		/**
 		 * Constructs a new object that can hold number of vertices described by the provided vertex data description. As
@@ -271,7 +271,7 @@ namespace b3d
 
 	protected:
 		/**	Returns the size of the internal buffer in bytes. */
-		u32 GetInternalBufferSize() const override;
+		B3D_EXPORT u32 GetInternalBufferSize() const override;
 
 	private:
 		/**	Returns an offset in bytes to the start of the index buffer from the start of the internal buffer. */
@@ -293,7 +293,7 @@ namespace b3d
 		 * @param	data			Pointer to the start of this elements data.
 		 * @param	stride			Number of bytes between vertex elements of this type.
 		 */
-		void GetDataForIterator(VertexElementSemantic semantic, u32 semanticIndex, u32 streamIndex, u8*& data, u32& stride) const;
+		B3D_EXPORT void GetDataForIterator(VertexElementSemantic semantic, u32 semanticIndex, u32 streamIndex, u8*& data, u32& stride) const;
 
 	private:
 		friend class Mesh;
@@ -318,8 +318,8 @@ namespace b3d
 
 	public:
 		friend class MeshDataRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

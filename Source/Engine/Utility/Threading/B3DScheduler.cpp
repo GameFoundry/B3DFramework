@@ -91,7 +91,7 @@ Fiber* SchedulerThread::WaitingFibers::TryPop(const TimePoint& timeout)
 	return fiber;
 }
 
-SchedulerThread::TimePoint SchedulerThread::WaitingFibers::PeekTime() const
+TimePoint SchedulerThread::WaitingFibers::PeekTime() const
 {
 	B3D_ASSERT(*this && "WaitingFibers::PeekTime() called when there' no waiting fibers.");
 	return mOrderedFibers.begin()->Timepoint;
@@ -253,7 +253,7 @@ bool SchedulerThread::Wait(const TimePoint* timeout)
 
 	ResumeAutoreleasePool(wasAutoreleasePoolSuspended);
 
-	return timeout == nullptr || std::chrono::system_clock::now() < *timeout;
+	return timeout == nullptr || std::chrono::steady_clock::now() < *timeout;
 }
 
 bool SchedulerThread::Wait(Lock& waitLock, const TimePoint* timeout, const Function<bool()>& predicate)
@@ -277,7 +277,7 @@ bool SchedulerThread::Wait(Lock& waitLock, const TimePoint* timeout, const Funct
 		// Re-lock the lock provided to us by the user
 		waitLock.lock();
 
-		if (timeout != nullptr && std::chrono::system_clock::now() >= *timeout)
+		if (timeout != nullptr && std::chrono::steady_clock::now() >= *timeout)
 			return false;
 
 		// Spurious wake up. Spin again.
@@ -519,7 +519,7 @@ void SchedulerThread::WaitForWork()
 
 void SchedulerThread::UpdateWaitingFibers()
 {
-	auto now = std::chrono::system_clock::now();
+	const TimePoint now = Clock::now();
 	while (auto fiber = mWaitingFibers.TryPop(now))
 	{
 		fiber->mState = Fiber::State::Queued;
@@ -533,8 +533,8 @@ void SchedulerThread::SpinForWork()
 	SchedulerTask stolenTask;
 
 	constexpr auto duration = std::chrono::milliseconds(1);
-	auto start = std::chrono::high_resolution_clock::now();
-	while (std::chrono::high_resolution_clock::now() - start < duration)
+	const TimePoint start = Clock::now();
+	while (Clock::now() - start < duration)
 	{
 		for (int iterationIndex = 0; iterationIndex < 256; iterationIndex++)
 		{

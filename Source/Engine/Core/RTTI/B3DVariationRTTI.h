@@ -17,7 +17,7 @@ namespace b3d
 	 *  @{
 	 */
 
-	class B3D_EXPORT PrecompiledVariationDataRTTI : public TRTTIType<PrecompiledVariationData, IReflectable, PrecompiledVariationDataRTTI>
+	class PrecompiledVariationDataRTTI : public TRTTIType<PrecompiledVariationData, IReflectable, PrecompiledVariationDataRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -44,7 +44,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT VariationRTTI : public TRTTIType<Variation, IReflectable, VariationRTTI>
+	class VariationRTTI : public TRTTIType<Variation, IReflectable, VariationRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -78,7 +78,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT VariationRenderProxyRTTI : public TRTTIType<render::Variation, IReflectable, VariationRenderProxyRTTI>
+	class VariationRenderProxyRTTI : public TRTTIType<render::Variation, IReflectable, VariationRenderProxyRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS

@@ -18,7 +18,7 @@ namespace b3d
 	 */
 
 	/**	Helper class for immediate drawing of common geometric shapes. */
-	class B3D_EXPORT DrawHelper
+	class DrawHelper
 	{
 	public:
 		/** Controls in what order will elements be rendered, depending on some reference point. */
@@ -47,67 +47,67 @@ namespace b3d
 			HTexture Texture;
 		};
 
-		DrawHelper();
+		B3D_EXPORT DrawHelper();
 
 		/**	Sets a color that will be used for any shapes recorded after this call. */
-		void SetColor(const Color& color);
+		B3D_EXPORT void SetColor(const Color& color);
 
 		/**	Sets a transform matrix that will be used for any shapes recorded after this call. */
-		void SetTransform(const Matrix4& transform);
+		B3D_EXPORT void SetTransform(const Matrix4& transform);
 
 		/** Sets the layer bitfield that can be used for filtering which objects are output into the final mesh. */
-		void SetLayer(u64 layer);
+		B3D_EXPORT void SetLayer(u64 layer);
 
 		/**	Records a solid cuboid with the specified properties in the internal draw queue. */
-		void Cube(const Vector3& position, const Vector3& extents);
+		B3D_EXPORT void Cube(const Vector3& position, const Vector3& extents);
 
 		/**	Records a solid sphere with the specified properties in the internal draw queue. */
-		void Sphere(const Vector3& position, float radius, u32 quality = 1);
+		B3D_EXPORT void Sphere(const Vector3& position, float radius, u32 quality = 1);
 
 		/**	Records a wireframe cube with the specified properties in the internal draw queue. */
-		void WireCube(const Vector3& position, const Vector3& extents);
+		B3D_EXPORT void WireCube(const Vector3& position, const Vector3& extents);
 
 		/**	Records a wireframe sphere with the specified properties in the internal draw queue. */
-		void WireSphere(const Vector3& position, float radius, u32 quality = 10);
+		B3D_EXPORT void WireSphere(const Vector3& position, float radius, u32 quality = 10);
 
 		/**	Records a wireframe hemisphere with the specified properties in the internal draw queue. */
-		void WireHemisphere(const Vector3& position, float radius, u32 quality = 10);
+		B3D_EXPORT void WireHemisphere(const Vector3& position, float radius, u32 quality = 10);
 
 		/**	Records a line with the specified properties in the internal draw queue. */
-		void Line(const Vector3& start, const Vector3& end);
+		B3D_EXPORT void Line(const Vector3& start, const Vector3& end);
 
 		/**
 		 * Records a list of lines in the internal draw queue. The list must contain lines as pair of vertices, starting
 		 * point followed by an end point, and so on.
 		 */
-		void LineList(const Vector<Vector3>& lines);
+		B3D_EXPORT void LineList(const Vector<Vector3>& lines);
 
 		/**	Records a wireframe frustum with the specified properties in the internal draw queue. */
-		void Frustum(const Vector3& position, float aspect, Degree FOV, float near, float far);
+		B3D_EXPORT void Frustum(const Vector3& position, float aspect, Degree FOV, float near, float far);
 
 		/**	Records a solid cone with the specified properties in the internal draw queue. */
-		void Cone(const Vector3& base, const Vector3& normal, float height, float radius, const Vector2& scale = Vector2::kOne, u32 quality = 10);
+		B3D_EXPORT void Cone(const Vector3& base, const Vector3& normal, float height, float radius, const Vector2& scale = Vector2::kOne, u32 quality = 10);
 
 		/**	Records a wire cone with the specified properties in the internal draw queue. */
-		void WireCone(const Vector3& base, const Vector3& normal, float height, float radius, const Vector2& scale = Vector2::kOne, u32 quality = 10);
+		B3D_EXPORT void WireCone(const Vector3& base, const Vector3& normal, float height, float radius, const Vector2& scale = Vector2::kOne, u32 quality = 10);
 
 		/**	Records a solid disc with the specified properties in the internal draw queue. */
-		void Disc(const Vector3& position, const Vector3& normal, float radius, u32 quality = 10);
+		B3D_EXPORT void Disc(const Vector3& position, const Vector3& normal, float radius, u32 quality = 10);
 
 		/**	Records a wireframe disc with the specified properties in the internal draw queue. */
-		void WireDisc(const Vector3& position, const Vector3& normal, float radius, u32 quality = 10);
+		B3D_EXPORT void WireDisc(const Vector3& position, const Vector3& normal, float radius, u32 quality = 10);
 
 		/**	Records a solid arc with the specified properties in the internal draw queue. */
-		void Arc(const Vector3& position, const Vector3& normal, float radius, Degree startAngle, Degree amountAngle, u32 quality = 10);
+		B3D_EXPORT void Arc(const Vector3& position, const Vector3& normal, float radius, Degree startAngle, Degree amountAngle, u32 quality = 10);
 
 		/**	Records a wireframe arc with the specified properties in the internal draw queue. */
-		void WireArc(const Vector3& position, const Vector3& normal, float radius, Degree startAngle, Degree amountAngle, u32 quality = 10);
+		B3D_EXPORT void WireArc(const Vector3& position, const Vector3& normal, float radius, Degree startAngle, Degree amountAngle, u32 quality = 10);
 
 		/** Records a 3D mesh to be drawn as wireframe in the internal draw queue. */
-		void WireMesh(const TShared<MeshData>& meshData);
+		B3D_EXPORT void WireMesh(const TShared<MeshData>& meshData);
 
 		/**	Records a solid rectangle with the specified properties in the internal draw queue. */
-		void Rectangle(const Rect3& area);
+		B3D_EXPORT void Rectangle(const Rect3& area);
 
 		/**
 		 * Records a mesh representing 2D text with the specified properties in the internal draw queue.
@@ -117,10 +117,10 @@ namespace b3d
 		 * @param[in]	font		Font to use for rendering the text's characters.
 		 * @param[in]	size		Size of the characters, in points.
 		 */
-		void Text(const Vector3& position, const String& text, const HFont& font, float size = 10.0f);
+		B3D_EXPORT void Text(const Vector3& position, const String& text, const HFont& font, float size = 10.0f);
 
 		/**	Clears all recorded shapes. */
-		void Clear();
+		B3D_EXPORT void Clear();
 
 		/**
 		 * Generates a set of meshes from all the recorded solid and wireframe shapes. The meshes can be accessed via
@@ -133,7 +133,7 @@ namespace b3d
 		 *						in the mesh. This bitfield will be ANDed with the layer specified when recording the shape.
 		 * @return				Generated mesh data.
 		 */
-		Vector<ShapeMeshData> BuildMeshes(SortType sorting = SortType::None, const Camera* camera = nullptr, u64 layers = 0xFFFFFFFFFFFFFFFF);
+		B3D_EXPORT Vector<ShapeMeshData> BuildMeshes(SortType sorting = SortType::None, const Camera* camera = nullptr, u64 layers = 0xFFFFFFFFFFFFFFFF);
 
 	private:
 		struct CommonData

@@ -12,7 +12,7 @@ namespace b3d
 	 */
 
 	/**	Resource containing script source code. */
-	class B3D_EXPORT ScriptCode : public Resource
+	class ScriptCode : public Resource
 	{
 	public:
 		/**	Gets the source code contained in the resource. */
@@ -28,7 +28,7 @@ namespace b3d
 		void SetIsEditorScript(bool editorScript) { mEditorScript = editorScript; }
 
 		/**	Creates a new script code resource with the specified source code. */
-		static HScriptCode Create(const WString& data, bool editorScript = false);
+		B3D_EXPORT static HScriptCode Create(const WString& data, bool editorScript = false);
 
 		/** @name Internal
 		 *  @{
@@ -39,7 +39,7 @@ namespace b3d
 		 *
 		 * @note	Internal method. Use create() for normal use.
 		 */
-		static TShared<ScriptCode> CreateShared(const WString& data, bool editorScript = false);
+		B3D_EXPORT static TShared<ScriptCode> CreateShared(const WString& data, bool editorScript = false);
 
 		/** @} */
 	private:
@@ -53,8 +53,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ScriptCodeRTTI;
-		static RTTIType* GetRttiStatic();
-		virtual RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT virtual RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

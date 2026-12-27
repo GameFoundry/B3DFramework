@@ -16,7 +16,7 @@ namespace b3d
 	 *
 	 * @note	Main thread only.
 	 */
-	class B3D_EXPORT DeferredCallManager : public Module<DeferredCallManager>
+	class DeferredCallManager : public Module<DeferredCallManager>
 	{
 	public:
 		DeferredCallManager() = default;
@@ -26,10 +26,10 @@ namespace b3d
 		 *
 		 * @param[in]	func	The function to execute.
 		 */
-		void QueueDeferredCall(std::function<void()> func);
+		B3D_EXPORT void QueueDeferredCall(std::function<void()> func);
 
 		/** Executes all the scheduled calls. To be called once per frame. */
-		void UpdateInternal();
+		B3D_EXPORT void UpdateInternal();
 
 	private:
 		friend class DeferredCall;

@@ -21,7 +21,7 @@ namespace b3d
 	 */
 
 	/** Various Win32 specific functionality. Contains the main message loop. */
-	class B3D_EXPORT Win32Platform : public Platform
+	class Win32Platform : public Platform
 	{
 	public:
 		/** Called when a new DropTarget gets created. */
@@ -31,7 +31,7 @@ namespace b3d
 		static void UnregisterDropTarget(DropTarget* target);
 
 		/** Main message loop callback that processes messages received from windows. */
-		static LRESULT CALLBACK Win32WndProcInternal(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
+		B3D_EXPORT static LRESULT CALLBACK Win32WndProcInternal(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
 	};
 
 	/** @} */

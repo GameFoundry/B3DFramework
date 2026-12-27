@@ -13,7 +13,7 @@ namespace b3d
 	 */
 
 	/**	Represents a vertical layout that will layout out its child elements top to bottom. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUILayoutY final : public GUILayout, public TGUIConstructionMethodsWithoutContent<GUILayoutY>
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUILayoutY final : public GUILayout, public TGUIConstructionMethodsWithoutContent<GUILayoutY>
 	{
 	public:
 		/** @name Internal
@@ -25,19 +25,19 @@ namespace b3d
 		/** @} */
 
 		GUILayoutY() = default;
-		GUILayoutY(PrivatelyConstruct, const String& styleClass, const GUISizeConstraints& sizeConstraints);
+		B3D_EXPORT GUILayoutY(PrivatelyConstruct, const String& styleClass, const GUISizeConstraints& sizeConstraints);
 		~GUILayoutY() = default;
 
 		/** Returns type name of the GUI element used for finding GUI element styles. */
-		static const String& GetGuiTypeName();
+		B3D_EXPORT static const String& GetGuiTypeName();
 
 	public: // ***** INTERNAL ******
 		/** @name Internal
 		 *  @{
 		 */
 
-		void UpdateOptimalLayoutSizes() override;
-		void UpdateLayoutForChildren() override;
+		B3D_EXPORT void UpdateOptimalLayoutSizes() override;
+		B3D_EXPORT void UpdateLayoutForChildren() override;
 
 		/** @} */
 

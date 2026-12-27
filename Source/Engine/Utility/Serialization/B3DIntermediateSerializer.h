@@ -17,16 +17,16 @@ namespace b3d
 	 */
 
 	/** Helper class for performing SerializedObject <-> IReflectable encoding & decoding. */
-	class B3D_EXPORT IntermediateSerializer
+	class IntermediateSerializer
 	{
 	public:
-		IntermediateSerializer(FrameAllocator* allocator, RTTIOperationContext& context);
+		B3D_EXPORT IntermediateSerializer(FrameAllocator* allocator, RTTIOperationContext& context);
 
 		/** Encodes an IReflectable object into an intermediate representation. */
-		TShared<SerializedObject> Encode(IReflectable* object, SerializedObjectEncodeFlags flags);
+		B3D_EXPORT TShared<SerializedObject> Encode(IReflectable* object, SerializedObjectEncodeFlags flags);
 
 		/** Decodes an intermediate representation of a serialized object into the actual object. */
-		TShared<IReflectable> Decode(const SerializedObject* serializedObject);
+		B3D_EXPORT TShared<IReflectable> Decode(const SerializedObject* serializedObject);
 
 		/**
 		 * @name Internal
@@ -42,10 +42,10 @@ namespace b3d
 		 * @param	flags				Flags controlling the serialization process.
 		 * @return						Serialized field, or null if the field data is null.
 		 */
-		TShared<ISerialized> SerializeIterableField(IReflectable& object, RTTIType& rttiInstance, RTTIIteratorField& field, SerializedObjectEncodeFlags flags);
+		B3D_EXPORT TShared<ISerialized> SerializeIterableField(IReflectable& object, RTTIType& rttiInstance, RTTIIteratorField& field, SerializedObjectEncodeFlags flags);
 
 		/** Serializes a data block field entry from a reflectable object into a SerializedInstance. */
-		TShared<ISerialized> SerializeDataBlockField(IReflectable* object, RTTIType* rtti, RTTIField* field, SerializedObjectEncodeFlags flags);
+		B3D_EXPORT TShared<ISerialized> SerializeDataBlockField(IReflectable* object, RTTIType* rtti, RTTIField* field, SerializedObjectEncodeFlags flags);
 
 		/**
 		 * Serializes an element at the provided iterator location.
@@ -57,7 +57,7 @@ namespace b3d
 		 * @param	flags				Flags controlling the serialization process.
 		 * @return						Serialized element, or null if the source element is null.
 		 */
-		TShared<ISerialized> SerializeElement(IReflectable& object, RTTIType& rttiInstance, RTTIIteratorField& field, IRTTIIterator& iterator, SerializedObjectEncodeFlags flags);
+		B3D_EXPORT TShared<ISerialized> SerializeElement(IReflectable& object, RTTIType& rttiInstance, RTTIIteratorField& field, IRTTIIterator& iterator, SerializedObjectEncodeFlags flags);
 
 		/**
 		 * Serializes a single tuple element from the provided iterator location.
@@ -70,16 +70,16 @@ namespace b3d
 		 * @param	flags				Flags controlling the serialization process.
 		 * @return						Serialized tuple element, or null if the source element is null.
 		 */
-		TShared<ISerialized> SerializeTupleElement(IReflectable& object, RTTIType& rttiInstance, RTTIIteratorField& field, IRTTIIterator& iterator, u32 tupleElementIndex, SerializedObjectEncodeFlags flags);
+		B3D_EXPORT TShared<ISerialized> SerializeTupleElement(IReflectable& object, RTTIType& rttiInstance, RTTIIteratorField& field, IRTTIIterator& iterator, u32 tupleElementIndex, SerializedObjectEncodeFlags flags);
 
 		/** Deserializes a single field, array or map entry from the provided field, at the provided iterator location. */
-		void DeserializeElement(RTTIType& rttiInstance, const TShared<IReflectable>& object, RTTIIteratorField& field, const TShared<IRTTIIterator>& iterator, const TShared<ISerialized>& entry);
+		B3D_EXPORT void DeserializeElement(RTTIType& rttiInstance, const TShared<IReflectable>& object, RTTIIteratorField& field, const TShared<IRTTIIterator>& iterator, const TShared<ISerialized>& entry);
 
 		/** Similar to DeserializeElement overload accepting an iterator, except accepts a pre-allocated output field value in which to write to. */
-		void DeserializeElement(RTTIIteratorField& field, void* outFieldValue, const TShared<ISerialized>& entry);
+		B3D_EXPORT void DeserializeElement(RTTIIteratorField& field, void* outFieldValue, const TShared<ISerialized>& entry);
 
 		/** Decodes @p entry and writes it into @p outFieldValue at the specified tuple element index. */
-		void DeserializeTupleElement(RTTIIteratorField& field, void* outFieldValue, u32 tupleElementIndex, const TShared<ISerialized>& entry);
+		B3D_EXPORT void DeserializeTupleElement(RTTIIteratorField& field, void* outFieldValue, u32 tupleElementIndex, const TShared<ISerialized>& entry);
 
 		/** @} */
 	private:

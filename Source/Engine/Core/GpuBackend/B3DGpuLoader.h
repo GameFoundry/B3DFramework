@@ -27,7 +27,7 @@ namespace b3d
 	 * Virtual destination pages are committed but their mappings may still be queued. Submit any required mappings
 	 * before the GPU writes to those pages. A non-null mapped pointer is ready for CPU writes and caller guarantees it's not used on the GPU.
 	 */
-	class B3D_EXPORT IGpuLoader
+	class IGpuLoader
 	{
 	public:
 		virtual ~IGpuLoader() = default;
@@ -44,15 +44,15 @@ namespace b3d
 	};
 
 	/** Portable loader for devices that support ordinary buffer and image copies. */
-	class B3D_EXPORT GpuGenericLoader final : public IGpuLoader
+	class GpuGenericLoader final : public IGpuLoader
 	{
 	public:
 		/** Uses the transfer queue of @p device and falls back to compute or graphics if needed. */
-		explicit GpuGenericLoader(GpuDevice& device);
-		~GpuGenericLoader() override;
+		B3D_EXPORT explicit GpuGenericLoader(GpuDevice& device);
+		B3D_EXPORT ~GpuGenericLoader() override;
 
-		bool TryLoadBuffer(const GpuUploadSource& source, IGpuBufferResource& destination, u32 destinationOffset, void* mappedMemory, Function<void(Result)> fnDoOnComplete) override;
-		bool TryLoadTexture(const GpuUploadSource& source, PixelFormat sourceFormat, IGpuImageResource& destination, const GpuTextureSubresourceRange& subresourceRange, TArrayView<const GpuImageCopyInformation> copies, Function<void(Result)> fnDoOnComplete) override;
+		B3D_EXPORT bool TryLoadBuffer(const GpuUploadSource& source, IGpuBufferResource& destination, u32 destinationOffset, void* mappedMemory, Function<void(Result)> fnDoOnComplete) override;
+		B3D_EXPORT bool TryLoadTexture(const GpuUploadSource& source, PixelFormat sourceFormat, IGpuImageResource& destination, const GpuTextureSubresourceRange& subresourceRange, TArrayView<const GpuImageCopyInformation> copies, Function<void(Result)> fnDoOnComplete) override;
 
 	private:
 		struct State;

@@ -46,7 +46,7 @@ namespace b3d
 	};
 
 	/** Object that stores various render statistics. */
-	struct B3D_EXPORT RenderStatsData
+	struct RenderStatsData
 	{
 		/** Value of each statistic, indexed by RenderStatistic. */
 		std::array<u64, (u32)RenderStatistic::Count> Values {};
@@ -57,7 +57,7 @@ namespace b3d
 	 *
 	 * @note	Thread safe, as command buffers may be recorded on several threads at once.
 	 */
-	class B3D_EXPORT RenderStats : public Module<RenderStats>
+	class RenderStats : public Module<RenderStats>
 	{
 	public:
 		/** Increments draw call counter indicating how many times were render system API Draw methods called. */

@@ -163,7 +163,7 @@ namespace b3d
 	};
 
 	/** Determines to which GUI elements a particular style will be applied to. */
-	struct B3D_EXPORT GUIStyleSheetSelector
+	struct GUIStyleSheetSelector
 	{
 		GUIStyleSheetSelector() = default;
 		GUIStyleSheetSelector(const String& name, GUIStyleSheetSelectorType selectorType, GUIStyleSheetCombinatorType combinatorType)
@@ -175,10 +175,10 @@ namespace b3d
 		GUIStyleSheetCombinatorType CombinatorType = GUIStyleSheetCombinatorType::None;
 
 		/** Checks does the selector match the provided GUI element. */
-		bool IsMatching(const GUIRenderable& element, StringView pseudoElement = "", StringView pseudoClass = "", bool ignorePseudoClass = false) const;
+		B3D_EXPORT bool IsMatching(const GUIRenderable& element, StringView pseudoElement = "", StringView pseudoClass = "", bool ignorePseudoClass = false) const;
 
 		/** Checks does the selector matches a GUI element with the provided type/class/id/pseudo-element/pseudo-class. */
-		bool IsMatching(StringView elementType, StringView elementClass = "", StringView elementId = "", StringView pseudoElement = "", StringView pseudoClass = "", bool ignorePseudoClass = false) const;
+		B3D_EXPORT bool IsMatching(StringView elementType, StringView elementClass = "", StringView elementId = "", StringView pseudoElement = "", StringView pseudoClass = "", bool ignorePseudoClass = false) const;
 
 		/**
 		 * Returns the element state a pseudo-class selector requires.
@@ -188,25 +188,25 @@ namespace b3d
 		 *						zero and therefore always considered set.
 		 * @return				True if the name is a known pseudo-class. Rulesets using an unknown pseudo-class never apply.
 		 */
-		static bool TryGetPseudoClassState(StringView name, GUIElementStates& outState);
+		B3D_EXPORT static bool TryGetPseudoClassState(StringView name, GUIElementStates& outState);
 	};
 
 	/** List of all selectors on a particular GUI style sheet. */
-	struct B3D_EXPORT GUIStyleSheetSelectorList
+	struct GUIStyleSheetSelectorList
 	{
 		TInlineArray<GUIStyleSheetSelector, 4> Selectors;
 
 		/** Checks does the selector match the provided GUI element. */
-		bool IsMatching(const GUIRenderable& element, StringView pseudoElement = "", StringView pseudoClass = "", bool ignorePseudoClass = false) const;
+		B3D_EXPORT bool IsMatching(const GUIRenderable& element, StringView pseudoElement = "", StringView pseudoClass = "", bool ignorePseudoClass = false) const;
 
 		/** Checks does the selector match a GUI element with provided type/class/id/pseudo-element/pseudo-class. It is assumed the GUI element has no parents. */
-		bool IsMatching(StringView elementType, StringView elementClass = "", StringView elementId = "", StringView pseudoElement = "", StringView pseudoClass = "", bool ignorePseudoClass = false) const;
+		B3D_EXPORT bool IsMatching(StringView elementType, StringView elementClass = "", StringView elementId = "", StringView pseudoElement = "", StringView pseudoClass = "", bool ignorePseudoClass = false) const;
 
 		/** Returns a unique name that represents all the selectors in the list. */
-		const String& GetUniqueName() const;
+		B3D_EXPORT const String& GetUniqueName() const;
 
 		/** Calculates the weight that determines selector specificity, with higher values resulting in more specific selectors (e.g. id selector is more specific than class). */
-		u32 CalculateSpecificity() const;
+		B3D_EXPORT u32 CalculateSpecificity() const;
 
 		/**
 		 * Returns the states the element the selectors apply to (the right-most compound selector) must be in. Pseudo-classes
@@ -216,14 +216,14 @@ namespace b3d
 		 * @return				False if any pseudo-class on the element is not a known state, in which case the selectors
 		 *						never apply.
 		 */
-		bool TryGetSubjectStates(GUIElementStates& outStates) const;
+		B3D_EXPORT bool TryGetSubjectStates(GUIElementStates& outStates) const;
 
 	private:
 		mutable String mCachedUniqueName;
 	};
 
 	/** Style rule for a particular state of a GUI element (e.g. normal, hover, focused, disabled, etc.). */
-	struct B3D_EXPORT GUIStyleSheetRules : public IReflectable
+	struct GUIStyleSheetRules : public IReflectable
 	{
 		String PseudoClass; /**< Pseudo-class the rule is applied to, if any. */
 
@@ -265,7 +265,7 @@ namespace b3d
 		 * Returns the font face the text should be rendered with. This is the face of the assigned family that best matches
 		 * the requested weight and slant, which may be a substitute when the family provides no exact match.
 		 */
-		B3D_NO_RREF const HFont& GetFont() const;
+		B3D_NO_RREF B3D_EXPORT const HFont& GetFont() const;
 
 		/**
 		 * Returns the space reserved by the visible borders on each side, in logical pixel units. Each side is rounded to
@@ -285,12 +285,12 @@ namespace b3d
 		TBitfield<InlineContainerAllocator<kPropertyDWordCount>> OverridenProperties; /**< Bit for each property that is different than the default will be set. Used for determining which properties to override from parent rule. */
 
 		/**	Default style that may be used when no other is available. */
-		static TShared<GUIStyleSheetRules> kDefault;
+		B3D_EXPORT static TShared<GUIStyleSheetRules> kDefault;
 
-		GUIStyleSheetRules();
+		B3D_EXPORT GUIStyleSheetRules();
 
 		/** Overrides all the properties of this style with the set properties from @p other style. */
-		void Override(const GUIStyleSheetRules& other);
+		B3D_EXPORT void Override(const GUIStyleSheetRules& other);
 
 		/** Returns true if that property has been assigned. If false the property is using the default value. */
 		bool IsPropertySet(GUIStyleSheetPropertyType property) const { return OverridenProperties[(u32)property]; }
@@ -300,12 +300,12 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class GUIStyleSheetRuleRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Contains a set of rules for a particular selector. */
-	struct B3D_EXPORT GUIStyleSheetRuleset : public IReflectable
+	struct GUIStyleSheetRuleset : public IReflectable
 	{
 		GUIStyleSheetRuleset() = default;
 
@@ -313,7 +313,7 @@ namespace b3d
 		GUIStyleSheetRules Rules; /**< Properties and their values. */
 
 		/**	Default value that may be used when no other is available. */
-		static TShared<const GUIStyleSheetRuleset> kDefault;
+		B3D_EXPORT static TShared<const GUIStyleSheetRuleset> kDefault;
 	private:
 
 		/************************************************************************/
@@ -321,12 +321,12 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class GUIStyleSheetRulesetRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Contains a set of rulesets for all states that are commonly changing on a GUI element (e.g. hover, focused, checked, active, etc.). */
-	struct B3D_EXPORT GUIStyleSheetStateRulesets
+	struct GUIStyleSheetStateRulesets
 	{
 		struct StyleSheetRulesetIndices
 		{
@@ -334,8 +334,8 @@ namespace b3d
 			TArray<u32> RulesetIndices; /**< Maps into the mRulesets array in GUIStyleSheet. */
 		};
 
-		bool operator==(const GUIStyleSheetStateRulesets& other) const;
-		u64 GenerateHash() const;
+		B3D_EXPORT bool operator==(const GUIStyleSheetStateRulesets& other) const;
+		B3D_EXPORT u64 GenerateHash() const;
 
 		/**
 		 * Builds a ruleset matching the provided GUI element state flags. Rulesets are cached internally, so future calls with the same parameters
@@ -345,15 +345,15 @@ namespace b3d
 		 * @param	inheritedRules		Optional rules to inherit the initial set of values from.
 		 * @return						Build ruleset, or one returned from the internal cache.
 		 */
-		TShared<const GUIStyleSheetRuleset> BuildStateRuleset(GUIElementStates state, const GUIStyleSheetRules* inheritedRules = nullptr) const;
+		B3D_EXPORT TShared<const GUIStyleSheetRuleset> BuildStateRuleset(GUIElementStates state, const GUIStyleSheetRules* inheritedRules = nullptr) const;
 
 		/** Drops the state flags that cannot apply together, so that mutually exclusive states resolve to a single, predictable look. */
-		static GUIElementStates NormalizeState(GUIElementStates state);
+		B3D_EXPORT static GUIElementStates NormalizeState(GUIElementStates state);
 
 		TInlineArray<StyleSheetRulesetIndices, 4> StyleSheets;
 
 		/**	Default value that may be used when no other is available. */
-		static TShared<const GUIStyleSheetStateRulesets> kDefault;
+		B3D_EXPORT static TShared<const GUIStyleSheetStateRulesets> kDefault;
 
 	private:
 		/** Key used for looking up cached rulesets. */
@@ -383,23 +383,23 @@ namespace b3d
 	 * Contains rulesets that determine how are GUI elements displayed. GUI elements will perform lookup into the style sheet
 	 * based on the element type, element ID, current element state and other properties.
 	 */
-	class B3D_EXPORT GUIStyleSheet : public Resource, public std::enable_shared_from_this<GUIStyleSheet>
+	class GUIStyleSheet : public Resource, public std::enable_shared_from_this<GUIStyleSheet>
 	{
 	public:
-		GUIStyleSheet(TArray<GUIStyleSheetRuleset> rulesets = {});
+		B3D_EXPORT GUIStyleSheet(TArray<GUIStyleSheetRuleset> rulesets = {});
 		~GUIStyleSheet() override = default;
 
 		/**
 		 * Builds the appropriate ruleset to use for a particular GUI element. This looks up relevant rulesets
 		 * based on GUI elements type and optionally its class, id, parent elements and provided pseudo-element name.
 		 */
-		GUIStyleSheetRules BuildRules(const GUIRenderable& guiElement, StringView pseudoElement = "", StringView pseudoClass = "", const GUIStyleSheetRules* inheritedRules = nullptr) const;
+		B3D_EXPORT GUIStyleSheetRules BuildRules(const GUIRenderable& guiElement, StringView pseudoElement = "", StringView pseudoClass = "", const GUIStyleSheetRules* inheritedRules = nullptr) const;
 
 		/**
 		 * Builds the appropriate rules that matches a GUI element with the provided type/class/id/pseud-class/pseudo-element. Any of the provided
 		 * selectors may be empty, in which case they will be ignored in the lookup.
 		 */
-		GUIStyleSheetRules BuildRules(StringView elementType, StringView elementClass = "", StringView elementId = "", StringView pseudoElement = "", StringView pseudoClass = "", const GUIStyleSheetRules* inheritedRules = nullptr) const;
+		B3D_EXPORT GUIStyleSheetRules BuildRules(StringView elementType, StringView elementClass = "", StringView elementId = "", StringView pseudoElement = "", StringView pseudoClass = "", const GUIStyleSheetRules* inheritedRules = nullptr) const;
 
 		/** Returns all rulesets stored in the stylesheet. */
 		const TArray<GUIStyleSheetRuleset>& GetRulesets() const { return mRulesets; }
@@ -408,7 +408,7 @@ namespace b3d
 		 * Populates the provided array with a list of ruleset indices matching the provided GUI element. The ruleset indices can be used for
 		 * accessing the array returned from GetRulesets().
 		 */
-		void GetMatchingRulesetIndices(const GUIRenderable& guiElement, TArray<u32>& outOrderedRulesetIndices, StringView pseudoElement = "", StringView pseudoClass = "", bool ignorePseudoClass = false) const;
+		B3D_EXPORT void GetMatchingRulesetIndices(const GUIRenderable& guiElement, TArray<u32>& outOrderedRulesetIndices, StringView pseudoElement = "", StringView pseudoClass = "", bool ignorePseudoClass = false) const;
 
 		/**
 		 * Checks if the style sheet has a ruleset for this particular class.
@@ -417,20 +417,20 @@ namespace b3d
 		 * @param elementType		Optional name of the GUI element type. If not empty, only classes matching this element will be considered.
 		 * @return					True if there is at least one ruleset for the class.
 		 */
-		bool HasRulesetForClass(StringView elementClass, StringView elementType = "") const;
+		B3D_EXPORT bool HasRulesetForClass(StringView elementClass, StringView elementType = "") const;
 
 		/** Attempts to parse the provided style sheet file and outputs the parsed style sheet, if successful. */
-		static HGUIStyleSheet Parse(const Path& file);
+		B3D_EXPORT static HGUIStyleSheet Parse(const Path& file);
 		// TODO - Add LoadOrParse() method that attempts to lookup an existing style sheet from PersistentCache first
 
 		/** Creates a new style sheet. */
-		static HGUIStyleSheet Create(TArray<GUIStyleSheetRuleset> rulesets = {});
+		B3D_EXPORT static HGUIStyleSheet Create(TArray<GUIStyleSheetRuleset> rulesets = {});
 
 		/** Creates a new style sheet. */
-		static TShared<GUIStyleSheet> CreateShared(TArray<GUIStyleSheetRuleset> rulesets = {});
+		B3D_EXPORT static TShared<GUIStyleSheet> CreateShared(TArray<GUIStyleSheetRuleset> rulesets = {});
 
 		/** Creates a new style sheet without calling Initialize(). Caller must manually call Initialize(). */
-		static TShared<GUIStyleSheet> CreateUninitialized(TArray<GUIStyleSheetRuleset> rulesets = {});
+		B3D_EXPORT static TShared<GUIStyleSheet> CreateUninitialized(TArray<GUIStyleSheetRuleset> rulesets = {});
 
 		static constexpr i32 kBuiltinImportance = -1000; /**< Style-sheet importance for style-sheets built into the application (engine or editor). */
 		static constexpr i32 kDeveloperImportance = 0; /**< Style-sheet importance for developers modifying the engine, editor, or building their own application. Overrides builtin styles. */
@@ -438,7 +438,7 @@ namespace b3d
 	private:
 		friend class GUIStyleSheetParser;
 
-		void Initialize() override;
+		B3D_EXPORT void Initialize() override;
 
 		/**
 		 * Builds a list of all potential ruleset indices for the specified GUI element, using the ruleset lookup map.
@@ -472,8 +472,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class GUIStyleSheetRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Counters describing how often style resolution had to walk the rulesets, as opposed to hitting a cache. */
@@ -526,19 +526,19 @@ namespace b3d
 	};
 
 	/** Contains a set of multiple style sheets, sorted by importance. */
-	class B3D_EXPORT GUIStyleSheetCascade
+	class GUIStyleSheetCascade
 	{
 	public:
-		GUIStyleSheetCascade();
+		B3D_EXPORT GUIStyleSheetCascade();
 
 		/** Same as GUIStyleSheet::BuildRules(const GUIRenderable&, StringView, StringView, const GUIStyleSheetRules*), except it gathers rules for all style sheets in the cascade. */
-		GUIStyleSheetRules BuildRules(const GUIRenderable& guiElement, StringView pseudoElement = "", StringView pseudoClass = "", const GUIStyleSheetRules* inheritedRules = nullptr) const;
+		B3D_EXPORT GUIStyleSheetRules BuildRules(const GUIRenderable& guiElement, StringView pseudoElement = "", StringView pseudoClass = "", const GUIStyleSheetRules* inheritedRules = nullptr) const;
 
 		/** Same as GUIStyleSheet::BuildRuleset(StringView, StringView, StringView, StringView, StringView, const GUIStyleSheetRules*), except it gathers rules for all style sheets in the cascade. */
-		GUIStyleSheetRules BuildRules(StringView elementType, StringView elementClass = "", StringView elementId = "", StringView pseudoElement = "", StringView pseudoClass = "", const GUIStyleSheetRules* inheritedRules = nullptr) const;
+		B3D_EXPORT GUIStyleSheetRules BuildRules(StringView elementType, StringView elementClass = "", StringView elementId = "", StringView pseudoElement = "", StringView pseudoClass = "", const GUIStyleSheetRules* inheritedRules = nullptr) const;
 
 		/** Same as GUIStyleSheet::BuildStateRulesets(const GUIRenderable&, StringView), except it gathers rules for all style sheets in the cascade. */
-		TShared<const GUIStyleSheetStateRulesets> BuildStateRulesets(const GUIRenderable& guiElement, StringView pseudoElement = "") const;
+		B3D_EXPORT TShared<const GUIStyleSheetStateRulesets> BuildStateRulesets(const GUIRenderable& guiElement, StringView pseudoElement = "") const;
 
 		/**
 		 * Checks if the cascade has any style sheets with a ruleset for this particular class.
@@ -547,7 +547,7 @@ namespace b3d
 		 * @param elementType		Optional name of the GUI element type. If not empty, only classes matching this element will be considered.
 		 * @return					True if there is at least one ruleset for the class.
 		 */
-		bool HasRulesetForClass(StringView elementClass, StringView elementType = "") const;
+		B3D_EXPORT bool HasRulesetForClass(StringView elementClass, StringView elementType = "") const;
 
 		/**
 		 * Registers a new style sheet in the cascade.
@@ -555,7 +555,7 @@ namespace b3d
 		 * @param styleSheet		Style sheet to register.
 		 * @param importance		Style sheets with higher importance will override style sheet rules from ones with lower importance.
 		 */
-		void RegisterStyleSheet(const HGUIStyleSheet& styleSheet, i32 importance);
+		B3D_EXPORT void RegisterStyleSheet(const HGUIStyleSheet& styleSheet, i32 importance);
 
 		/**
 		 * Matches @p element against the ancestor parts of every selector in the cascade, i.e. the parts left of a
@@ -564,7 +564,7 @@ namespace b3d
 		 * reports the `Checked` state as relevant for a container carrying the `ListRow` class, and nothing for any other
 		 * element.
 		 */
-		GUIStyleSheetAncestorMatch MatchAncestorSelectors(const GUIRenderable& element) const;
+		B3D_EXPORT GUIStyleSheetAncestorMatch MatchAncestorSelectors(const GUIRenderable& element) const;
 
 		/**
 		 * Returns a value that differs between cascades, and changes whenever a style sheet is registered. Style keys
@@ -579,9 +579,9 @@ namespace b3d
 		void ResetResolutionStatistics() { mResolutionStatistics = GUIStyleSheetResolutionStatistics(); }
 
 		/** Drops every cached resolution, so the next lookup for each element has to match it against the rulesets again. */
-		void ResetResolvedRulesetCache();
+		B3D_EXPORT void ResetResolvedRulesetCache();
 
-		static const GUIStyleSheetCascade kEmpty; /**< Empty cascade containing no style sheets. */
+		B3D_EXPORT static const GUIStyleSheetCascade kEmpty; /**< Empty cascade containing no style sheets. */
 
 	private:
 		struct StyleSheetWithImportance

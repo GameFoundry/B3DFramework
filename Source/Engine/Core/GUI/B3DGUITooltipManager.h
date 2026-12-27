@@ -13,10 +13,10 @@ namespace b3d
 	 */
 
 	/**	Manages displaying tooltips over GUI elements. */
-	class B3D_EXPORT GUITooltipManager : public Module<GUITooltipManager>
+	class GUITooltipManager : public Module<GUITooltipManager>
 	{
 	public:
-		~GUITooltipManager();
+		B3D_EXPORT ~GUITooltipManager();
 
 		/**
 		 * Shows a tooltip at the specified location. This will replace any previously shown tooltip.
@@ -25,10 +25,10 @@ namespace b3d
 		 * @param	position	Position of the tooltip, relative to the parent GUI widget.
 		 * @param	text		Text to display on the tooltip.
 		 */
-		void Show(const GUIWidget& widget, const GUIPhysicalPoint& position, const String& text);
+		B3D_EXPORT void Show(const GUIWidget& widget, const GUIPhysicalPoint& position, const String& text);
 
 		/**	Hides the currently shown tooltip. */
-		void Hide();
+		B3D_EXPORT void Hide();
 
 	private:
 		HSceneObject mTooltipSO;

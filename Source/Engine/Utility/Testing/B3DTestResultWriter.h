@@ -13,7 +13,7 @@ namespace b3d
 	 */
 
 	/** Static utility class for writing test results to various formats. */
-	class B3D_EXPORT TestResultWriter
+	class TestResultWriter
 	{
 	public:
 		/**
@@ -22,14 +22,14 @@ namespace b3d
 		 * @param	outputPath	Path to the output JSON file.
 		 * @param	results		Test suite results to write.
 		 */
-		static void WriteToJSON(const Path& outputPath, const Vector<TestSuiteResult>& results);
+		B3D_EXPORT static void WriteToJSON(const Path& outputPath, const Vector<TestSuiteResult>& results);
 
 		/**
 		 * Writes test results to stdout with colored output.
 		 *
 		 * @param	results		Test suite results to write.
 		 */
-		static void WriteToConsole(const Vector<TestSuiteResult>& results);
+		B3D_EXPORT static void WriteToConsole(const Vector<TestSuiteResult>& results);
 	};
 
 	/** @} */

@@ -14,7 +14,7 @@ namespace b3d::ecs
 	 */
 
 	/** Interface for objects that own an ECS entity. */
-	class B3D_EXPORT IECSEntityOwner
+	class IECSEntityOwner
 	{
 	public:
 		virtual ~IECSEntityOwner() = default;

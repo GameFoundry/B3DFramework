@@ -50,14 +50,14 @@ namespace b3d::render
 	 * texture that cannot be read on several queues at once (see GpuBackendUtility::IsConcurrentlyReadable()) rests on the graphics
 	 * queue: other queues must not access it, or record its first barrier, before a barrier brings it to their queue.
 	 */
-	class B3D_EXPORT GpuBarrierValidator
+	class GpuBarrierValidator
 	{
 	public:
 		/**
 		 * Starts validating a command buffer of queues of @p queueType. Forgets the bindings of the previous command buffer, and keeps
 		 * the resource states. The validator keeps the bound objects alive until then, or until Clear().
 		 */
-		void BeginCommandBuffer(GpuQueueType queueType);
+		B3D_EXPORT void BeginCommandBuffer(GpuQueueType queueType);
 
 		/**
 		 * Checks barriers, and declares their destination.
@@ -66,7 +66,7 @@ namespace b3d::render
 		 * @param	phase		Part of the barriers the command buffer records.
 		 * @param	split		Split barrier connecting the halves. Null for GpuBarrierPhase::Full.
 		 */
-		void ValidateBarriers(const GpuBarriers& barriers, GpuBarrierPhase phase, const GpuSplitBarrier* split);
+		B3D_EXPORT void ValidateBarriers(const GpuBarriers& barriers, GpuBarrierPhase phase, const GpuSplitBarrier* split);
 
 		/**
 		 * Declares that @p buffer starts a new lifetime on memory that earlier resources used, as @p acquire describes. The first barrier
@@ -75,13 +75,13 @@ namespace b3d::render
 		 * until their own alias acquire. Their GpuBarrierFlag::AliasRelease barriers are the exception: they may be recorded together
 		 * with the alias acquire, or after it as the acquire half of a split barrier. The buffer must be placed.
 		 */
-		void DeclareAliasAcquire(const GpuBuffer& buffer, const GpuAliasAcquire& acquire);
+		B3D_EXPORT void DeclareAliasAcquire(const GpuBuffer& buffer, const GpuAliasAcquire& acquire);
 
 		/** @copydoc DeclareAliasAcquire(const GpuBuffer&, const GpuAliasAcquire&) */
-		void DeclareAliasAcquire(const Texture& texture, const GpuAliasAcquire& acquire);
+		B3D_EXPORT void DeclareAliasAcquire(const Texture& texture, const GpuAliasAcquire& acquire);
 
 		/** Remembers a parameter set bound by GpuCommandBuffer::SetGpuParameterSet(). */
-		void SetParameterSet(const TShared<GpuParameterSet>& parameters);
+		B3D_EXPORT void SetParameterSet(const TShared<GpuParameterSet>& parameters);
 
 		/** Remembers the pipeline bound by GpuCommandBuffer::SetGpuGraphicsPipelineState(). */
 		void SetGraphicsPipeline(const TShared<GpuGraphicsPipelineState>& pipeline) { mGraphicsPipeline = pipeline; }
@@ -90,58 +90,58 @@ namespace b3d::render
 		void SetComputePipeline(const TShared<GpuComputePipelineState>& pipeline) { mComputePipeline = pipeline; }
 
 		/** Remembers vertex buffers bound by GpuCommandBuffer::SetVertexBuffers(). */
-		void SetVertexBuffers(u32 index, const TShared<GpuBuffer>* buffers, u32 bufferCount);
+		B3D_EXPORT void SetVertexBuffers(u32 index, const TShared<GpuBuffer>* buffers, u32 bufferCount);
 
 		/** Remembers the index buffer bound by GpuCommandBuffer::SetIndexBuffer(). */
 		void SetIndexBuffer(const TShared<GpuBuffer>& buffer) { mIndexBuffer = buffer; }
 
 		/** Checks the attachment accesses of a render pass, and remembers its attachments for the draws in it. */
-		void ValidateRenderPass(const RenderPassCreateInformation& createInformation);
+		B3D_EXPORT void ValidateRenderPass(const RenderPassCreateInformation& createInformation);
 
 		/** Checks the accesses of a draw: the bindings of the graphics pipeline, the vertex buffers and, if @p indexed, the index buffer. */
-		void ValidateDraw(bool indexed);
+		B3D_EXPORT void ValidateDraw(bool indexed);
 
 		/** Checks the accesses of a dispatch: the bindings of the compute pipeline. */
-		void ValidateDispatch();
+		B3D_EXPORT void ValidateDispatch();
 
 		/** Checks the accesses of a ray dispatch: the bindings of @p pipeline. */
-		void ValidateDispatchRays(const GpuRayTracingPipelineState& pipeline);
+		B3D_EXPORT void ValidateDispatchRays(const GpuRayTracingPipelineState& pipeline);
 
 		/** Checks the accesses of the acceleration structure builds recorded by one GpuCommandBuffer::BuildAccelerationStructures() call. */
-		void ValidateAccelerationStructureBuilds(TArrayView<const GpuAccelerationStructureBuild> builds);
+		B3D_EXPORT void ValidateAccelerationStructureBuilds(TArrayView<const GpuAccelerationStructureBuild> builds);
 
 		/** Checks the accesses of the acceleration structure copies recorded by one GpuCommandBuffer::CopyAccelerationStructures() call. */
-		void ValidateAccelerationStructureCopies(TArrayView<const GpuAccelerationStructureCopy> copies);
+		B3D_EXPORT void ValidateAccelerationStructureCopies(TArrayView<const GpuAccelerationStructureCopy> copies);
 
 		/** Checks the accesses of the queries recorded by one GpuCommandBuffer::WriteAccelerationStructureQueries() call. */
-		void ValidateAccelerationStructureQueries(TArrayView<const TShared<GpuAccelerationStructure>> structures);
+		B3D_EXPORT void ValidateAccelerationStructureQueries(TArrayView<const TShared<GpuAccelerationStructure>> structures);
 
 		/**
 		 * Checks the accesses of a GpuCommandBuffer::SerializeAccelerationStructure() call, if @p isSerialization is true, or of a
 		 * GpuCommandBuffer::DeserializeAccelerationStructure() call otherwise.
 		 */
-		void ValidateAccelerationStructureSerialization(const GpuAccelerationStructure& structure, const GpuBuffer& buffer, bool isSerialization);
+		B3D_EXPORT void ValidateAccelerationStructureSerialization(const GpuAccelerationStructure& structure, const GpuBuffer& buffer, bool isSerialization);
 
 		/** Checks an access of a buffer in @p stages against the declared state, and records it for the next barrier. */
-		void ValidateBufferAccess(const GpuBuffer& buffer, GpuStageFlags stages, GpuAccessFlags access);
+		B3D_EXPORT void ValidateBufferAccess(const GpuBuffer& buffer, GpuStageFlags stages, GpuAccessFlags access);
 
 		/** Checks an access of an acceleration structure in @p stages against the declared state, and records it for the next barrier. */
-		void ValidateAccelerationStructureAccess(const GpuAccelerationStructure& accelerationStructure, GpuStageFlags stages, GpuAccessFlags access);
+		B3D_EXPORT void ValidateAccelerationStructureAccess(const GpuAccelerationStructure& accelerationStructure, GpuStageFlags stages, GpuAccessFlags access);
 
 		/**
 		 * Checks an access of a range of texture subresources in @p stages against the declared state, and records it for the next
 		 * barrier. @p layout is only checked if it is not GpuImageLayout::Undefined.
 		 */
-		void ValidateTextureAccess(const Texture& texture, const GpuTextureSubresourceRange& range, GpuImageLayout layout, GpuStageFlags stages, GpuAccessFlags access);
+		B3D_EXPORT void ValidateTextureAccess(const Texture& texture, const GpuTextureSubresourceRange& range, GpuImageLayout layout, GpuStageFlags stages, GpuAccessFlags access);
 
 		/**
 		 * Checks an access of a render target surface in @p stages against the declared state, and records it for the next barrier. @p layout
 		 * is only checked if it is not GpuImageLayout::Undefined.
 		 */
-		void ValidateRenderTargetAccess(const RenderTarget& target, RenderSurfaceMaskBits surface, GpuImageLayout layout, GpuStageFlags stages, GpuAccessFlags access);
+		B3D_EXPORT void ValidateRenderTargetAccess(const RenderTarget& target, RenderSurfaceMaskBits surface, GpuImageLayout layout, GpuStageFlags stages, GpuAccessFlags access);
 
 		/** Forgets every state, declaration and binding. */
-		void Clear();
+		B3D_EXPORT void Clear();
 
 	private:
 		/** State of a buffer or an image subresource. */
@@ -206,7 +206,7 @@ namespace b3d::render
 		void ClearBindings();
 
 		/** Registers @p acquire for the resource @p gpuResource. See DeclareAliasAcquire(). */
-		void DeclareAliasAcquire(const IGpuResource* gpuResource, const GpuAliasAcquire& acquire, StringView name);
+		B3D_EXPORT void DeclareAliasAcquire(const IGpuResource* gpuResource, const GpuAliasAcquire& acquire, StringView name);
 
 		/** Starts the lifetimes of the resources that @p barriers alias acquire, which supersedes their predecessors. */
 		void StartAliasLifetimes(const GpuBarriers& barriers);

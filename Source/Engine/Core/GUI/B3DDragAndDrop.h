@@ -15,13 +15,13 @@ namespace b3d
 	 */
 
 	/**	Holds data returned by DragAndDropManager callbacks. */
-	struct B3D_EXPORT DragCallbackInfo
+	struct DragCallbackInfo
 	{
 		bool Processed = false;
 	};
 
 	/** Base type that should be inherited to provide specific data relevant to a drag and drop operation. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT() DragAndDropData : public IReflectable, public IScriptExportable
+	class B3D_SCRIPT_EXPORT() DragAndDropData : public IReflectable, public IScriptExportable
 	{
 	public:
 		B3D_SCRIPT_EXPORT()
@@ -32,12 +32,12 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class DragAndDropDataRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Information about a single or multiple dragged scene objects. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT() SceneObjectDragAndDropData : public DragAndDropData
+	class B3D_SCRIPT_EXPORT() SceneObjectDragAndDropData : public DragAndDropData
 	{
 	public:
 		B3D_SCRIPT_EXPORT()
@@ -61,12 +61,12 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class SceneObjectDragAndDropDataRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Information about a single or multiple dragged resources, represented as paths. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT() ResourceDragAndDropData : public DragAndDropData
+	class B3D_SCRIPT_EXPORT() ResourceDragAndDropData : public DragAndDropData
 	{
 	public:
 		B3D_SCRIPT_EXPORT()
@@ -90,8 +90,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ResourceDragAndDropDataRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/**
@@ -101,11 +101,11 @@ namespace b3d
 	 *
 	 * @note	Main thread only.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT() DragAndDrop : public Module<DragAndDrop>
+	class B3D_SCRIPT_EXPORT() DragAndDrop : public Module<DragAndDrop>
 	{
 	public:
-		DragAndDrop();
-		~DragAndDrop();
+		B3D_EXPORT DragAndDrop();
+		B3D_EXPORT ~DragAndDrop();
 
 		/**
 		 * Starts a drag operation with the specified data. This means GUI elements will start receiving drag and drop
@@ -131,7 +131,7 @@ namespace b3d
 		 * 									Additionally this will determine the cursor displayed (whether or not it
 		 *									can have a "denied" state).
 		 */
-		void StartDrag(const TShared<DragAndDropData>& data, Function<void(bool)>&& dropCallback, bool needsValidDropTarget = false);
+		B3D_EXPORT void StartDrag(const TShared<DragAndDropData>& data, Function<void(bool)>&& dropCallback, bool needsValidDropTarget = false);
 
 		/**	Returns true if drag is currently in progress. */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(IsDragInProgress))
@@ -168,10 +168,10 @@ namespace b3d
 		 * Registers a new callback that will be triggered when dragged item is dropped. Provided parameter specifies if
 		 * the drop operation was handled by anyone or not.
 		 */
-		void AddDropCallback(Function<void(bool)>&& dropCallback);
+		B3D_EXPORT void AddDropCallback(Function<void(bool)>&& dropCallback);
 
 		/** Called once per frame. Checks if drag ended, drop started/ended or if window loses focus. */
-		void Update();
+		B3D_EXPORT void Update();
 
 		/**
 		 * Triggers a callback when user releases the pointer and the drag operation ends. Provided parameters inform the

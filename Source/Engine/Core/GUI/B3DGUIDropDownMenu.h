@@ -34,7 +34,7 @@ namespace b3d
 	};
 
 	/**	Represents a single entry in a drop down box. */
-	class B3D_EXPORT GUIDropDownDataEntry
+	class GUIDropDownDataEntry
 	{
 		enum class Type
 		{
@@ -45,13 +45,13 @@ namespace b3d
 
 	public:
 		/**	Creates a new separator entry. */
-		static GUIDropDownDataEntry Separator();
+		B3D_EXPORT static GUIDropDownDataEntry Separator();
 
 		/** Creates a new button entry with the specified callback that is triggered when button is selected. */
-		static GUIDropDownDataEntry Button(const String& label, std::function<void()> callback, const String& shortcutTag = StringUtility::kBlank);
+		B3D_EXPORT static GUIDropDownDataEntry Button(const String& label, std::function<void()> callback, const String& shortcutTag = StringUtility::kBlank);
 
 		/** Creates a new sub-menu entry that will open the provided drop down data sub-menu when activated. */
-		static GUIDropDownDataEntry SubMenu(const String& label, const GUIDropDownData& data);
+		B3D_EXPORT static GUIDropDownDataEntry SubMenu(const String& label, const GUIDropDownData& data);
 
 		/**	Check is the entry a separator. */
 		bool IsSeparator() const { return mType == Type::Separator; }
@@ -91,7 +91,7 @@ namespace b3d
 	};
 
 	/**	This is a generic GUI drop down box class that can be used for: list boxes, menu bars or context menus. */
-	class B3D_EXPORT GUIDropDownMenu : public GUIWidget
+	class GUIDropDownMenu : public GUIWidget
 	{
 	public:
 		/**
@@ -101,7 +101,7 @@ namespace b3d
 		 * @param	createInformation	Various parameters that control the drop down menu features and content.
 		 * @param	type				Specific type of drop down box to display.
 		 */
-		GUIDropDownMenu(const HSceneObject& parent, const DropDownBoxCreateInformation& createInformation, GUIDropDownType type);
+		B3D_EXPORT GUIDropDownMenu(const HSceneObject& parent, const DropDownBoxCreateInformation& createInformation, GUIDropDownType type);
 
 	private:
 		/**	Contains data about a single drop down box sub-menu. */
@@ -221,8 +221,8 @@ namespace b3d
 		/**	Called when the drop down box loses focus (and should be closed). */
 		void DropDownFocusLost();
 
-		void OnCreated() override;
-		void OnDestroyed() override;
+		B3D_EXPORT void OnCreated() override;
+		B3D_EXPORT void OnDestroyed() override;
 
 	private:
 		static const GUILogicalUnit kDropDownBoxWidth;

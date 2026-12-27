@@ -64,7 +64,7 @@ namespace b3d
 	 * Specifies parameters for a drive that will attempt to move the joint bodies to the specified drive position and
 	 * velocity.
 	 */
-	struct B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Physics), ExportAsStruct(true)) D6JointDrive : public IReflectable
+	struct B3D_SCRIPT_EXPORT(DocumentationGroup(Physics), ExportAsStruct(true)) D6JointDrive : public IReflectable
 	{
 		bool operator==(const D6JointDrive& other) const
 		{
@@ -92,8 +92,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class D6JointDriveRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Structure used for initializing a new D6Joint. */
@@ -123,10 +123,10 @@ namespace b3d
 	 * constraint (for example for slider), twist constraint (rotating around X) and swing constraint (rotating around Y and
 	 * Z). It also allows you to constrain limits to only specific axes or completely lock specific axes.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) D6Joint : public Joint
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) D6Joint : public Joint
 	{
 	public:
-		D6Joint(const HSceneObject& parent);
+		B3D_EXPORT D6Joint(const HSceneObject& parent);
 
 		/**
 		 * Allows you to constrain motion of the specified axis. Be aware that when setting drives for a specific axis
@@ -146,7 +146,7 @@ namespace b3d
 		 *  - If all angular degrees of freedom are unlocked the result is the same as the spherical joint.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(SetMotion))
-		void SetMotion(D6JointAxis axis, D6JointMotion motion);
+		B3D_EXPORT void SetMotion(D6JointAxis axis, D6JointMotion motion);
 
 		/**
 		 * Returns motion constraint for the specified axis.
@@ -158,19 +158,19 @@ namespace b3d
 
 		/** Returns the current rotation of the joint around the X axis. */
 		B3D_SCRIPT_EXPORT(ExportName(Twist), Property(Getter))
-		Radian GetTwist() const;
+		B3D_EXPORT Radian GetTwist() const;
 
 		/** Returns the current rotation of the joint around the Y axis. */
 		B3D_SCRIPT_EXPORT(ExportName(SwingY), Property(Getter))
-		Radian GetSwingY() const;
+		B3D_EXPORT Radian GetSwingY() const;
 
 		/** Returns the current rotation of the joint around the Z axis. */
 		B3D_SCRIPT_EXPORT(ExportName(SwingZ), Property(Getter))
-		Radian GetSwingZ() const;
+		B3D_EXPORT Radian GetSwingZ() const;
 
 		/** Determines the linear limit used for constraining translation degrees of freedom. */
 		B3D_SCRIPT_EXPORT(ExportName(LimitLinear), Property(Setter))
-		void SetLimitLinear(const LimitLinear& limit);
+		B3D_EXPORT void SetLimitLinear(const LimitLinear& limit);
 
 		/** @copydoc SetLimitLinear */
 		B3D_SCRIPT_EXPORT(ExportName(LimitLinear), Property(Getter))
@@ -178,7 +178,7 @@ namespace b3d
 
 		/** Determines the angular limit used for constraining the twist (rotation around X) degree of freedom. */
 		B3D_SCRIPT_EXPORT(ExportName(LimitTwist), Property(Setter))
-		void SetLimitTwist(const LimitAngularRange& limit);
+		B3D_EXPORT void SetLimitTwist(const LimitAngularRange& limit);
 
 		/** @copydoc SetLimitTwist */
 		B3D_SCRIPT_EXPORT(ExportName(LimitTwist), Property(Getter))
@@ -186,7 +186,7 @@ namespace b3d
 
 		/** Determines the cone limit used for constraining the swing (rotation around Y and Z) degree of freedom. */
 		B3D_SCRIPT_EXPORT(ExportName(LimitSwing), Property(Setter))
-		void SetLimitSwing(const LimitConeRange& limit);
+		B3D_EXPORT void SetLimitSwing(const LimitConeRange& limit);
 
 		/** @copydoc SetLimitSwing */
 		B3D_SCRIPT_EXPORT(ExportName(LimitSwing), Property(Getter))
@@ -197,7 +197,7 @@ namespace b3d
 		 * mode keep their values but have no effect, so drives and the mode can be set in any order.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(AngularDriveMode), Property(Setter))
-		void SetAngularDriveMode(D6JointAngularDriveMode mode);
+		B3D_EXPORT void SetAngularDriveMode(D6JointAngularDriveMode mode);
 
 		/** @copydoc SetAngularDriveMode */
 		B3D_SCRIPT_EXPORT(ExportName(AngularDriveMode), Property(Getter))
@@ -208,11 +208,11 @@ namespace b3d
 		 * velocity. Angular drives only apply if they belong to the mode chosen by SetAngularDriveMode().
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(SetDrive))
-		void SetDrive(D6JointDriveType type, const D6JointDrive& drive);
+		B3D_EXPORT void SetDrive(D6JointDriveType type, const D6JointDrive& drive);
 
 		/** @copydoc SetDrive */
 		B3D_SCRIPT_EXPORT(ExportName(GetDrive))
-		D6JointDrive GetDrive(D6JointDriveType type) const;
+		B3D_EXPORT D6JointDrive GetDrive(D6JointDriveType type) const;
 
 		/** Returns the drive's target position relative to the joint's first body. */
 		B3D_SCRIPT_EXPORT(ExportName(DrivePosition), Property(Getter))
@@ -224,7 +224,7 @@ namespace b3d
 
 		/** Sets the drive's target position and rotation relative to the joint's first body. */
 		B3D_SCRIPT_EXPORT(ExportName(SetDriveTransform))
-		void SetDriveTransform(const Vector3& position, const Quaternion& rotation);
+		B3D_EXPORT void SetDriveTransform(const Vector3& position, const Quaternion& rotation);
 
 		/** Returns the drive's target linear velocity. */
 		B3D_SCRIPT_EXPORT(ExportName(DriveLinearVelocity), Property(Getter))
@@ -236,14 +236,14 @@ namespace b3d
 
 		/** Sets the drive's target linear and angular velocities. */
 		B3D_SCRIPT_EXPORT(ExportName(SetDriveVelocity))
-		void SetDriveVelocity(const Vector3& linear, const Vector3& angular);
+		B3D_EXPORT void SetDriveVelocity(const Vector3& linear, const Vector3& angular);
 
 		/** @name Internal
 		 *  @{
 		 */
 
 		/** Returns the low level joint implementation. */
-		ID6JointImplementation& GetImplementation() const;
+		B3D_EXPORT ID6JointImplementation& GetImplementation() const;
 
 		/** @} */
 
@@ -253,7 +253,7 @@ namespace b3d
 	protected:
 		friend class SceneObject;
 
-		TUnique<IJointImplementation> CreateImplementation() override;
+		B3D_EXPORT TUnique<IJointImplementation> CreateImplementation() override;
 
 		D6JointCreateInformation mInformation;
 
@@ -262,11 +262,11 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class D6JointRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 
 	protected:
-		D6Joint(); // Serialization only
+		B3D_EXPORT D6Joint(); // Serialization only
 	};
 
 	/** @} */
@@ -276,7 +276,7 @@ namespace b3d
 	 */
 
 	/** Low-level interface for a joint used by the D6Joint component. Should be implemented by the physics plugin to provide joint functionality. */
-	class B3D_EXPORT ID6JointImplementation : public IJointImplementation
+	class ID6JointImplementation : public IJointImplementation
 	{
 	public:
 		/** @copydoc D6Joint::SetMotion */

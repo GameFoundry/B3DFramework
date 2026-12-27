@@ -31,14 +31,14 @@ namespace b3d
 	B3D_FLAGS_OPERATORS(ClearFlagBits)
 
 	/** Common base type used for both main and render thread variants of Viewport. */
-	class B3D_EXPORT ViewportBase
+	class ViewportBase
 	{
 	public:
 		virtual ~ViewportBase() = default;
 
 		/** Determines the area that the viewport covers. Coordinates are in normalized [0, 1] range. */
 		B3D_SCRIPT_EXPORT(ExportName(Area), Property(Setter))
-		void SetArea(const Area2& area);
+		B3D_EXPORT void SetArea(const Area2& area);
 
 		/** @copydoc SetArea() */
 		B3D_SCRIPT_EXPORT(ExportName(Area), Property(Getter))
@@ -46,11 +46,11 @@ namespace b3d
 
 		/**	Returns the area of the render target covered by the viewport, in pixels. */
 		B3D_SCRIPT_EXPORT(ExportName(PixelArea), Property(Getter))
-		Area2I GetPixelArea() const;
+		B3D_EXPORT Area2I GetPixelArea() const;
 
 		/** Determines which portions of the render target should be cleared before rendering to this viewport is performed. */
 		B3D_SCRIPT_EXPORT(ExportName(ClearFlags), Property(Setter))
-		void SetClearFlags(ClearFlags flags);
+		B3D_EXPORT void SetClearFlags(ClearFlags flags);
 
 		/** @copydoc SetClearFlags() */
 		B3D_SCRIPT_EXPORT(ExportName(ClearFlags), Property(Getter))
@@ -58,14 +58,14 @@ namespace b3d
 
 		/** Determines the background color drawn where nothing else covers the view. */
 		B3D_SCRIPT_EXPORT(ExportName(BackgroundColor), Property(Setter))
-		void SetBackgroundColor(const Color& color);
+		B3D_EXPORT void SetBackgroundColor(const Color& color);
 
 		/** @copydoc SetBackgroundColor() */
 		B3D_SCRIPT_EXPORT(ExportName(BackgroundColor), Property(Getter))
 		const Color& GetBackgroundColor() const { return mBackgroundColor; }
 
 	protected:
-		ViewportBase(float x = 0.0f, float y = 0.0f, float width = 1.0f, float height = 1.0f);
+		B3D_EXPORT ViewportBase(float x = 0.0f, float y = 0.0f, float width = 1.0f, float height = 1.0f);
 
 		/**
 		 * Marks the render proxy data as dirty. This causes the data from the main thread object be synced with the render thread
@@ -84,7 +84,7 @@ namespace b3d
 		ClearFlags mClearFlags;
 		Color mBackgroundColor;
 
-		static const Color kDefaultBackgroundColor;
+		B3D_EXPORT static const Color kDefaultBackgroundColor;
 	};
 
 	/** Templated common base type used for both main and render thread variants of Viewport. */
@@ -115,12 +115,12 @@ namespace b3d
 	 * target by specifying the area rectangle, and determines which of the target's surfaces get cleared before rendering to
 	 * that region.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) Viewport : public IReflectable, public IScriptExportable, public CoreObject, public TViewport<false>
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) Viewport : public IReflectable, public IScriptExportable, public CoreObject, public TViewport<false>
 	{
 	public:
 		/**	Determines the render target the viewport is associated with. */
 		B3D_SCRIPT_EXPORT(ExportName(Target), Property(Setter))
-		void SetTarget(const TShared<RenderTarget>& target);
+		B3D_EXPORT void SetTarget(const TShared<RenderTarget>& target);
 
 		/** @copydoc setTarget() */
 		B3D_SCRIPT_EXPORT(ExportName(Target), Property(Getter))
@@ -133,22 +133,22 @@ namespace b3d
 		 * @note	Viewport coordinates are normalized in [0, 1] range.
 		 */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(Viewport))
-		static TShared<Viewport> Create(const TShared<RenderTarget>& target, float x = 0.0f, float y = 0.0f, float width = 1.0f, float height = 1.0f);
+		B3D_EXPORT static TShared<Viewport> Create(const TShared<RenderTarget>& target, float x = 0.0f, float y = 0.0f, float width = 1.0f, float height = 1.0f);
 
 	protected:
 		friend class render::Viewport;
 		struct SyncPacket;
 
-		Viewport(const TShared<RenderTarget>& target, float x = 0.0f, float y = 0.0f, float width = 1.0f, float height = 1.0f);
+		B3D_EXPORT Viewport(const TShared<RenderTarget>& target, float x = 0.0f, float y = 0.0f, float width = 1.0f, float height = 1.0f);
 
-		void MarkRenderProxyDataDirtyInternal() override;
-		u32 GetTargetWidth() const override;
-		u32 GetTargetHeight() const override;
+		B3D_EXPORT void MarkRenderProxyDataDirtyInternal() override;
+		B3D_EXPORT u32 GetTargetWidth() const override;
+		B3D_EXPORT u32 GetTargetHeight() const override;
 
-		RenderProxySyncPacket* CreateRenderProxySyncPacket(FrameAllocator& allocator, u32 flags) override;
-		void GetCoreDependencies(Vector<CoreObject*>& dependencies) override;
+		B3D_EXPORT RenderProxySyncPacket* CreateRenderProxySyncPacket(FrameAllocator& allocator, u32 flags) override;
+		B3D_EXPORT void GetCoreDependencies(Vector<CoreObject*>& dependencies) override;
 
-		TShared<render::RenderProxy> CreateRenderProxy() const override;
+		B3D_EXPORT TShared<render::RenderProxy> CreateRenderProxy() const override;
 
 		/************************************************************************/
 		/* 								RTTI		                     		*/
@@ -156,12 +156,12 @@ namespace b3d
 		Viewport() = default;
 
 		/** Creates an empty viewport for serialization purposes. */
-		static TShared<Viewport> CreateEmpty();
+		B3D_EXPORT static TShared<Viewport> CreateEmpty();
 
 	public:
 		friend class ViewportRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */
@@ -173,7 +173,7 @@ namespace b3d
 		 */
 
 		/** @copydoc b3d::Viewport */
-		class B3D_EXPORT Viewport : public RenderProxy, public TViewport<true>
+		class Viewport : public RenderProxy, public TViewport<true>
 		{
 		public:
 			/**	Returns the render target the viewport is associated with. */
@@ -183,17 +183,17 @@ namespace b3d
 			void SetTarget(const TShared<RenderTarget>& target) { mTarget = target; }
 
 			/** @copydoc b3d::Viewport::Create() */
-			static TShared<Viewport> Create(const TShared<RenderTarget>& target, float x = 0.0f, float y = 0.0f, float width = 1.0f, float height = 1.0f);
+			B3D_EXPORT static TShared<Viewport> Create(const TShared<RenderTarget>& target, float x = 0.0f, float y = 0.0f, float width = 1.0f, float height = 1.0f);
 
 		protected:
 			friend class b3d::Viewport;
 
-			Viewport(const TShared<RenderTarget>& target, float x = 0.0f, float y = 0.0f, float width = 1.0f, float height = 1.0f);
+			B3D_EXPORT Viewport(const TShared<RenderTarget>& target, float x = 0.0f, float y = 0.0f, float width = 1.0f, float height = 1.0f);
 
-			u32 GetTargetWidth() const override;
-			u32 GetTargetHeight() const override;
+			B3D_EXPORT u32 GetTargetWidth() const override;
+			B3D_EXPORT u32 GetTargetHeight() const override;
 
-			void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
+			B3D_EXPORT void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
 		};
 
 		/** @} */

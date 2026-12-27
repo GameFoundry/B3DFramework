@@ -18,26 +18,26 @@ namespace b3d
 #endif
 
 	/** Contains common engine paths and utility method for searching for paths. */
-	class B3D_EXPORT Paths
+	class Paths
 	{
 	public:
 		/**	Returns the absolute path where the builtin framework-specific assets are located. */
-		static const Path& GetDataPath();
+		B3D_EXPORT static const Path& GetDataPath();
 
 		/** Returns the absolute path where the engine binaries are located in. */
-		static const Path& GetBinariesPath();
+		B3D_EXPORT static const Path& GetBinariesPath();
 
 #if B3D_WITH_EDITOR
 		/**	Returns the absolute path where the builtin editor-specific assets are located. */
-		static const Path& GetEditorDataPath();
+		B3D_EXPORT static const Path& GetEditorDataPath();
 #endif
 
 #if B3D_IS_ENGINE
 		/**	Returns the absolute path to the game settings file used by editor-built executables. */
-		static const Path& GetGameSettingsPath();
+		B3D_EXPORT static const Path& GetGameSettingsPath();
 
 		/**	Returns the absolute path to the game resources folder used by editor-built executables. */
-		static const Path& GetGameResourcesPath();
+		B3D_EXPORT static const Path& GetGameResourcesPath();
 #endif
 
 		/**
@@ -48,20 +48,20 @@ namespace b3d
 		 * @return				Path at which the relative path was found at. This path will be relative to the working
 		 *						directory.
 		 */
-		static Path FindPath(const Path& path);
+		B3D_EXPORT static Path FindPath(const Path& path);
 
 		/** Path to the root data directory. Relative to working directory, or RAW_APP_ROOT. */
-		static const Path kFrameworkDataPath;
+		B3D_EXPORT static const Path kFrameworkDataPath;
 
 		/** Path where the release configuration managed assemblies are located at, relative to the working directory. */
-		static const Path kReleaseAssemblyPath;
+		B3D_EXPORT static const Path kReleaseAssemblyPath;
 
 		/** Path where the debug configuration managed assemblies are located at, relative to the working directory. */
-		static const Path kDebugAssemblyPath;
+		B3D_EXPORT static const Path kDebugAssemblyPath;
 
 #if B3D_WITH_EDITOR 
 		/** Path to the root editor data directory. Relative to working directory, or RAW_APP_ROOT. */
-		static const Path kEditorDataPath;
+		B3D_EXPORT static const Path kEditorDataPath;
 #endif
 	};
 

@@ -6,7 +6,7 @@
 
 using namespace b3d;
 
-class B3D_PLUGIN_EXPORT PhysXFactory : public PhysicsFactory
+class PhysXFactory : public PhysicsFactory
 {
 public:
 	void StartUp(bool cooking)

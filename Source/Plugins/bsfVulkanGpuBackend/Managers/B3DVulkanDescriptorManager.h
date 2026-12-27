@@ -22,15 +22,15 @@ namespace b3d
 		};
 
 		/** Used as a key in a hash map containing pipeline layouts. */
-		struct B3D_VULKAN_EXPORT VulkanPipelineLayoutKey
+		struct VulkanPipelineLayoutKey
 		{
-			VulkanPipelineLayoutKey(VulkanDescriptorLayout** layouts, u32 numLayouts, const TOptional<VkPushConstantRange>& pushConstantRange);
+			B3D_VULKAN_EXPORT VulkanPipelineLayoutKey(VulkanDescriptorLayout** layouts, u32 numLayouts, const TOptional<VkPushConstantRange>& pushConstantRange);
 
 			/** Compares two pipeline layouts. */
-			bool operator==(const VulkanPipelineLayoutKey& rhs) const;
+			B3D_VULKAN_EXPORT bool operator==(const VulkanPipelineLayoutKey& rhs) const;
 
 			/** Calculates a hash value for the descriptor layouts and push-constant range. */
-			size_t CalculateHash() const;
+			B3D_VULKAN_EXPORT size_t CalculateHash() const;
 
 			u32 NumLayouts;
 			VulkanDescriptorLayout** Layouts;

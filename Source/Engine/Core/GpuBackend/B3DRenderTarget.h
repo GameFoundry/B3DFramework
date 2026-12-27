@@ -17,7 +17,7 @@ namespace b3d
 	 */
 
 	/** Structure that contains information about what part of the texture represents the render surface. */
-	struct B3D_EXPORT RenderSurfaceInformation
+	struct RenderSurfaceInformation
 	{
 		RenderSurfaceInformation() = default;
 
@@ -39,7 +39,7 @@ namespace b3d
 	namespace render
 	{
 		/** @copydoc b3d::RenderSurfaceInformation */
-		struct B3D_EXPORT RenderSurfaceInformation
+		struct RenderSurfaceInformation
 		{
 			RenderSurfaceInformation() = default;
 
@@ -83,7 +83,7 @@ namespace b3d
 	};
 
 	/** Contains various properties that describe a render target. */
-	class B3D_EXPORT RenderTargetProperties
+	class RenderTargetProperties
 	{
 	public:
 		virtual ~RenderTargetProperties() = default;
@@ -124,10 +124,10 @@ namespace b3d
 	};
 
 	/** Render target is a frame buffer or a texture that the render system renders the scene to. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) RenderTarget : public IReflectable, public IScriptExportable, public CoreObject
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) RenderTarget : public IReflectable, public IScriptExportable, public CoreObject
 	{
 	public:
-		RenderTarget();
+		B3D_EXPORT RenderTarget();
 		virtual ~RenderTarget() = default;
 
 		/**
@@ -135,7 +135,7 @@ namespace b3d
 		 *
 		 * @note This is an @ref asyncMethod "asynchronous method".
 		 */
-		void SetPriority(i32 priority);
+		B3D_EXPORT void SetPriority(i32 priority);
 
 		/** Returns properties that describe the render target. */
 		const RenderTargetProperties& GetProperties() const { return mRenderTargetProperties; }
@@ -156,8 +156,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class RenderTargetRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */
@@ -173,7 +173,7 @@ namespace b3d
 		 *
 		 * @note	Render thread only.
 		 */
-		class B3D_EXPORT RenderTarget : public RenderProxy
+		class RenderTarget : public RenderProxy
 		{
 		public:
 			/** Frame buffer type when double-buffering is used. */
@@ -184,7 +184,7 @@ namespace b3d
 				FB_AUTO
 			};
 
-			RenderTarget();
+			B3D_EXPORT RenderTarget();
 			virtual ~RenderTarget() = default;
 
 			/**
@@ -192,7 +192,7 @@ namespace b3d
 			 *
 			 * @param[in]	priority	The priority. Higher value means the target will be rendered sooner.
 			 */
-			void SetPriority(i32 priority);
+			B3D_EXPORT void SetPriority(i32 priority);
 
 			/**	Returns properties that describe the render target. */
 			const RenderTargetProperties& GetProperties() const { return mRenderTargetProperties; }
@@ -224,7 +224,7 @@ namespace b3d
 			 * @param	arrayLayer			Array layer to read (default 0).
 			 * @return						Async operation that triggers when the read operation is complete. May retun null PixelData if reading is not supported.
 			 */
-			virtual TAsyncOp<TShared<PixelData>> ReadAsync(GpuCommandBuffer& commandBuffer, u32 colorSurfaceIndex = 0, u32 mipLevel = 0, u32 arrayLayer = 0);
+			B3D_EXPORT virtual TAsyncOp<TShared<PixelData>> ReadAsync(GpuCommandBuffer& commandBuffer, u32 colorSurfaceIndex = 0, u32 mipLevel = 0, u32 arrayLayer = 0);
 
 			/** @} */
 		protected:

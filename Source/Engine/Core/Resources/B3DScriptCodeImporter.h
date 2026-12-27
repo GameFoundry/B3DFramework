@@ -12,13 +12,13 @@ namespace b3d
 	 */
 
 	/**	Imports C# script source code files (.cs). */
-	class B3D_EXPORT ScriptCodeImporter : public SpecificImporter
+	class ScriptCodeImporter : public SpecificImporter
 	{
 	public:
-		bool IsExtensionSupported(const String& ext) const override;
-		bool IsMagicNumberSupported(const u8* magicNumPtr, u32 numBytes) const override;
-		TShared<Resource> Import(const Path& filePath, TShared<const ImportOptions> importOptions) override;
-		TShared<ImportOptions> CreateImportOptions() const override;
+		B3D_EXPORT bool IsExtensionSupported(const String& ext) const override;
+		B3D_EXPORT bool IsMagicNumberSupported(const u8* magicNumPtr, u32 numBytes) const override;
+		B3D_EXPORT TShared<Resource> Import(const Path& filePath, TShared<const ImportOptions> importOptions) override;
+		B3D_EXPORT TShared<ImportOptions> CreateImportOptions() const override;
 	};
 
 	/** @} */

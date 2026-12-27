@@ -28,7 +28,7 @@ namespace b3d
 	};
 
 	/**	GUI element representing a toggleable button. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIToggleable : public GUIClickable
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIToggleable : public GUIClickable
 	{
 		using Super = GUIClickable;
 	public:
@@ -50,25 +50,25 @@ namespace b3d
 		 */
 
 		/** Sets a toggle group of the toggle button. Toggling one button in a group will automatically untoggle others. */
-		void SetToggleGroupInternal(TShared<GUIToggleGroup> toggleGroup);
+		B3D_EXPORT void SetToggleGroupInternal(TShared<GUIToggleGroup> toggleGroup);
 
 		/** Sets an interface that constructs the vector path used for drawing the GUI element checkmark. */
 		void SetCheckmarkPathBuilder(const IGUIVectorPathBuilder* pathBuilder) { mCheckmarkPathBuilder = pathBuilder; }
 
 		/** Checks or unchecks the toggle, and optionally triggers the OnToggled event. */
-		virtual void SetIsToggled(bool isToggled, bool triggerEvent);
+		B3D_EXPORT virtual void SetIsToggled(bool isToggled, bool triggerEvent);
 
-		GUILogicalSize CalculateUnconstrainedOptimalSize() const override;
+		B3D_EXPORT GUILogicalSize CalculateUnconstrainedOptimalSize() const override;
 
 		/** @} */
 	protected:
-		GUIToggleable(const GUIToggleContent& contents, const String& styleName, const GUISizeConstraints& dimensions);
-		virtual ~GUIToggleable();
+		B3D_EXPORT GUIToggleable(const GUIToggleContent& contents, const String& styleName, const GUISizeConstraints& dimensions);
+		B3D_EXPORT virtual ~GUIToggleable();
 
-		void UpdateRenderElements() override;
-		bool DoOnMouseEvent(const GUIMouseEvent& event) override;
-		bool DoOnCommandEvent(const GUICommandEvent& event) override;
-		void NotifyStyleChanged() override;
+		B3D_EXPORT void UpdateRenderElements() override;
+		B3D_EXPORT bool DoOnMouseEvent(const GUIMouseEvent& event) override;
+		B3D_EXPORT bool DoOnCommandEvent(const GUICommandEvent& event) override;
+		B3D_EXPORT void NotifyStyleChanged() override;
 
 		/**
 		 * Calculates the bounds of the content are in which the checkmark will be placed.
@@ -76,7 +76,7 @@ namespace b3d
 		 * @param	elementOptimalSize	Unconstrained optimal size for the GUI element. Will be used to derive checkmark area
 		 * 								size if explicit size is not provided in the style sheet.
 		 */
-		GUILogicalSize CalculateCheckmarkContentAreaSize(const GUILogicalSize& elementOptimalSize) const;
+		B3D_EXPORT GUILogicalSize CalculateCheckmarkContentAreaSize(const GUILogicalSize& elementOptimalSize) const;
 
 		static constexpr GUILogicalUnit kCheckmarkContentSpacing = 3; /**< Spacing between the checkmark and contents, in pixels. */
 	protected:

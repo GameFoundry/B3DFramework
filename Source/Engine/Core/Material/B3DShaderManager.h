@@ -15,7 +15,7 @@ namespace b3d
 	 * Interface that provides a method for finding a shader include resource based on the name of the include that was
 	 * provided in a shader file.
 	 */
-	class B3D_EXPORT IShaderIncludeHandler
+	class IShaderIncludeHandler
 	{
 	public:
 		virtual ~IShaderIncludeHandler() = default;
@@ -40,30 +40,30 @@ namespace b3d
 	 * Implements shader include finding by converting the shader include name into a path that the resource will be loaded
 	 * from.
 	 */
-	class B3D_EXPORT DefaultShaderIncludeHandler : public IShaderIncludeHandler
+	class DefaultShaderIncludeHandler : public IShaderIncludeHandler
 	{
 	public:
-		HShaderInclude FindInclude(const String& name) const override;
-		TOptional<String> FindIncludeSource(const String& name) const override;
+		B3D_EXPORT HShaderInclude FindInclude(const String& name) const override;
+		B3D_EXPORT TOptional<String> FindIncludeSource(const String& name) const override;
 	};
 
 	/**	A global manager that handles various shader specific operations. */
-	class B3D_EXPORT ShaderManager : public Module<ShaderManager>
+	class ShaderManager : public Module<ShaderManager>
 	{
 	public:
 		ShaderManager(const TShared<IShaderIncludeHandler>& handler) { mIncludeHandler = handler; }
 
 		/** @copydoc IShaderIncludeHandler::FindInclude */
-		HShaderInclude FindInclude(const String& name) const;
+		B3D_EXPORT HShaderInclude FindInclude(const String& name) const;
 
 		/** @copydoc IShaderIncludeHandler::FindIncludeSource */
-		TOptional<String> FindIncludeSource(const String& name) const;
+		B3D_EXPORT TOptional<String> FindIncludeSource(const String& name) const;
 
 		/** Changes the active include handler that determines how is a shader include name mapped to the actual resource. */
 		void SetIncludeHandler(const TShared<IShaderIncludeHandler>& handler) { mIncludeHandler = handler; }
 
 		/** Registers a path in which to look for shader include files, along the default places. */
-		void AddSearchPath(const Path& path);
+		B3D_EXPORT void AddSearchPath(const Path& path);
 
 	private:
 		TShared<IShaderIncludeHandler> mIncludeHandler;

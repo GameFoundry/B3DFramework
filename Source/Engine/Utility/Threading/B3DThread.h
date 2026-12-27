@@ -40,7 +40,7 @@ namespace b3d
 	};
 
 	/** Contains one or multiple logical CPU cores that a thread can run on. */
-	class B3D_EXPORT ThreadCoreMask
+	class ThreadCoreMask
 	{
 	public:
 		/** True if thread affinity is supported on the current platform. */
@@ -53,7 +53,7 @@ namespace b3d
 		ThreadCoreMask() = default;
 		ThreadCoreMask(const ThreadCoreMask& other) = default;
 		ThreadCoreMask(ThreadCoreMask&& other): mCores(std::move(other.mCores)) { }
-		ThreadCoreMask(std::initializer_list<CPUCore> initializerList);
+		B3D_EXPORT ThreadCoreMask(std::initializer_list<CPUCore> initializerList);
 		ThreadCoreMask(const TInlineArray<CPUCore, 32>& cores): mCores(cores) {}
 
 		ThreadCoreMask& operator=(ThreadCoreMask&& other)
@@ -72,20 +72,20 @@ namespace b3d
 		CPUCore operator[](size_t index) const { return mCores[index]; }
 
 		/** Adds cores from the provided mask to the current mask, and returns current mask. */
-		ThreadCoreMask& Add(const ThreadCoreMask&);
+		B3D_EXPORT ThreadCoreMask& Add(const ThreadCoreMask&);
 
 		/** Removes cores from the provided mask from the current mask, and returns current mask. */
-		ThreadCoreMask& Remove(const ThreadCoreMask&);
+		B3D_EXPORT ThreadCoreMask& Remove(const ThreadCoreMask&);
 
 		/** Creates a mask that allows the thread to run on any available CPU core. */
-		static ThreadCoreMask CreateAnyThreadMask();
+		B3D_EXPORT static ThreadCoreMask CreateAnyThreadMask();
 
 	private:
 		TInlineArray<CPUCore, 32> mCores;
 	};
 
 	/** Assigns thread affinities to threads according to a particular policy. */
-	class B3D_EXPORT ThreadAffinityPolicy
+	class ThreadAffinityPolicy
 	{
 	public:
 		virtual ~ThreadAffinityPolicy() = default;
@@ -105,26 +105,26 @@ namespace b3d
 	 * provided to the policy. On Windows returned affinity will return only cores from the
 	 * same group, and the groups are give out depending on the provided thread index.
 	 */
-	class B3D_EXPORT AnyOfThreadAffinityPolicy : public ThreadAffinityPolicy
+	class AnyOfThreadAffinityPolicy : public ThreadAffinityPolicy
 	{
 	public:
 		/** Creates the policy with a list of cores that threads will be allowed to run on. */
 		AnyOfThreadAffinityPolicy(const ThreadCoreMask& availableCores): mAvailableCores(availableCores) {}
 
-		ThreadCoreMask GetMaskForThread(u32 threadIndex) const override;
+		B3D_EXPORT ThreadCoreMask GetMaskForThread(u32 threadIndex) const override;
 
 	private:
 		ThreadCoreMask mAvailableCores;
 	};
 
 	/** Policy that returns an affinity that pins a thread to a single core. The cores are given out depending on the provided thread index, from the policy's affinity mask. */
-	class B3D_EXPORT OneOfThreadAffinityPolicy : public ThreadAffinityPolicy
+	class OneOfThreadAffinityPolicy : public ThreadAffinityPolicy
 	{
 	public:
 		/** Creates the policy with a list of cores that will be given out to the requesting threads in round-robin fashion. */
 		OneOfThreadAffinityPolicy(const ThreadCoreMask& availableCores): mAvailableCores(availableCores) {}
 
-		ThreadCoreMask GetMaskForThread(u32 threadIndex) const override;
+		B3D_EXPORT ThreadCoreMask GetMaskForThread(u32 threadIndex) const override;
 
 	private:
 		ThreadCoreMask mAvailableCores;

@@ -17,7 +17,7 @@ namespace b3d
 	 */
 
 	/** Settings that control automatic exposure (eye adaptation) post-process. */
-	struct B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) AutoExposureSettings : IReflectable, IScriptExportable
+	struct B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) AutoExposureSettings : IReflectable, IScriptExportable
 	{
 		struct SyncPacket;
 
@@ -95,12 +95,12 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class AutoExposureSettingsRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Settings that control tonemap post-process. */
-	struct B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) TonemappingSettings : IReflectable, IScriptExportable
+	struct B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) TonemappingSettings : IReflectable, IScriptExportable
 	{
 		struct SyncPacket;
 
@@ -152,12 +152,12 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class TonemappingSettingsRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Settings that control white balance post-process. */
-	struct B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) WhiteBalanceSettings : IReflectable, IScriptExportable
+	struct B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) WhiteBalanceSettings : IReflectable, IScriptExportable
 	{
 		struct SyncPacket;
 
@@ -187,12 +187,12 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class WhiteBalanceSettingsRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Settings that control color grading post-process. */
-	struct B3D_EXPORT B3D_SCRIPT_EXPORT() ColorGradingSettings : IReflectable, IScriptExportable
+	struct B3D_SCRIPT_EXPORT() ColorGradingSettings : IReflectable, IScriptExportable
 	{
 		struct SyncPacket;
 
@@ -231,12 +231,12 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ColorGradingSettingsRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Settings that control screen space ambient occlusion. */
-	struct B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) AmbientOcclusionSettings : IReflectable, IScriptExportable
+	struct B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) AmbientOcclusionSettings : IReflectable, IScriptExportable
 	{
 		struct SyncPacket;
 
@@ -305,8 +305,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class AmbientOcclusionSettingsRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Types of available depth of field effects. */
@@ -327,7 +327,7 @@ namespace b3d
 	};
 
 	/** Base class for both main and render thread variants of DepthOfFieldSettings. */
-	struct B3D_EXPORT DepthOfFieldSettingsBase
+	struct DepthOfFieldSettingsBase
 	{
 		DepthOfFieldSettingsBase() = default;
 
@@ -446,7 +446,7 @@ namespace b3d
 
 	/** Template version of DepthOfFieldSettings that can be specialized for either render or main thread. */
 	template <bool IsRenderProxy>
-	struct B3D_EXPORT TDepthOfFieldSettings : DepthOfFieldSettingsBase
+	struct TDepthOfFieldSettings : DepthOfFieldSettingsBase
 	{
 		using TextureType = CoreVariantHandleType<Texture, IsRenderProxy>;
 
@@ -462,7 +462,7 @@ namespace b3d
 	};
 
 	/** Settings that control the depth-of-field effect. */
-	struct B3D_EXPORT B3D_SCRIPT_EXPORT() DepthOfFieldSettings : TDepthOfFieldSettings<false>, IReflectable, IScriptExportable
+	struct B3D_SCRIPT_EXPORT() DepthOfFieldSettings : TDepthOfFieldSettings<false>, IReflectable, IScriptExportable
 	{
 		struct SyncPacket;
 
@@ -474,8 +474,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class DepthOfFieldSettingsRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */
@@ -487,7 +487,7 @@ namespace b3d
 		 */
 
 		/** Render thread variant of DepthOfFieldSettings. */
-		struct B3D_EXPORT B3D_SCRIPT_EXPORT() DepthOfFieldSettings : TDepthOfFieldSettings<true>
+		struct B3D_SCRIPT_EXPORT() DepthOfFieldSettings : TDepthOfFieldSettings<true>
 		{
 			DepthOfFieldSettings() = default;
 		};
@@ -547,7 +547,7 @@ namespace b3d
 	};
 
 	/** Settings that control the motion blur effect. */
-	struct B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) MotionBlurSettings : IReflectable, IScriptExportable
+	struct B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) MotionBlurSettings : IReflectable, IScriptExportable
 	{
 		struct SyncPacket;
 
@@ -587,12 +587,12 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class MotionBlurSettingsRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Settings that control temporal anti-aliasing. */
-	struct B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) TemporalAASettings : IReflectable, IScriptExportable
+	struct B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) TemporalAASettings : IReflectable, IScriptExportable
 	{
 		struct SyncPacket;
 
@@ -620,8 +620,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class TemporalAASettingsRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/**
@@ -632,7 +632,7 @@ namespace b3d
 	 * for rougher (more glossy rather than mirror-like) surfaces. Those surfaces require a higher number of samples to
 	 * achieve the glossy look, so we instead fall back to refl. probes which are pre-filtered and can be quickly sampled.
 	 */
-	struct B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) ScreenSpaceReflectionsSettings : IReflectable, IScriptExportable
+	struct B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) ScreenSpaceReflectionsSettings : IReflectable, IScriptExportable
 	{
 		struct SyncPacket;
 
@@ -667,12 +667,12 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ScreenSpaceReflectionsRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Settings that control the bloom effect. Bloom adds an extra highlight to bright areas of the scene. */
-	struct B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) BloomSettings : IReflectable, IScriptExportable
+	struct B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) BloomSettings : IReflectable, IScriptExportable
 	{
 		struct SyncPacket;
 
@@ -721,12 +721,12 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class BloomSettingsRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Settings that control the screen-space lens flare effect. */
-	struct B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) ScreenSpaceLensFlareSettings : IReflectable, IScriptExportable
+	struct B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) ScreenSpaceLensFlareSettings : IReflectable, IScriptExportable
 	{
 		struct SyncPacket;
 
@@ -830,8 +830,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ScreenSpaceLensFlareSettingsRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Types of available chromatic aberration effects. */
@@ -848,7 +848,7 @@ namespace b3d
 	};
 
 	/** Base class used for both main and render thread variants of ChromaticAberrationSettings. */
-	struct B3D_EXPORT ChromaticAberrationSettingsBase
+	struct ChromaticAberrationSettingsBase
 	{
 		ChromaticAberrationSettingsBase() = default;
 
@@ -873,7 +873,7 @@ namespace b3d
 
 	/** Template version of ChromaticAberrationSettings that can be specialized for either render or main thread. */
 	template <bool IsRenderProxy>
-	struct B3D_EXPORT TChromaticAberrationSettings : ChromaticAberrationSettingsBase
+	struct TChromaticAberrationSettings : ChromaticAberrationSettingsBase
 	{
 		using TextureType = CoreVariantHandleType<Texture, IsRenderProxy>;
 
@@ -894,7 +894,7 @@ namespace b3d
 	};
 
 	/** Settings that control the chromatic aberration effect. */
-	struct B3D_EXPORT B3D_SCRIPT_EXPORT() ChromaticAberrationSettings : TChromaticAberrationSettings<false>, IReflectable, IScriptExportable
+	struct B3D_SCRIPT_EXPORT() ChromaticAberrationSettings : TChromaticAberrationSettings<false>, IReflectable, IScriptExportable
 	{
 		struct SyncPacket;
 
@@ -906,8 +906,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ChromaticAberrationSettingsRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */
@@ -919,7 +919,7 @@ namespace b3d
 		 */
 
 		/** Render thread variant of ChromaticAberrationSettings. */
-		struct B3D_EXPORT ChromaticAberrationSettings : TChromaticAberrationSettings<true>
+		struct ChromaticAberrationSettings : TChromaticAberrationSettings<true>
 		{
 			ChromaticAberrationSettings() = default;
 		};
@@ -932,7 +932,7 @@ namespace b3d
 	 */
 
 	/** Settings that control the film grain effect. Film grains adds a time-varying noise effect over the entire image. */
-	struct B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) FilmGrainSettings : IReflectable, IScriptExportable
+	struct B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) FilmGrainSettings : IReflectable, IScriptExportable
 	{
 		struct SyncPacket;
 
@@ -956,12 +956,12 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class FilmGrainSettingsRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Various options that control shadow rendering for a specific view. */
-	struct B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) ShadowSettings : IReflectable, IScriptExportable
+	struct B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) ShadowSettings : IReflectable, IScriptExportable
 	{
 		struct SyncPacket;
 
@@ -1006,8 +1006,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ShadowSettingsRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */
@@ -1017,7 +1017,7 @@ namespace b3d
 	 */
 
 	/** Base class for both main and render thread variants of RenderSettings. */
-	struct B3D_EXPORT RenderSettingsBase
+	struct RenderSettingsBase
 	{
 		RenderSettingsBase() = default;
 
@@ -1183,7 +1183,7 @@ namespace b3d
 
 	/** Template version of RenderSettings that can be specialized for either render or main thread. */
 	template <bool IsRenderProxy>
-	struct B3D_EXPORT TRenderSettings : RenderSettingsBase
+	struct TRenderSettings : RenderSettingsBase
 	{
 		/** Parameters used for customizing the gaussian depth of field effect. */
 		B3D_SCRIPT_EXPORT()
@@ -1204,7 +1204,7 @@ namespace b3d
 	 */
 
 	/** Settings that control rendering for a specific camera (view). */
-	struct B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) RenderSettings : TRenderSettings<false>, IReflectable, IScriptExportable
+	struct B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) RenderSettings : TRenderSettings<false>, IReflectable, IScriptExportable
 	{
 		struct SyncPacket;
 
@@ -1218,8 +1218,8 @@ namespace b3d
 
 	public:
 		friend class RenderSettingsRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */
@@ -1231,7 +1231,7 @@ namespace b3d
 		 */
 
 		/** Render thread variant of RenderSettings. */
-		struct B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) RenderSettings : TRenderSettings<true>
+		struct B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) RenderSettings : TRenderSettings<true>
 		{
 			RenderSettings() = default;
 			virtual ~RenderSettings() = default;

@@ -24,32 +24,32 @@ namespace b3d
 	 *
 	 * @note	Thread safe.
 	 */
-	class B3D_EXPORT GpuPageTable
+	class GpuPageTable
 	{
 	public:
 		/**
 		 * Creates the table of @p resource, a virtual buffer or texture with @p pageCount pages. @p queue commits and decommits its pages,
 		 * and commits take memory from @p pagePool.
 		 */
-		GpuPageTable(GpuPageMappingQueue& queue, IGpuResource& resource, u32 pageCount, IGpuPagePool& pagePool, GpuPageTableFlags flags);
+		B3D_EXPORT GpuPageTable(GpuPageMappingQueue& queue, IGpuResource& resource, u32 pageCount, IGpuPagePool& pagePool, GpuPageTableFlags flags);
 
 		/**
 		 * Unregisters the table from its queue, and returns committed memory to the page pool once the GPU finishes the work submitted so
 		 * far. Must be destroyed before its resource.
 		 */
-		~GpuPageTable();
+		B3D_EXPORT ~GpuPageTable();
 
 		GpuPageTable(const GpuPageTable&) = delete;
 		GpuPageTable& operator=(const GpuPageTable&) = delete;
 
 		/** Returns true if every page of @p range has memory. */
-		bool IsCommitted(const GpuPageRange& range) const;
+		B3D_EXPORT bool IsCommitted(const GpuPageRange& range) const;
 
 		/** Returns the number of pages of the resource. */
 		u32 GetPageCount() const { return mPageCount; }
 
 		/** Returns the number of pages that have memory. */
-		u32 GetCommittedPageCount() const;
+		B3D_EXPORT u32 GetCommittedPageCount() const;
 
 	private:
 		friend class GpuPageMappingQueue;

@@ -66,11 +66,11 @@ namespace b3d
 	 *
 	 * @note: Does not provide ability to render and interact with GUI elements - those are implemented by derived classes (i.e. GUIRenderable and GUIInteractable).
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIElement : public IReflectable, public IScriptExportable
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIElement : public IReflectable, public IScriptExportable
 	{
 	public:
 		GUIElement() = default;
-		GUIElement(const GUISizeConstraints& sizeConstraints);
+		B3D_EXPORT GUIElement(const GUISizeConstraints& sizeConstraints);
 		virtual ~GUIElement() = default;
 
 		/**
@@ -87,11 +87,11 @@ namespace b3d
 		 * Be aware that this value will be ignored if GUI element is part of a layout since then the layout controls its placement.
 		 */
 		B3D_SCRIPT_EXPORT()
-		void SetPosition(const GUILogicalPoint& position);
+		B3D_EXPORT void SetPosition(const GUILogicalPoint& position);
 
 		/**	Sets fixed element width. Value should be in logical pixel units. */
 		B3D_SCRIPT_EXPORT()
-		void SetWidth(GUILogicalUnit width);
+		B3D_EXPORT void SetWidth(GUILogicalUnit width);
 
 		/**
 		 * Sets flexible element width. Element will be resized according to its contents and parent layout but will
@@ -99,11 +99,11 @@ namespace b3d
 		 * it needs. Values should be in logical pixel units.
 		 */
 		B3D_SCRIPT_EXPORT()
-		void SetFlexibleWidth(GUILogicalUnit minWidth = 0, GUILogicalUnit maxWidth = 0);
+		B3D_EXPORT void SetFlexibleWidth(GUILogicalUnit minWidth = 0, GUILogicalUnit maxWidth = 0);
 
 		/**	Sets fixed element height. Value should be in logical pixel units. */
 		B3D_SCRIPT_EXPORT()
-		void SetHeight(GUILogicalUnit height);
+		B3D_EXPORT void SetHeight(GUILogicalUnit height);
 
 		/**
 		 * Sets flexible element height. Element will be resized according to its contents and parent layout but will
@@ -111,25 +111,25 @@ namespace b3d
 		 * it needs. Values provided should be in logical pixel units.
 		 */
 		B3D_SCRIPT_EXPORT()
-		void SetFlexibleHeight(GUILogicalUnit minHeight = 0, GUILogicalUnit maxHeight = 0);
+		B3D_EXPORT void SetFlexibleHeight(GUILogicalUnit minHeight = 0, GUILogicalUnit maxHeight = 0);
 
 		/** Sets fixed width and height of a GUI element. Values provided should be in logical pixel units. */
 		B3D_SCRIPT_EXPORT()
-		void SetSize(const GUILogicalSize& size);
+		B3D_EXPORT void SetSize(const GUILogicalSize& size);
 
 		/**	Resets element size constraints to their initial values dictated by the element's style. */
 		B3D_SCRIPT_EXPORT()
-		virtual void ResetSizeConstraints();
+		B3D_EXPORT virtual void ResetSizeConstraints();
 
 		/** Sets the scale of the GUI element. Note that scale will not affect the size of this GUI element, but will rather scale all of its contents. */
-		void SetScale(float scale);
+		B3D_EXPORT void SetScale(float scale);
 
 		/**
 		 * Hides or shows this element and recursively applies the same state to all the child elements. This will not
 		 * remove the element from the layout, the room for it will still be reserved but it just won't be visible.
 		 */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(Hidden))
-		void SetHidden(bool hidden);
+		B3D_EXPORT void SetHidden(bool hidden);
 
 		/**
 		 * Activates or deactives this element and recursively applies the same state to all the child elements. This has
@@ -137,11 +137,11 @@ namespace b3d
 		 * having the same effect is if you destroyed the element.
 		 */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(Active))
-		void SetActive(bool active);
+		B3D_EXPORT void SetActive(bool active);
 
 		/** Disables or enables the element. Disabled elements cannot be interacted with and have a faded out appearance. */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(Disabled))
-		void SetDisabled(bool disabled);
+		B3D_EXPORT void SetDisabled(bool disabled);
 
 		/**
 		 * Returns width/height of the GUI element. This will be the fixed width/height if set by the user, or automatically
@@ -159,7 +159,7 @@ namespace b3d
 		 * @note	This call can be potentially expensive if the GUI state is dirty, as it can trigger a layout update operation.
 		 */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(LayoutCalculatedSize))
-		GUILogicalSize CalculateSizeInLayout() const;
+		B3D_EXPORT GUILogicalSize CalculateSizeInLayout() const;
 
 		/**
 		 * Calculates position of the GUI element, relative to the provided parent element (or parent panel if null).
@@ -172,7 +172,7 @@ namespace b3d
 		 * @note	This call can be potentially expensive if the GUI state is dirty, as it can trigger a layout update operation.
 		 */
 		B3D_SCRIPT_EXPORT()
-		GUILogicalPoint CalculatePositionRelativeTo(GUIElement* relativeTo = nullptr) const;
+		B3D_EXPORT GUILogicalPoint CalculatePositionRelativeTo(GUIElement* relativeTo = nullptr) const;
 
 		/**
 		 * Calculates bounds of the GUI element, relative to the provided parent element (or parent panel if null), with
@@ -185,7 +185,7 @@ namespace b3d
 		 * @note	This call can be potentially expensive if the GUI state is dirty, as it can trigger a layout update operation.
 		 */
 		B3D_SCRIPT_EXPORT()
-		GUIPhysicalArea CalculateAbsoluteBoundsRelativeTo(GUIElement* relativeTo = nullptr);
+		B3D_EXPORT GUIPhysicalArea CalculateAbsoluteBoundsRelativeTo(GUIElement* relativeTo = nullptr);
 
 		/**
 		 * Calculates bounds of the GUI element, relative to the parent GUI widget, with scaling applied. 
@@ -194,7 +194,7 @@ namespace b3d
 		 * @note	This call can be potentially expensive if the GUI state is dirty, as it can trigger a layout update operation.
 		 */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(AbsoluteBounds))
-		GUIPhysicalArea CalculateAbsoluteBounds() const;
+		B3D_EXPORT GUIPhysicalArea CalculateAbsoluteBounds() const;
 
 		/**
 		 * Calculates bounds of the GUI element in screen space. 
@@ -202,7 +202,7 @@ namespace b3d
 		 * @note	This call can be potentially expensive if the GUI state is dirty, as it can trigger a layout update operation.
 		 */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(ScreenBounds))
-		GUIPhysicalArea CalculateScreenBounds() const;
+		B3D_EXPORT GUIPhysicalArea CalculateScreenBounds() const;
 
 		/**
 		 * Returns bounds of the GUI element, relative to the parent GUI widget. Absolute values represent the final
@@ -216,19 +216,19 @@ namespace b3d
 
 		/** Converts a point relative to the parent widget, into a point relative to this element. */
 		B3D_SCRIPT_EXPORT()
-		GUILogicalPoint WidgetToElementSpace(const GUIPhysicalPoint& point) const;
+		B3D_EXPORT GUILogicalPoint WidgetToElementSpace(const GUIPhysicalPoint& point) const;
 
 		/** Converts a point relative to this element, into a point relative to the parent widget. */
 		B3D_SCRIPT_EXPORT()
-		GUIPhysicalPoint ElementToWidgetSpace(const GUILogicalPoint& point) const;
+		B3D_EXPORT GUIPhysicalPoint ElementToWidgetSpace(const GUILogicalPoint& point) const;
 
 		/** Converts an area relative to the parent widget, into an area relative to this element. */
 		B3D_SCRIPT_EXPORT()
-		GUILogicalArea WidgetToElementSpace(const GUIPhysicalArea& area) const;
+		B3D_EXPORT GUILogicalArea WidgetToElementSpace(const GUIPhysicalArea& area) const;
 
 		/** Converts an area relative to this element, into an area relative to the parent widget. */
 		B3D_SCRIPT_EXPORT()
-		GUIPhysicalArea ElementToWidgetSpace(const GUILogicalArea& area) const;
+		B3D_EXPORT GUIPhysicalArea ElementToWidgetSpace(const GUILogicalArea& area) const;
 
 		/**
 		 * Returns the position of the GUI element, relative to the parent widget. Absolute values represent the final
@@ -247,7 +247,7 @@ namespace b3d
 		 * released delayed, next frame.
 		 */
 		B3D_SCRIPT_EXPORT()
-		virtual void Destroy();
+		B3D_EXPORT virtual void Destroy();
 
 		/** Checks if element is queued for deletion. */
 		bool IsPendingDestroy() const { return mIsPendingDestroy; }
@@ -261,13 +261,13 @@ namespace b3d
 		 * Restyles the elements below this one after something their style sheet selectors can match on changed, such as
 		 * the element's parent. Elements that are styled themselves restyle first, and only continue below them if needed.
 		 */
-		virtual void RefreshStyleRecursive();
+		B3D_EXPORT virtual void RefreshStyleRecursive();
 
 		/**
 		 * Calculates optimal sizes of all child elements, as determined by their style and layout options. This is performed recursively
 		 * over all child elements, starting with the bottom-most child element. This should be called before UpdateLayoutRecursive().
 		 */
-		virtual void UpdateOptimalLayoutSizes();
+		B3D_EXPORT virtual void UpdateOptimalLayoutSizes();
 
 		/**
 		 * Calculates element positions and sizes based on their options and layout. This is an expensive operation that requires
@@ -279,14 +279,14 @@ namespace b3d
 		 *	   to the element's local coordinates, and calculates the visible area of the element (area of the element as clipped by the parent,
 		 *	   e.g. for elements in a scroll area that might not be fully visible).
 		 */
-		virtual void UpdateLayout();
+		B3D_EXPORT virtual void UpdateLayout();
 
 		/** Calculates sizes and relative positions for all child elements. Should be preceded with a call to UpdateOptimalLayoutSizes(). */
 		virtual void UpdateLayoutForChildren() { }
 
 		/** Triggers a layout update immediately if the layout has been dirtied. */
 		B3D_SCRIPT_EXPORT()
-		void UpdateLayoutIfDirty();
+		B3D_EXPORT void UpdateLayoutIfDirty();
 
 		/**
 		 * Updates the absolute coordinates of the GUI element using the currently assigned relative coordinates and the provided
@@ -299,10 +299,10 @@ namespace b3d
 		 * @param	parentScale			Scale of the parent GUI element.
 		 * @param	parentVisibleArea	Absolute visible (clipped) area though which this element may be seen. This will be used for culling and clipping.
 		 */
-		virtual void UpdateAbsoluteCoordinates(const GUIPhysicalPointF& parentOrigin, float parentScale, const GUIPhysicalAreaF& parentVisibleArea);
+		B3D_EXPORT virtual void UpdateAbsoluteCoordinates(const GUIPhysicalPointF& parentOrigin, float parentScale, const GUIPhysicalAreaF& parentVisibleArea);
 
 		/** Calls UpdateAbsoluteCoordinates() on all child elements. */
-		virtual void UpdateAbsoluteCoordinatesForChildren();
+		B3D_EXPORT virtual void UpdateAbsoluteCoordinatesForChildren();
 
 		/** Updates layout data that determines GUI elements relative position, size and depth in the GUI widget. */
 		virtual void SetLayoutData(const GUILayoutData& data) { mLayoutData = data; }
@@ -311,7 +311,7 @@ namespace b3d
 		const GUILayoutData& GetLayoutData() const { return mLayoutData; }
 
 		/**	Sets a new parent for this element. */
-		void SetParent(GUIElement* parent);
+		B3D_EXPORT void SetParent(GUIElement* parent);
 
 		/**	Returns number of child elements. */
 		u32 GetChildCount() const { return (u32)mChildren.size(); }
@@ -335,22 +335,22 @@ namespace b3d
 		const GUISizeConstraints& GetSizeConstraints() const { return mSizeConstraints; }
 
 		/**	Calculates element size based on its optimal size constrained by its size constraint options. */
-		virtual GUIConstrainedSizeRange CalculateConstrainedSizeRange() const;
+		B3D_EXPORT virtual GUIConstrainedSizeRange CalculateConstrainedSizeRange() const;
 
 		/** Returns element size constrained by its size constraints. This is different from CalculateConstrainedSize() because this method may return cached size. */
-		virtual GUIConstrainedSizeRange GetConstrainedSizeRange() const;
+		B3D_EXPORT virtual GUIConstrainedSizeRange GetConstrainedSizeRange() const;
 
 		/**
 		 * Returns GUI element margins. Margins are modified by changing element style and determines minimum distance
 		 * between GUI element border and surrounding GUI elements.
 		 */
-		virtual const RectOffset& GetMargins() const;
+		B3D_EXPORT virtual const RectOffset& GetMargins() const;
 
 		/**
 		 * Returns GUI element padding. Padding is modified by changing element style and determines minimum distance
 		 * between GUI element border and contents.
 		 */
-		virtual const RectOffset& GetPadding() const;
+		B3D_EXPORT virtual const RectOffset& GetPadding() const;
 
 		/**	Returns parent GUI base element. */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(Parent))
@@ -384,7 +384,7 @@ namespace b3d
 		 * Internal version of SetHidden() that doesn't modify local visibility, instead it is only meant to be called
 		 * on child elements of the element whose visibility was modified.
 		 */
-		void SetHiddenRecursive(bool hidden);
+		B3D_EXPORT void SetHiddenRecursive(bool hidden);
 
 		/**
 		 * Internal version of SetActive() that doesn't modify local state, instead it is only meant to be called
@@ -392,7 +392,7 @@ namespace b3d
 		 *
 		 * @copydoc SetActive
 		 */
-		void SetActiveRecursive(bool active);
+		B3D_EXPORT void SetActiveRecursive(bool active);
 
 		/**
 		 * Internal version of SetDisabled() that doesn't modify local state, instead it is only meant to be called
@@ -400,46 +400,46 @@ namespace b3d
 		 *
 		 * @copydoc SetDisabled
 		 */
-		void SetDisabledRecursive(bool disabled);
+		B3D_EXPORT void SetDisabledRecursive(bool disabled);
 
 		/** Triggered when the element becomes disabled or enabled, either directly or inherited from a parent. */
 		virtual void NotifyDisabledChanged() {}
 
 		/** Marks the object and all children as culled. */
-		void SetCulled(bool culled);
+		B3D_EXPORT void SetCulled(bool culled);
 
 		/**
 		 * Changes the active GUI element widget. This allows you to move an element to a different viewport, or change
 		 * element style by using a widget with a different skin. You are allowed to pass null here, but elements with no
 		 * parent will be unmanaged. You will be responsible for deleting them manually, and they will not render anywhere.
 		 */
-		virtual void ChangeParentWidget(GUIWidget* widget);
+		B3D_EXPORT virtual void ChangeParentWidget(GUIWidget* widget);
 
 		/**Registers a new child element. */
-		virtual void RegisterChildElement(GUIElement* element);
+		B3D_EXPORT virtual void RegisterChildElement(GUIElement* element);
 
 		/**	Unregisters an existing child element. */
-		virtual void UnregisterChildElement(GUIElement* element);
+		B3D_EXPORT virtual void UnregisterChildElement(GUIElement* element);
 
 		/**	Marks the element's dimensions as dirty, triggering a layout rebuild. */
-		void MarkLayoutAsDirty();
+		B3D_EXPORT void MarkLayoutAsDirty();
 
 		/**
 		 * Marks the element's absolute coordinates as dirty. This is usually true when the parent moves but relative
 		 * positions/sizes of children remain unchanged. Or when area through which children are seen changes. Both
 		 * cases are common for scroll areas.
 		 */
-		void MarkAbsoluteCoordinatesAsDirty();
+		B3D_EXPORT void MarkAbsoluteCoordinatesAsDirty();
 
 		/**	Marks the element's contents as dirty, which causes the sprite meshes to be recreated from scratch. */
-		void MarkContentAsDirty();
+		B3D_EXPORT void MarkContentAsDirty();
 
 		/**
 		 * Mark only the elements that operate directly on the sprite mesh without requiring the mesh to be recreated as
 		 * dirty. This includes position, depth and clip rectangle. This will cause the parent widget mesh to be rebuilt
 		 * from its child element's meshes.
 		 */
-		void MarkMeshAsDirty();
+		B3D_EXPORT void MarkMeshAsDirty();
 
 		/**	Returns true if the element requires layout update (e.g. if its optimal size has changed). */
 		bool IsLayoutDirty() const { return mFlags.IsSet(GUIElementInternalStateFlag::LayoutDirty); }
@@ -448,7 +448,7 @@ namespace b3d
 		bool AreAbsoluteCoordinatesDirty() const { return mFlags.IsSet(GUIElementInternalStateFlag::AbsoluteCoordinatesDirty); }
 
 		/**	Marks the element contents to be up to date (meaning it's processed by the GUI system). */
-		void MarkAsClean();
+		B3D_EXPORT void MarkAsClean();
 
 		/** ID of the element in a quad-tree managed by its direct parent. Quad-tree can be used for speeding up lookup for elements containing many children. */
 		void SetQuadTreeId(const SpatialTreeElementId& id) { mQuadTreeId = id; }
@@ -473,7 +473,7 @@ namespace b3d
 		const GUIPhysicalAreaF& GetIntermediateAbsoluteClippedArea() const { return mIntermediateAbsoluteClippedArea; }
 
 		/** Same as GetAbsoluteClippedArea(), except the area position is made relative to this GUI element. */
-		GUIPhysicalArea GetClippedAreaTranslatedRelativeToParent() const;
+		B3D_EXPORT GUIPhysicalArea GetClippedAreaTranslatedRelativeToParent() const;
 
 		/** @} */
 
@@ -484,13 +484,13 @@ namespace b3d
 		 * Same as UpdateAbsoluteCoordinates, but allows the user to provide explicit size of this GUI element's contents. This is useful for e.g. scroll areas where the content size may be
 		 * larger than the layout calculated area used by default.
 		 */
-		void UpdateAbsoluteCoordinatesWithExplicitContentSize(const GUIPhysicalPointF& parentOrigin, float parentScale, const GUIPhysicalAreaF& parentVisibleArea, const GUILogicalSize& contentSize);
+		B3D_EXPORT void UpdateAbsoluteCoordinatesWithExplicitContentSize(const GUIPhysicalPointF& parentOrigin, float parentScale, const GUIPhysicalAreaF& parentVisibleArea, const GUILogicalSize& contentSize);
 
 		/**	Finds anchor and update parents and recursively assigns them to all children. */
-		void UpdatePanelAndLayoutUpdateParents();
+		B3D_EXPORT void UpdatePanelAndLayoutUpdateParents();
 
 		/**	Refreshes update parents of all child elements. */
-		void RefreshLayoutUpdateParentsForChildren();
+		B3D_EXPORT void RefreshLayoutUpdateParentsForChildren();
 
 		/**
 		 * Finds the first parent element whose size doesn't depend on child sizes.
@@ -499,22 +499,22 @@ namespace b3d
 		 * This allows us to optimize layout updates and trigger them only on such parents when their child elements
 		 * contents change, compared to doing them on the entire GUI hierarchy.
 		 */
-		GUIElement* FindLayoutUpdateParent();
+		B3D_EXPORT GUIElement* FindLayoutUpdateParent();
 
 		/**
 		 * Helper method for recursion in UpdatePanelAndLayoutUpdateParents(). Sets the provided anchor parent for all children recursively.
 		 * Recursion stops when a child anchor is detected.
 		 */
-		void SetPanelParent(GUIPanel* panelParent);
+		B3D_EXPORT void SetPanelParent(GUIPanel* panelParent);
 
 		/**
 		 * Helper method for recursion in UpdatePanelAndLayoutUpdateParents(). Sets the provided update parent for all children recursively.
 		 * Recursion stops when a child update parent is detected.
 		 */
-		void SetLayoutUpdateParent(GUIElement* layoutUpdateParent);
+		B3D_EXPORT void SetLayoutUpdateParent(GUIElement* layoutUpdateParent);
 
 		/** Unregisters and destroys all child elements. */
-		void DestroyChildElements();
+		B3D_EXPORT void DestroyChildElements();
 
 		GUIWidget* mParentWidget = nullptr;
 		GUIPanel* mPanelParent = nullptr; /**< First panel in the parent hierarchy, if any. */
@@ -551,8 +551,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class GUIElementRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

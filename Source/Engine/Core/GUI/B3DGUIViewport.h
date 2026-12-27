@@ -13,11 +13,11 @@ namespace b3d
 	 */
 
 	/**	Displays a Camera view in the form of a GUI element. */
-	class B3D_EXPORT GUIViewport : public GUIInteractable
+	class GUIViewport : public GUIInteractable
 	{
 	public:
 		/** Returns type name of the GUI element used for finding GUI element styles.  */
-		static const String& GetGuiTypeName();
+		B3D_EXPORT static const String& GetGuiTypeName();
 
 		/**
 		 * Creates a new GUI viewport element.
@@ -31,7 +31,7 @@ namespace b3d
 		 *
 		 * @note Render target used by the GUIWidget and Camera must be the same.
 		 */
-		static GUIViewport* Create(const HCamera& camera, float aspectRatio, Degree fieldOfView, const String& styleName = StringUtility::kBlank);
+		B3D_EXPORT static GUIViewport* Create(const HCamera& camera, float aspectRatio, Degree fieldOfView, const String& styleName = StringUtility::kBlank);
 
 		/**
 		 * Creates a new GUI viewport element.
@@ -47,14 +47,14 @@ namespace b3d
 		 *
 		 * @note Render target used by the GUIWidget and Camera must be the same.
 		 */
-		static GUIViewport* Create(const GUIOptions& options, const HCamera& camera, float aspectRatio, Degree fieldOfView, const String& styleName = StringUtility::kBlank);
+		B3D_EXPORT static GUIViewport* Create(const GUIOptions& options, const HCamera& camera, float aspectRatio, Degree fieldOfView, const String& styleName = StringUtility::kBlank);
 
 	public: // ***** INTERNAL ******
 		/** @name Internal
 		 *  @{
 		 */
 
-		GUILogicalSize CalculateUnconstrainedOptimalSize() const override;
+		B3D_EXPORT GUILogicalSize CalculateUnconstrainedOptimalSize() const override;
 		StringView GetStyleSheetElement() const override { return "viewport"; }
 
 		/** @} */
@@ -62,13 +62,13 @@ namespace b3d
 	protected:
 		~GUIViewport() = default;
 
-		void FillBuffer(u8* vertices, u32* indices, u32 vertexOffset, u32 indexOffset, const Vector2I& offset, u32 maxVertexCount, u32 maxIndexCount, u32 renderElementIdx) const override;
-		void UpdateRenderElements() override;
+		B3D_EXPORT void FillBuffer(u8* vertices, u32* indices, u32 vertexOffset, u32 indexOffset, const Vector2I& offset, u32 maxVertexCount, u32 maxIndexCount, u32 renderElementIdx) const override;
+		B3D_EXPORT void UpdateRenderElements() override;
 
 	private:
 		GUIViewport(const String& styleName, const HCamera& camera, float aspectRatio, Degree fieldOfView, const GUISizeConstraints& dimensions);
 
-		void ChangeParentWidget(GUIWidget* widget) override;
+		B3D_EXPORT void ChangeParentWidget(GUIWidget* widget) override;
 
 		HCamera mCamera;
 		float mAspectRatio;

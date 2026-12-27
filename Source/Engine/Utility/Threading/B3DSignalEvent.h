@@ -39,8 +39,7 @@ namespace b3d
 		bool WaitFor(const std::chrono::duration<Rep, Period>& duration);
 
 		/** Blocks the caller until event has been signalled or a certain time point has been reached. If event is already signalled the wait will not block. If created using AutomaticallyReset mode, signalled state will be reset after wait unblocks. */
-		template <typename Clock, typename Duration>
-		bool WaitUntil(const std::chrono::time_point<Clock, Duration>& timeout);
+		inline bool WaitUntil(const TimePoint& timeout);
 
 	private:
 		mutable Mutex mMutex;
@@ -103,8 +102,7 @@ namespace b3d
 		return true;
 	}
 
-	template <typename Clock, typename Duration>
-	bool SignalEvent::WaitUntil(const std::chrono::time_point<Clock, Duration>& timeout)
+	bool SignalEvent::WaitUntil(const TimePoint& timeout)
 	{
 		Lock lock(mMutex);
 

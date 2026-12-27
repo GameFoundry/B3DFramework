@@ -33,16 +33,16 @@ namespace b3d
 		using GpuRenderPassAttachmentUsageArray = TInlineArray<GpuRenderPassAttachmentUsage, B3D_MAXIMUM_RENDER_TARGET_COUNT + 2>;
 
 		/** Describes one framebuffer attachment aspect. */
-		struct B3D_EXPORT GpuFramebufferAttachment
+		struct GpuFramebufferAttachment
 		{
 			/** Creates metadata for one logical attachment surface and aspect-specific image range. */
-			GpuFramebufferAttachment(IGpuImageResource& image, const GpuTextureSubresourceRange& range, RenderSurfaceMaskBits surface, TOptional<GpuImageLayout> finalLayout);
+			B3D_EXPORT GpuFramebufferAttachment(IGpuImageResource& image, const GpuTextureSubresourceRange& range, RenderSurfaceMaskBits surface, TOptional<GpuImageLayout> finalLayout);
 
 			/** Returns true when this entry identifies a color surface. */
-			bool IsColor() const;
+			B3D_EXPORT bool IsColor() const;
 
 			/** Returns the color slot index, or zero for depth and stencil surfaces. */
-			u32 GetIndex() const;
+			B3D_EXPORT u32 GetIndex() const;
 
 			IGpuImageResource* Image; /**< Image bound by the attachment. */
 			GpuTextureSubresourceRange Range; /**< Exact aspect-specific subresource range. */
@@ -51,7 +51,7 @@ namespace b3d
 		};
 
 		/** Stores backend-neutral framebuffer attachment metadata without defining native lifetime semantics. */
-		class B3D_EXPORT GpuFramebuffer
+		class GpuFramebuffer
 		{
 		public:
 			/** Returns the framebuffer width in pixels. */
@@ -70,29 +70,29 @@ namespace b3d
 			u32 GetAttachmentCount() const { return (u32)mAttachments.Size(); }
 
 			/** Returns color attachments. */
-			TArrayView<const GpuFramebufferAttachment> GetColorAttachments() const;
+			B3D_EXPORT TArrayView<const GpuFramebufferAttachment> GetColorAttachments() const;
 
 			/** Returns the number of color attachments. */
 			u32 GetColorAttachmentCount() const { return mColorAttachmentCount; }
 
 			/** Finds the attachment associated with the render-target surface, or returns null. */
-			const GpuFramebufferAttachment* FindAttachment(RenderSurfaceMaskBits surface) const;
+			B3D_EXPORT const GpuFramebufferAttachment* FindAttachment(RenderSurfaceMaskBits surface) const;
 
 			/**
 			 * Builds the attachment usage array that can be used for tracking attachment usage in the resource tracker. Attachments are in the
 			 * layouts returned by GpuBackendUtility::GetRenderPassAttachmentLayout().
 			 */
-			GpuRenderPassAttachmentUsageArray BuildRenderPassAttachmentUsages(RenderSurfaceMask readOnlyMask) const;
+			B3D_EXPORT GpuRenderPassAttachmentUsageArray BuildRenderPassAttachmentUsages(RenderSurfaceMask readOnlyMask) const;
 
 		protected:
-			GpuFramebuffer(u32 width, u32 height, u32 layerCount = 1);
+			B3D_EXPORT GpuFramebuffer(u32 width, u32 height, u32 layerCount = 1);
 			~GpuFramebuffer() = default;
 
 			/** Adds one color attachment. Call only while constructing the native framebuffer. */
-			void AddColorAttachment(IGpuImageResource& image, const GpuTextureSubresourceRange& range, u32 colorIndex, TOptional<GpuImageLayout> finalLayout = TOptional<GpuImageLayout>());
+			B3D_EXPORT void AddColorAttachment(IGpuImageResource& image, const GpuTextureSubresourceRange& range, u32 colorIndex, TOptional<GpuImageLayout> finalLayout = TOptional<GpuImageLayout>());
 
 			/** Adds every depth/stencil aspect present in @p range. Call only while constructing the native framebuffer. */
-			void AddDepthStencilAttachment(IGpuImageResource& image, const GpuTextureSubresourceRange& range, TOptional<GpuImageLayout> finalLayout = TOptional<GpuImageLayout>());
+			B3D_EXPORT void AddDepthStencilAttachment(IGpuImageResource& image, const GpuTextureSubresourceRange& range, TOptional<GpuImageLayout> finalLayout = TOptional<GpuImageLayout>());
 
 		private:
 			TInlineArray<GpuFramebufferAttachment, B3D_MAXIMUM_RENDER_TARGET_COUNT + 2> mAttachments;

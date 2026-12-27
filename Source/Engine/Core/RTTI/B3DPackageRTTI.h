@@ -19,7 +19,7 @@ namespace b3d
 	 *  @{
 	 */
 
-	class B3D_EXPORT PackageMetaDataRTTI : public TRTTIType<PackageMetaData, IReflectable, PackageMetaDataRTTI>
+	class PackageMetaDataRTTI : public TRTTIType<PackageMetaData, IReflectable, PackageMetaDataRTTI>
 	{
 		B3D_RTTI_BEGIN_MEMBERS
 			B3D_RTTI_MEMBER(IncludePackageNameInVirtualPath, 0)
@@ -42,7 +42,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT PackageResourceMetaDataRTTI : public TRTTIType<PackageResourceMetaData, IReflectable, PackageResourceMetaDataRTTI>
+	class PackageResourceMetaDataRTTI : public TRTTIType<PackageResourceMetaData, IReflectable, PackageResourceMetaDataRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -78,7 +78,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT PackageResourceUserMetaDataRTTI : public TRTTIType<PackageResourceUserMetaData, IReflectable, PackageResourceUserMetaDataRTTI>
+	class PackageResourceUserMetaDataRTTI : public TRTTIType<PackageResourceUserMetaData, IReflectable, PackageResourceUserMetaDataRTTI>
 	{
 	public:
 		const String& GetRttiName() override
@@ -98,7 +98,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT PackageRTTI : public TRTTIType<Package, IReflectable, PackageRTTI>
+	class PackageRTTI : public TRTTIType<Package, IReflectable, PackageRTTI>
 	{
 		Vector<TShared<PackageResourceMetaData>> mResourceMetaData;
 

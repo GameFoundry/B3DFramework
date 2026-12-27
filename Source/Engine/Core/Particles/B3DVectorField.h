@@ -43,7 +43,7 @@ namespace b3d
 
 	/** Common functionality for both the main and render thread variants of VectorField. */
 	template <bool IsRenderProxy>
-	class B3D_EXPORT TVectorField
+	class TVectorField
 	{
 	public:
 		using TextureType = TShared<CoreVariantType<Texture, IsRenderProxy>>;
@@ -77,7 +77,7 @@ namespace b3d
 	 * Represents a three dimensional field of vectors. It is represented by spatial bounds which are split into a grid
 	 * of values with user-defined density, where each grid cell is assigned a vector.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) VectorField : public Resource, public TVectorField<false>
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Particles)) VectorField : public Resource, public TVectorField<false>
 	{
 	public:
 		/************************************************************************/
@@ -92,24 +92,24 @@ namespace b3d
 		 *						countX * countY * countZ.
 		 */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(T))
-		static HVectorField Create(const VECTOR_FIELD_DESC& desc, const Vector<Vector3>& values);
+		B3D_EXPORT static HVectorField Create(const VECTOR_FIELD_DESC& desc, const Vector<Vector3>& values);
 
 		/** @name Internal
 		 *  @{
 		 */
 
 		/** Same as create() excepts it creates a pointer to the vector field instead of a handle. */
-		static TShared<VectorField> CreateShared(const VECTOR_FIELD_DESC& desc, const Vector<Vector3>& values);
+		B3D_EXPORT static TShared<VectorField> CreateShared(const VECTOR_FIELD_DESC& desc, const Vector<Vector3>& values);
 
 		/** Creates the resource without initializing it. */
-		static TShared<VectorField> CreateEmpty();
+		B3D_EXPORT static TShared<VectorField> CreateEmpty();
 
 		/** @} */
 
 	protected:
-		VectorField(const VECTOR_FIELD_DESC& desc, const Vector<Vector3>& values);
+		B3D_EXPORT VectorField(const VECTOR_FIELD_DESC& desc, const Vector<Vector3>& values);
 
-		TShared<render::RenderProxy> CreateRenderProxy() const override;
+		B3D_EXPORT TShared<render::RenderProxy> CreateRenderProxy() const override;
 
 		/************************************************************************/
 		/* 								SERIALIZATION                      		*/
@@ -118,8 +118,8 @@ namespace b3d
 		VectorField() = default; // Serialization only
 
 		friend class VectorFieldRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */
@@ -131,10 +131,10 @@ namespace b3d
 		 */
 
 		/** Render  thread version of a b3d::VectorField. */
-		class B3D_EXPORT VectorField : public RenderProxy, public TVectorField<true>
+		class VectorField : public RenderProxy, public TVectorField<true>
 		{
 		public:
-			VectorField(const VECTOR_FIELD_DESC& desc, const TShared<Texture>& texture);
+			B3D_EXPORT VectorField(const VECTOR_FIELD_DESC& desc, const TShared<Texture>& texture);
 		};
 
 		/** @} */
@@ -145,12 +145,12 @@ namespace b3d
 	 */
 
 	/**	Imports vector fields from Fluid Grid ASCII (.fga) files. */
-	class B3D_EXPORT FGAImporter : public SpecificImporter
+	class FGAImporter : public SpecificImporter
 	{
 	public:
-		bool IsExtensionSupported(const String& ext) const override;
-		bool IsMagicNumberSupported(const u8* magicNumPtr, u32 numBytes) const override;
-		TShared<Resource> Import(const Path& filePath, TShared<const ImportOptions> importOptions) override;
+		B3D_EXPORT bool IsExtensionSupported(const String& ext) const override;
+		B3D_EXPORT bool IsMagicNumberSupported(const u8* magicNumPtr, u32 numBytes) const override;
+		B3D_EXPORT TShared<Resource> Import(const Path& filePath, TShared<const ImportOptions> importOptions) override;
 	};
 
 	/** @} */

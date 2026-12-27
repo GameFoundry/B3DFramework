@@ -15,7 +15,7 @@ namespace b3d
 	 *  @{
 	 */
 
-	class B3D_EXPORT ISerializedRTTI : public TRTTIType<ISerialized, IReflectable, ISerializedRTTI>
+	class ISerializedRTTI : public TRTTIType<ISerialized, IReflectable, ISerializedRTTI>
 	{
 	public:
 		const String& GetRttiName() override
@@ -35,7 +35,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT SerializedPlainDataRTTI : public TRTTIType<SerializedPlainData, ISerialized, SerializedPlainDataRTTI>
+	class SerializedPlainDataRTTI : public TRTTIType<SerializedPlainData, ISerialized, SerializedPlainDataRTTI>
 	{
 	private:
 		RTTIDataBlock GetData(SerializedPlainData* obj)
@@ -75,7 +75,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT SerializedDataBlockRTTI : public TRTTIType<SerializedDataBlock, ISerialized, SerializedDataBlockRTTI>
+	class SerializedDataBlockRTTI : public TRTTIType<SerializedDataBlock, ISerialized, SerializedDataBlockRTTI>
 	{
 	private:
 		RTTIDataBlock GetData(SerializedDataBlock* obj)
@@ -118,7 +118,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT SerializedSubObjectRTTI : public TRTTIType<SerializedSubObject, IReflectable, SerializedSubObjectRTTI>
+	class SerializedSubObjectRTTI : public TRTTIType<SerializedSubObject, IReflectable, SerializedSubObjectRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -144,7 +144,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT SerializedObjectRTTI : public TRTTIType<SerializedObject, ISerialized, SerializedObjectRTTI>
+	class SerializedObjectRTTI : public TRTTIType<SerializedObject, ISerialized, SerializedObjectRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -169,7 +169,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT SerializedArrayRTTI : public TRTTIType<SerializedArray, ISerialized, SerializedArrayRTTI>
+	class SerializedArrayRTTI : public TRTTIType<SerializedArray, ISerialized, SerializedArrayRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -194,7 +194,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT SerializedMapRTTI : public TRTTIType<SerializedMap, ISerialized, SerializedMapRTTI>
+	class SerializedMapRTTI : public TRTTIType<SerializedMap, ISerialized, SerializedMapRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -219,7 +219,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT SerializedTupleRTTI : public TRTTIType<SerializedTuple, ISerialized, SerializedTupleRTTI>
+	class SerializedTupleRTTI : public TRTTIType<SerializedTuple, ISerialized, SerializedTupleRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -244,7 +244,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT SerializedFieldRTTI : public TRTTIType<SerializedField, IReflectable, SerializedFieldRTTI>
+	class SerializedFieldRTTI : public TRTTIType<SerializedField, IReflectable, SerializedFieldRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS

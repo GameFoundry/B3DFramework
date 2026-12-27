@@ -20,7 +20,7 @@ namespace b3d
 	B3D_EXPORT bool Equals(const TShared<ISerialized>& lhs, const TShared<ISerialized>& rhs);
 
 	/** Base class for all data types used in intermediate IReflectable object representation. */
-	struct B3D_EXPORT ISerialized : IReflectable
+	struct ISerialized : IReflectable
 	{
 		virtual ~ISerialized() = default;
 
@@ -45,8 +45,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ISerializedRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 }
 
@@ -83,13 +83,13 @@ namespace std
 namespace b3d
 {
 	/** Contains data for fields or container entries that are made up of more than one type (e.g. std::pair<K, V>). */
-	struct B3D_EXPORT SerializedTuple : ISerialized
+	struct SerializedTuple : ISerialized
 	{
 		SerializedTuple() = default;
 
-		TShared<ISerialized> Clone(bool cloneData = true) override;
-		u64 CalculateHash() const override;
-		bool Equals(const TShared<ISerialized>& other) const override;
+		B3D_EXPORT TShared<ISerialized> Clone(bool cloneData = true) override;
+		B3D_EXPORT u64 CalculateHash() const override;
+		B3D_EXPORT bool Equals(const TShared<ISerialized>& other) const override;
 
 		TInlineArray<TShared<ISerialized>, 2> Values; /**< One value per type. */
 
@@ -98,12 +98,12 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class SerializedTupleRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Contains data for a single field in a serialized object. */
-	struct B3D_EXPORT SerializedField : IReflectable
+	struct SerializedField : IReflectable
 	{
 		SerializedField() = default;
 
@@ -115,12 +115,12 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class SerializedFieldRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Contains a sub-set of fields of a SerializedObject for a single class in a class hierarchy. */
-	struct B3D_EXPORT SerializedSubObject : IReflectable
+	struct SerializedSubObject : IReflectable
 	{
 		SerializedSubObject() = default;
 
@@ -132,8 +132,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class SerializedSubObjectRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Flags used for controlling the serialization process when encoding an IReflectable to a  SerializedObject. */
@@ -160,14 +160,14 @@ namespace b3d
 	 * memory but complex objects, their references and fields are available as their own serialized objects and can be
 	 * iterated over, viewed, compared or modified. Serialized object can later be decoded back into a IReflectable object.
 	 */
-	struct B3D_EXPORT SerializedObject : ISerialized
+	struct SerializedObject : ISerialized
 	{
 		/** Returns the RTTI type ID for the most-derived class of this object. */
-		u32 GetRootTypeId() const;
+		B3D_EXPORT u32 GetRootTypeId() const;
 
-		TShared<ISerialized> Clone(bool cloneData = true) override;
-		u64 CalculateHash() const override;
-		bool Equals(const TShared<ISerialized>& other) const override;
+		B3D_EXPORT TShared<ISerialized> Clone(bool cloneData = true) override;
+		B3D_EXPORT u64 CalculateHash() const override;
+		B3D_EXPORT bool Equals(const TShared<ISerialized>& other) const override;
 
 		/**
 		 * Decodes the serialized object back into its original IReflectable object form.
@@ -175,7 +175,7 @@ namespace b3d
 		 * @param	context	Object that will be passed along to all RTTI type objects through their notify callbacks. Can be used for controlling
 		 *					serialization, maintaining state or sharing information between objects during serialization.
 		 */
-		TShared<IReflectable> Decode(RTTIOperationContext& context) const;
+		B3D_EXPORT TShared<IReflectable> Decode(RTTIOperationContext& context) const;
 
 		/**
 		 * Serializes the provided object and returns its SerializedObject representation.
@@ -184,7 +184,7 @@ namespace b3d
 		 * @param	flags	Flags used for controlling the serialization process.
 		 * @return			Serialized version of @p object.
 		 */
-		static TShared<SerializedObject> Create(IReflectable& object, SerializedObjectEncodeFlags flags = SerializedObjectEncodeFlags());
+		B3D_EXPORT static TShared<SerializedObject> Create(IReflectable& object, SerializedObjectEncodeFlags flags = SerializedObjectEncodeFlags());
 
 		Vector<SerializedSubObject> SubObjects;
 
@@ -193,12 +193,12 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class SerializedObjectRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Contains data for a serialized value of a specific field or array entry. */
-	struct B3D_EXPORT SerializedPlainData : ISerialized
+	struct SerializedPlainData : ISerialized
 	{
 		SerializedPlainData() = default;
 
@@ -208,9 +208,9 @@ namespace b3d
 				B3DFree(Value);
 		}
 
-		TShared<ISerialized> Clone(bool cloneData = true) override;
-		u64 CalculateHash() const override;
-		bool Equals(const TShared<ISerialized>& other) const override;
+		B3D_EXPORT TShared<ISerialized> Clone(bool cloneData = true) override;
+		B3D_EXPORT u64 CalculateHash() const override;
+		B3D_EXPORT bool Equals(const TShared<ISerialized>& other) const override;
 
 		u8* Value = nullptr;
 		u32 Size = 0;
@@ -221,18 +221,18 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class SerializedPlainDataRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Contains data for a serialized value of a data block field. */
-	struct B3D_EXPORT SerializedDataBlock : ISerialized
+	struct SerializedDataBlock : ISerialized
 	{
 		SerializedDataBlock() = default;
 
-		TShared<ISerialized> Clone(bool cloneData = true) override;
-		u64 CalculateHash() const override;
-		bool Equals(const TShared<ISerialized>& other) const override;
+		B3D_EXPORT TShared<ISerialized> Clone(bool cloneData = true) override;
+		B3D_EXPORT u64 CalculateHash() const override;
+		B3D_EXPORT bool Equals(const TShared<ISerialized>& other) const override;
 
 		TShared<DataStream> Stream;
 		u32 Offset = 0;
@@ -243,18 +243,18 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class SerializedDataBlockRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** A serialized array containing a list of all its entries. */
-	struct B3D_EXPORT SerializedArray : ISerialized
+	struct SerializedArray : ISerialized
 	{
 		SerializedArray() = default;
 
-		TShared<ISerialized> Clone(bool cloneData = true) override;
-		u64 CalculateHash() const override;
-		bool Equals(const TShared<ISerialized>& other) const override;
+		B3D_EXPORT TShared<ISerialized> Clone(bool cloneData = true) override;
+		B3D_EXPORT u64 CalculateHash() const override;
+		B3D_EXPORT bool Equals(const TShared<ISerialized>& other) const override;
 
 		TArray<TShared<ISerialized>> Entries;
 
@@ -263,18 +263,18 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class SerializedArrayRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** A serialized map containing a list of all its entries. */
-	struct B3D_EXPORT SerializedMap : ISerialized
+	struct SerializedMap : ISerialized
 	{
 		SerializedMap() = default;
 
-		TShared<ISerialized> Clone(bool cloneData = true) override;
-		u64 CalculateHash() const override;
-		bool Equals(const TShared<ISerialized>& other) const override;
+		B3D_EXPORT TShared<ISerialized> Clone(bool cloneData = true) override;
+		B3D_EXPORT u64 CalculateHash() const override;
+		B3D_EXPORT bool Equals(const TShared<ISerialized>& other) const override;
 
 		UnorderedMap<TShared<ISerialized>, TShared<ISerialized>> Entries;
 
@@ -283,8 +283,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class SerializedMapRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

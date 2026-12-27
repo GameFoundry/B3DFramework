@@ -37,34 +37,34 @@ namespace b3d
 	};
 
 	/** Provides access to various operating system specific utility functions. */
-	class B3D_EXPORT PlatformUtility
+	class PlatformUtility
 	{
 	public:
 		/** Returns whether a debugger is currently attached to this process. */
-		static bool IsDebuggerAttached();
+		B3D_EXPORT static bool IsDebuggerAttached();
 
 		/**
 		 * Prevents failed ensures from breaking into an attached debugger. The error is still logged. Useful for unattended runs, where a
 		 * debugger may be attached only to catch crashes and nobody is there to resume execution.
 		 */
-		static void DisableEnsureBreaks();
+		B3D_EXPORT static void DisableEnsureBreaks();
 
 		/** Checks whether DisableEnsureBreaks() was called. */
-		static bool AreEnsureBreaksDisabled();
+		B3D_EXPORT static bool AreEnsureBreaksDisabled();
 
 		/**
 		 * Terminates the current process.
 		 *
 		 * @param	force	True if the process should be forcefully terminated with no cleanup.
 		 */
-		[[noreturn]] static void Terminate(bool force = false);
+		[[noreturn]] B3D_EXPORT static void Terminate(bool force = false);
 
 		/**
 		 * Disables interactive error dialogs (assert message boxes, abort prompts, OS error popups) for the current
 		 * process, routing the reports to stderr instead. Intended for unattended runs (CI, headless tests) where a
 		 * modal dialog would block the process until manually dismissed. No-op on platforms without such dialogs.
 		 */
-		static void DisableInteractiveErrorDialogs();
+		B3D_EXPORT static void DisableInteractiveErrorDialogs();
 
 		/**
 		 * Pushes a new autorelease pool on the calling thread's pool stack and returns its handle. Objects autoreleased by
@@ -79,10 +79,10 @@ namespace b3d
 		static void PopAutoreleasePool(void* pool);
 
 		/** Returns information about the underlying hardware. */
-		static SystemInfo GetSystemInfo();
+		B3D_EXPORT static SystemInfo GetSystemInfo();
 
 		/** Creates a new universally unique identifier (UUID/GUID). */
-		static UUID GenerateUuid();
+		B3D_EXPORT static UUID GenerateUuid();
 
 		/**
 		 * Converts a UTF8 encoded string into uppercase or lowercase.
@@ -91,7 +91,7 @@ namespace b3d
 		 * @param	toUpper	If true, converts the character to uppercase. Otherwise convert to lowercase.
 		 * @return			Converted string.
 		 */
-		static String ConvertCaseUtF8(const String& input, bool toUpper);
+		B3D_EXPORT static String ConvertCaseUtF8(const String& input, bool toUpper);
 
 		/** @name Internal
 		 *  @{
@@ -106,7 +106,7 @@ namespace b3d
 		/** @} */
 
 	private:
-		static GPUInfo sGPUInfo;
+		B3D_EXPORT static GPUInfo sGPUInfo;
 	};
 
 #if !B3D_PLATFORM_MACOS

@@ -11,7 +11,7 @@ namespace b3d
 	class ShaderParameterDescription;
 
 	/** Reflection for one source compilation. Binding coordinates belong to its target, pass and variation. */
-	struct B3D_EXPORT ShaderReflection : IReflectable
+	struct ShaderReflection : IReflectable
 	{
 		ShaderReflection() = default;
 
@@ -24,7 +24,7 @@ namespace b3d
 		/** Entry points keyed by their generated names; discovery-only reflection uses the source names. */
 		Map<String, GpuProgramEntryPointReflection> EntryPoints;
 
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 }

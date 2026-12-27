@@ -12,11 +12,11 @@ namespace b3d::ecs
 	 */
 
 	/** Processes scene object transform hierarchy: propagates dirty flags down the hierarchy and recomputes world-space transforms. */
-	class B3D_EXPORT TransformSystem
+	class TransformSystem
 	{
 	public:
 		/** Runs the full transform update: propagate dirty flags, then recompute world transforms. */
-		static void Update(Registry& registry);
+		B3D_EXPORT static void Update(Registry& registry);
 
 	private:
 		/** Iterates through children of dirty entities, ensuring every descendant of a dirty entity is also tagged TransformDirty. */

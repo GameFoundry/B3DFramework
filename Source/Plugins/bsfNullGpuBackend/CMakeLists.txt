@@ -7,6 +7,7 @@ B3DRegisterGpuBackend(Null bsfNullGpuBackend nullsl)
 
 # Common flags
 B3DSetDefaultLinkAndCompileFlags(bsfNullGpuBackend)
+B3DUsePrecompiledHeader(bsfNullGpuBackend)
 
 # Includes
 target_include_directories(bsfNullGpuBackend PRIVATE "./")

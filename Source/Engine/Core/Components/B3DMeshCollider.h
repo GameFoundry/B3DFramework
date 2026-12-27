@@ -12,17 +12,17 @@ namespace b3d
 	 */
 
 	/** A collider represented by an arbitrary mesh. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) MeshCollider : public Collider
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) MeshCollider : public Collider
 	{
 	public:
-		MeshCollider(const HSceneObject& parent);
+		B3D_EXPORT MeshCollider(const HSceneObject& parent);
 
 		/**
 		 * Determines a mesh that represents the collider geometry. This can be a generic triangle mesh, or and convex mesh.
 		 * Triangle meshes are not supported as triggers, nor are they supported for colliders that are parts of a non-kinematic rigidbody.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(Mesh), Property(Setter))
-		void SetMesh(const HPhysicsMesh& mesh);
+		B3D_EXPORT void SetMesh(const HPhysicsMesh& mesh);
 
 		/** @copydoc SetMesh */
 		B3D_SCRIPT_EXPORT(ExportName(Mesh), Property(Getter))
@@ -34,8 +34,8 @@ namespace b3d
 	protected:
 		friend class SceneObject;
 
-		void OnCreated() override;
-		bool IsValidParent(const HRigidbody& parent) const override;
+		B3D_EXPORT void OnCreated() override;
+		B3D_EXPORT bool IsValidParent(const HRigidbody& parent) const override;
 
 	protected:
 		HPhysicsMesh mMesh;
@@ -45,11 +45,11 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class MeshColliderRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 
 	protected:
-		MeshCollider(); // Serialization only
+		B3D_EXPORT MeshCollider(); // Serialization only
 	};
 
 	/** @} */

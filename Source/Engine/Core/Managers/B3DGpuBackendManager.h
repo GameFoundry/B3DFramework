@@ -26,14 +26,14 @@ namespace b3d
 	};
 
 	/** Manager that handles GPU backend initialization. */
-	class B3D_EXPORT GpuBackendManager : public Module<GpuBackendManager>
+	class GpuBackendManager : public Module<GpuBackendManager>
 	{
 	public:
 		GpuBackendManager() = default;
-		~GpuBackendManager();
+		B3D_EXPORT ~GpuBackendManager();
 
 		/** Loads a plugin with the provided name and initializes the GpuBackend from the plugin. */
-		void Initialize(const String& pluginFilename);
+		B3D_EXPORT void Initialize(const String& pluginFilename);
 
 	private:
 		LoadedPlugin mPlugin;

@@ -86,7 +86,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT FontBitmapPageRTTI : public TRTTIType<FontBitmapPage, IReflectable, FontBitmapPageRTTI>
+	class FontBitmapPageRTTI : public TRTTIType<FontBitmapPage, IReflectable, FontBitmapPageRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -112,7 +112,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT FontBitmapInformationRTTI : public TRTTIType<FontBitmapInformation, IReflectable, FontBitmapInformationRTTI>
+	class FontBitmapInformationRTTI : public TRTTIType<FontBitmapInformation, IReflectable, FontBitmapInformationRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -145,7 +145,7 @@ namespace b3d
 	protected:
 	};
 
-	class B3D_EXPORT FontRTTI : public TRTTIType<Font, Resource, FontRTTI>
+	class FontRTTI : public TRTTIType<Font, Resource, FontRTTI>
 	{
 	private:
 		Vector<FontBitmapPage> mBakedPages;
@@ -275,7 +275,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT FontMetaDataRTTI : public TRTTIType<FontMetaData, ResourceMetaData, FontMetaDataRTTI>
+	class FontMetaDataRTTI : public TRTTIType<FontMetaData, ResourceMetaData, FontMetaDataRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS

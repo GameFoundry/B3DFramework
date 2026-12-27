@@ -41,11 +41,11 @@ namespace b3d
 	};
 
 	/**	A sprite consisting of a single image represented by a sprite texture. */
-	class B3D_EXPORT ImageSprite : public Sprite
+	class ImageSprite : public Sprite
 	{
 	public:
 		ImageSprite() = default;
-		~ImageSprite();
+		B3D_EXPORT ~ImageSprite();
 
 		/**
 		 * Recreates internal sprite data according the specified description structure.
@@ -55,13 +55,13 @@ namespace b3d
 		 *							example you don't want the sprites to share the same material if they use different world
 		 *							transform matrices).
 		 */
-		void Update(const ImageSpriteInformation& information, u64 groupId);
+		B3D_EXPORT void Update(const ImageSpriteInformation& information, u64 groupId);
 
 		/**
 		 * Calculates the required UV scale in order for a texture of size @p sourceSize to be placed on the surface
 		 * of @p destinationSize size, while respecting the chosen scale mode.
 		 */
-		static Vector2 GetTextureUvScale(Size2I sourceSize, Size2I destinationSize, TextureScaleMode scaleMode);
+		B3D_EXPORT static Vector2 GetTextureUvScale(Size2I sourceSize, Size2I destinationSize, TextureScaleMode scaleMode);
 
 	private:
 		/**	Clears internal geometry buffers. */

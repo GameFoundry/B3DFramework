@@ -14,7 +14,7 @@ namespace b3d
 	 * GPU-accelerated mip-map chain generation. Produces the full mip chain for a 2D surface using a compute shader that
 	 * downsamples each level from the previous one.
 	 */
-	class B3D_EXPORT GpuGenerateMipmap
+	class GpuGenerateMipmap
 	{
 	public:
 		/**
@@ -25,6 +25,6 @@ namespace b3d
 		 *
 		 * Do not block on the returned operation from the render thread, since that thread owns (and drives) the callback.
 		 */
-		static TAsyncOp<Vector<TShared<PixelData>>> Generate(const TShared<PixelData>& source, const MipMapGenOptions& options);
+		B3D_EXPORT static TAsyncOp<Vector<TShared<PixelData>>> Generate(const TShared<PixelData>& source, const MipMapGenOptions& options);
 	};
 } // namespace b3d

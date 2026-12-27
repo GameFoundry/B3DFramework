@@ -12,14 +12,14 @@ namespace b3d
 	 */
 
 	/** Collider with box geometry. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) BoxCollider : public Collider
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) BoxCollider : public Collider
 	{
 	public:
-		BoxCollider(const HSceneObject& parent, const Vector3& extents = Vector3(0.5f, 0.5f, 0.5f));
+		B3D_EXPORT BoxCollider(const HSceneObject& parent, const Vector3& extents = Vector3(0.5f, 0.5f, 0.5f));
 
 		/** Determines the extents (half size) of the geometry of the box. */
 		B3D_SCRIPT_EXPORT(ExportName(Extents), Property(Setter))
-		void SetExtents(const Vector3& extents);
+		B3D_EXPORT void SetExtents(const Vector3& extents);
 
 		/** @copydoc SetExtents */
 		B3D_SCRIPT_EXPORT(ExportName(Extents), Property(Getter))
@@ -27,7 +27,7 @@ namespace b3d
 
 		/** Determines the position of the box shape, relative to the component's scene object. */
 		B3D_SCRIPT_EXPORT(ExportName(Center), Property(Setter))
-		void SetCenter(const Vector3& center);
+		B3D_EXPORT void SetCenter(const Vector3& center);
 
 		/** @copydoc SetCenter */
 		B3D_SCRIPT_EXPORT(ExportName(Center), Property(Getter))
@@ -39,7 +39,7 @@ namespace b3d
 	protected:
 		friend class SceneObject;
 
-		void OnCreated() override;
+		B3D_EXPORT void OnCreated() override;
 
 	protected:
 		Vector3 mShapeLocalPosition = Vector3::kZero;
@@ -50,11 +50,11 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class BoxColliderRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 
 	protected:
-		BoxCollider(); // Serialization only
+		B3D_EXPORT BoxCollider(); // Serialization only
 	};
 
 	/** @} */

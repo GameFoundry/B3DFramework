@@ -11,7 +11,7 @@ namespace b3d
 	 */
 
 	/** Utility class for generating BMP images. */
-	class B3D_EXPORT BitmapWriter
+	class BitmapWriter
 	{
 	public:
 		/**
@@ -24,7 +24,7 @@ namespace b3d
 		 * @param	height			The height of the image in pixels.
 		 * @param	bytesPerPixel	Number of bytes per pixel. 3 for RGB images and 4 for RGBA images. Other values not supported.
 		 */
-		static void RawPixelsToBmp(const u8* input, u8* output, u32 width, u32 height, u32 bytesPerPixel);
+		B3D_EXPORT static void RawPixelsToBmp(const u8* input, u8* output, u32 width, u32 height, u32 bytesPerPixel);
 
 		/**
 		 * Returns the size of the BMP output buffer that needs to be allocated before calling RawPixelsToBmp().
@@ -35,7 +35,7 @@ namespace b3d
 		 *
 		 * @return	Size of the BMP output buffer needed to write a BMP of the specified size & bpp.
 		 */
-		static u32 GetBmpSize(u32 width, u32 height, u32 bytesPerPixel);
+		B3D_EXPORT static u32 GetBmpSize(u32 width, u32 height, u32 bytesPerPixel);
 	};
 
 	/** @} */

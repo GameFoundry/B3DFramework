@@ -71,7 +71,7 @@ namespace b3d
 	 *
 	 * The volume can never have less than 4 probes.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) LightProbeVolume : public Component, public CoreObject
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) LightProbeVolume : public Component, public CoreObject
 	{
 		/** Internal information about a single light probe. */
 		struct ProbeInfo
@@ -102,47 +102,47 @@ namespace b3d
 		};
 
 	public:
-		LightProbeVolume(const HSceneObject& parent, const AABox& volume = AABox::kUnit, const Vector3I& cellCount = Vector3I(1, 1, 1));
+		B3D_EXPORT LightProbeVolume(const HSceneObject& parent, const AABox& volume = AABox::kUnit, const Vector3I& cellCount = Vector3I(1, 1, 1));
 
 		/**
 		 * Adds a new probe at the specified position and returns a handle to the probe. The position is relative to
 		 * the volume origin.
 		 */
 		B3D_SCRIPT_EXPORT()
-		u32 AddProbe(const Vector3& position);
+		B3D_EXPORT u32 AddProbe(const Vector3& position);
 
 		/**
 		 * Removes the probe with the specified handle. Note that if this is one of the last four remaining probes in the
 		 * volume it cannot be removed.
 		 */
 		B3D_SCRIPT_EXPORT()
-		void RemoveProbe(u32 handle);
+		B3D_EXPORT void RemoveProbe(u32 handle);
 
 		/** Updates the position of the probe with the specified handle. */
 		B3D_SCRIPT_EXPORT()
-		void SetProbePosition(u32 handle, const Vector3& position);
+		B3D_EXPORT void SetProbePosition(u32 handle, const Vector3& position);
 
 		/** Retrieves the position of the probe with the specified handle. */
 		B3D_SCRIPT_EXPORT()
-		Vector3 GetProbePosition(u32 handle) const;
+		B3D_EXPORT Vector3 GetProbePosition(u32 handle) const;
 
 		/** Returns a list of all light probes in the volume. */
 		B3D_SCRIPT_EXPORT()
-		Vector<LightProbeInfo> GetProbes() const;
+		B3D_EXPORT Vector<LightProbeInfo> GetProbes() const;
 
 		/**
 		 * Causes the information for this specific light probe to be updated. You generally want to call this when the
 		 * probe is moved or the scene around the probe changes.
 		 */
 		B3D_SCRIPT_EXPORT()
-		void RenderProbe(u32 handle);
+		B3D_EXPORT void RenderProbe(u32 handle);
 
 		/**
 		 * Causes the information for all lights probes to be updated. You generally want to call this if you move the
 		 * entire light volume or the scene around the volume changes.
 		 */
 		B3D_SCRIPT_EXPORT()
-		void RenderProbes();
+		B3D_EXPORT void RenderProbes();
 
 		/**
 		 * Resizes the light probe grid and inserts new light probes, if the new size is larger than previous size.
@@ -160,18 +160,18 @@ namespace b3d
 		 *						volume in an uniform way.
 		 */
 		B3D_SCRIPT_EXPORT()
-		void Resize(const AABox& volume, const Vector3I& cellCount = Vector3I(1, 1, 1));
+		B3D_EXPORT void Resize(const AABox& volume, const Vector3I& cellCount = Vector3I(1, 1, 1));
 
 		/** Removes any probes outside of the current grid volume. */
 		B3D_SCRIPT_EXPORT()
-		void Clip();
+		B3D_EXPORT void Clip();
 
 		/**
 		 * Resets all probes to match the original grid pattern. This will reset probe positions, as well as add/remove
 		 * probes as necessary, essentially losing any custom changes to the probes.
 		 */
 		B3D_SCRIPT_EXPORT()
-		void Reset();
+		B3D_EXPORT void Reset();
 
 		/** Returns the volume that's used for adding probes in a uniform grid pattern. */
 		B3D_SCRIPT_EXPORT(ExportName(GridVolume), Property(Getter))
@@ -186,16 +186,16 @@ namespace b3d
 		struct SyncPacket;
 
 		/** Renders the light probe data on the render thread. */
-		void RunRenderProbeTask();
+		B3D_EXPORT void RunRenderProbeTask();
 
 		/**
 		 * Fetches latest SH coefficient data from the render thread. Note this method will block the caller thread until
 		 * the data is fetched from the render thread. It will also force any in-progress light probe updates to finish.
 		 */
-		void UpdateCoefficients();
+		B3D_EXPORT void UpdateCoefficients();
 
-		TShared<render::RenderProxy> CreateRenderProxy() const override;
-		RenderProxySyncPacket* CreateRenderProxySyncPacket(FrameAllocator& allocator, u32 flags) override;
+		B3D_EXPORT TShared<render::RenderProxy> CreateRenderProxy() const override;
+		B3D_EXPORT RenderProxySyncPacket* CreateRenderProxySyncPacket(FrameAllocator& allocator, u32 flags) override;
 
 		UnorderedMap<u32, ProbeInfo> mProbes;
 		AABox mVolume = AABox::kUnit;
@@ -210,20 +210,20 @@ namespace b3d
 	protected:
 		friend class SceneObject;
 
-		void Initialize() override;
-		void OnCreated() override;
-		void OnDestroyed() override;
+		B3D_EXPORT void Initialize() override;
+		B3D_EXPORT void OnCreated() override;
+		B3D_EXPORT void OnDestroyed() override;
 
 		/************************************************************************/
 		/* 								RTTI		                     		*/
 		/************************************************************************/
 	public:
 		friend class LightProbeVolumeRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 
 	protected:
-		LightProbeVolume(); // Serialization only
+		B3D_EXPORT LightProbeVolume(); // Serialization only
 	};
 
 	/** @} */
@@ -248,10 +248,10 @@ namespace b3d
 		};
 
 		/** Render thread counterpart of b3d::LightProbeVolume. */
-		class B3D_EXPORT LightProbeVolume : public RenderProxy
+		class LightProbeVolume : public RenderProxy
 		{
 		public:
-			~LightProbeVolume();
+			B3D_EXPORT ~LightProbeVolume();
 
 			/**	Sets an ID that can be used for uniquely identifying this object by the renderer. */
 			void SetRendererId(u32 id) { mRendererId = id; }
@@ -275,7 +275,7 @@ namespace b3d
 			const Vector<LightProbeInfo>& GetLightProbeInfos() const { return mProbeInfos; }
 
 			/** Populates the vector with SH coefficients for each light probe. Involves reading the GPU buffer. */
-			void GetProbeCoefficients(Vector<LightProbeCoefficientInfo>& output) const;
+			B3D_EXPORT void GetProbeCoefficients(Vector<LightProbeCoefficientInfo>& output) const;
 
 			/** Returns the texture containing SH coefficients for all probes in the volume. */
 			TShared<Texture> GetCoefficientsTexture() const { return mCoefficients; }
@@ -283,10 +283,10 @@ namespace b3d
 		protected:
 			friend class b3d::LightProbeVolume;
 
-			LightProbeVolume(const TShared<SceneInstance>& scene, const UnorderedMap<u32, b3d::LightProbeVolume::ProbeInfo>& probes);
+			B3D_EXPORT LightProbeVolume(const TShared<SceneInstance>& scene, const UnorderedMap<u32, b3d::LightProbeVolume::ProbeInfo>& probes);
 
-			void Initialize() override;
-			void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
+			B3D_EXPORT void Initialize() override;
+			B3D_EXPORT void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
 
 			/**
 			 * Renders dirty probes and updates their SH coefficients in the local GPU buffer.
@@ -297,13 +297,13 @@ namespace b3d
 			 *							multiple frames.
 			 * @return					True if there are no more dirty probes to process.
 			 */
-			bool RenderProbes(FrameGraph& graph, u32 maxProbeCount);
+			B3D_EXPORT bool RenderProbes(FrameGraph& graph, u32 maxProbeCount);
 
 			/**
 			 * Resizes the internal texture that stores light probe SH coefficients, to the specified size (in the number
 			 * of probes).
 			 */
-			void ResizeCoefficientTexture(u32 count);
+			B3D_EXPORT void ResizeCoefficientTexture(u32 count);
 
 			u32 mRendererId = 0;
 			UnorderedMap<u32, u32> mProbeMap; // Map from static indices to compact list of probes

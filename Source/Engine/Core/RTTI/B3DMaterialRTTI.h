@@ -13,7 +13,7 @@ namespace b3d
 	 *  @{
 	 */
 
-	class B3D_EXPORT MaterialRTTI : public TRTTIType<Material, Resource, MaterialRTTI>
+	class MaterialRTTI : public TRTTIType<Material, Resource, MaterialRTTI>
 	{
 		TShared<MaterialParameters> mMaterialParameters;
 

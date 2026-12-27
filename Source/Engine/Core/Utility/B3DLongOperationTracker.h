@@ -38,7 +38,7 @@ namespace b3d
 	 * Tracks execution of a long running operation (usually asynchronous operations taking multiple seconds/minutes).
 	 * Provides standardized of providing information about progress of the operation. 
 	 */
-	class B3D_EXPORT LongOperationTracker : public IScriptExportable
+	class LongOperationTracker : public IScriptExportable
 	{
 	public:
 		/**
@@ -47,8 +47,8 @@ namespace b3d
 		 * @param description	Additional information about the operation.
 		 * @param category		Category that may be used for grouping similar operations together.
 		 */
-		LongOperationTracker(String name, LongOperationFlags flags = LongOperationFlag::None, String description = StringUtility::kBlank, String category = StringUtility::kBlank);
-		virtual ~LongOperationTracker();
+		B3D_EXPORT LongOperationTracker(String name, LongOperationFlags flags = LongOperationFlag::None, String description = StringUtility::kBlank, String category = StringUtility::kBlank);
+		B3D_EXPORT virtual ~LongOperationTracker();
 
 		/** Name of the operation, to be used in UI and debugging. */
 		const String& GetName() const { return mName; }
@@ -66,7 +66,7 @@ namespace b3d
 		bool ReportsProgress() const { return !mFlags.IsSet(LongOperationFlag::ReportsProgress); }
 
 		/** Returns the current operation progress. Values between [0, 1] are reported only if operation can report progress. */
-		float GetProgressPercent() const;
+		B3D_EXPORT float GetProgressPercent() const;
 
 		/**
 		 * @name Internal
@@ -74,29 +74,29 @@ namespace b3d
 		 */
 
 		/** To be called by external code when the operation starts executing. */
-		void NotifyOperationStarted();
+		B3D_EXPORT void NotifyOperationStarted();
 
 		/**
 		 * To be called by external code when the operation finished running and no errors were reported. Does nothing if operation
 		 * is already in one of the finished states (success, failed or error).
 		 */
-		void NotifyOperationFinished();
+		B3D_EXPORT void NotifyOperationFinished();
 
 		/**
 		 * To be called by external code when the operation has processed the user's abort request. Does nothing if operation
 		 * is already in one of the finished states (success, failed or error).
 */
-		void NotifyOperationAborted();
+		B3D_EXPORT void NotifyOperationAborted();
 
 		/**
 		 * To be called by external code when the operation has failed with some error. Does nothing if operation
 		 * is already in one of the other finished states (success or error). If operation is already in a failed state
 		 * appends the provided error message to the existing error message.
 		 */
-		void NotifyOperationFailed(const String& error);
+		B3D_EXPORT void NotifyOperationFailed(const String& error);
 
 		/** Changes the progress percent of the operation. Thread safe. */
-		void NotifyProgressChanged(float progressPercent);
+		B3D_EXPORT void NotifyProgressChanged(float progressPercent);
 
 		/** @} */
 	protected:

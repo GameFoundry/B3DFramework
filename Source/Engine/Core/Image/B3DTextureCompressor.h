@@ -14,11 +14,11 @@ namespace b3d
 	 * GPU-accelerated block compression. Encodes uncompressed pixel data into a block-compressed format using a compute
 	 * shader. Supports BC1, BC3, BC4, BC5, BC6H and BC7.
 	 */
-	class B3D_EXPORT GpuTextureCompressor
+	class GpuTextureCompressor
 	{
 	public:
 		/** Returns true if the GPU compressor supports encoding to the provided block-compressed format. */
-		static bool IsFormatSupported(PixelFormat format);
+		B3D_EXPORT static bool IsFormatSupported(PixelFormat format);
 
 		/**
 		 * Encodes @p source (uncompressed) into @p destination (block-compressed) on the GPU. The returned operation
@@ -30,6 +30,6 @@ namespace b3d
 		 *
 		 * Do not block on the returned operation from the render thread, since that thread owns (and drives) the callback.
 		 */
-		static TAsyncOp<TShared<PixelData>> Compress(const TShared<PixelData>& source, const TShared<PixelData>& destination, const CompressionOptions& options);
+		B3D_EXPORT static TAsyncOp<TShared<PixelData>> Compress(const TShared<PixelData>& source, const TShared<PixelData>& destination, const CompressionOptions& options);
 	};
 } // namespace b3d

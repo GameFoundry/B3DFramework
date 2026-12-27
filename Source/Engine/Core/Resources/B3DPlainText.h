@@ -12,7 +12,7 @@ namespace b3d
 	 */
 
 	/**	A resource containing plain text data. */
-	class B3D_EXPORT PlainText : public Resource
+	class PlainText : public Resource
 	{
 	public:
 		/**	Returns the text contained in the resource. */
@@ -22,7 +22,7 @@ namespace b3d
 		void SetString(const WString& data) { mString = data; }
 
 		/**	Creates a new text file resource with the specified string. */
-		static HPlainText Create(const WString& data);
+		B3D_EXPORT static HPlainText Create(const WString& data);
 
 		/** @name Internal
 		 *  @{
@@ -33,7 +33,7 @@ namespace b3d
 		 *
 		 * @note	Internal method. Use create() for normal use.
 		 */
-		static TShared<PlainText> CreateShared(const WString& data);
+		B3D_EXPORT static TShared<PlainText> CreateShared(const WString& data);
 
 		/** @} */
 	private:
@@ -46,8 +46,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class PlainTextRTTI;
-		static RTTIType* GetRttiStatic();
-		virtual RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT virtual RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

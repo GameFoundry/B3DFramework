@@ -10,6 +10,7 @@ B3DRegisterGpuBackend(DirectX12 bsfD3D12GpuBackend hlsl)
 
 # Common flags
 B3DSetDefaultLinkAndCompileFlags(bsfD3D12GpuBackend)
+B3DUsePrecompiledHeader(bsfD3D12GpuBackend)
 
 # Includes
 # The HLSL shader backend is not linked (bytecode compilation goes through the ShaderCompilers registry); only its

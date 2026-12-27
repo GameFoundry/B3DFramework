@@ -12,7 +12,7 @@ namespace b3d
 	 */
 
 	/**	Abstraction that handles a specific set of script libraries. */
-	class B3D_EXPORT ScriptLibrary
+	class ScriptLibrary
 	{
 	public:
 		virtual ~ScriptLibrary() = default;
@@ -71,20 +71,20 @@ namespace b3d
 	};
 
 	/**	Handles initialization of a scripting system. */
-	class B3D_EXPORT ScriptManager : public Module<ScriptManager>
+	class ScriptManager : public Module<ScriptManager>
 	{
 	public:
-		ScriptManager();
-		~ScriptManager();
+		B3D_EXPORT ScriptManager();
+		B3D_EXPORT ~ScriptManager();
 
 		/** Called once per frame. */
-		void Update();
+		B3D_EXPORT void Update();
 
 		/**
 		 * Reloads any scripts in the currently active library. Should be called after some change to the scripts was made
 		 * (for example project was changed, or scripts were recompiled).
 		 */
-		void Reload();
+		B3D_EXPORT void Reload();
 
 		/**
 		 * Sets the active script library that controls what kind and which scripts are loaded. Must be called before
@@ -96,7 +96,7 @@ namespace b3d
 		static const TShared<ScriptLibrary>& GetScriptLibrary() { return sScriptLibrary; }
 
 	private:
-		static TShared<ScriptLibrary> sScriptLibrary;
+		B3D_EXPORT static TShared<ScriptLibrary> sScriptLibrary;
 	};
 
 	/** @} */

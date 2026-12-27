@@ -11,9 +11,9 @@ namespace b3d
 	 */
 
 	/** Describes blend states for a single render target. */
-	struct B3D_EXPORT RenderTargetBlendStateInformation
+	struct RenderTargetBlendStateInformation
 	{
-		bool operator==(const RenderTargetBlendStateInformation& rhs) const;
+		B3D_EXPORT bool operator==(const RenderTargetBlendStateInformation& rhs) const;
 
 		/**
 		 * Queries is blending enabled for the specified render target. Blending allows you to combine the color from
@@ -67,7 +67,7 @@ namespace b3d
 	};
 
 	/** Describes a graphics pipeline blend state. */
-	struct B3D_EXPORT BlendStateInformation
+	struct BlendStateInformation
 	{
 		/**
 		 * Alpha to coverage allows you to perform blending without needing to worry about order of rendering like regular
@@ -90,14 +90,14 @@ namespace b3d
 
 		RenderTargetBlendStateInformation RenderTargets[B3D_MAXIMUM_RENDER_TARGET_COUNT];
 
-		bool operator==(const BlendStateInformation& rhs) const;
+		B3D_EXPORT bool operator==(const BlendStateInformation& rhs) const;
 
 		/**	Generates a hash value from a blend state descriptor. */
-		static u64 GenerateHash(const BlendStateInformation& value);
+		B3D_EXPORT static u64 GenerateHash(const BlendStateInformation& value);
 	};
 
 	/** Describes a graphics pipeline rasterizer state. */
-	struct B3D_EXPORT RasterizerStateInformation
+	struct RasterizerStateInformation
 	{
 		/** Polygon mode allows you to draw polygons as solid objects or as wireframe by just drawing their edges. */
 		PolygonMode PolygonMode = PM_SOLID;
@@ -157,14 +157,14 @@ namespace b3d
 		 */
 		bool AntialiasedLineEnable = false;
 
-		bool operator==(const RasterizerStateInformation& rhs) const;
+		B3D_EXPORT bool operator==(const RasterizerStateInformation& rhs) const;
 
 		/**	Generates a hash value from a rasterizer state descriptor. */
-		static u64 GenerateHash(const RasterizerStateInformation& value);
+		B3D_EXPORT static u64 GenerateHash(const RasterizerStateInformation& value);
 	};
 
 	/** Describes a depth stencil state on a graphics pipeline. */
-	struct B3D_EXPORT DepthStencilStateInformation
+	struct DepthStencilStateInformation
 	{
 		/**
 		 * If enabled, any pixel about to be written will be tested against the depth value currently in the buffer. If the
@@ -224,10 +224,10 @@ namespace b3d
 		 */
 		CompareFunction BackStencilComparisonFunc = CMPF_ALWAYS_PASS;
 
-		bool operator==(const DepthStencilStateInformation& rhs) const;
+		B3D_EXPORT bool operator==(const DepthStencilStateInformation& rhs) const;
 
 		/**	Generates a hash value from a depth-stencil state descriptor. */
-		static u64 GenerateHash(const DepthStencilStateInformation& value);
+		B3D_EXPORT static u64 GenerateHash(const DepthStencilStateInformation& value);
 	};
 
 	/** Descriptor structure describing a GPU graphics pipeline state. */
@@ -271,7 +271,7 @@ namespace b3d
 	};
 
 	/** Programs that run when a ray hits geometry. At least one of them must be set. */
-	struct B3D_EXPORT GpuRayTracingHitGroup
+	struct GpuRayTracingHitGroup
 	{
 		GpuRayTracingHitGroup() = default;
 
@@ -281,7 +281,7 @@ namespace b3d
 		 *									is accepted.
 		 * @param	intersectionProgram		Program that intersects a ray with procedural geometry. Null for triangle geometry.
 		 */
-		GpuRayTracingHitGroup(const TShared<GpuProgram>& closestHitProgram, const TShared<GpuProgram>& anyHitProgram = nullptr,
+		B3D_EXPORT GpuRayTracingHitGroup(const TShared<GpuProgram>& closestHitProgram, const TShared<GpuProgram>& anyHitProgram = nullptr,
 			const TShared<GpuProgram>& intersectionProgram = nullptr);
 
 		TShared<GpuProgram> ClosestHitProgram; /**< Program that runs for the closest hit of a ray. GPT_CLOSEST_HIT_PROGRAM. */
@@ -324,14 +324,14 @@ namespace b3d
 	 *
 	 * @note	Thread safe (Immutable).
 	 */
-	class B3D_EXPORT GpuGraphicsPipelineState
+	class GpuGraphicsPipelineState
 	{
 	public:
-		GpuGraphicsPipelineState(GpuDevice& gpuDevice, const GpuGraphicsPipelineStateCreateInformation& createInformation);
+		B3D_EXPORT GpuGraphicsPipelineState(GpuDevice& gpuDevice, const GpuGraphicsPipelineStateCreateInformation& createInformation);
 		virtual ~GpuGraphicsPipelineState() = default;
 
 		/** Initializes the object. The object should not be used before this is called. */
-		virtual void Initialize();
+		B3D_EXPORT virtual void Initialize();
 
 		bool HasVertexProgram() const { return mData.VertexProgram != nullptr; }
 		bool HasFragmentProgram() const { return mData.FragmentProgram != nullptr; }
@@ -364,14 +364,14 @@ namespace b3d
 	 *
 	 * @note	Thread safe (Immutable).
 	 */
-	class B3D_EXPORT GpuComputePipelineState
+	class GpuComputePipelineState
 	{
 	public:
-		GpuComputePipelineState(GpuDevice& gpuDevice, const GpuComputePipelineStateCreateInformation& createInformation);
+		B3D_EXPORT GpuComputePipelineState(GpuDevice& gpuDevice, const GpuComputePipelineStateCreateInformation& createInformation);
 		virtual ~GpuComputePipelineState() = default;
 
 		/** Initializes the object. The object should not be used before this is called. */
-		virtual void Initialize();
+		B3D_EXPORT virtual void Initialize();
 
 		const TShared<GpuProgram>& GetProgram() const { return mData.Program; }
 
@@ -391,14 +391,14 @@ namespace b3d
 	 *
 	 * @note	Thread safe (Immutable).
 	 */
-	class B3D_EXPORT GpuRayTracingPipelineState
+	class GpuRayTracingPipelineState
 	{
 	public:
-		GpuRayTracingPipelineState(GpuDevice& gpuDevice, const GpuRayTracingPipelineStateCreateInformation& createInformation);
+		B3D_EXPORT GpuRayTracingPipelineState(GpuDevice& gpuDevice, const GpuRayTracingPipelineStateCreateInformation& createInformation);
 		virtual ~GpuRayTracingPipelineState() = default;
 
 		/** Initializes the object. The object should not be used before this is called. */
-		virtual void Initialize();
+		B3D_EXPORT virtual void Initialize();
 
 		/** Returns the programs of the pipeline. */
 		const GpuRayTracingPipelineStateInformation& GetInformation() const { return mData; }

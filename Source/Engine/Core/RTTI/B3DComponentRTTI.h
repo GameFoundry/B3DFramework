@@ -16,7 +16,7 @@ namespace b3d
 	 *  @{
 	 */
 
-	class B3D_EXPORT ComponentRTTI : public TRTTIType<Component, GameObject, ComponentRTTI>
+	class ComponentRTTI : public TRTTIType<Component, GameObject, ComponentRTTI>
 	{
 	public:
 		void OnOperationStarted(Component& object, RTTIOperationTypeFlags operationType, RTTIOperationContext& context) override

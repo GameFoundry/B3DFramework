@@ -27,7 +27,7 @@ namespace b3d
 	 */
 
 	/** Holds information about a single element in a GUI menu. */
-	class B3D_EXPORT GUIMenuItem
+	class GUIMenuItem
 	{
 	public:
 		/**
@@ -41,7 +41,7 @@ namespace b3d
 		 * 								compared to other items.
 		 * @param	key					Keyboard shortcut that can be used for triggering the menu item.
 		 */
-		GUIMenuItem(GUIMenuItem* parent, const String& name, std::function<void()> callback, i32 priority, u32 sequentialIndex, const ShortcutKey& key);
+		B3D_EXPORT GUIMenuItem(GUIMenuItem* parent, const String& name, std::function<void()> callback, i32 priority, u32 sequentialIndex, const ShortcutKey& key);
 
 		/**
 		 * Constructs a new separator menu item.
@@ -51,8 +51,8 @@ namespace b3d
 		 * @param	sequentialIndex		Sequential index of the menu item that specifies in what order was it added to the menu
 		 * 								compared to other items.
 		 */
-		GUIMenuItem(GUIMenuItem* parent, i32 priority, u32 sequentialIndex);
-		~GUIMenuItem();
+		B3D_EXPORT GUIMenuItem(GUIMenuItem* parent, i32 priority, u32 sequentialIndex);
+		B3D_EXPORT ~GUIMenuItem();
 
 		/**	Registers a new child with the item. */
 		void AddChild(GUIMenuItem* child) { mChildren.insert(child); }
@@ -76,20 +76,20 @@ namespace b3d
 		bool IsSeparator() const { return mIsSeparator; }
 
 		/** Attempts to find a child menu item with the specified name. Only direct descendants are searched. */
-		const GUIMenuItem* FindChild(const String& name) const;
+		B3D_EXPORT const GUIMenuItem* FindChild(const String& name) const;
 
 		/**	Removes the first child with the specified name. */
-		void RemoveChild(const String& name);
+		B3D_EXPORT void RemoveChild(const String& name);
 
 		/**	Removes the specified child. */
-		void RemoveChild(const GUIMenuItem* item);
+		B3D_EXPORT void RemoveChild(const GUIMenuItem* item);
 
 	private:
 		friend class GUIMenu;
 		friend struct GUIMenuItemComparer;
 
 		/** @copydoc GUIMenuItem::FindChild(const String& name) const */
-		GUIMenuItem* FindChild(const String& name);
+		B3D_EXPORT GUIMenuItem* FindChild(const String& name);
 
 		GUIMenuItem* mParent;
 		bool mIsSeparator;
@@ -113,11 +113,11 @@ namespace b3d
 	 * @note
 	 * This is an abstract class and you should provide specialized implementations for specific menu types.
 	 */
-	class B3D_EXPORT GUIMenu
+	class GUIMenu
 	{
 	public:
-		GUIMenu();
-		virtual ~GUIMenu();
+		B3D_EXPORT GUIMenu();
+		B3D_EXPORT virtual ~GUIMenu();
 
 		/**
 		 * Adds a new menu item with the specified callback.
@@ -131,7 +131,7 @@ namespace b3d
 		 * @return				A menu item object that you may use for removing the menu item later. Its lifetime is
 		 *						managed internally.
 		 */
-		GUIMenuItem* AddMenuItem(const String& path, std::function<void()> callback, i32 priority, const ShortcutKey& key = ShortcutKey::kNone);
+		B3D_EXPORT GUIMenuItem* AddMenuItem(const String& path, std::function<void()> callback, i32 priority, const ShortcutKey& key = ShortcutKey::kNone);
 
 		/**
 		 * Adds a new separator menu item with the specified callback.
@@ -143,13 +143,13 @@ namespace b3d
 		 * @return				A menu item object that you may use for removing the menu item later. Its lifetime is
 		 *						managed internally.
 		 */
-		GUIMenuItem* AddSeparator(const String& path, i32 priority);
+		B3D_EXPORT GUIMenuItem* AddSeparator(const String& path, i32 priority);
 
 		/**	Returns a menu item at the specified path, or null if one is not found. */
-		GUIMenuItem* GetMenuItem(const String& path);
+		B3D_EXPORT GUIMenuItem* GetMenuItem(const String& path);
 
 		/**	Removes the specified menu item from the path. If the menu item has any sub-menus they will also be removed. */
-		void RemoveMenuItem(const GUIMenuItem* item);
+		B3D_EXPORT void RemoveMenuItem(const GUIMenuItem* item);
 
 		/**
 		 * Normally menu items use values from their paths as their names. However path labels don't provide a way of
@@ -161,17 +161,17 @@ namespace b3d
 		 *							want to localize)
 		 * @param	localizedName	Localized string with the name.
 		 */
-		void SetLocalizedName(const String& menuItemLabel, const HString& localizedName);
+		B3D_EXPORT void SetLocalizedName(const String& menuItemLabel, const HString& localizedName);
 
 		/**	Returns data used for initializing a drop down list, for all elements. */
-		GUIDropDownData GetDropDownData() const;
+		B3D_EXPORT GUIDropDownData GetDropDownData() const;
 
 	protected:
 		/**	Adds a menu item at the specified path, as a normal button or as a separator. */
-		GUIMenuItem* AddMenuItemInternal(const String& path, std::function<void()> callback, bool isSeparator, i32 priority, const ShortcutKey& key);
+		B3D_EXPORT GUIMenuItem* AddMenuItemInternal(const String& path, std::function<void()> callback, bool isSeparator, i32 priority, const ShortcutKey& key);
 
 		/**	Return drop down data for the specified menu. */
-		GUIDropDownData GetDropDownDataInternal(const GUIMenuItem& menu) const;
+		B3D_EXPORT GUIDropDownData GetDropDownDataInternal(const GUIMenuItem& menu) const;
 
 		GUIMenuItem mRootElement;
 		UnorderedMap<String, HString> mLocalizedEntryNames;

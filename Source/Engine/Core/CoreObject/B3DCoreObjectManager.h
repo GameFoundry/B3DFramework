@@ -22,7 +22,7 @@ namespace b3d
 	 * @note	Internal class.
 	 * @note	Thread safe unless specified otherwise.
 	 */
-	class B3D_EXPORT CoreObjectManager : public Module<CoreObjectManager>
+	class CoreObjectManager : public Module<CoreObjectManager>
 	{
 		/**
 		 * Stores dirty data that is to be transferred from main thread to render thread part of a CoreObject, for a single
@@ -62,23 +62,23 @@ namespace b3d
 		};
 
 	public:
-		CoreObjectManager();
-		~CoreObjectManager();
+		B3D_EXPORT CoreObjectManager();
+		B3D_EXPORT ~CoreObjectManager();
 
 		/** Generates a new unique ID for a core object. */
-		static u64 GenerateId();
+		B3D_EXPORT static u64 GenerateId();
 
 		/** Registers a new CoreObject notifying the manager the object	is created. */
-		void RegisterObject(CoreObject* object);
+		B3D_EXPORT void RegisterObject(CoreObject* object);
 
 		/** Unregisters a CoreObject notifying the manager the object is destroyed. */
-		void UnregisterObject(CoreObject* object);
+		B3D_EXPORT void UnregisterObject(CoreObject* object);
 
 		/**	Notifies the system that a CoreObject's render proxy data is dirty and needs to be synced with the render thread. */
-		void NotifyRenderProxyDirty(CoreObject* object);
+		B3D_EXPORT void NotifyRenderProxyDirty(CoreObject* object);
 
 		/**	Notifies the system that CoreObject dependencies are dirty and should be updated. */
-		void NotifyDependenciesDirty(CoreObject* object);
+		B3D_EXPORT void NotifyDependenciesDirty(CoreObject* object);
 
 		/**
 		 * Synchronizes all CoreObjects with dirty render proxy data with the render thread. Their dirty data will be allocated using the global
@@ -93,7 +93,7 @@ namespace b3d
 		 * @note	Main thread only.
 		 * @note	This is an @ref asyncMethod "asynchronous method".
 		 */
-		void SyncToRenderThread(bool swapBuffers);
+		B3D_EXPORT void SyncToRenderThread(bool swapBuffers);
 
 		/**
 		 * Synchronizes an individual dirty CoreObject with the render thread. Its dirty data will be allocated using the
@@ -102,7 +102,7 @@ namespace b3d
 		 * @note	Main thread only.
 		 * @note	This is an @ref asyncMethod "asynchronous method".
 		 */
-		void SyncToRenderThread(CoreObject* object);
+		B3D_EXPORT void SyncToRenderThread(CoreObject* object);
 
 	private:
 		/**

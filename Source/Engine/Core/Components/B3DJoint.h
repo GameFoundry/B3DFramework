@@ -269,14 +269,14 @@ namespace b3d
 	 * Base class for all Joint types. Joints constrain how two rigidbodies move relative to one another (for example a door
 	 * hinge). One of the bodies in the joint must always be movable (non-kinematic).
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) Joint : public Component
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) Joint : public Component
 	{
 	public:
-		Joint(const HSceneObject& parent, JointCreateInformation& createInformation);
+		B3D_EXPORT Joint(const HSceneObject& parent, JointCreateInformation& createInformation);
 
 		/** Determines a body managed by the joint. One of the bodies must be movable (non-kinematic). */
 		B3D_SCRIPT_EXPORT(ExportName(SetBody))
-		void SetBody(JointBody body, const HRigidbody& value);
+		B3D_EXPORT void SetBody(JointBody body, const HRigidbody& value);
 
 		/** @copydoc SetBody */
 		B3D_SCRIPT_EXPORT(ExportName(GetBody))
@@ -292,11 +292,11 @@ namespace b3d
 
 		/** Sets the position and rotation at which the body is anchored to the joint, relative to the body.  */
 		B3D_SCRIPT_EXPORT(ExportName(SetTransform))
-		void SetRelativeBodyTransform(JointBody body, const Vector3& position, const Quaternion& rotation);
+		B3D_EXPORT void SetRelativeBodyTransform(JointBody body, const Vector3& position, const Quaternion& rotation);
 
 		/** Determines the maximum force the joint can apply before breaking. Broken joints no longer participate in physics simulation. */
 		B3D_SCRIPT_EXPORT(ExportName(BreakForce), Property(Setter))
-		void SetBreakForce(float force);
+		B3D_EXPORT void SetBreakForce(float force);
 
 		/** @copydoc SetBreakForce */
 		B3D_SCRIPT_EXPORT(ExportName(BreakForce), Property(Getter))
@@ -304,7 +304,7 @@ namespace b3d
 
 		/** Determines the maximum torque the joint can apply before breaking. Broken joints no longer participate in physics simulation. */
 		B3D_SCRIPT_EXPORT(ExportName(BreakTorque), Property(Setter))
-		void SetBreakTorque(float torque);
+		B3D_EXPORT void SetBreakTorque(float torque);
 
 		/** @copydoc SetBreakTorque */
 		B3D_SCRIPT_EXPORT(ExportName(BreakTorque), Property(Getter))
@@ -312,7 +312,7 @@ namespace b3d
 
 		/** Determines whether collision between the two bodies managed by the joint are enabled. */
 		B3D_SCRIPT_EXPORT(ExportName(EnableCollision), Property(Setter))
-		void SetEnableCollision(bool value);
+		B3D_EXPORT void SetEnableCollision(bool value);
 
 		/** @copydoc SetEnableCollision */
 		B3D_SCRIPT_EXPORT(ExportName(EnableCollision), Property(Getter))
@@ -328,10 +328,10 @@ namespace b3d
 	protected:
 		friend class SceneObject;
 
-		void OnDestroyed() override;
-		void OnDisabled() override;
-		void OnEnabled() override;
-		void OnTransformChanged(TransformChangedFlags flags) override;
+		B3D_EXPORT void OnDestroyed() override;
+		B3D_EXPORT void OnDisabled() override;
+		B3D_EXPORT void OnEnabled() override;
+		B3D_EXPORT void OnTransformChanged(TransformChangedFlags flags) override;
 
 	protected:
 		friend class Rigidbody;
@@ -340,16 +340,16 @@ namespace b3d
 		virtual TUnique<IJointImplementation> CreateImplementation() = 0;
 
 		/** Destroys the current implementation of the joint, if any. Effectively removing it from the scene. */
-		void DestroyImplementation();
+		B3D_EXPORT void DestroyImplementation();
 
 		/** Calculates the local position/rotation that needs to be applied to the particular joint body. */
-		virtual void CalculateLocalBodyTransform(JointBody body, Vector3& position, Quaternion& rotation);
+		B3D_EXPORT virtual void CalculateLocalBodyTransform(JointBody body, Vector3& position, Quaternion& rotation);
 
 		/** Notifies the joint that one of the attached rigidbodies moved and that its transform needs updating. */
-		void NotifyRigidbodyMoved(const HRigidbody& body);
+		B3D_EXPORT void NotifyRigidbodyMoved(const HRigidbody& body);
 
 		/** Updates the local transform for the specified body attached to the joint. */
-		void UpdateRelativeBodyTransforms(JointBody body);
+		B3D_EXPORT void UpdateRelativeBodyTransforms(JointBody body);
 
 		TUnique<IJointImplementation> mImplementation;
 
@@ -361,10 +361,10 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class JointRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 
-		Joint(JointCreateInformation& createInformation); // Serialization only
+		B3D_EXPORT Joint(JointCreateInformation& createInformation); // Serialization only
 	};
 
 	/** @} */
@@ -375,7 +375,7 @@ namespace b3d
 	 */
 
 	/** Low-level interface for a joint used by the Joint component. Should be implemented by the physics plugin to provide joint functionality. */
-	class B3D_EXPORT IJointImplementation
+	class IJointImplementation
 	{
 	public:
 		virtual ~IJointImplementation() = default;

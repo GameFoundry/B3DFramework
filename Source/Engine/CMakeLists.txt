@@ -90,6 +90,7 @@ endif()
 add_library(bsf SHARED ${B3D_UTILITY_SOURCE_FILES} ${B3D_CORE_SOURCE_FILES})
 
 B3DSetDefaultLinkAndCompileFlags(bsf)
+B3DUsePrecompiledHeader(bsf)
 
 # Inherit public include dirs and compile flags from the bsfHeaders interface.
 target_link_libraries(bsf PUBLIC bsfHeaders)

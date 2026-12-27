@@ -106,7 +106,7 @@ namespace b3d
 		};
 
 		/** Gives the execute function of a pass access to the command buffer the graph records the pass on. */
-		class B3D_EXPORT FrameGraphPassContext
+		class FrameGraphPassContext
 		{
 		public:
 			/**
@@ -138,7 +138,7 @@ namespace b3d
 		 * sets added with AddParameterSet(), before the pass is added to the graph. Resources that are not graph resources are at rest and
 		 * may only be read, so they need no declaration. Holds no reference to a graph.
 		 */
-		class B3D_EXPORT FrameGraphPass
+		class FrameGraphPass
 		{
 		public:
 			/**
@@ -146,19 +146,19 @@ namespace b3d
 			 * the pass declares. Sets that hold no graph resources may be bound without being added. See
 			 * RendererMaterialBase::CreateGpuParameterSet() for a helper that creates a set for a material and adds it.
 			 */
-			void AddParameterSet(const TShared<GpuParameterSet>& parameters);
+			B3D_EXPORT void AddParameterSet(const TShared<GpuParameterSet>& parameters);
 
 			/**
 			 * Returns @p texture to its resting state right after the pass, so later work may read it without a declaration. Later passes
 			 * must not write it. Only imported and extracted resources can be exported.
 			 */
-			void Export(const TShared<Texture>& texture);
+			B3D_EXPORT void Export(const TShared<Texture>& texture);
 
 			/** @copydoc Export(const TShared<Texture>&) */
-			void Export(const TShared<GpuBuffer>& buffer);
+			B3D_EXPORT void Export(const TShared<GpuBuffer>& buffer);
 
 			/** @copydoc Export(const TShared<Texture>&) */
-			void Export(const TShared<GpuAccelerationStructure>& accelerationStructure);
+			B3D_EXPORT void Export(const TShared<GpuAccelerationStructure>& accelerationStructure);
 
 		protected:
 			friend class FrameGraph;
@@ -175,7 +175,7 @@ namespace b3d
 		};
 
 		/** Describes a pass of a FrameGraph that draws into attachments. The graph opens the render pass before the pass executes. */
-		class B3D_EXPORT FrameGraphRasterPass : public FrameGraphPass
+		class FrameGraphRasterPass : public FrameGraphPass
 		{
 		public:
 			/** Creates a pass with @p flags. Raster passes support none: FrameGraphPassFlag::AsyncCompute is reported and ignored. */
@@ -193,7 +193,7 @@ namespace b3d
 			 * @param	face		First array layer to render into.
 			 * @param	faceCount	Number of array layers to render into.
 			 */
-			void SetColorAttachment(u32 index, const TShared<Texture>& texture, FrameGraphAttachmentLoad load, u32 mipLevel = 0, u32 face = 0, u32 faceCount = 1);
+			B3D_EXPORT void SetColorAttachment(u32 index, const TShared<Texture>& texture, FrameGraphAttachmentLoad load, u32 mipLevel = 0, u32 face = 0, u32 faceCount = 1);
 
 			/**
 			 * Renders with @p texture as the depth-stencil attachment.
@@ -205,13 +205,13 @@ namespace b3d
 			 * @param	face		First array layer to render into.
 			 * @param	faceCount	Number of array layers to render into.
 			 */
-			void SetDepthStencilAttachment(const TShared<Texture>& texture, FrameGraphDepthStencilMode mode, FrameGraphAttachmentLoad load, u32 mipLevel = 0, u32 face = 0, u32 faceCount = 1);
+			B3D_EXPORT void SetDepthStencilAttachment(const TShared<Texture>& texture, FrameGraphDepthStencilMode mode, FrameGraphAttachmentLoad load, u32 mipLevel = 0, u32 face = 0, u32 faceCount = 1);
 
 			/**
 			 * Renders into every surface of @p target, which must be imported with FrameGraph::ImportRenderTarget(). Replaces the attachments
 			 * set with SetColorAttachment() and SetDepthStencilAttachment().
 			 */
-			void SetRenderTarget(const TShared<RenderTarget>& target, FrameGraphAttachmentLoad load);
+			B3D_EXPORT void SetRenderTarget(const TShared<RenderTarget>& target, FrameGraphAttachmentLoad load);
 
 		private:
 			friend class FrameGraph;
@@ -235,7 +235,7 @@ namespace b3d
 		};
 
 		/** Describes a pass of a FrameGraph that dispatches compute work. */
-		class B3D_EXPORT FrameGraphComputePass : public FrameGraphPass
+		class FrameGraphComputePass : public FrameGraphPass
 		{
 		public:
 			/** Creates a pass with @p flags. */
@@ -245,7 +245,7 @@ namespace b3d
 		};
 
 		/** Describes a pass of a FrameGraph that copies between resources with transfer operations, such as GpuCommandBuffer::CopyTexture(). */
-		class B3D_EXPORT FrameGraphCopyPass : public FrameGraphPass
+		class FrameGraphCopyPass : public FrameGraphPass
 		{
 		public:
 			/** Creates a pass with @p flags. */
@@ -254,16 +254,16 @@ namespace b3d
 			{ }
 
 			/** Declares that the pass copies from @p surface of @p texture, which must be a resource of the graph. */
-			void AddSource(const TShared<Texture>& texture, const TextureSurface& surface = TextureSurface::kComplete);
+			B3D_EXPORT void AddSource(const TShared<Texture>& texture, const TextureSurface& surface = TextureSurface::kComplete);
 
 			/** Declares that the pass copies from @p buffer, which must be a resource of the graph. */
-			void AddSource(const TShared<GpuBuffer>& buffer);
+			B3D_EXPORT void AddSource(const TShared<GpuBuffer>& buffer);
 
 			/** Declares that the pass copies into @p surface of @p texture, which must be a resource of the graph. */
-			void AddDestination(const TShared<Texture>& texture, const TextureSurface& surface = TextureSurface::kComplete);
+			B3D_EXPORT void AddDestination(const TShared<Texture>& texture, const TextureSurface& surface = TextureSurface::kComplete);
 
 			/** Declares that the pass copies into @p buffer, which must be a resource of the graph. */
-			void AddDestination(const TShared<GpuBuffer>& buffer);
+			B3D_EXPORT void AddDestination(const TShared<GpuBuffer>& buffer);
 
 		private:
 			friend class FrameGraph;
@@ -286,7 +286,7 @@ namespace b3d
 		 * The operations of one pass run without barriers between them, so an operation that reads the result of another goes in a later
 		 * pass.
 		 */
-		class B3D_EXPORT FrameGraphAccelerationStructurePass : public FrameGraphPass
+		class FrameGraphAccelerationStructurePass : public FrameGraphPass
 		{
 		public:
 			/** Creates a pass with @p flags. */
@@ -301,35 +301,35 @@ namespace b3d
 			 * and the vertex, index and instance buffers are only read, so they are declared if they are resources of the graph, and read
 			 * at rest otherwise.
 			 */
-			void AddBuild(const GpuAccelerationStructureBuild& build);
+			B3D_EXPORT void AddBuild(const GpuAccelerationStructureBuild& build);
 
 			/**
 			 * Declares what @p copy reads and writes (see GpuCommandBuffer::CopyAccelerationStructures()). The pass's execute function
 			 * records the copy. The destination is written, discarding its previous contents, so it must be a resource of the graph. The
 			 * source is only read, so it is declared if it is a resource of the graph, and read at rest otherwise.
 			 */
-			void AddCopy(const GpuAccelerationStructureCopy& copy);
+			B3D_EXPORT void AddCopy(const GpuAccelerationStructureCopy& copy);
 
 			/**
 			 * Declares that the pass reads @p structure to write a query of its size (see
 			 * GpuCommandBuffer::WriteAccelerationStructureQueries()). The structure is declared if it is a resource of the graph, and read
 			 * at rest otherwise. A pass with queries is never culled, since the graph can't see who reads their results.
 			 */
-			void AddQuery(const TShared<GpuAccelerationStructure>& structure);
+			B3D_EXPORT void AddQuery(const TShared<GpuAccelerationStructure>& structure);
 
 			/**
 			 * Declares that the pass serializes @p source into @p destination (see GpuCommandBuffer::SerializeAccelerationStructure()).
 			 * The buffer is written, so it must be a resource of the graph. The structure is declared if it is a resource of the graph,
 			 * and read at rest otherwise.
 			 */
-			void AddSerialization(const TShared<GpuAccelerationStructure>& source, const TShared<GpuBuffer>& destination);
+			B3D_EXPORT void AddSerialization(const TShared<GpuAccelerationStructure>& source, const TShared<GpuBuffer>& destination);
 
 			/**
 			 * Declares that the pass deserializes @p destination from @p source (see GpuCommandBuffer::DeserializeAccelerationStructure()).
 			 * The structure is written, discarding its previous contents, so it must be a resource of the graph. The buffer is declared
 			 * if it is a resource of the graph, and read at rest otherwise.
 			 */
-			void AddDeserialization(const TShared<GpuBuffer>& source, const TShared<GpuAccelerationStructure>& destination);
+			B3D_EXPORT void AddDeserialization(const TShared<GpuBuffer>& source, const TShared<GpuAccelerationStructure>& destination);
 
 		private:
 			friend class FrameGraph;
@@ -408,17 +408,17 @@ namespace b3d
 		 *			submissions of one graph must reach the queues without another graph's submissions between them: execute graphs one at
 		 *			a time. Development builds assert when executions overlap.
 		 */
-		class B3D_EXPORT FrameGraph
+		class FrameGraph
 		{
 		public:
 			/**
 			 * Creates a graph that records with @p context, and places its transients with the context's transient resource allocator.
 			 * @p name names the graph's profiling samples and its command buffer. @p flags are the options of the graph.
 			 */
-			FrameGraph(GpuWorkContext& context, const StringView& name, FrameGraphFlags flags = FrameGraphFlag::None);
+			B3D_EXPORT FrameGraph(GpuWorkContext& context, const StringView& name, FrameGraphFlags flags = FrameGraphFlag::None);
 
 			/** Unregisters the graph's resources and gives back unplaced transients. A compiled graph must have been executed. */
-			~FrameGraph();
+			B3D_EXPORT ~FrameGraph();
 
 			FrameGraph(const FrameGraph&) = delete;
 			FrameGraph& operator=(const FrameGraph&) = delete;
@@ -427,76 +427,76 @@ namespace b3d
 			 * Creates a transient texture. Its properties are valid immediately, and it may be placed in parameter sets and attachments, but
 			 * it has no memory until Compile(). The texture must be accessed by the GPU only.
 			 */
-			TShared<Texture> CreateTexture(const StringView& name, const TextureCreateInformation& information);
+			B3D_EXPORT TShared<Texture> CreateTexture(const StringView& name, const TextureCreateInformation& information);
 
 			/** Creates a transient buffer. See CreateTexture(). */
-			TShared<GpuBuffer> CreateBuffer(const StringView& name, const GpuBufferCreateInformation& information);
+			B3D_EXPORT TShared<GpuBuffer> CreateBuffer(const StringView& name, const GpuBufferCreateInformation& information);
 
 			/** Registers @p texture, which must be at rest, as a resource of the graph so passes may write it. */
-			void ImportTexture(const TShared<Texture>& texture);
+			B3D_EXPORT void ImportTexture(const TShared<Texture>& texture);
 
 			/** Registers @p buffer, which must be at rest, as a resource of the graph so passes may write it. */
-			void ImportBuffer(const TShared<GpuBuffer>& buffer);
+			B3D_EXPORT void ImportBuffer(const TShared<GpuBuffer>& buffer);
 
 			/** Registers @p accelerationStructure, which must be at rest, as a resource of the graph so passes may build it. */
-			void ImportAccelerationStructure(const TShared<GpuAccelerationStructure>& accelerationStructure);
+			B3D_EXPORT void ImportAccelerationStructure(const TShared<GpuAccelerationStructure>& accelerationStructure);
 
 			/**
 			 * Registers every surface of @p target as a resource of the graph, so raster passes can render into it with
 			 * FrameGraphRasterPass::SetRenderTarget(). The surfaces of a window rest in their attachment layouts.
 			 */
-			void ImportRenderTarget(const TShared<RenderTarget>& target);
+			B3D_EXPORT void ImportRenderTarget(const TShared<RenderTarget>& target);
 
 			/**
 			 * Keeps @p texture, a transient of the graph, after the graph ends. Compile() gives it its own memory, and Execute() returns
 			 * it to rest. The caller may then use it as an ordinary texture, and import it into later graphs.
 			 */
-			void ExtractTexture(const TShared<Texture>& texture);
+			B3D_EXPORT void ExtractTexture(const TShared<Texture>& texture);
 
 			/** Keeps @p buffer, a transient of the graph, after the graph ends. See ExtractTexture(). */
-			void ExtractBuffer(const TShared<GpuBuffer>& buffer);
+			B3D_EXPORT void ExtractBuffer(const TShared<GpuBuffer>& buffer);
 
 			/**
 			 * Adds a pass that draws into the attachments of @p pass. @p execute records the pass's commands, after Compile(), with the
 			 * render pass already open.
 			 */
-			void AddRasterPass(const StringView& name, FrameGraphRasterPass&& pass, Function<void(FrameGraphPassContext&)> execute);
+			B3D_EXPORT void AddRasterPass(const StringView& name, FrameGraphRasterPass&& pass, Function<void(FrameGraphPassContext&)> execute);
 
 			/** Adds a pass that dispatches compute work. @p execute records the pass's commands after Compile(). */
-			void AddComputePass(const StringView& name, FrameGraphComputePass&& pass, Function<void(FrameGraphPassContext&)> execute);
+			B3D_EXPORT void AddComputePass(const StringView& name, FrameGraphComputePass&& pass, Function<void(FrameGraphPassContext&)> execute);
 
 			/** Adds a pass that copies between the resources of @p pass. @p execute records the pass's commands after Compile(). */
-			void AddCopyPass(const StringView& name, FrameGraphCopyPass&& pass, Function<void(FrameGraphPassContext&)> execute);
+			B3D_EXPORT void AddCopyPass(const StringView& name, FrameGraphCopyPass&& pass, Function<void(FrameGraphPassContext&)> execute);
 
 			/**
 			 * Adds a pass that builds the acceleration structures of @p pass. @p execute records the builds after Compile(). Export a built
 			 * structure from the pass so later passes, and later work, can trace rays against it without declaring it.
 			 */
-			void AddAccelerationStructurePass(const StringView& name, FrameGraphAccelerationStructurePass&& pass, Function<void(FrameGraphPassContext&)> execute);
+			B3D_EXPORT void AddAccelerationStructurePass(const StringView& name, FrameGraphAccelerationStructurePass&& pass, Function<void(FrameGraphPassContext&)> execute);
 
 			/** Culls passes, places transients and plans every barrier. No passes can be added afterwards. */
-			void Compile();
+			B3D_EXPORT void Compile();
 
 			/**
 			 * Records the passes and submits them. Imported and extracted resources are at rest once the submission executes, and the
 			 * graph's resources are unregistered.
 			 */
-			void Execute();
+			B3D_EXPORT void Execute();
 
 			/**
 			 * Registers @p callback to run once at the end of Execute(), after the graph's work is submitted. Callbacks run in the order
 			 * they were registered. Callbacks of a graph that is never executed are destroyed without running.
 			 */
-			void AddExecuteCallback(Function<void()> callback);
+			B3D_EXPORT void AddExecuteCallback(Function<void()> callback);
 
 			/**
 			 * Makes the last submission of Execute() signal @p fence with @p value once the graph's work completes on the GPU. Wait for it
 			 * with GpuQueue::WaitUntilFence() on the first graphics queue, which the graph's last submission is on.
 			 */
-			void AddSignalFence(const TShared<GpuTimelineFence>& fence, u64 value);
+			B3D_EXPORT void AddSignalFence(const TShared<GpuTimelineFence>& fence, u64 value);
 
 			/** Returns true if the pass at @p passIndex, in the order passes were added, was culled. Only valid after Compile(). */
-			bool IsPassCulled(u32 passIndex) const;
+			B3D_EXPORT bool IsPassCulled(u32 passIndex) const;
 
 			/** Returns pass and barrier counts. Only valid after Compile(). */
 			const FrameGraphStatistics& GetStatistics() const { return mStatistics; }
@@ -506,7 +506,7 @@ namespace b3d
 
 #if B3D_BUILD_TYPE_DEVELOPMENT
 			/** Returns true while the calling thread creates a render texture for a raster pass. Development builds only. */
-			static bool IsCreatingRenderTexture();
+			B3D_EXPORT static bool IsCreatingRenderTexture();
 #endif
 
 		private:

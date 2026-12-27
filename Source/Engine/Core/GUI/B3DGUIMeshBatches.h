@@ -66,7 +66,7 @@ namespace b3d
 	 * Maintains a set of meshes used for drawing GUI elements. When possible GUI render elements will be merged into the same mesh (i.e. a batch)
 	 * in order to reduce render time. Additionally, each batch maintains a list of dirty regions that need to be updated by the GUI renderer.
 	 **/
-	class B3D_EXPORT GUIMeshBatches
+	class GUIMeshBatches
 	{
 		/** Flags signaling which part of a GUIElement is dirty. */
 		enum DirtyFlags
@@ -76,22 +76,22 @@ namespace b3d
 		};
 
 	public:
-		GUIMeshBatches(GUIWidget* parentWidget);
+		B3D_EXPORT GUIMeshBatches(GUIWidget* parentWidget);
 
 		/** Iterates over all the render elements in the GUI elements and adds them to suitable batches. */
-		void Add(GUIRenderable* guiElement);
+		B3D_EXPORT void Add(GUIRenderable* guiElement);
 
 		/** Removes all render elements in the provided GUI element from their current set of batches. */
-		void Remove(GUIRenderable* guiElement);
+		B3D_EXPORT void Remove(GUIRenderable* guiElement);
 
 		/** Rebuilds any dirty internal data and returns the data structure required for updating the GUI renderer. */
-		GUIDrawGroupRenderDataUpdate RebuildDirty(bool forceRebuildMeshes);
+		B3D_EXPORT GUIDrawGroupRenderDataUpdate RebuildDirty(bool forceRebuildMeshes);
 
 		/** Notifies the system that element's contents were marked as dirty. */
-		void MarkContentDirty(GUIRenderable* guiElement);
+		B3D_EXPORT void MarkContentDirty(GUIRenderable* guiElement);
 
 		/** Notifies the system that element's mesh was marked as dirty. */
-		void MarkMeshDirty(GUIRenderable* guiElement);
+		B3D_EXPORT void MarkMeshDirty(GUIRenderable* guiElement);
 
 	private:
 		/** Information about a material used by a batch. */
@@ -196,25 +196,25 @@ namespace b3d
 		 * Adds a specific render element of a GUI element to a batch in the depth range at the provided index. Caller is responsible for
 		 * ensuring the element falls within the correct depth range.
 		 */
-		void Add(BatchedGUIElement& batchedGuiElement, u32 renderElementIndex, u32 depthRangeIndex);
+		B3D_EXPORT void Add(BatchedGUIElement& batchedGuiElement, u32 renderElementIndex, u32 depthRangeIndex);
 
 		/** Adds a specific render element of a GUI element to a batch in a suitable depth range. */
-		void Add(BatchedGUIElement& batchedGuiElement, u32 renderElementIndex);
+		B3D_EXPORT void Add(BatchedGUIElement& batchedGuiElement, u32 renderElementIndex);
 
 		/**
 		 * Adds the specified render element of a GUI element to the specified depth range. Based on the provided material information a new batch will be created
 		 * in the depth range, or the render element will be appended to an existing batch. Batch it was added to will be returned.
 		 */
-		Batch* Add(BatchedGUIElement& batchedGuiElement, const BatchedGUIRenderElement& batchedGuiRenderElement, const BatchedMaterial& batchedMaterial, u32 depthRangeIndex);
+		B3D_EXPORT Batch* Add(BatchedGUIElement& batchedGuiElement, const BatchedGUIRenderElement& batchedGuiRenderElement, const BatchedMaterial& batchedMaterial, u32 depthRangeIndex);
 
 		/**
 		 * Removes a specific render element in the provided GUI element from their batch in the provided depth range.
 		 * Caller is responsible for ensuring the provided draw group is contained in the provided depth range.
 		 */
-		void Remove(BatchedGUIElement& batchedGuiElement, u32 renderElementIndex, u32 depthRangeIndex);
+		B3D_EXPORT void Remove(BatchedGUIElement& batchedGuiElement, u32 renderElementIndex, u32 depthRangeIndex);
 
 		/** Removes a specific render element in the provided GUI element from their current batch. */
-		void Remove(BatchedGUIElement& batchedGuiElement, u32 renderElementIndex);
+		B3D_EXPORT void Remove(BatchedGUIElement& batchedGuiElement, u32 renderElementIndex);
 
 		/**
 		 * Marks region covered by @p element of all the batches associated with the element as dirty, so they

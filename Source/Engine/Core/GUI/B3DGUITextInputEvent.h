@@ -12,7 +12,7 @@ namespace b3d
 	 */
 
 	/**	A text input event representing input of a single character. */
-	class B3D_EXPORT GUITextInputEvent
+	class GUITextInputEvent
 	{
 	public:
 		GUITextInputEvent() = default;
@@ -25,7 +25,7 @@ namespace b3d
 		friend class GUIInputBoxTestSuite;
 
 		/**	Initializes the event data with the character that was input. */
-		void SetData(u32 inputChar);
+		B3D_EXPORT void SetData(u32 inputChar);
 
 		u32 mInputChar = 0;
 	};

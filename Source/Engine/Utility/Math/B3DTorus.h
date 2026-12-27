@@ -15,7 +15,7 @@ namespace b3d
 	 * Represents a torus at the world center. Outer radius represents the distance from the center, and inner radius
 	 * represents the radius of the tube. Inner radius must be less or equal than the outer radius.
 	 */
-	class B3D_EXPORT Torus
+	class Torus
 	{
 	public:
 		Torus() = default;
@@ -25,7 +25,7 @@ namespace b3d
 		{}
 
 		/** Ray/torus intersection, returns boolean result and distance to nearest intersection point. */
-		std::pair<bool, float> Intersects(const Ray& ray) const;
+		B3D_EXPORT std::pair<bool, float> Intersects(const Ray& ray) const;
 
 		Vector3 Normal{ kZeroTag };
 		float OuterRadius = 0.0f;

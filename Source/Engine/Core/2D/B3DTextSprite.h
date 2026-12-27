@@ -39,7 +39,7 @@ namespace b3d
 		 * @param	rules	Resolved style sheet rules to read the text properties from.
 		 * @param	scale	Scale to convert the logical units used by the style sheet into physical pixels.
 		 */
-		void InitializeFromStyleSheetRules(const GUIStyleSheetRules& rules, float scale = 1.0f);
+		B3D_EXPORT void InitializeFromStyleSheetRules(const GUIStyleSheetRules& rules, float scale = 1.0f);
 
 		SpriteAnchor Anchor = SA_TopLeft; /**< Determines how to anchor the text within the bounds. */
 
@@ -54,11 +54,11 @@ namespace b3d
 	};
 
 	/**	A sprite consisting of a quads representing a text string. */
-	class B3D_EXPORT TextSprite : public Sprite
+	class TextSprite : public Sprite
 	{
 	public:
 		TextSprite() = default;
-		~TextSprite();
+		B3D_EXPORT ~TextSprite();
 
 		/**
 		 * Recreates internal sprite data according the specified description structure.
@@ -68,7 +68,7 @@ namespace b3d
 		 *							example you don't want the sprites to share the same group if they use different world
 		 *							transform matrices).
 		 */
-		void Update(const TextSpriteInformation& information, u64 groupId);
+		B3D_EXPORT void Update(const TextSpriteInformation& information, u64 groupId);
 
 		/**
 		 * Calculates and returns offset for each individual text line. The offsets provide information on how much to
@@ -83,7 +83,7 @@ namespace b3d
 		 *							for every line in @p textData. Vertical offsets are whole pixels, while horizontal
 		 *							offsets may be fractional so characters can be placed at subpixel positions.
 		 */
-		static void GetAlignmentOffsets(const TextGeometry& textGeometry, u32 width, u32 height, GUIHorizontalTextAlignment horzAlign, GUIVerticalTextAlignment vertAlign, Vector2* output);
+		B3D_EXPORT static void GetAlignmentOffsets(const TextGeometry& textGeometry, u32 width, u32 height, GUIHorizontalTextAlignment horzAlign, GUIVerticalTextAlignment vertAlign, Vector2* output);
 
 		/**
 		 * Calculates text quads you may use for text rendering, based on the specified text data. Only generates quads for
@@ -104,7 +104,7 @@ namespace b3d
 		 * @param	bufferSizeQuads	Size of the output buffers, in number of quads.
 		 * @return					Number of generated quads.
 		 */
-		static u32 BuildTextQuads(u32 page, const TextGeometry& textGeometry, u32 width, u32 height, GUIHorizontalTextAlignment horzAlign, GUIVerticalTextAlignment vertAlign, SpriteAnchor anchor, Vector2* vertices, Vector2* uv, u32* indices, u32 bufferSizeQuads);
+		B3D_EXPORT static u32 BuildTextQuads(u32 page, const TextGeometry& textGeometry, u32 width, u32 height, GUIHorizontalTextAlignment horzAlign, GUIVerticalTextAlignment vertAlign, SpriteAnchor anchor, Vector2* vertices, Vector2* uv, u32* indices, u32 bufferSizeQuads);
 
 	private:
 		static const int kStaticCharsToBuffer = 25;

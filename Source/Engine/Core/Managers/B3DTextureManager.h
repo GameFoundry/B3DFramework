@@ -18,7 +18,7 @@ namespace b3d
 	 *
 	 * @note	Main thread only.
 	 */
-	class B3D_EXPORT TextureManager : public Module<TextureManager>
+	class TextureManager : public Module<TextureManager>
 	{
 	public:
 		virtual ~TextureManager() = default;
@@ -32,14 +32,14 @@ namespace b3d
 		 *									created for the render texture.
 		 * @param	depthStencilFormat	Format of the depth/stencil buffer if enabled.
 		 */
-		virtual TShared<RenderTexture> CreateRenderTexture(const TextureCreateInformation& colorDesc, bool createDepth = true, PixelFormat depthStencilFormat = PF_D32);
+		B3D_EXPORT virtual TShared<RenderTexture> CreateRenderTexture(const TextureCreateInformation& colorDesc, bool createDepth = true, PixelFormat depthStencilFormat = PF_D32);
 
 		/**
 		 * Creates a RenderTexture using the description struct.
 		 *
 		 * @param	desc	Description of the render texture to create.
 		 */
-		virtual TShared<RenderTexture> CreateRenderTexture(const RenderTextureCreateInformation& desc);
+		B3D_EXPORT virtual TShared<RenderTexture> CreateRenderTexture(const RenderTextureCreateInformation& desc);
 
 		/**
 		 * Gets the format which will be natively used for a requested format given the constraints of the current device.
@@ -67,7 +67,7 @@ namespace b3d
 		 *
 		 * @note	Render thread only.
 		 */
-		class B3D_EXPORT TextureManager : public Module<TextureManager>
+		class TextureManager : public Module<TextureManager>
 		{
 		public:
 			TextureManager(GpuDevice& gpuDevice)
@@ -75,13 +75,13 @@ namespace b3d
 			{ }
 			virtual ~TextureManager() = default;
 
-			void OnStartUp() override;
-			void OnShutDown() override;
+			B3D_EXPORT void OnStartUp() override;
+			B3D_EXPORT void OnShutDown() override;
 
 			/**
 			 * @copydoc b3d::TextureManager::CreateRenderTexture(const RenderTextureCreateInformation&)
 			 */
-			TShared<RenderTexture> CreateRenderTexture(const RenderTextureCreateInformation& desc);
+			B3D_EXPORT TShared<RenderTexture> CreateRenderTexture(const RenderTextureCreateInformation& desc);
 
 		protected:
 			friend class b3d::RenderTexture;

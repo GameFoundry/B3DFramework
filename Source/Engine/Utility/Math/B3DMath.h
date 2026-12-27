@@ -76,7 +76,7 @@ namespace b3d
 	 */
 
 	/** Utility class providing common scalar math operations. */
-	class B3D_EXPORT Math
+	class Math
 	{
 	public:
 		static constexpr float kBiggestFloatSmallerThanOne = 0.99999994f;
@@ -440,19 +440,19 @@ namespace b3d
 		}
 
 		/** Compare two 2D vectors, using tolerance for inaccuracies. */
-		static bool ApproxEquals(const Vector2& a, const Vector2& b, float tolerance = std::numeric_limits<float>::epsilon());
+		B3D_EXPORT static bool ApproxEquals(const Vector2& a, const Vector2& b, float tolerance = std::numeric_limits<float>::epsilon());
 
 		/** Compare two 3D vectors, using tolerance for inaccuracies. */
-		static bool ApproxEquals(const Vector3& a, const Vector3& b, float tolerance = std::numeric_limits<float>::epsilon());
+		B3D_EXPORT static bool ApproxEquals(const Vector3& a, const Vector3& b, float tolerance = std::numeric_limits<float>::epsilon());
 
 		/** Compare two 4D vectors, using tolerance for inaccuracies. */
-		static bool ApproxEquals(const Vector4& a, const Vector4& b, float tolerance = std::numeric_limits<float>::epsilon());
+		B3D_EXPORT static bool ApproxEquals(const Vector4& a, const Vector4& b, float tolerance = std::numeric_limits<float>::epsilon());
 
 		/** Compare two quaternions, using tolerance for inaccuracies. */
-		static bool ApproxEquals(const Quaternion& a, const Quaternion& b, float tolerance = std::numeric_limits<float>::epsilon());
+		B3D_EXPORT static bool ApproxEquals(const Quaternion& a, const Quaternion& b, float tolerance = std::numeric_limits<float>::epsilon());
 
 		/** Calculates the tangent space vector for a given set of positions / texture coords. */
-		static Vector3 CalculateTriTangent(const Vector3& position1, const Vector3& position2, const Vector3& position3, float u1, float v1, float u2, float v2, float u3, float v3);
+		B3D_EXPORT static Vector3 CalculateTriTangent(const Vector3& position1, const Vector3& position2, const Vector3& position3, float u1, float v1, float u2, float v2, float u3, float v3);
 
 		/************************************************************************/
 		/* 							TRIG APPROXIMATIONS                      	*/
@@ -474,7 +474,7 @@ namespace b3d
 		 *
 		 * @note	Evaluates trigonometric functions using polynomial approximations.
 		 */
-		static float FastSin0(float val);
+		B3D_EXPORT static float FastSin0(float val);
 
 		/**
 		 * Sine function approximation.
@@ -494,7 +494,7 @@ namespace b3d
 		 * @note
 		 * Evaluates trigonometric functions using polynomial approximations. Slightly better (and slower) than fastSin0.
 		 */
-		static float FastSin1(float val);
+		B3D_EXPORT static float FastSin1(float val);
 
 		/**
 		 * Cosine function approximation.
@@ -512,7 +512,7 @@ namespace b3d
 		 *
 		 * @note	Evaluates trigonometric functions using polynomial approximations.
 		 */
-		static float FastCos0(float val);
+		B3D_EXPORT static float FastCos0(float val);
 
 		/**
 		 * Cosine function approximation.
@@ -532,7 +532,7 @@ namespace b3d
 		 * @note
 		 * Evaluates trigonometric functions using polynomial approximations. Slightly better (and slower) than fastCos0.
 		 */
-		static float FastCos1(float val);
+		B3D_EXPORT static float FastCos1(float val);
 
 		/**
 		 * Tangent function approximation.
@@ -550,7 +550,7 @@ namespace b3d
 		 *
 		 * @note	Evaluates trigonometric functions using polynomial approximations.
 		 */
-		static float FastTan0(float val);
+		B3D_EXPORT static float FastTan0(float val);
 
 		/**
 		 * Tangent function approximation.
@@ -570,7 +570,7 @@ namespace b3d
 		 * @note
 		 * Evaluates trigonometric functions using polynomial approximations. Slightly better (and slower) than fastTan0.
 		 */
-		static float FastTan1(float val);
+		B3D_EXPORT static float FastTan1(float val);
 
 		/**
 		 * Inverse sine function approximation.
@@ -588,7 +588,7 @@ namespace b3d
 		 *
 		 * @note	Evaluates trigonometric functions using polynomial approximations.
 		 */
-		static float FastASin0(float val);
+		B3D_EXPORT static float FastASin0(float val);
 
 		/**
 		 * Inverse sine function approximation.
@@ -608,7 +608,7 @@ namespace b3d
 		 * @note
 		 * Evaluates trigonometric functions using polynomial approximations. Slightly better (and slower) than fastASin0.
 		 */
-		static float FastASin1(float val);
+		B3D_EXPORT static float FastASin1(float val);
 
 		/**
 		 * Inverse cosine function approximation.
@@ -626,7 +626,7 @@ namespace b3d
 		 *
 		 * @note	Evaluates trigonometric functions using polynomial approximations.
 		 */
-		static float FastACos0(float val);
+		B3D_EXPORT static float FastACos0(float val);
 
 		/**
 		 * Inverse cosine function approximation.
@@ -646,7 +646,7 @@ namespace b3d
 		 * @note
 		 * Evaluates trigonometric functions using polynomial approximations. Slightly better (and slower) than fastACos0.
 		 */
-		static float FastACos1(float val);
+		B3D_EXPORT static float FastACos1(float val);
 
 		/**
 		 * Inverse tangent function approximation.
@@ -664,7 +664,7 @@ namespace b3d
 		 *
 		 * @note	Evaluates trigonometric functions using polynomial approximations.
 		 */
-		static float FastATan0(float val);
+		B3D_EXPORT static float FastATan0(float val);
 
 		/**
 		 * Inverse tangent function approximation.
@@ -684,7 +684,7 @@ namespace b3d
 		 * @note
 		 * Evaluates trigonometric functions using polynomial approximations. Slightly better (and slower) than fastATan0.
 		 */
-		static float FastATan1(float val);
+		B3D_EXPORT static float FastATan1(float val);
 
 		/**
 		 * Linearly interpolates between the two values using @p t. t should be in [0, 1] range, where t = 0 corresponds
@@ -1190,7 +1190,7 @@ namespace b3d
 		static constexpr float kRaD2Deg = 180.0f / kPi;
 		static constexpr float kSqrT2 = 1.4142135623730951f;
 		static constexpr float kInvSqrT2 = (float)(1.0f / kSqrT2);
-		static const float kLoG2;
+		B3D_EXPORT static const float kLoG2;
 	};
 
 	/** @} */

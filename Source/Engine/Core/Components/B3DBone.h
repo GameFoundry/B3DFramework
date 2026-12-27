@@ -15,15 +15,15 @@ namespace b3d
 	 * Component that maps animation for specific bone also be applied to the SceneObject this component is attached to.
 	 * The component will attach to the first found parent Animation component.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Animation)) Bone : public Component
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Animation)) Bone : public Component
 	{
 	public:
-		Bone(const HSceneObject& parent);
+		B3D_EXPORT Bone(const HSceneObject& parent);
 		virtual ~Bone() = default;
 
 		/** Determines the name of the bone the component is referencing. */
 		B3D_SCRIPT_EXPORT(ExportName(Name), Property(Setter))
-		void SetBoneName(const String& name);
+		B3D_EXPORT void SetBoneName(const String& name);
 
 		/** @copydoc SetBoneName */
 		B3D_SCRIPT_EXPORT(ExportName(Name), Property(Getter))
@@ -40,7 +40,7 @@ namespace b3d
 		 * @param	isInternal	If true the bone will just be changed internally, but parent animation will not be
 		 *						notified.
 		 */
-		void SetParentAnimation(const HAnimation& animation, bool isInternal = false);
+		B3D_EXPORT void SetParentAnimation(const HAnimation& animation, bool isInternal = false);
 
 		/** @} */
 	private:
@@ -53,10 +53,10 @@ namespace b3d
 	protected:
 		friend class SceneObject;
 
-		void OnDestroyed();
-		void OnDisabled();
-		void OnEnabled();
-		void OnTransformChanged(TransformChangedFlags flags);
+		B3D_EXPORT void OnDestroyed();
+		B3D_EXPORT void OnDisabled();
+		B3D_EXPORT void OnEnabled();
+		B3D_EXPORT void OnTransformChanged(TransformChangedFlags flags);
 
 	protected:
 		String mBoneName;
@@ -67,11 +67,11 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class BoneRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const;
 
 	protected:
-		Bone(); // Serialization only
+		B3D_EXPORT Bone(); // Serialization only
 	};
 
 	/** @} */

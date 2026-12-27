@@ -13,7 +13,7 @@ using namespace b3d;
 
 namespace b3d
 {
-	class B3D_EXPORT GUIElementContainerRTTI : public TRTTIType<GUIElementContainer, GUIInteractable, GUIElementContainerRTTI>
+	class GUIElementContainerRTTI : public TRTTIType<GUIElementContainer, GUIInteractable, GUIElementContainerRTTI>
 	{
 	public:
 		const String& GetRttiName() override

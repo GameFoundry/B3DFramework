@@ -13,7 +13,7 @@ namespace b3d
 	 */
 
 	/** Contains materials used for sprite rendering. */
-	class B3D_EXPORT SpriteManager : public Module<SpriteManager>
+	class SpriteManager : public Module<SpriteManager>
 	{
 		/** Types of sprite materials accessible by default. */
 		enum class BuiltinSpriteMaterialType
@@ -30,8 +30,8 @@ namespace b3d
 		};
 
 	public:
-		SpriteManager();
-		~SpriteManager();
+		B3D_EXPORT SpriteManager();
+		B3D_EXPORT ~SpriteManager();
 
 		/**
 		 * Returns the material used for rendering image sprites.
@@ -83,7 +83,7 @@ namespace b3d
 		}
 
 		/** Returns a sprite material with the specified ID. Returns null if one cannot be found. */
-		SpriteMaterial* GetMaterial(u32 id) const;
+		B3D_EXPORT SpriteMaterial* GetMaterial(u32 id) const;
 
 		/**
 		 * Registers a new material in the sprite manager. Caller must ensure the material has a unique ID that doesn't

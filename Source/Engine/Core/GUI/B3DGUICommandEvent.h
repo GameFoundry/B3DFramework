@@ -35,7 +35,7 @@ namespace b3d
 	 * Holds data about a GUI command event. Command events are special events with a more specific purpose than general
 	 * input events.
 	 */
-	class B3D_EXPORT GUICommandEvent
+	class GUICommandEvent
 	{
 	public:
 		GUICommandEvent() = default;

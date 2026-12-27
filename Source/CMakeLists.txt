@@ -75,6 +75,14 @@ set(B3D_BUILD_IMPORTERS ON CACHE BOOL "Build asset importer plugins and the impo
 
 set(B3D_BUILD_COOK_TOOL ON CACHE BOOL "Build the offline asset cook tool.")
 
+# Clang based toolchains parse the common headers quickly enough that a precompiled header barely helps them
+set(B3D_USE_PRECOMPILED_HEADERS_DEFAULT OFF)
+if(MSVC)
+	set(B3D_USE_PRECOMPILED_HEADERS_DEFAULT ON)
+endif()
+
+set(B3D_USE_PRECOMPILED_HEADERS ${B3D_USE_PRECOMPILED_HEADERS_DEFAULT} CACHE BOOL "If true, larger targets precompile the common engine headers. Builds faster on MSVC, but hides missing includes of those headers.")
+
 # Apply platform-specific option overrides, if the target platform defines any.
 if(COMMAND B3DApplyPlatformOptionOverrides)
 	B3DApplyPlatformOptionOverrides()

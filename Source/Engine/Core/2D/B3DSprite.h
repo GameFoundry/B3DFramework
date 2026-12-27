@@ -69,7 +69,7 @@ namespace b3d
 	};
 
 	/**	Generates geometry and contains information needed for rendering a two dimensional element. */
-	class B3D_EXPORT Sprite
+	class Sprite
 	{
 	public:
 		Sprite() = default;
@@ -84,7 +84,7 @@ namespace b3d
 		 *
 		 * @return				Clipped sprite bounds.
 		 */
-		Area2I GetBounds(const Vector2I& offset, const Area2I& clipRect) const;
+		B3D_EXPORT Area2I GetBounds(const Vector2I& offset, const Area2I& clipRect) const;
 
 		/**
 		 * Returns the number of separate render elements in the sprite. Normally this is 1, but some sprites may consist
@@ -125,7 +125,7 @@ namespace b3d
 		 * @see		GetRenderElementCount()
 		 * @see		GetNumQuads()
 		 */
-		u32 FillBuffer(u8* outVertices, u8* outUv, u32* outIndices, u32 vertexOffset, u32 indexOffset, u32 maxVertexCount, u32 maxIndexCount, u32 vertexStride, u32 indexStride, u32 renderElementIndex, const Vector2I& offset, const Area2I& clipRect, bool clip = true) const; // DEPRECATED
+		B3D_EXPORT u32 FillBuffer(u8* outVertices, u8* outUv, u32* outIndices, u32 vertexOffset, u32 indexOffset, u32 maxVertexCount, u32 maxIndexCount, u32 vertexStride, u32 indexStride, u32 renderElementIndex, const Vector2I& offset, const Area2I& clipRect, bool clip = true) const; // DEPRECATED
 
 		/**
 		 * Clips the provided 2D vertices to the provided clip rectangle. The vertices must form axis aligned quads.
@@ -138,7 +138,7 @@ namespace b3d
 		 *								buffer).
 		 * @param	clipRect			Rectangle to clip the geometry to.
 		 */
-		static void ClipQuadsToRect(u8* outVertices, u8* outUv, u32 quadCount, u32 vertexStride, const Area2I& clipRect);
+		B3D_EXPORT static void ClipQuadsToRect(u8* outVertices, u8* outUv, u32 quadCount, u32 vertexStride, const Area2I& clipRect);
 
 		/**
 		 * Clips the provided 2D vertices to the provided clip rectangle. The vertices must form axis aligned quads.
@@ -149,7 +149,7 @@ namespace b3d
 		 * @param	startVertexIndex	Offset into vertex/uv buffers at which to start clipping.
 		 * @param	clipRectangle		Rectangle to clip the geometry to.
 		 */
-		static void ClipQuadsToRectangle(DataRange& vertices, DataRange& uv, u32 quadCount, u32 startVertexIndex, const Area2& clipRectangle);
+		B3D_EXPORT static void ClipQuadsToRectangle(DataRange& vertices, DataRange& uv, u32 quadCount, u32 startVertexIndex, const Area2& clipRectangle);
 
 		/**
 		 * Clips the provided 2D vertices to the provided clip rectangle. The vertices can be arbitrary triangles.
@@ -166,14 +166,14 @@ namespace b3d
 		 *								generated and need to be stored. Vertices are always generate in tuples of three,
 		 *								forming a single triangle.
 		 */
-		static void ClipTrianglesToRect(u8* vertices, u8* uv, u32 triangleCount, u32 vertexStride, const Area2I& clipRect, const std::function<void(Vector2*, Vector2*, u32)>& writeCallback);
+		B3D_EXPORT static void ClipTrianglesToRect(u8* vertices, u8* uv, u32 triangleCount, u32 vertexStride, const Area2I& clipRect, const std::function<void(Vector2*, Vector2*, u32)>& writeCallback);
 
 	protected:
 		/**	Returns the offset needed to move the sprite in order for it to respect the provided anchor. */
-		static Vector2I GetAnchorOffset(SpriteAnchor anchor, u32 width, u32 height);
+		B3D_EXPORT static Vector2I GetAnchorOffset(SpriteAnchor anchor, u32 width, u32 height);
 
 		/**	Calculates the bounds of all sprite vertices. */
-		void UpdateBounds() const;
+		B3D_EXPORT void UpdateBounds() const;
 
 		/** Information about a sprite render element. */
 		struct RenderElementData

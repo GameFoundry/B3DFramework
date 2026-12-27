@@ -73,7 +73,7 @@ namespace b3d
 	 * Audio clip stores audio data in a compressed or uncompressed format. Clips can be provided to audio sources or
 	 * other audio methods to be played.
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Audio)) AudioClip : public Resource
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Audio)) AudioClip : public Resource
 	{
 	public:
 		virtual ~AudioClip() = default;
@@ -131,7 +131,7 @@ namespace b3d
 		 *
 		 * @note	If the provided samples are in PCM format, they should be signed integers of provided bit depth.
 		 */
-		static HAudioClip Create(const TShared<DataStream>& samples, u32 streamSize, u32 sampleCount, const AudioClipCreateInformation& createInformation);
+		B3D_EXPORT static HAudioClip Create(const TShared<DataStream>& samples, u32 streamSize, u32 sampleCount, const AudioClipCreateInformation& createInformation);
 
 	public: // ***** INTERNAL ******
 		/** @name Internal
@@ -139,16 +139,16 @@ namespace b3d
 		 */
 
 		/** Creates a new AudioClip without initializing it. Use Create() for normal use. */
-		static TShared<AudioClip> CreateShared(const TShared<DataStream>& samples, u32 streamSize, u32 sampleCount, const AudioClipCreateInformation& createInformation);
+		B3D_EXPORT static TShared<AudioClip> CreateShared(const TShared<DataStream>& samples, u32 streamSize, u32 sampleCount, const AudioClipCreateInformation& createInformation);
 
 		/** @} */
 	protected:
-		AudioClip(const TShared<DataStream>& samples, u32 streamSize, u32 sampleCount, const AudioClipCreateInformation& createInformation);
+		B3D_EXPORT AudioClip(const TShared<DataStream>& samples, u32 streamSize, u32 sampleCount, const AudioClipCreateInformation& createInformation);
 
-		void Initialize() override;
+		B3D_EXPORT void Initialize() override;
 		bool IsCompressible() const override { return false; } // Compression handled on a case by case basis manually by the audio system
-		void OnPackageFileWillChange(const Path& filePath) override;
-		void OnPackageFileDidChange(const Path& filePath, const TOptional<i64>& dataOffsetChange) override;
+		B3D_EXPORT void OnPackageFileWillChange(const Path& filePath) override;
+		B3D_EXPORT void OnPackageFileDidChange(const Path& filePath, const TOptional<i64>& dataOffsetChange) override;
 
 		/**
 		 * Returns original audio data, either the copy kept due to @p keepSourceData provided on creation or one provided
@@ -167,7 +167,7 @@ namespace b3d
 		 * @param	outSize	Size of the returned stream data, in bytes.
 		 * @return			Stream containing the original audio data, or null if it isn't available.
 		 */
-		TShared<DataStream> OpenStoredData(u32& outSize) const;
+		B3D_EXPORT TShared<DataStream> OpenStoredData(u32& outSize) const;
 
 	protected:
 		AudioClipCreateInformation mInformation;
@@ -189,15 +189,15 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class AudioClipRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 
 		/**
 		 * Creates an AudioClip with no samples. You must populate its data manually followed by a call to Initialize().
 		 *
 		 * @note	For serialization use only.
 		 */
-		static TShared<AudioClip> CreateEmpty();
+		B3D_EXPORT static TShared<AudioClip> CreateEmpty();
 	};
 
 	/** @} */

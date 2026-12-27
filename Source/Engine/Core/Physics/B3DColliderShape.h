@@ -80,10 +80,10 @@ namespace b3d
 	};
 
 	/** Represents a single collider shape that can be assigned to a collider. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT() ColliderShape : public IReflectable, public IScriptExportable
+	class B3D_SCRIPT_EXPORT() ColliderShape : public IReflectable, public IScriptExportable
 	{
 	public:
-		ColliderShape();
+		B3D_EXPORT ColliderShape();
 		~ColliderShape() override = default;
 
 		/** Returns the type of the collider shape. */
@@ -211,46 +211,46 @@ namespace b3d
 
 		/** Returns information about the plane shape. Will return default shape information if the current shape is not a plane. */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(PlaneShapeInformation))
-		PlaneColliderShapeInformation GetPlaneShapeInformation() const;
+		B3D_EXPORT PlaneColliderShapeInformation GetPlaneShapeInformation() const;
 
 		/** Returns information about the box shape. Will return default shape information if the current shape is not a box. */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(BoxShapeInformation))
-		BoxColliderShapeInformation GetBoxShapeInformation() const;
+		B3D_EXPORT BoxColliderShapeInformation GetBoxShapeInformation() const;
 
 		/** Returns information about the sphere shape. Will return default shape information if the current shape is not a sphere. */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(SphereShapeInformation))
-		SphereColliderShapeInformation GetSphereShapeInformation() const;
+		B3D_EXPORT SphereColliderShapeInformation GetSphereShapeInformation() const;
 
 		/** Returns information about the capsule shape. Will return default shape information if the current shape is not a capsule. */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(CapsuleShapeInformation))
-		CapsuleColliderShapeInformation GetCapsuleShapeInformation() const;
+		B3D_EXPORT CapsuleColliderShapeInformation GetCapsuleShapeInformation() const;
 
 		/** Returns information about the mesh shape. Will return default shape information if the current shape is not a mesh. */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(MeshShapeInformation))
-		MeshColliderShapeInformation GetMeshShapeInformation() const;
+		B3D_EXPORT MeshColliderShapeInformation GetMeshShapeInformation() const;
 
 		/** Creates a new plane collider shape. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(ColliderShape))
-		static TShared<ColliderShape> CreatePlane(const PlaneColliderShapeInformation& information);
+		B3D_EXPORT static TShared<ColliderShape> CreatePlane(const PlaneColliderShapeInformation& information);
 
 		/** Creates a new box collider shape. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(ColliderShape))
-		static TShared<ColliderShape> CreateBox(const BoxColliderShapeInformation& information);
+		B3D_EXPORT static TShared<ColliderShape> CreateBox(const BoxColliderShapeInformation& information);
 
 		/** Creates a new sphere collider shape. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(ColliderShape))
-		static TShared<ColliderShape> CreateSphere(const SphereColliderShapeInformation& information);
+		B3D_EXPORT static TShared<ColliderShape> CreateSphere(const SphereColliderShapeInformation& information);
 
 		/** Creates a new capsule collider shape. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(ColliderShape))
-		static TShared<ColliderShape> CreateCapsule(const CapsuleColliderShapeInformation& information);
+		B3D_EXPORT static TShared<ColliderShape> CreateCapsule(const CapsuleColliderShapeInformation& information);
 
 		/** Creates a new mesh collider shape. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(ColliderShape))
-		static TShared<ColliderShape> CreateMesh(const MeshColliderShapeInformation& information);
+		B3D_EXPORT static TShared<ColliderShape> CreateMesh(const MeshColliderShapeInformation& information);
 
 		/** Creates a new collider shape without any shape initialized. */
-		static TShared<ColliderShape> CreateEmpty();
+		B3D_EXPORT static TShared<ColliderShape> CreateEmpty();
 
 		/**
 		 * @name Internal
@@ -310,8 +310,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ColliderShapeRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

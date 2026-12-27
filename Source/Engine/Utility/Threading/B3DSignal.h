@@ -32,8 +32,8 @@ namespace b3d
 		bool WaitFor(Lock& lock, const std::chrono::duration<Rep, Period>& duration, Predicate&& predicate);
 
 		/** Yields the current fiber, or blocks the thread (if not running in fiber context) until it is woken via one of the Notify*() calls and the predicate returns true, or the provided time point is reached. Returns the value of the predicate (can be false in case the time point was reached, otherwise true). */
-		template <typename Clock, typename Duration, typename Predicate>
-		bool WaitUntil(Lock& lock, const std::chrono::time_point<Clock, Duration>& timeout, Predicate&& predicate);
+		template <typename Predicate>
+		bool WaitUntil(Lock& lock, const TimePoint& timeout, Predicate&& predicate);
 
 	private:
 		Signal(const Signal&) = delete;
@@ -113,11 +113,11 @@ namespace b3d
 	template <typename Rep, typename Period, typename Predicate>
 	bool Signal::WaitFor(Lock& lock, const std::chrono::duration<Rep, Period>& duration, Predicate&& predicate)
 	{
-		return WaitUntil(lock, std::chrono::system_clock::now() + duration, predicate);
+		return WaitUntil(lock, Clock::now() + std::chrono::duration_cast<Clock::duration>(duration), predicate);
 	}
 
-	template <typename Clock, typename Duration, typename Predicate>
-	bool Signal::WaitUntil(Lock& lock, const std::chrono::time_point<Clock, Duration>& timeout, Predicate&& predicate)
+	template <typename Predicate>
+	bool Signal::WaitUntil(Lock& lock, const TimePoint& timeout, Predicate&& predicate)
 	{
 		if (predicate())
 			return true;

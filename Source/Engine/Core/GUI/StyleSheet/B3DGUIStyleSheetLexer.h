@@ -12,21 +12,21 @@ namespace b3d
 	 */
 
 	/** Scans style sheet code and outputs token that can then by used by the parser to parse style sheet code. */
-	class B3D_EXPORT GUIStyleSheetLexer
+	class GUIStyleSheetLexer
 	{
 		using Token = GUIStyleSheetToken;
 		using TokenType = GUIStyleSheetTokenTypes;
 	public:
-		GUIStyleSheetLexer();
+		B3D_EXPORT GUIStyleSheetLexer();
 
 		/** Starts scanning the provided code. Calling this method starts (or restarts scanning). Returns true if the scanning started successfully. */
-		bool StartScanning(const TShared<SourceCode>& sourceCode);
+		B3D_EXPORT bool StartScanning(const TShared<SourceCode>& sourceCode);
 
 		/**
 		 * Returns the current token and advances to the next token. EndOfStream token will be returned once end of stream has been reached. 
 		 * Returns null if token scanning failed. Error that caused the failure can be read from GetErrors().
 		 */
-		TOptional<GUIStyleSheetToken> ScanNextToken(bool skipWhitespace = true);
+		B3D_EXPORT TOptional<GUIStyleSheetToken> ScanNextToken(bool skipWhitespace = true);
 
 		/** Returns errors that occurred during scanning, if any. */
 		const String& GetErrors() const { return mErrors; }

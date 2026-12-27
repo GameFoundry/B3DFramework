@@ -38,7 +38,7 @@ namespace b3d::render
 	 * Implementations may downcast the provided queues/command buffers to their own types; the submit thread
 	 * only ever passes objects belonging to the backend that created it.
 	 */
-	class B3D_EXPORT IGpuSubmitThreadBackend
+	class IGpuSubmitThreadBackend
 	{
 	public:
 		virtual ~IGpuSubmitThreadBackend() = default;
@@ -97,7 +97,7 @@ namespace b3d::render
 	 * submission work off the render thread, coordinates queue waits and paces frames so that at most two
 	 * frames of GPU work are in flight.
 	 */
-	class B3D_EXPORT GpuSubmitThread
+	class GpuSubmitThread
 	{
 		/** Groups per-frame completion tracking data together. */
 		struct FrameCompletionMarker
@@ -128,11 +128,11 @@ namespace b3d::render
 		 * @param	backend		Backend implementation used for executing the native GPU operations. Must remain
 		 *						valid for the lifetime of the submit thread.
 		 */
-		GpuSubmitThread(GpuDevice& gpuDevice, IGpuSubmitThreadBackend& backend);
-		~GpuSubmitThread();
+		B3D_EXPORT GpuSubmitThread(GpuDevice& gpuDevice, IGpuSubmitThreadBackend& backend);
+		B3D_EXPORT ~GpuSubmitThread();
 
 		/** True if submissions run on a worker. Otherwise, submit from the render thread. */
-		static bool IsEnabled();
+		B3D_EXPORT static bool IsEnabled();
 
 		/**
 		 * Queues a command buffer submit operation to be executed on the submit thread.
@@ -144,10 +144,10 @@ namespace b3d::render
 		 * @param	signalFences	Explicit list of timeline-fence + value pairs to signal when the submit completes.
 		 * @param	blocking		If true the calling thread will wait until the GPU completes the operation.
 		 */
-		void QueueSubmit(const TShared<GpuCommandBuffer>& commandBuffer, GpuQueue& queue, GpuQueueMask syncMask, TInlineArray<GpuTimelineFenceAndValue, 2> signalFences, bool blocking = false);
+		B3D_EXPORT void QueueSubmit(const TShared<GpuCommandBuffer>& commandBuffer, GpuQueue& queue, GpuQueueMask syncMask, TInlineArray<GpuTimelineFenceAndValue, 2> signalFences, bool blocking = false);
 
 		/** Queues a submission of the transfer batches up to and including @p lastBatch that aren't submitted yet. See GpuTransferQueue. */
-		void QueueTransferSubmit(u64 lastBatch);
+		B3D_EXPORT void QueueTransferSubmit(u64 lastBatch);
 
 		/**
 		 * Records and submits a command buffer on queue zero of @p type. Both callbacks run on the submit thread.
@@ -157,7 +157,7 @@ namespace b3d::render
 		 * Before queuing, submit pending transfers for the resources with GpuTransferQueue::SubmitQueuedTransfers() and
 		 * flush pending page mappings with GpuPageMappingQueue::Flush(). With inline submission, both callbacks run on the render thread.
 		 */
-		void QueueRecordAndSubmit(GpuQueueType type, const String& name, Function<void(GpuCommandBuffer&)> fnRecord, Function<void()> fnDoOnComplete);
+		B3D_EXPORT void QueueRecordAndSubmit(GpuQueueType type, const String& name, Function<void(GpuCommandBuffer&)> fnRecord, Function<void()> fnDoOnComplete);
 
 		/**
 		 * Queues the execution of a batch of page mappings, which change the memory behind pages of virtual buffers and textures (see
@@ -165,7 +165,7 @@ namespace b3d::render
 		 * waits on the GPU for that value if a command buffer of it accesses a resource the batch changes, or binds a bindless heap and the
 		 * batch changes a resource with a bindless slot.
 		 */
-		void QueuePageMappings(GpuPageMappingBatch&& batch);
+		B3D_EXPORT void QueuePageMappings(GpuPageMappingBatch&& batch);
 
 		/**
 		 * Submits the page mappings that are queued on GpuPageMappingQueue, if any give memory to @p resources. Then calls @p fnCallback with
@@ -178,14 +178,14 @@ namespace b3d::render
 		 *
 		 * @note Thread safe.
 		 */
-		void FlushPageMappingsAndGetFence(TArrayView<IGpuResource* const> resources, Function<void(const GpuTimelineFenceAndValue&)> fnCallback);
+		B3D_EXPORT void FlushPageMappingsAndGetFence(TArrayView<IGpuResource* const> resources, Function<void(const GpuTimelineFenceAndValue&)> fnCallback);
 
 		/**
 		 * Queues an operation that acquires a swap chain image. Acquired images can be written to and eventually presented to the screen.
 		 * Each acquire call must have a matching present call, which will unacquire the image and make it free for further acquires. Note
 		 * that a limit number of images is available depending on swap chain configuration and acquire might fail.
 		 */
-		void QueueImageAcquire(GpuSwapChain& swapChain);
+		B3D_EXPORT void QueueImageAcquire(GpuSwapChain& swapChain);
 
 		/**
 		 * Queues a GpuSwapChain::Present() operation to be executed on the submit thread.
@@ -194,29 +194,29 @@ namespace b3d::render
 		 * @param	swapChain		Swap chain whose image to present. First acquired image that hasn't yet been presented will be presented.
 		 * @param	syncMask		Mask that controls which other queues does the the present depend on (if any).
 		 */
-		void QueuePresent(GpuQueue& queue, GpuSwapChain& swapChain, GpuQueueMask syncMask);
+		B3D_EXPORT void QueuePresent(GpuQueue& queue, GpuSwapChain& swapChain, GpuQueueMask syncMask);
 
 		/**
 		 * Queues a command that blocks the submit thread until @p event is signaled, so the commands queued after it wait. Does nothing if
 		 * commands run on the calling thread (render.EnableSubmitThread is false).
 		 */
-		void QueueWaitForEvent(SignalEvent& event);
+		B3D_EXPORT void QueueWaitForEvent(SignalEvent& event);
 
 		/**
 		 * Notifies the submit thread that last command buffer for this frame had been submitted, and waits until the previous frame's command buffers
 		 * finished executing, so it's resources may be re-used.
 		 */
-		void QueueEndFrameAndWaitForPreviousFrame();
+		B3D_EXPORT void QueueEndFrameAndWaitForPreviousFrame();
 
 		/**
 		 * Blocks the calling thread until all commands have finished executing.
 		 *
 		 * @param	performCleanupForShutdown		If true perform additional cleanup after the wait has finished. Set this to true when shutting down the submit thread.
 		 */
-		void WaitUntilIdle(bool performCleanupForShutdown = false);
+		B3D_EXPORT void WaitUntilIdle(bool performCleanupForShutdown = false);
 
 		/** Blocks the calling thread until all commands on the provided queue have finished executing. */
-		void WaitUntilIdle(GpuQueue& queue);
+		B3D_EXPORT void WaitUntilIdle(GpuQueue& queue);
 
 		/**
 		 * Blocks the calling thread until @p fence reaches @p value, and then until the command buffers of every submission
@@ -228,7 +228,7 @@ namespace b3d::render
 		 * @param	fence	Fence to wait on, signalled by a submission queued with QueueSubmit().
 		 * @param	value	Fence value to wait for.
 		 */
-		void WaitUntilFence(GpuQueue& queue, const TShared<GpuTimelineFence>& fence, u64 value);
+		B3D_EXPORT void WaitUntilFence(GpuQueue& queue, const TShared<GpuTimelineFence>& fence, u64 value);
 
 		/**
 		 * Returns the fence values every queue had at the last frame boundary if this is the first call for @p queue since
@@ -240,7 +240,7 @@ namespace b3d::render
 		 *
 		 * @note	Submit thread only. The returned view is valid until the next frame boundary.
 		 */
-		TArrayView<const u64> ConsumeFrameFence(const GpuQueue& queue);
+		B3D_EXPORT TArrayView<const u64> ConsumeFrameFence(const GpuQueue& queue);
 
 		/**
 		 * Returns true if the next command buffer submission on @p queue still has to wait on the last frame boundary's
@@ -254,7 +254,7 @@ namespace b3d::render
 		GpuCommandBufferPool& GetCommandBufferPool(GpuQueueType queueType) const { return *mCommandBufferPools[queueType]; }
 
 		/** Returns the id of the thread that submit work is being performed on. */
-		u32 GetThreadId() const;
+		B3D_EXPORT u32 GetThreadId() const;
 
 	protected:
 		static constexpr u32 kFrameCount = 2;
@@ -271,13 +271,13 @@ namespace b3d::render
 		 * @param	signalFences	Timeline-fence + value pairs to signal when the submission completes.
 		 * @return	The value this submission signals on the queue's own fence.
 		 */
-		u64 Submit(GpuQueue& queue, const TShared<GpuCommandBuffer>& commandBuffer, GpuQueueMask syncMask, TArrayView<const GpuTimelineFenceAndValue> signalFences);
+		B3D_EXPORT u64 Submit(GpuQueue& queue, const TShared<GpuCommandBuffer>& commandBuffer, GpuQueueMask syncMask, TArrayView<const GpuTimelineFenceAndValue> signalFences);
 
 		/**
 		 * Records the transfer batches up to and including @p lastBatch that aren't recorded yet, and submits them on the first graphics queue.
 		 * The submission signals the transfer queue's batch fence. Submit thread only.
 		 */
-		void SubmitTakenTransfers(u64 lastBatch);
+		B3D_EXPORT void SubmitTakenTransfers(u64 lastBatch);
 
 		GpuDevice& mGpuDevice;
 		IGpuSubmitThreadBackend& mBackend;

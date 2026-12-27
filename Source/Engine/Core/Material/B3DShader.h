@@ -26,7 +26,7 @@ namespace b3d
 	}
 
 	/** Shared shader interface and render settings. Finish construction before publishing to a Shader. */
-	struct B3D_EXPORT ShaderDescription : IReflectable
+	struct ShaderDescription : IReflectable
 	{
 		ShaderDescription() = default;
 
@@ -72,14 +72,14 @@ namespace b3d
 		Vector<ShaderVariationParameterInformation> VariationParameters;
 
 		friend class ShaderDescriptionRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	namespace render
 	{
 	/** Shader initialization data. The description is shared and must not be modified after creation. */
-	struct B3D_EXPORT ShaderCreateInformation : IReflectable
+	struct ShaderCreateInformation : IReflectable
 	{
 		ShaderCreateInformation() = default;
 		explicit ShaderCreateInformation(TShared<ShaderDescription> description) : Description(std::move(description)) { }
@@ -93,14 +93,14 @@ namespace b3d
 		/** Variations to initialize the shader with. */
 		Vector<TShared<Variation>> Variations;
 
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	}
 
 	/** Shader initialization data. The description is shared and must not be modified after creation. */
-	struct B3D_EXPORT ShaderCreateInformation : IReflectable
+	struct ShaderCreateInformation : IReflectable
 	{
 		ShaderCreateInformation() = default;
 		explicit ShaderCreateInformation(TShared<ShaderDescription> description) : Description(std::move(description)) { }
@@ -115,14 +115,14 @@ namespace b3d
 		Vector<TShared<Variation>> Variations;
 
 		/** Shares the description and converts variation references to their render-thread counterparts. */
-		static render::ShaderCreateInformation ConvertToRenderProxy(const ShaderCreateInformation& other);
+		B3D_EXPORT static render::ShaderCreateInformation ConvertToRenderProxy(const ShaderCreateInformation& other);
 
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Serializable shader description. Variation artifacts are cached separately. */
-	struct B3D_EXPORT PrecompiledShaderData : IReflectable
+	struct PrecompiledShaderData : IReflectable
 	{
 		PrecompiledShaderData() = default;
 
@@ -135,30 +135,30 @@ namespace b3d
 		/** Source and dependency metadata for compiling variations on demand. */
 		TShared<ShaderCompilerMetaData> CompilerMetaData;
 
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */
 
 	/**	Templated version of Shader used for implementing both main and render thread counterparts. */
 	template <bool IsRenderProxy>
-	class B3D_EXPORT TShader
+	class TShader
 	{
 	public:
 		using VariationType = CoreVariantType<Variation, IsRenderProxy>;
 		using TextureType = CoreVariantHandleType<Texture, IsRenderProxy>;
 		using ShaderCreateInformationType = CoreVariantType<ShaderCreateInformation, IsRenderProxy>;
 
-		TShader(u32 id);
-		TShader(const ShaderCreateInformationType& createInformation, u32 id);
-		virtual ~TShader();
+		B3D_EXPORT TShader(u32 id);
+		B3D_EXPORT TShader(const ShaderCreateInformationType& createInformation, u32 id);
+		B3D_EXPORT virtual ~TShader();
 
 		/** Returns the total number of variations in this shader. */
 		u32 GetVariationCount() const { return (u32)mInformation.Variations.size(); }
 
 		/** Returns the list of all supported variations based on current render API and renderer. */
-		Vector<TShared<VariationType>> GetCompatibleVariations() const;
+		B3D_EXPORT Vector<TShared<VariationType>> GetCompatibleVariations() const;
 
 		/**
 		 * Returns the list of all supported variations based on current render API and renderer, and limits the variations
@@ -170,7 +170,7 @@ namespace b3d
 		 *										of parameters is used for comparison, while any extra parameters present in
 		 *										the variation are not compared.
 		 */
-		Vector<TShared<VariationType>> GetCompatibleVariations(const ShaderVariationParameters& variationParameters, bool exact) const;
+		B3D_EXPORT Vector<TShared<VariationType>> GetCompatibleVariations(const ShaderVariationParameters& variationParameters, bool exact) const;
 
 		/** Returns a list of all variations in this shader. */
 		const Vector<TShared<VariationType>>& GetVariations() const { return mInformation.Variations; }
@@ -210,31 +210,31 @@ namespace b3d
 		ShaderFlags GetFlags() const { return mInformation.Description->Flags; }
 
 		/** Returns description for a data parameter with the specified name. Returns null if it doesn't exist. */
-		const ShaderDataParameterInformation* GetDataParameterDescription(const String& name) const;
+		B3D_EXPORT const ShaderDataParameterInformation* GetDataParameterDescription(const String& name) const;
 
 		/** Returns description for a texture parameter with the specified name. Returns null if it doesn't exist. */
-		const ShaderObjectParameterInformation* GetTextureParameterDescription(const String& name) const;
+		B3D_EXPORT const ShaderObjectParameterInformation* GetTextureParameterDescription(const String& name) const;
 
 		/** Returns description for a sampler parameter with the specified name. Returns null if it doesn't exist. */
-		const ShaderObjectParameterInformation* GetSamplerParameterDescription(const String& name) const;
+		B3D_EXPORT const ShaderObjectParameterInformation* GetSamplerParameterDescription(const String& name) const;
 
 		/** Returns description for a buffer parameter with the specified name. Returns null if it doesn't exist. */
-		const ShaderObjectParameterInformation* GetBufferParameterInformation(const String& name) const;
+		B3D_EXPORT const ShaderObjectParameterInformation* GetBufferParameterInformation(const String& name) const;
 
 		/** Checks if the parameter with the specified name exists, and is a data parameter. */
-		bool HasDataParameter(const String& name) const;
+		B3D_EXPORT bool HasDataParameter(const String& name) const;
 
 		/**	Checks if the parameter with the specified name exists, and is a texture parameter. */
-		bool HasTextureParameter(const String& name) const;
+		B3D_EXPORT bool HasTextureParameter(const String& name) const;
 
 		/** Checks if the parameter with the specified name exists, and is a sampler parameter. */
-		bool HasSamplerParameter(const String& name) const;
+		B3D_EXPORT bool HasSamplerParameter(const String& name) const;
 
 		/** Checks if the parameter with the specified name exists, and is a buffer parameter. */
-		bool HasBufferParameter(const String& name) const;
+		B3D_EXPORT bool HasBufferParameter(const String& name) const;
 
 		/** Checks if the uniform buffer with the specified name exists. */
-		bool HasUniformBuffer(const String& name) const;
+		B3D_EXPORT bool HasUniformBuffer(const String& name) const;
 
 		/** Shared material interface, independent of the GPU layout of individual variations. */
 		const TShared<ShaderParameterDescription>& GetParameterDescription() const { return mInformation.Description->Parameters; }
@@ -261,25 +261,25 @@ namespace b3d
 		 * Returns a default 2D texture for a parameter that has the specified default value index (retrieved from the
 		 * parameters descriptor).
 		 */
-		TextureType GetDefault2DTexture(u32 index) const;
+		B3D_EXPORT TextureType GetDefault2DTexture(u32 index) const;
 
 		/**
 		 * Returns a default 3D texture for a parameter that has the specified default value index (retrieved from the
 		 * parameters descriptor).
 		 */
-		TextureType GetDefault3DTexture(u32 index) const;
+		B3D_EXPORT TextureType GetDefault3DTexture(u32 index) const;
 
 		/**
 		 * Returns a default sampler state for a parameter that has the specified default value index (retrieved from the
 		 * parameters descriptor).
 		 */
-		TShared<SamplerState> GetDefaultSampler(u32 index) const;
+		B3D_EXPORT TShared<SamplerState> GetDefaultSampler(u32 index) const;
 
 		/**
 		 * Returns a pointer to the internal buffer containing the default value for a data parameter that has the
 		 * specified default value index (retrieved from the parameters descriptor).
 		 */
-		const u8* GetDefaultValue(u32 index) const;
+		B3D_EXPORT const u8* GetDefaultValue(u32 index) const;
 
 		/** Returns the unique shader ID. */
 		u32 GetShaderId() const { return mShaderId; }
@@ -329,7 +329,7 @@ namespace b3d
 	 * programs.
 	 * @endscript
 	 */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) Shader : public Resource, public TShader<false>
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) Shader : public Resource, public TShader<false>
 	{
 	public:
 		/** Returns the name of the shader. */
@@ -342,23 +342,23 @@ namespace b3d
 		 * This is not used directly by the shader as includes are expected to be processed during GPU program and state
 		 * creation, but it may be referenced by higher layers for various purposes.
 		 */
-		void SetIncludeFiles(const Vector<String>& includes);
+		B3D_EXPORT void SetIncludeFiles(const Vector<String>& includes);
 
 		/**
 		 * Returns the size in bytes for a specific data type.
 		 *
 		 * @note	Returns 0 for variable size types like structures.
 		 */
-		static u32 GetDataParameterSize(GpuDataParameterType type);
+		B3D_EXPORT static u32 GetDataParameterSize(GpuDataParameterType type);
 
 		/**	Creates a new shader resource using the provided descriptor and variations. */
-		static HShader Create(const String& name, const ShaderCreateInformation& createInformation);
+		B3D_EXPORT static HShader Create(const String& name, const ShaderCreateInformation& createInformation);
 
 		/**	Returns a shader object but doesn't initialize it. */
-		static TShared<Shader> CreateEmpty();
+		B3D_EXPORT static TShared<Shader> CreateEmpty();
 
 		/** Computes a hash from shader source code. */
-		static Array<u64, 2> ComputeHash(const String& string);
+		B3D_EXPORT static Array<u64, 2> ComputeHash(const String& string);
 
 		/**
 		 * Computes a hash of the source of the shader include at the provided path.
@@ -366,7 +366,7 @@ namespace b3d
 		 * @param	path			Relative path to the include, as provided in the shader source.
 		 * @return					Hash of the include's source, or no value if the include can't be found.
 		 */
-		static TOptional<Array<u64, 2>> ComputeIncludeHash(const String& path);
+		B3D_EXPORT static TOptional<Array<u64, 2>> ComputeIncludeHash(const String& path);
 
 	public: // ***** INTERNAL ******
 		/** @name Internal
@@ -378,7 +378,7 @@ namespace b3d
 		 *
 		 * @note	Internal method. Use Create() for normal use.
 		 */
-		static TShared<Shader> CreateShared(const String& name, const ShaderCreateInformation& createInformation);
+		B3D_EXPORT static TShared<Shader> CreateShared(const String& name, const ShaderCreateInformation& createInformation);
 
 		/**
 		 * Reconstructs a shader from a PrecompiledShaderData snapshot, recreating the variation shells for the
@@ -387,18 +387,18 @@ namespace b3d
 		 * @param	data		Cached shader description created by GetPrecompiledData() in a previous session.
 		 * @param	languages	Shading language identifiers to create variation shells for.
 		 */
-		static TShared<Shader> Create(const PrecompiledShaderData& data, const Vector<String>& languages);
+		B3D_EXPORT static TShared<Shader> Create(const PrecompiledShaderData& data, const Vector<String>& languages);
 
 		/** Extracts a snapshot of this shader. This object can be cached and used for creating the same shader. */
-		TShared<PrecompiledShaderData> GetPrecompiledData() const;
+		B3D_EXPORT TShared<PrecompiledShaderData> GetPrecompiledData() const;
 
 		/** @} */
 
 	private:
 		Shader(const String& name, const ShaderCreateInformation& createInformation, u32 id);
 
-		void GetCoreDependencies(Vector<CoreObject*>& dependencies) override;
-		TShared<render::RenderProxy> CreateRenderProxy() const override;
+		B3D_EXPORT void GetCoreDependencies(Vector<CoreObject*>& dependencies) override;
+		B3D_EXPORT TShared<render::RenderProxy> CreateRenderProxy() const override;
 
 	private:
 		/************************************************************************/
@@ -408,12 +408,12 @@ namespace b3d
 
 	public:
 		friend class ShaderRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** Shader specific resource meta-data containing information about referenced include files. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT() ShaderMetaData : public ResourceMetaData
+	class B3D_SCRIPT_EXPORT() ShaderMetaData : public ResourceMetaData
 	{
 	public:
 		B3D_SCRIPT_EXPORT()
@@ -424,8 +424,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class ShaderMetaDataRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */
@@ -439,20 +439,20 @@ namespace b3d
 		 */
 
 		/** Render thread version of Shader. */
-		class B3D_EXPORT Shader : public IReflectable, public RenderProxy, public TShader<true>
+		class Shader : public IReflectable, public RenderProxy, public TShader<true>
 		{
 		public:
 			/** @copydoc b3d::Shader::Create */
-			static TShared<Shader> Create(const String& name, const ShaderCreateInformation& createInformation);
+			B3D_EXPORT static TShared<Shader> Create(const String& name, const ShaderCreateInformation& createInformation);
 
 			/** @copydoc b3d::Shader::Create(const PrecompiledShaderData&, const Vector<String>&) */
-			static TShared<Shader> Create(const PrecompiledShaderData& data, const Vector<String>& languages);
+			B3D_EXPORT static TShared<Shader> Create(const PrecompiledShaderData& data, const Vector<String>& languages);
 
 			/** Creates an empty shader. */
-			static TShared<Shader> CreateEmpty();
+			B3D_EXPORT static TShared<Shader> CreateEmpty();
 
 			/** @copydoc b3d::Shader::GetPrecompiledData */
-			TShared<PrecompiledShaderData> GetPrecompiledData() const;
+			B3D_EXPORT TShared<PrecompiledShaderData> GetPrecompiledData() const;
 
 			/** Returns the name of the shader. */
 			String GetShaderName() const { return mName; }
@@ -460,10 +460,10 @@ namespace b3d
 		protected:
 			friend class b3d::Shader;
 
-			Shader(const String& name, const ShaderCreateInformation& createInformation, u32 id);
+			B3D_EXPORT Shader(const String& name, const ShaderCreateInformation& createInformation, u32 id);
 
 			String mName;
-			static std::atomic<u32> mNextShaderId;
+			B3D_EXPORT static std::atomic<u32> mNextShaderId;
 
 		private:
 			/************************************************************************/
@@ -473,8 +473,8 @@ namespace b3d
 
 		public:
 			friend class b3d::ShaderRenderProxyRTTI;
-			static RTTIType* GetRttiStatic();
-			RTTIType* GetRtti() const override;
+			B3D_EXPORT static RTTIType* GetRttiStatic();
+			B3D_EXPORT RTTIType* GetRtti() const override;
 		};
 
 		/** @} */

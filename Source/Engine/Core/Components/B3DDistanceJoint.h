@@ -35,21 +35,21 @@ namespace b3d
 	};
 
 	/** A joint that maintains an upper or lower (or both) bound on the distance between two bodies. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) DistanceJoint : public Joint
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) DistanceJoint : public Joint
 	{
 	public:
-		DistanceJoint(const HSceneObject& parent);
+		B3D_EXPORT DistanceJoint(const HSceneObject& parent);
 
 		/** Returns the current distance between the two joint bodies. */
 		B3D_SCRIPT_EXPORT(ExportName(Distance), Property(Getter))
-		float GetDistance() const;
+		B3D_EXPORT float GetDistance() const;
 
 		/**
 		 * Determines the minimum distance the bodies are allowed to be at, they will get no closer. You must enable min
 		 * distance flag in order for this limit to be applied.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(MinDistance), Property(Setter))
-		void SetMinDistance(float value);
+		B3D_EXPORT void SetMinDistance(float value);
 
 		/** @copydoc SetMinDistance */
 		B3D_SCRIPT_EXPORT(ExportName(MinDistance), Property(Getter))
@@ -60,7 +60,7 @@ namespace b3d
 		 * distance flag in order for this limit to be applied.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(MaxDistance), Property(Setter))
-		void SetMaxDistance(float value);
+		B3D_EXPORT void SetMaxDistance(float value);
 
 		/** @copydoc SetMaxDistance */
 		B3D_SCRIPT_EXPORT(ExportName(MaxDistance), Property(Getter))
@@ -71,7 +71,7 @@ namespace b3d
 		 * lower and upper limit.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(Tolerance), Property(Setter))
-		void SetTolerance(float value);
+		B3D_EXPORT void SetTolerance(float value);
 
 		/** @copydoc SetTolerance */
 		B3D_SCRIPT_EXPORT(ExportName(Tolerance), Property(Getter))
@@ -84,7 +84,7 @@ namespace b3d
 		 * @see	Spring
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(Spring), Property(Setter))
-		void SetSpring(const Spring& value);
+		B3D_EXPORT void SetSpring(const Spring& value);
 
 		/** @copydoc SetSpring */
 		B3D_SCRIPT_EXPORT(ExportName(Spring), Property(Getter))
@@ -92,7 +92,7 @@ namespace b3d
 
 		/** Enables or disables a flag that controls joint behaviour. */
 		B3D_SCRIPT_EXPORT(ExportName(SetFlag))
-		void SetFlag(DistanceJointFlag flag, bool enabled);
+		B3D_EXPORT void SetFlag(DistanceJointFlag flag, bool enabled);
 
 		/** Checks whether a certain joint flag is enabled. */
 		B3D_SCRIPT_EXPORT(ExportName(HasFlag))
@@ -103,7 +103,7 @@ namespace b3d
 		 */
 
 		/** Returns the low level joint implementation. */
-		IDistanceJointImplementation& GetImplementation() const;
+		B3D_EXPORT IDistanceJointImplementation& GetImplementation() const;
 
 		/** @} */
 
@@ -113,7 +113,7 @@ namespace b3d
 	protected:
 		friend class SceneObject;
 
-		TUnique<IJointImplementation> CreateImplementation() override;
+		B3D_EXPORT TUnique<IJointImplementation> CreateImplementation() override;
 
 		DistanceJointCreateInformation mInformation;
 
@@ -122,11 +122,11 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class DistanceJointRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 
 	protected:
-		DistanceJoint(); // Serialization only
+		B3D_EXPORT DistanceJoint(); // Serialization only
 	};
 
 	/** @} */
@@ -137,7 +137,7 @@ namespace b3d
 	 */
 
 	/** Low-level interface for a joint used by the DistanceJoint component. Should be implemented by the physics plugin to provide joint functionality. */
-	class B3D_EXPORT IDistanceJointImplementation : public IJointImplementation
+	class IDistanceJointImplementation : public IJointImplementation
 	{
 	public:
 		/** @copydoc DistanceJoint::GetDistance */

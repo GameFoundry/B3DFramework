@@ -3,6 +3,7 @@
 #pragma once
 
 #include "B3DPrerequisites.h"
+#include "B3DApplication.h"
 #include "CoreObject/B3DRenderThread.h"
 #include "Material/B3DMaterial.h"
 #include "Renderer/B3DRendererMaterialManager.h"
@@ -13,7 +14,6 @@
 #include "Material/B3DShaderRegistry.h"
 #include "GpuBackend/B3DGpuPipelineState.h"
 #include "GpuBackend/B3DGpuWorkContext.h"
-#include "Resources/B3DBuiltinResources.h"
 
 #if B3D_PROFILING_ENABLED
 #	include "Profiling/B3DProfilerGPU.h"
@@ -152,7 +152,7 @@ namespace b3d
 #endif
 
 		/**	Base class for all RendererMaterial instances, containing common data and methods. */
-		class B3D_EXPORT RendererMaterialBase
+		class RendererMaterialBase
 		{
 		public:
 			/** Cache prefix under which renderer-material shaders are resolved by ShaderRegistry, and the key the offline shader cook writes them under. */
@@ -182,7 +182,7 @@ namespace b3d
 			 * @param pass		Frame graph pass that binds the parameter set.
 			 * @param set		Index of the parameter set to create.
 			 */
-			TShared<GpuParameterSet> CreateGpuParameterSet(FrameGraphPass& pass, u32 set = 0) const;
+			B3D_EXPORT TShared<GpuParameterSet> CreateGpuParameterSet(FrameGraphPass& pass, u32 set = 0) const;
 
 			/** Returns the material's graphics pipeline state. This will be null if the material is a compute material. */
 			TShared<GpuGraphicsPipelineState> GetGraphicsPipeline() const { return mGraphicsPipeline; }
@@ -191,16 +191,16 @@ namespace b3d
 			TShared<GpuComputePipelineState> GetComputePipeline() const { return mComputePipeline; }
 
 			/** Bind(GpuCommandBuffer&, const TShared<GpuParameterSet>&). */
-			void Bind(GpuCommandBuffer& commandBuffer) const;
+			B3D_EXPORT void Bind(GpuCommandBuffer& commandBuffer) const;
 
 			/** Binds the material's pipeline and @p parameters, a parameter set created for this material. */
-			void Bind(GpuCommandBuffer& commandBuffer, const TShared<GpuParameterSet>& parameters) const;
+			B3D_EXPORT void Bind(GpuCommandBuffer& commandBuffer, const TShared<GpuParameterSet>& parameters) const;
 
 		protected:
 			friend class b3d::RendererMaterialManager;
 
 			/** Assigns the default textures and samplers of the material's shader to @p parameters. */
-			void ApplyShaderDefaults(GpuParameterSet& parameters) const;
+			B3D_EXPORT void ApplyShaderDefaults(GpuParameterSet& parameters) const;
 
 			TShared<GpuGraphicsPipelineState> mGraphicsPipeline;
 			TShared<GpuComputePipelineState> mComputePipeline;
@@ -346,7 +346,12 @@ namespace b3d
 
 			friend class b3d::RendererMaterialManager;
 
-			/** Returns the metadata shared by all instances of this renderer material. */
+			/**
+			 * Returns the metadata shared by all instances of this renderer material.
+			 *
+			 * @note	Materials used by more than one library must export the entire class. Otherwise each library creates and
+			 *			registers its own copy of the metadata.
+			 */
 			static RendererMaterialMetaData& GetMetaData()
 			{
 				static RendererMaterialMetaData metaData;

@@ -15,7 +15,7 @@ namespace b3d
 	 *  @{
 	 */
 
-	class B3D_EXPORT GameSettingsRTTI : public TRTTIType<GameSettings, IReflectable, GameSettingsRTTI>
+	class GameSettingsRTTI : public TRTTIType<GameSettings, IReflectable, GameSettingsRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS

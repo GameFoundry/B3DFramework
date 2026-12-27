@@ -13,11 +13,11 @@ namespace b3d
 	 */
 
 	/**	Specialization of a GUIScrollBar for vertical scrolling. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIVerticalScrollBar : public GUIScrollBar, public TGUIConstructionMethodsWithoutContent<GUIVerticalScrollBar>
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIVerticalScrollBar : public GUIScrollBar, public TGUIConstructionMethodsWithoutContent<GUIVerticalScrollBar>
 	{
 	public:
 		/** Returns type name of the GUI element used for finding GUI element styles.  */
-		static const String& GetGuiTypeName();
+		B3D_EXPORT static const String& GetGuiTypeName();
 
 	public:
 		/**
@@ -26,7 +26,7 @@ namespace b3d
 		 */
 
 		struct PrivatelyConstruct {};
-		GUIVerticalScrollBar(PrivatelyConstruct, const String& styleName, const GUISizeConstraints& sizeConstraints);
+		B3D_EXPORT GUIVerticalScrollBar(PrivatelyConstruct, const String& styleName, const GUISizeConstraints& sizeConstraints);
 
 		/** @} */
 	protected:
@@ -34,11 +34,11 @@ namespace b3d
 	};
 
 	/**	Specialization of a GUIScrollBar for vertical scrolling, with the ability to resize the scroll bar. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIResizableVerticalScrollBar : public GUIScrollBar, public TGUIConstructionMethodsWithoutContent<GUIResizableVerticalScrollBar>
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUIResizableVerticalScrollBar : public GUIScrollBar, public TGUIConstructionMethodsWithoutContent<GUIResizableVerticalScrollBar>
 	{
 	public:
 		/** Returns type name of the GUI element used for finding GUI element styles.  */
-		static const String& GetGuiTypeName();
+		B3D_EXPORT static const String& GetGuiTypeName();
 
 	public:
 		/**
@@ -47,7 +47,7 @@ namespace b3d
 		 */
 
 		struct PrivatelyConstruct {};
-		GUIResizableVerticalScrollBar(PrivatelyConstruct, const String& styleName, const GUISizeConstraints& sizeConstraints);
+		B3D_EXPORT GUIResizableVerticalScrollBar(PrivatelyConstruct, const String& styleName, const GUISizeConstraints& sizeConstraints);
 
 		/** @} */
 	protected:

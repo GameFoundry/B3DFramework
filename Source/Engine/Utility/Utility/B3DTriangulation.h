@@ -40,14 +40,14 @@ namespace b3d
 	};
 
 	/** Contains helper methods that triangulate point data. */
-	class B3D_EXPORT Triangulation
+	class Triangulation
 	{
 	public:
 		/**
 		 * Converts a set of input points into a set of tetrahedrons generated using Delaunay tetrahedralization
 		 * algorithm. Minimum of 4 points must be provided in order for the process to work.
 		 */
-		static TetrahedronVolume Tetrahedralize(const Vector<Vector3>& points);
+		B3D_EXPORT static TetrahedronVolume Tetrahedralize(const Vector<Vector3>& points);
 	};
 
 	/** @} */

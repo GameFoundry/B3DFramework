@@ -99,37 +99,37 @@ namespace b3d
 	};
 
 	/**	Utility methods for converting and managing pixel data and formats. */
-	class B3D_EXPORT PixelUtility
+	class PixelUtility
 	{
 	public:
 		/**	Returns the size of a single pixel of the provided pixel format, in bytes. */
 		B3D_SCRIPT_EXPORT()
-		static u32 GetElementByteCount(PixelFormat format);
+		B3D_EXPORT static u32 GetElementByteCount(PixelFormat format);
 
 		/**
 		 * Returns the size of a single compressed block, in bytes. Returns pixel size if the format is not block
 		 * compressed.
 		 */
 		B3D_SCRIPT_EXPORT()
-		static u32 GetBlockSize(PixelFormat format);
+		B3D_EXPORT static u32 GetBlockSize(PixelFormat format);
 
 		/**
 		 * Returns the dimensions of a single compressed block, in number of pixels. Returns 1x1 for non-block-compressed
 		 * formats.
 		 */
 		B3D_SCRIPT_EXPORT()
-		static Vector2I GetBlockDimensions(PixelFormat format);
+		B3D_EXPORT static Vector2I GetBlockDimensions(PixelFormat format);
 
 		/**	Returns the size of a single pixel of the provided pixel format, in bits. */
 		B3D_SCRIPT_EXPORT()
-		static u32 GetElementBitCount(PixelFormat format);
+		B3D_EXPORT static u32 GetElementBitCount(PixelFormat format);
 
 		/**	Returns the size of the memory region required to hold pixels of the provided size ana format. */
 		B3D_SCRIPT_EXPORT()
-		static u32 GetMemorySize(u32 width, u32 height, u32 depth, PixelFormat format);
+		B3D_EXPORT static u32 GetMemorySize(u32 width, u32 height, u32 depth, PixelFormat format);
 
 		/**	Calculates the size of a mip level of a texture with the provided size. */
-		static void GetSizeForMipLevel(u32 width, u32 height, u32 depth, u32 mipLevel, u32& mipWidth, u32& mipHeight, u32& mipDepth);
+		B3D_EXPORT static void GetSizeForMipLevel(u32 width, u32 height, u32 depth, u32 mipLevel, u32& mipWidth, u32& mipHeight, u32& mipDepth);
 
 		/**
 		 * Returns the first mip level of the mip tail of a texture: the first level smaller than @p mipTailByteCountThreshold bytes. Every
@@ -142,7 +142,7 @@ namespace b3d
 		 * @param	mipLevelCount				Number of mip levels of the texture, including level 0.
 		 * @param	mipTailByteCountThreshold	Levels smaller than this many bytes (see GetMemorySize()) belong to the tail.
 		 */
-		static u32 GetMipTailFirstLevel(u32 width, u32 height, u32 depth, PixelFormat format, u32 mipLevelCount, u32 mipTailByteCountThreshold);
+		B3D_EXPORT static u32 GetMipTailFirstLevel(u32 width, u32 height, u32 depth, PixelFormat format, u32 mipLevelCount, u32 mipTailByteCountThreshold);
 
 		/**
 		 * Returns the number of bytes of consecutive mip levels of a texture, each laid out as a PixelData of its size, one after another
@@ -155,7 +155,7 @@ namespace b3d
 		 * @param	firstMipLevel	Largest mip level of the range.
 		 * @param	mipLevelCount	Number of mip levels in the range.
 		 */
-		static u32 GetMipLevelRangeMemorySize(u32 width, u32 height, u32 depth, PixelFormat format, u32 firstMipLevel, u32 mipLevelCount);
+		B3D_EXPORT static u32 GetMipLevelRangeMemorySize(u32 width, u32 height, u32 depth, PixelFormat format, u32 firstMipLevel, u32 mipLevelCount);
 
 		/**
 		 * Calculates row and depth pitch for a texture surface of the specified size and format. For most formats row
@@ -164,34 +164,34 @@ namespace b3d
 		 * ones) might require extra padding. Input width/height/depth values are in pixels, while output pitch values
 		 * are in bytes.
 		 */
-		static void GetPitch(u32 width, u32 height, u32 depth, PixelFormat format, u32& rowPitch, u32& depthPitch);
+		B3D_EXPORT static void GetPitch(u32 width, u32 height, u32 depth, PixelFormat format, u32& rowPitch, u32& depthPitch);
 
 		/**
 		 * Returns property flags for this pixel format.
 		 *
 		 * @see		PixelFormatFlags
 		 */
-		static u32 GetFlags(PixelFormat format);
+		B3D_EXPORT static u32 GetFlags(PixelFormat format);
 
 		/**	Checks if the provided pixel format has an alpha channel. */
 		B3D_SCRIPT_EXPORT()
-		static bool HasAlpha(PixelFormat format);
+		B3D_EXPORT static bool HasAlpha(PixelFormat format);
 
 		/**	Checks is the provided pixel format a floating point format. */
 		B3D_SCRIPT_EXPORT()
-		static bool IsFloatingPoint(PixelFormat format);
+		B3D_EXPORT static bool IsFloatingPoint(PixelFormat format);
 
 		/**	Checks is the provided pixel format compressed. */
 		B3D_SCRIPT_EXPORT()
-		static bool IsCompressed(PixelFormat format);
+		B3D_EXPORT static bool IsCompressed(PixelFormat format);
 
 		/**	Checks is the provided pixel format a depth/stencil buffer format. */
 		B3D_SCRIPT_EXPORT()
-		static bool IsDepth(PixelFormat format);
+		B3D_EXPORT static bool IsDepth(PixelFormat format);
 
 		/** Checks does the provided format store data in normalized range. */
 		B3D_SCRIPT_EXPORT()
-		static bool IsNormalized(PixelFormat format);
+		B3D_EXPORT static bool IsNormalized(PixelFormat format);
 
 		/**
 		 * Checks is the provided format valid for the texture type and usage.
@@ -210,19 +210,19 @@ namespace b3d
 		 *
 		 *			Caller should still check for platform-specific unsupported formats.
 		 */
-		static bool CheckFormat(PixelFormat& format, TextureType textureType, Flags<TextureUsageFlag> usage);
+		B3D_EXPORT static bool CheckFormat(PixelFormat& format, TextureType textureType, Flags<TextureUsageFlag> usage);
 
 		/**
 		 * Checks are the provided dimensions valid for the specified pixel format. Some formats (like BC) require
 		 * width/height to be multiples of four and some formats dont allow depth larger than 1.
 		 */
-		static bool IsValidExtent(u32 width, u32 height, u32 depth, PixelFormat format);
+		B3D_EXPORT static bool IsValidExtent(u32 width, u32 height, u32 depth, PixelFormat format);
 
 		/**
 		 * Returns the number of bits per each element in the provided pixel format. This will return all zero for
 		 * compressed and depth/stencil formats.
 		 */
-		static void GetBitDepths(PixelFormat format, int (&rgba)[4]);
+		B3D_EXPORT static void GetBitDepths(PixelFormat format, int (&rgba)[4]);
 
 		/**
 		 * Returns bit masks that determine in what bit range is each channel stored.
@@ -231,7 +231,7 @@ namespace b3d
 		 * For example if your color is stored in an u32 and you want to extract the red channel you should AND the color
 		 * u32 with the bit-mask for the red channel and then right shift it by the red channel bit shift amount.
 		 */
-		static void GetBitMasks(PixelFormat format, u32 (&rgba)[4]);
+		B3D_EXPORT static void GetBitMasks(PixelFormat format, u32 (&rgba)[4]);
 
 		/**
 		 * Returns number of bits you need to shift a pixel element in order to move it to the start of the data type.
@@ -240,96 +240,96 @@ namespace b3d
 		 * For example if your color is stored in an u32 and you want to extract the red channel you should AND the color
 		 * u32 with the bit-mask for the red channel and then right shift it by the red channel bit shift amount.
 		 */
-		static void GetBitShifts(PixelFormat format, u8 (&rgba)[4]);
+		B3D_EXPORT static void GetBitShifts(PixelFormat format, u8 (&rgba)[4]);
 
 		/**	Returns the name of the pixel format. */
 		B3D_SCRIPT_EXPORT()
-		static String GetFormatName(PixelFormat format);
+		B3D_EXPORT static String GetFormatName(PixelFormat format);
 
 		/**
 		 * Returns the pixel format with the provided name, or PF_UNKNOWN if no format matches. The "PF_" prefix used by
 		 * GetFormatName() is optional.
 		 */
-		static PixelFormat GetFormatFromName(StringView name);
+		B3D_EXPORT static PixelFormat GetFormatFromName(StringView name);
 
 		/**
 		 * Returns true if the pixel data in the format can be directly accessed and read. This is generally not true
 		 * for compressed formats.
 		 */
-		static bool IsAccessible(PixelFormat format);
+		B3D_EXPORT static bool IsAccessible(PixelFormat format);
 
 		/**	Returns the type of an individual pixel element in the provided format. */
-		static PixelComponentType GetElementType(PixelFormat format);
+		B3D_EXPORT static PixelComponentType GetElementType(PixelFormat format);
 
 		/**	Returns the number of pixel elements in the provided format. */
 		B3D_SCRIPT_EXPORT()
-		static u32 GetElementCount(PixelFormat format);
+		B3D_EXPORT static u32 GetElementCount(PixelFormat format);
 
 		/**
 		 * Returns the maximum number of mip maps that can be generated until we reach the minimum size possible. This
 		 * does not count the base level.
 		 */
 		B3D_SCRIPT_EXPORT()
-		static u32 GetMipmapCount(u32 width, u32 height, u32 depth, PixelFormat format);
+		B3D_EXPORT static u32 GetMipmapCount(u32 width, u32 height, u32 depth, PixelFormat format);
 
 		/**	Writes the color to the provided memory location. */
-		static void PackColor(const Color& color, PixelFormat format, void* dest);
+		B3D_EXPORT static void PackColor(const Color& color, PixelFormat format, void* dest);
 
 		/**
 		 * Writes the color to the provided memory location. If the destination	format is floating point, the byte values
 		 * will be converted into [0.0, 1.0] range.
 		 */
-		static void PackColor(u8 r, u8 g, u8 b, u8 a, PixelFormat format, void* dest);
+		B3D_EXPORT static void PackColor(u8 r, u8 g, u8 b, u8 a, PixelFormat format, void* dest);
 
 		/**
 		 * Writes the color to the provided memory location. If the destination format in non-floating point, the float
 		 * values will be assumed to be in [0.0, 1.0] which	will be converted to integer range. ([0, 255] in the case of bytes)
 		 */
-		static void PackColor(float r, float g, float b, float a, const PixelFormat format, void* dest);
+		B3D_EXPORT static void PackColor(float r, float g, float b, float a, const PixelFormat format, void* dest);
 
 		/** Reads the color from the provided memory location and stores it into the provided color object. */
-		static void UnpackColor(Color* color, PixelFormat format, const void* src);
+		B3D_EXPORT static void UnpackColor(Color* color, PixelFormat format, const void* src);
 
 		/**
 		 * Reads the color from the provided memory location and stores it into the provided color elements, as bytes
 		 * clamped to [0, 255] range.
 		 */
-		static void UnpackColor(u8* r, u8* g, u8* b, u8* a, PixelFormat format, const void* src);
+		B3D_EXPORT static void UnpackColor(u8* r, u8* g, u8* b, u8* a, PixelFormat format, const void* src);
 
 		/**
 		 * Reads the color from the provided memory location and stores it into the provided color elements. If the format
 		 * is not natively floating point a conversion is done in such a way that returned values range [0.0, 1.0].
 		 */
-		static void UnpackColor(float* r, float* g, float* b, float* a, PixelFormat format, const void* src);
+		B3D_EXPORT static void UnpackColor(float* r, float* g, float* b, float* a, PixelFormat format, const void* src);
 
 		/** Writes a depth value to the provided memory location. Depth should be in range [0, 1]. */
-		static void PackDepth(float depth, const PixelFormat format, void* dest);
+		B3D_EXPORT static void PackDepth(float depth, const PixelFormat format, void* dest);
 
 		/** Reads the depth from the provided memory location. Value ranges in [0, 1]. */
-		static float UnpackDepth(PixelFormat format, void* src);
+		B3D_EXPORT static float UnpackDepth(PixelFormat format, void* src);
 
 		/**
 		 * Converts pixels from one format to another. Provided pixel data objects must have previously allocated buffers
 		 * of adequate size and their sizes must match.
 		 */
-		static void BulkPixelConversion(const PixelData& source, PixelData& destination);
+		B3D_EXPORT static void BulkPixelConversion(const PixelData& source, PixelData& destination);
 
 		/** Flips the order of components in each individual pixel. For example RGBA -> ABGR. */
-		static void FlipComponentOrder(PixelData& data);
+		B3D_EXPORT static void FlipComponentOrder(PixelData& data);
 
 		/** Converts provided pixels from one format to another.  */
 		B3D_SCRIPT_EXPORT()
-		static TShared<PixelData> ConvertFormat(const TShared<PixelData>& source, PixelFormat format);
+		B3D_EXPORT static TShared<PixelData> ConvertFormat(const TShared<PixelData>& source, PixelFormat format);
 
 		/** Compresses the provided data using the specified compression options.  */
-		static void Compress(const PixelData& source, PixelData& destination, const CompressionOptions& options);
+		B3D_EXPORT static void Compress(const PixelData& source, PixelData& destination, const CompressionOptions& options);
 
 		/**
 		 * Compresses the provided data using the specified compression options. Caller must ensure that specified format
 		 * is a compressed format.
 		 */
 		B3D_SCRIPT_EXPORT()
-		static TShared<PixelData> Compress(const TShared<PixelData>& source, const CompressionOptions& options);
+		B3D_EXPORT static TShared<PixelData> Compress(const TShared<PixelData>& source, const CompressionOptions& options);
 
 		/**
 		 * Generates mip-maps from the provided source data using the specified compression options. Returned list includes
@@ -339,37 +339,37 @@ namespace b3d
 		 *			largest to smallest.
 		 */
 		B3D_SCRIPT_EXPORT()
-		static Vector<TShared<PixelData>> GenerateMipmaps(const TShared<PixelData>& source, const MipMapGenOptions& options);
+		B3D_EXPORT static Vector<TShared<PixelData>> GenerateMipmaps(const TShared<PixelData>& source, const MipMapGenOptions& options);
 
 		/**
 		 * Scales pixel data in the source buffer and stores the scaled data in the destination buffer. Provided pixel data
 		 * objects must have previously allocated buffers of adequate size. You may also provided a filtering method to use
 		 * when scaling.
 		 */
-		static void Scale(const PixelData& source, PixelData& destination, ScaleFilter filter = ScaleFilter::Linear);
+		B3D_EXPORT static void Scale(const PixelData& source, PixelData& destination, ScaleFilter filter = ScaleFilter::Linear);
 
 		/** Scales pixel data in the source buffer according to the provided size and filtering method. */
 		B3D_SCRIPT_EXPORT()
-		static TShared<PixelData> Scale(const TShared<PixelData>& source, const Size3UI& size, ScaleFilter filter = ScaleFilter::Linear);
+		B3D_EXPORT static TShared<PixelData> Scale(const TShared<PixelData>& source, const Size3UI& size, ScaleFilter filter = ScaleFilter::Linear);
 
 		/**
 		 * Mirrors the contents of the provided object along the X, Y and/or Z axes. */
-		static void Mirror(PixelData& pixelData, MirrorMode mode);
+		B3D_EXPORT static void Mirror(PixelData& pixelData, MirrorMode mode);
 
 		/**
 		 * Copies the contents of the @p src buffer into the @p dst buffer. The size of the copied contents is determined
 		 * by the size of the @p dst buffer. First pixel copied from @p src is determined by offset provided in
 		 * @p offsetX, @p offsetY and @p offsetZ parameters.
 		 */
-		static void Copy(const PixelData& src, PixelData& dst, u32 offsetX = 0, u32 offsetY = 0, u32 offsetZ = 0);
+		B3D_EXPORT static void Copy(const PixelData& src, PixelData& dst, u32 offsetX = 0, u32 offsetY = 0, u32 offsetZ = 0);
 
 		/** Converts pixel data in linear space to one in sRGB space. Only converts the RGB components. */
 		B3D_SCRIPT_EXPORT()
-		static TShared<PixelData> LinearToSrgb(const TShared<PixelData>& input);
+		B3D_EXPORT static TShared<PixelData> LinearToSrgb(const TShared<PixelData>& input);
 
 		/** Converts pixel data in sRGB space to one in linear space. Only converts the RGB components. */
 		B3D_SCRIPT_EXPORT()
-		static TShared<PixelData> SRGBToLinear(const TShared<PixelData>& input);
+		B3D_EXPORT static TShared<PixelData> SRGBToLinear(const TShared<PixelData>& input);
 
 		/**
 		 * Saves pixel data to an image file.
@@ -385,7 +385,7 @@ namespace b3d
 		 *						RGBA32F. Mismatched format/extension combinations will return false.
 		 */
 		B3D_SCRIPT_EXPORT()
-		static bool SaveImage(const TShared<PixelData>& pixelData, const Path& outputPath, ImageFormat format, bool ignoreAlpha = false);
+		B3D_EXPORT static bool SaveImage(const TShared<PixelData>& pixelData, const Path& outputPath, ImageFormat format, bool ignoreAlpha = false);
 	};
 
 	/** @} */

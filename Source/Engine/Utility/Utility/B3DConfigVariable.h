@@ -54,11 +54,11 @@ namespace b3d
 	 * Base class for all configuration variables. Provides common interface for registration,
 	 * serialization, and metadata access.
 	 */
-	class B3D_EXPORT ConfigVariable
+	class ConfigVariable
 	{
 	public:
-		ConfigVariable(const char* name, const char* description, ConfigVariableFlags flags);
-		virtual ~ConfigVariable();
+		B3D_EXPORT ConfigVariable(const char* name, const char* description, ConfigVariableFlags flags);
+		B3D_EXPORT virtual ~ConfigVariable();
 
 		/** Returns the name of this configuration variable. */
 		const char* GetName() const { return mName; }
@@ -204,7 +204,7 @@ namespace b3d
 	 * Manages all configuration variables in the engine. Handles loading from config files,
 	 * applying command-line overrides, and coordinating deferred updates for render-thread-safe variables.
 	 */
-	class B3D_EXPORT ConfigVariableManager : public Module<ConfigVariableManager>
+	class ConfigVariableManager : public Module<ConfigVariableManager>
 	{
 	public:
 		ConfigVariableManager() = default;
@@ -216,7 +216,7 @@ namespace b3d
 		 * @param	name	The name of the variable to find.
 		 * @return			Pointer to the variable, or nullptr if not found.
 		 */
-		ConfigVariable* FindVariable(const String& name) const;
+		B3D_EXPORT ConfigVariable* FindVariable(const String& name) const;
 
 		/** Returns a map of all registered configuration variables. */
 		const UnorderedMap<String, ConfigVariable*>& GetAllVariables() const { return mVariables; }
@@ -227,10 +227,10 @@ namespace b3d
 		 */
 
 		/** Registers a configuration variable with the manager. */
-		void RegisterVariable(ConfigVariable* variable);
+		B3D_EXPORT void RegisterVariable(ConfigVariable* variable);
 
 		/** Unregisters a configuration variable from the manager. */
-		void UnregisterVariable(ConfigVariable* variable);
+		B3D_EXPORT void UnregisterVariable(ConfigVariable* variable);
 
 		/**
 		 * Loads configuration values from an INI file.
@@ -240,35 +240,35 @@ namespace b3d
 		 *
 		 * @note	Format: key=value, with # for comments.
 		 */
-		bool LoadFromFile(const Path& path);
+		B3D_EXPORT bool LoadFromFile(const Path& path);
 
 		/**
 		 * Applies command-line parameter overrides to matching configuration variables.
 		 * Command-line values have higher priority than config file values.
 		 */
-		void ApplyCommandLineOverrides();
+		B3D_EXPORT void ApplyCommandLineOverrides();
 
 		/**
 		 * Marks all variables as initialized, enabling ReadOnly enforcement.
 		 * Should be called after config file and command-line processing is complete.
 		 */
-		void FinalizeInitialization();
+		B3D_EXPORT void FinalizeInitialization();
 
 		/**
 		 * Applies any pending deferred updates for RenderThreadSafe variables.
 		 * Should be called at frame boundaries when the render thread is idle.
 		 */
-		void ApplyPendingUpdates();
+		B3D_EXPORT void ApplyPendingUpdates();
 
 		/**
 		 * Prints information about all registered configuration variables to stdout.
 		 */
-		void PrintHelp() const;
+		B3D_EXPORT void PrintHelp() const;
 
 		/** @} */
 
 	protected:
-		void OnStartUp() override;
+		B3D_EXPORT void OnStartUp() override;
 
 	private:
 		/**

@@ -16,7 +16,7 @@ namespace b3d
 	 */
 
 	/** Helper class that performs cloning of an object that implements RTTI. */
-	class B3D_EXPORT BinaryCloner
+	class BinaryCloner
 	{
 	public:
 		/**
@@ -26,7 +26,7 @@ namespace b3d
 		 * @param[in]	shallow		If false then all referenced objects will be cloned as well, otherwise the references
 		 *							to the original objects will be kept.
 		 */
-		static TShared<IReflectable> Clone(IReflectable* object, bool shallow = false);
+		B3D_EXPORT static TShared<IReflectable> Clone(IReflectable* object, bool shallow = false);
 
 	private:
 		struct ObjectExternalReferences;

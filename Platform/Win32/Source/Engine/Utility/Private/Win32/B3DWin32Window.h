@@ -19,7 +19,7 @@ namespace b3d
 	 */
 
 	/**	Descriptor used for creating a platform specific native window. */
-	struct B3D_EXPORT WindowCreateInformation
+	struct WindowCreateInformation
 	{
 		WindowCreateInformation() = default;
 
@@ -53,14 +53,14 @@ namespace b3d
 	};
 
 	/**	Represents a Windows native window. */
-	class B3D_EXPORT Win32Window
+	class Win32Window
 	{
 	public:
-		Win32Window(const WindowCreateInformation& createInformation);
-		~Win32Window();
+		B3D_EXPORT Win32Window(const WindowCreateInformation& createInformation);
+		B3D_EXPORT ~Win32Window();
 
 		/** Initializes the window. To be called right after construction. */
-		void Initialize();
+		B3D_EXPORT void Initialize();
 
 		/**	Returns the area of the window relative to the screen. This includes the title-bar and border. */
 		const Area2I& GetWindowArea() const;
@@ -119,13 +119,13 @@ namespace b3d
 		 * Enables all open windows. Enabled windows can receive mouse and keyboard input. This includes even windows
 		 * disabled because there is a modal window on top of them.
 		 */
-		void static EnableAllWindowsInternal();
+		B3D_EXPORT static void EnableAllWindowsInternal();
 
 		/**
 		 * Restores disabled state of all windows that were disabled due to modal windows being on top of them. Companion
 		 * method to EnableAllWindowsInternal() that can help restore original state after it is called.
 		 */
-		void static RestoreModalWindowsInternal();
+		B3D_EXPORT static void RestoreModalWindowsInternal();
 
 		/** @} */
 

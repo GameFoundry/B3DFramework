@@ -28,17 +28,17 @@ namespace b3d
 	};
 
 	/**	A GUI element that displays a texture. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUITexture : public GUIInteractable, public TGUIConstructionMethods<GUITexture, GUITextureContents>
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(GUI)) GUITexture : public GUIInteractable, public TGUIConstructionMethods<GUITexture, GUITextureContents>
 	{
 	public:
 		/** Returns type name of the GUI element used for finding GUI element styles.  */
-		static const String& GetGuiTypeName();
+		B3D_EXPORT static const String& GetGuiTypeName();
 
 		/**
 		 * Changes the active image. If the provided image is null then the image specified by the style will be used.
 		 */
 		B3D_SCRIPT_EXPORT()
-		void SetImage(const HSpriteImage& image);
+		B3D_EXPORT void SetImage(const HSpriteImage& image);
 
 		static constexpr const char* kStyleSheetElementType = "texture";
 	public: // ***** INTERNAL ******
@@ -47,17 +47,17 @@ namespace b3d
 		 */
 
 		struct PrivatelyConstruct {};
-		GUITexture(PrivatelyConstruct, const GUITextureContents& contents, const String& styleName, const GUISizeConstraints& dimensions);
+		B3D_EXPORT GUITexture(PrivatelyConstruct, const GUITextureContents& contents, const String& styleName, const GUISizeConstraints& dimensions);
 
-		GUILogicalSize CalculateUnconstrainedOptimalSize() const override;
+		B3D_EXPORT GUILogicalSize CalculateUnconstrainedOptimalSize() const override;
 		StringView GetStyleSheetElement() const override { return kStyleSheetElementType; }
 
 		/** @} */
 	protected:
-		virtual ~GUITexture();
+		B3D_EXPORT virtual ~GUITexture();
 
-		void UpdateRenderElements() override;
-		void NotifyStyleChanged() override;
+		B3D_EXPORT void UpdateRenderElements() override;
+		B3D_EXPORT void NotifyStyleChanged() override;
 
 		GUIBackgroundSprite mBackgroundSprite;
 		ImageSprite* mImageSprite;

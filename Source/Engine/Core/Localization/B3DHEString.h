@@ -12,7 +12,7 @@ namespace b3d
 	 * Helper class used for constructing HString%s that references the engine string table. Engine string table is just
 	 * a separate string table so it doesn't conflict with the game string table.
 	 */
-	class B3D_EXPORT HEString
+	class HEString
 	{
 	public:
 		/**
@@ -22,7 +22,7 @@ namespace b3d
 		 *
 		 * @param	identifier		String you can use for later referencing the localized string.
 		 */
-		HEString(const String& identifier);
+		B3D_EXPORT HEString(const String& identifier);
 
 		/**
 		 * Creates a new localized string with the specified identifier in the engine string table and sets the default
@@ -33,13 +33,13 @@ namespace b3d
 		 * @param	defaultString	Default string to assign to the specified identifier. Language to which it
 		 *							will be assigned depends on the StringTable::DEFAULT_LANGUAGE value.
 		 */
-		HEString(const String& identifier, const String& defaultString);
+		B3D_EXPORT HEString(const String& identifier, const String& defaultString);
 
 		/**	Creates a new empty localized string in the engine string table. */
-		HEString();
+		B3D_EXPORT HEString();
 
 		/**	Implicitly casts the editor string type to a generic string type. */
-		operator HString() const;
+		B3D_EXPORT operator HString() const;
 
 	private:
 		static const u32 kEngineStringTableId;

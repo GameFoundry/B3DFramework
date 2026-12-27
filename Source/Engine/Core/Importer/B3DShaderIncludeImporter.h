@@ -15,17 +15,17 @@ namespace b3d
 	 * Importer using for importing GPU program (shader) include files. Include files are just text files ending with
 	 * ".bslinc" extension.
 	 */
-	class B3D_EXPORT ShaderIncludeImporter : public SpecificImporter
+	class ShaderIncludeImporter : public SpecificImporter
 	{
 	public:
 		/** @copydoc SpecificImporter::IsExtensionSupported */
-		bool IsExtensionSupported(const String& extension) const;
+		B3D_EXPORT bool IsExtensionSupported(const String& extension) const;
 
 		/** @copydoc SpecificImporter::IsMagicNumberSupported */
-		bool IsMagicNumberSupported(const u8* magicNumber, u32 magicNumberSize) const;
+		B3D_EXPORT bool IsMagicNumberSupported(const u8* magicNumber, u32 magicNumberSize) const;
 
 		/** @copydoc SpecificImporter::Import */
-		TShared<Resource> Import(const Path& filePath, TShared<const ImportOptions> importOptions);
+		B3D_EXPORT TShared<Resource> Import(const Path& filePath, TShared<const ImportOptions> importOptions);
 	};
 
 	/** @} */

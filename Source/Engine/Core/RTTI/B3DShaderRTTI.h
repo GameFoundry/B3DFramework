@@ -257,7 +257,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT ShaderParameterDescriptionRTTI : public TRTTIType<ShaderParameterDescription, IReflectable, ShaderParameterDescriptionRTTI>
+	class ShaderParameterDescriptionRTTI : public TRTTIType<ShaderParameterDescription, IReflectable, ShaderParameterDescriptionRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -283,7 +283,7 @@ namespace b3d
 		TShared<IReflectable> NewRttiObject() override { return B3DMakeShared<ShaderParameterDescription>(); }
 	};
 
-	class B3D_EXPORT ShaderDescriptionRTTI : public TRTTIType<ShaderDescription, IReflectable, ShaderDescriptionRTTI>
+	class ShaderDescriptionRTTI : public TRTTIType<ShaderDescription, IReflectable, ShaderDescriptionRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -306,7 +306,7 @@ namespace b3d
 		TShared<IReflectable> NewRttiObject() override { return B3DMakeShared<ShaderDescription>(); }
 	};
 
-	class B3D_EXPORT ShaderCreateInformationRTTI : public TRTTIType<ShaderCreateInformation, IReflectable, ShaderCreateInformationRTTI>
+	class ShaderCreateInformationRTTI : public TRTTIType<ShaderCreateInformation, IReflectable, ShaderCreateInformationRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -326,7 +326,7 @@ namespace b3d
 		TShared<IReflectable> NewRttiObject() override { return B3DMakeShared<ShaderCreateInformation>(); }
 	};
 
-	class B3D_EXPORT ShaderCreateInformationRenderProxyRTTI : public TRTTIType<render::ShaderCreateInformation, IReflectable, ShaderCreateInformationRenderProxyRTTI>
+	class ShaderCreateInformationRenderProxyRTTI : public TRTTIType<render::ShaderCreateInformation, IReflectable, ShaderCreateInformationRenderProxyRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -346,7 +346,7 @@ namespace b3d
 		TShared<IReflectable> NewRttiObject() override { return B3DMakeShared<render::ShaderCreateInformation>(); }
 	};
 
-	class B3D_EXPORT PrecompiledShaderDataRTTI : public TRTTIType<PrecompiledShaderData, IReflectable, PrecompiledShaderDataRTTI>
+	class PrecompiledShaderDataRTTI : public TRTTIType<PrecompiledShaderData, IReflectable, PrecompiledShaderDataRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -373,7 +373,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT ShaderRTTI : public TRTTIType<Shader, Resource, ShaderRTTI>
+	class ShaderRTTI : public TRTTIType<Shader, Resource, ShaderRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -412,7 +412,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT ShaderRenderProxyRTTI : public TRTTIType<render::Shader, IReflectable, ShaderRenderProxyRTTI>
+	class ShaderRenderProxyRTTI : public TRTTIType<render::Shader, IReflectable, ShaderRenderProxyRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS
@@ -449,7 +449,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT ShaderMetaDataRTTI : public TRTTIType<ShaderMetaData, ResourceMetaData, ShaderMetaDataRTTI>
+	class ShaderMetaDataRTTI : public TRTTIType<ShaderMetaData, ResourceMetaData, ShaderMetaDataRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS

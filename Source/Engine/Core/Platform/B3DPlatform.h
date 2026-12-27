@@ -40,7 +40,7 @@ namespace b3d
 	};
 
 	/** Describes pointer (mouse, touch) states as reported by the OS. */
-	struct B3D_EXPORT OSPointerButtonStates
+	struct OSPointerButtonStates
 	{
 		OSPointerButtonStates()
 		{
@@ -57,67 +57,67 @@ namespace b3d
 	};
 
 	/**	Represents a specific non client area used for window resizing. */
-	struct B3D_EXPORT NonClientResizeArea
+	struct NonClientResizeArea
 	{
 		NonClientAreaBorderType Type;
 		Area2I Area;
 	};
 
 	/** Contains a list of window move and resize non client areas. */
-	struct B3D_EXPORT WindowNonClientAreaData
+	struct WindowNonClientAreaData
 	{
 		Vector<NonClientResizeArea> ResizeAreas;
 		Vector<Area2I> MoveAreas;
 	};
 
 	/**	Provides access to various operating system functions, including the main message pump. */
-	class B3D_EXPORT Platform
+	class Platform
 	{
 	public:
 		struct Private;
 
 		Platform() {}
-		virtual ~Platform();
+		B3D_EXPORT virtual ~Platform();
 
 		/**
 		 * Retrieves the cursor position in screen coordinates.
 		 *
 		 * @note	Thread safe.
 		 */
-		static Vector2I GetCursorPosition();
+		B3D_EXPORT static Vector2I GetCursorPosition();
 
 		/**
 		 * Moves the cursor to the specified screen position.
 		 *
 		 * @note	Thread safe.
 		 */
-		static void SetCursorPosition(const Vector2I& screenPos);
+		B3D_EXPORT static void SetCursorPosition(const Vector2I& screenPos);
 
 		/**
 		 * Capture mouse to this window so that we get mouse input even if the mouse leaves the window area.
 		 *
 		 * @note	Thread safe.
 		 */
-		static void CaptureMouse(const RenderWindow& window);
+		B3D_EXPORT static void CaptureMouse(const RenderWindow& window);
 
 		/**
 		 * Releases the mouse capture set by captureMouse().
 		 *
 		 * @note	Thread safe.
 		 */
-		static void ReleaseMouseCapture();
+		B3D_EXPORT static void ReleaseMouseCapture();
 
 		/**
 		 * Checks if provided over screen position is over the specified window.
 		 */
-		static bool IsPointOverWindow(const RenderWindow& window, const Vector2I& screenPos);
+		B3D_EXPORT static bool IsPointOverWindow(const RenderWindow& window, const Vector2I& screenPos);
 
 		/**
 		 * Limit cursor movement to the specified window.
 		 *
 		 * @note	Thread safe.
 		 */
-		static void ClipCursorToWindow(const RenderWindow& window);
+		B3D_EXPORT static void ClipCursorToWindow(const RenderWindow& window);
 
 		/**
 		 * Clip cursor to specific area on the screen.
@@ -125,35 +125,35 @@ namespace b3d
 		 * @note	Thread safe.
 		 */
 
-		static void ClipCursorToRect(const Area2I& screenRect);
+		B3D_EXPORT static void ClipCursorToRect(const Area2I& screenRect);
 
 		/**
 		 * Disables cursor clipping.
 		 *
 		 * @note	Thread safe.
 		 */
-		static void ClipCursorDisable();
+		B3D_EXPORT static void ClipCursorDisable();
 
 		/**
 		 * Hides the cursor.
 		 *
 		 * @note	Thread safe.
 		 */
-		static void HideCursor();
+		B3D_EXPORT static void HideCursor();
 
 		/**
 		 * Shows the cursor.
 		 *
 		 * @note	Thread safe.
 		 */
-		static void ShowCursor();
+		B3D_EXPORT static void ShowCursor();
 
 		/**
 		 * Query if the cursor is hidden.
 		 *
 		 * @note	Thread safe.
 		 */
-		static bool IsCursorHidden();
+		B3D_EXPORT static bool IsCursorHidden();
 
 		/**
 		 * Sets a cursor using a custom image.
@@ -164,7 +164,7 @@ namespace b3d
 		 *
 		 * @note	Thread safe.
 		 */
-		static void SetCursor(PixelData& pixelData, const Vector2I& hotSpot);
+		B3D_EXPORT static void SetCursor(PixelData& pixelData, const Vector2I& hotSpot);
 
 		/**
 		 * Sets an icon for the main application window.
@@ -174,7 +174,7 @@ namespace b3d
 		 *
 		 * @note	Thread safe.
 		 */
-		static void SetIcon(const PixelData& pixelData);
+		B3D_EXPORT static void SetIcon(const PixelData& pixelData);
 
 		/**
 		 * Sets custom caption non client areas for the specified window. Using custom client areas will override window
@@ -186,7 +186,7 @@ namespace b3d
 		 * All provided areas are relative to the specified window. Mostly useful for frameless windows that don't have
 		 * typical caption bar.
 		 */
-		static void SetCaptionNonClientAreas(const RenderWindow& window, const Vector<Area2I>& nonClientAreas);
+		B3D_EXPORT static void SetCaptionNonClientAreas(const RenderWindow& window, const Vector<Area2I>& nonClientAreas);
 
 		/**
 		 * Sets custom non client areas for the specified window. Using custom client areas will override window resize
@@ -198,14 +198,14 @@ namespace b3d
 		 * All provided areas are relative to the specified window. Mostly useful for frameless windows that don't have
 		 * typical border.
 		 */
-		static void SetResizeNonClientAreas(const RenderWindow& window, const Vector<NonClientResizeArea>& nonClientAreas);
+		B3D_EXPORT static void SetResizeNonClientAreas(const RenderWindow& window, const Vector<NonClientResizeArea>& nonClientAreas);
 
 		/**
 		 * Resets the non client areas for the specified windows and allows the platform to use the default values.
 		 *
 		 * @note	Thread safe.
 		 */
-		static void ResetNonClientAreas(const RenderWindow& window);
+		B3D_EXPORT static void ResetNonClientAreas(const RenderWindow& window);
 
 		/**
 		 * Causes the current thread to pause execution for the specified amount of time.
@@ -215,24 +215,24 @@ namespace b3d
 		 * @note	This method relies on timer granularity being set to 1 millisecond. If it is not, you can expect
 		 *			this method to potentially take significantly longer if you are providing it with low ms values (<10).
 		 */
-		static void Sleep(u32 duration);
+		B3D_EXPORT static void Sleep(u32 duration);
 
 		/** Returns physical memory used by this process in bytes, or no value if the platform cannot report it. Thread safe. */
-		static TOptional<u64> GetProcessMemoryUsage();
+		B3D_EXPORT static TOptional<u64> GetProcessMemoryUsage();
 
 		/**
 		 * Opens the provided folder using the default application, as specified by the operating system.
 		 *
 		 * @param	path	Absolute path to the folder to open.
 		 */
-		static void OpenFolder(const Path& path);
+		B3D_EXPORT static void OpenFolder(const Path& path);
 
 		/**
 		 * Adds a string to the clipboard.
 		 *
 		 * @note	Thread safe.
 		 */
-		static void CopyToClipboard(const String& string);
+		B3D_EXPORT static void CopyToClipboard(const String& string);
 
 		/**
 		 * Reads a string from the clipboard and returns it. If there is no string in the clipboard it returns an empty
@@ -243,7 +243,7 @@ namespace b3d
 		 * @note
 		 * Thread safe.
 		 */
-		static String CopyFromClipboard();
+		B3D_EXPORT static String CopyFromClipboard();
 
 		/**
 		 * Converts a keyboard key-code to a Unicode character.
@@ -252,7 +252,7 @@ namespace b3d
 		 * Normally this will output a single character, but it can happen it outputs multiple in case a accent/diacritic
 		 * character could not be combined with the virtual key into a single character.
 		 */
-		static String KeyCodeToUnicode(u32 keyCode);
+		B3D_EXPORT static String KeyCodeToUnicode(u32 keyCode);
 
 		/** @name Internal
 		 *  @{
@@ -263,51 +263,51 @@ namespace b3d
 		 *
 		 * @note	Render thread only.
 		 */
-		static void MessagePump();
+		B3D_EXPORT static void MessagePump();
 
 		/** Called during application start up from the main thread. Must be called before any other operations are done. */
-		static void StartUp();
+		B3D_EXPORT static void StartUp();
 
 		/** Called once per frame from the main thread. */
-		static void Update();
+		B3D_EXPORT static void Update();
 
 		/** Called during application shut down from the main thread. */
-		static void ShutDown();
+		B3D_EXPORT static void ShutDown();
 
 		/** @} */
 
 		/** Triggered whenever the pointer moves. */
-		static Event<void(const Vector2I&, const OSPointerButtonStates&)> OnPointerMoved;
+		B3D_EXPORT static Event<void(const Vector2I&, const OSPointerButtonStates&)> OnPointerMoved;
 
 		/** Triggered whenever a pointer button is pressed. */
-		static Event<void(const Vector2I&, OSMouseButton button, const OSPointerButtonStates&)> OnPointerButtonPressed;
+		B3D_EXPORT static Event<void(const Vector2I&, OSMouseButton button, const OSPointerButtonStates&)> OnPointerButtonPressed;
 
 		/** Triggered whenever pointer button is released. */
-		static Event<void(const Vector2I&, OSMouseButton button, const OSPointerButtonStates&)> OnPointerButtonReleased;
+		B3D_EXPORT static Event<void(const Vector2I&, OSMouseButton button, const OSPointerButtonStates&)> OnPointerButtonReleased;
 
 		/** Triggered whenever a pointer button is double clicked. */
-		static Event<void(const Vector2I&, const OSPointerButtonStates&)> OnPointerDoubleClick;
+		B3D_EXPORT static Event<void(const Vector2I&, const OSPointerButtonStates&)> OnPointerDoubleClick;
 
 		/** Triggered whenever an input command is entered. */
-		static Event<void(InputCommandType)> OnInputCommand;
+		B3D_EXPORT static Event<void(InputCommandType)> OnInputCommand;
 
 		/** Triggered whenever the mouse wheel is scolled. */
-		static Event<void(float)> OnMouseWheelScrolled;
+		B3D_EXPORT static Event<void(float)> OnMouseWheelScrolled;
 
 		/** Triggered whenever a character is entered. */
-		static Event<void(u32)> OnCharInput;
+		B3D_EXPORT static Event<void(u32)> OnCharInput;
 
 		/** Triggered whenever mouse capture state for the window is changed (it receives or loses it). */
-		static Event<void()> OnMouseCaptureChanged;
+		B3D_EXPORT static Event<void()> OnMouseCaptureChanged;
 
 		/**
 		 * Triggered whenever the set of attached input devices might have changed (for example a gamepad was plugged in
 		 * or removed). May be triggered from a non-main thread, and may report false positives.
 		 */
-		static Event<void()> OnInputDevicesChanged;
+		B3D_EXPORT static Event<void()> OnInputDevicesChanged;
 
 	protected:
-		static Private* mData;
+		B3D_EXPORT static Private* mData;
 	};
 
 	/** @} */

@@ -15,7 +15,7 @@ namespace b3d::render
 	 * The vertex deltas of the morph shapes of a mesh (MorphShapeDeltas), in buffers the skin cache's deformation shader reads. Shapes are
 	 * numbered in the order of the mesh's channels, then of the shapes within a channel.
 	 */
-	class B3D_EXPORT MorphShapeBuffers
+	class MorphShapeBuffers
 	{
 	public:
 		MorphShapeBuffers(const MorphShapeBuffers&) = delete;
@@ -34,16 +34,16 @@ namespace b3d::render
 		u32 GetShapeCount() const { return mShapeCount; }
 
 		/** Reads the deltas back from the GPU. Blocks until the GPU has executed the reads. */
-		TShared<MorphShapeDeltas> ReadDeltas() const;
+		B3D_EXPORT TShared<MorphShapeDeltas> ReadDeltas() const;
 
 		/**
 		 * Creates the buffers of @p deltas on @p device and queues their upload. Returns null if the deltas have no shapes, or if the buffers
 		 * can't be created.
 		 */
-		static TShared<MorphShapeBuffers> Create(GpuDevice& device, const MorphShapeDeltas& deltas);
+		B3D_EXPORT static TShared<MorphShapeBuffers> Create(GpuDevice& device, const MorphShapeDeltas& deltas);
 
 		/** Creates uninitialized buffers. Returns null for zero shapes or on allocation failure. */
-		static TShared<MorphShapeBuffers> Create(GpuDevice& device, u32 vertexCount, u32 deltaCount, u32 shapeCount);
+		B3D_EXPORT static TShared<MorphShapeBuffers> Create(GpuDevice& device, u32 vertexCount, u32 deltaCount, u32 shapeCount);
 
 	private:
 		MorphShapeBuffers(const TShared<GpuBuffer>& vertexRanges, const TShared<GpuBuffer>& deltas, u32 vertexCount, u32 deltaCount, u32 shapeCount);

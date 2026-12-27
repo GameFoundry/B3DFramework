@@ -23,17 +23,17 @@ namespace b3d
 	inline constexpr u32 kPushConstantHlslRegisterSpace = 0xFFFF;
 
 	/** CPU-side storage used by backends to retain the complete value across partial push-constant writes. */
-	struct B3D_EXPORT GpuPushConstantPayload
+	struct GpuPushConstantPayload
 	{
 		GpuPushConstantPayload() = default;
 
 		Array<u32, kMaxPushConstantValueCount> Values{};
 
 		/** Clears all values to zero. */
-		void Clear();
+		B3D_EXPORT void Clear();
 
 		/** Copies a validated byte range into the payload. */
-		void Write(u32 offsetInBytes, u32 sizeInBytes, const void* data);
+		B3D_EXPORT void Write(u32 offsetInBytes, u32 sizeInBytes, const void* data);
 
 		const void* GetData() const { return Values.data(); }
 	};

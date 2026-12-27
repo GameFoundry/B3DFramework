@@ -65,11 +65,11 @@ namespace b3d
 	 *
 	 * @note	Not thread safe. Allocators of different threads may place memory on the same pools at the same time.
 	 */
-	class B3D_EXPORT GpuAliasingAllocator
+	class GpuAliasingAllocator
 	{
 	public:
 		GpuAliasingAllocator() = default;
-		~GpuAliasingAllocator();
+		B3D_EXPORT ~GpuAliasingAllocator();
 
 		GpuAliasingAllocator(const GpuAliasingAllocator&) = delete;
 		GpuAliasingAllocator& operator=(const GpuAliasingAllocator&) = delete;
@@ -78,10 +78,10 @@ namespace b3d
 		 * Starts a scope, in which memory is allocated and released. @p timeline describes the GPU work of the scope, and must
 		 * remain valid and unchanged until EndScope(). Only one scope may be open at a time.
 		 */
-		void BeginScope(const GpuSubmissionTimeline& timeline);
+		B3D_EXPORT void BeginScope(const GpuSubmissionTimeline& timeline);
 
 		/** Ends the scope started with BeginScope(). Drops every allocation and tag of the scope, and its heap references. */
-		void EndScope();
+		B3D_EXPORT void EndScope();
 
 		/**
 		 * Places @p size bytes of memory with @p alignment in @p pool, for a resource whose first use is in submission
@@ -102,14 +102,14 @@ namespace b3d
 		 *											no accesses.
 		 * @return									False if a heap that fits the memory could not be created.
 		 */
-		bool TryAllocate(IGpuTransientHeapPool& pool, u64 size, u64 alignment, u32 firstSubmission, GpuAllocation& outAllocation, render::GpuAliasAcquire& outAcquire, TOptional<u32>* outLatestPredecessorPassIndex = nullptr);
+		B3D_EXPORT bool TryAllocate(IGpuTransientHeapPool& pool, u64 size, u64 alignment, u32 firstSubmission, GpuAllocation& outAllocation, render::GpuAliasAcquire& outAcquire, TOptional<u32>* outLatestPredecessorPassIndex = nullptr);
 
 		/**
 		 * Places memory at exactly the location of @p location, an allocation that TryAllocate() or TryAllocateAt() returned in
 		 * this or an earlier scope, and whose heap is still referenced. Fails if that memory is not free in the scope, or if
 		 * the first use is not ordered after its earlier uses. Parameters otherwise match TryAllocate().
 		 */
-		bool TryAllocateAt(IGpuTransientHeapPool& pool, const GpuAllocation& location, u32 firstSubmission, GpuAllocation& outAllocation, render::GpuAliasAcquire& outAcquire, TOptional<u32>* outLatestPredecessorPassIndex = nullptr);
+		B3D_EXPORT bool TryAllocateAt(IGpuTransientHeapPool& pool, const GpuAllocation& location, u32 firstSubmission, GpuAllocation& outAllocation, render::GpuAliasAcquire& outAcquire, TOptional<u32>* outLatestPredecessorPassIndex = nullptr);
 
 		/**
 		 * Releases the memory of @p allocation, so later allocations of the scope may reuse it once they are ordered after
@@ -121,10 +121,10 @@ namespace b3d
 		 *						resources released on it before.
 		 * @param	owner		Resource placed on the memory. Reported to later allocations of the memory.
 		 */
-		void Release(const GpuAllocation& allocation, TArrayView<const GpuTransientLastUse> lastUses, IGpuResource* owner);
+		B3D_EXPORT void Release(const GpuAllocation& allocation, TArrayView<const GpuTransientLastUse> lastUses, IGpuResource* owner);
 
 		/** Returns the memory use of the open scope, or of the last scope if none is open. */
-		GpuTransientScopeStatistics GetStatistics() const;
+		B3D_EXPORT GpuTransientScopeStatistics GetStatistics() const;
 
 	private:
 		static constexpr u32 kNoTag = ~0u;

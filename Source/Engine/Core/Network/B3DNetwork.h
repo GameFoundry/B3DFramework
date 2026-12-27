@@ -31,7 +31,7 @@ namespace b3d
 		 *							can optionally also contain a port component, delimited using "|", such as
 		 *							"192.0.0.1|1234".
 		 */
-		NetworkAddress(const char* address);
+		B3D_EXPORT NetworkAddress(const char* address);
 
 		/**
 		 * Creates the system address from a printable IP string, with a separately specified port component.
@@ -39,7 +39,7 @@ namespace b3d
 		 * @param		ip		Null-terminated string such as "192.0.0.1" or "2001:db8:63b3:1::3490".
 		 * @param		port	Port in range [0, 65535].
 		 */
-		NetworkAddress(const char* ip, u16 port);
+		B3D_EXPORT NetworkAddress(const char* ip, u16 port);
 
 		/**
 		 * Converts the network address into printable string, with an optional port component.
@@ -49,7 +49,7 @@ namespace b3d
 		 * @return					Printable IP string, such as "192.0.0.1" or "2001:db8:63b3:1::3490". If
 		 *							@p withPort is true the string will also include a port component.
 		 */
-		String ToString(bool withPort = false) const;
+		B3D_EXPORT String ToString(bool withPort = false) const;
 
 		/**
 		 * Compares the IP portion of a network address with another address (ignoring port).
@@ -57,14 +57,14 @@ namespace b3d
 		 * @param	other	Other address to compare with.
 		 * @return			True if the IP addresses match, false otherwise.
 		 */
-		bool CompareIP(const NetworkAddress& other) const;
+		B3D_EXPORT bool CompareIP(const NetworkAddress& other) const;
 
-		NetworkAddress& operator=(const NetworkAddress& rhs);
-		bool operator==(const NetworkAddress& rhs) const;
-		bool operator!=(const NetworkAddress& rhs) const;
+		B3D_EXPORT NetworkAddress& operator=(const NetworkAddress& rhs);
+		B3D_EXPORT bool operator==(const NetworkAddress& rhs) const;
+		B3D_EXPORT bool operator!=(const NetworkAddress& rhs) const;
 
 		/** Represents the default unassigned (null) network address. */
-		static NetworkAddress UNASSIGNED;
+		B3D_EXPORT static NetworkAddress UNASSIGNED;
 
 		u8 IP[16] = { 0 };
 		u16 Port = 0;
@@ -218,11 +218,11 @@ namespace b3d
 	 * connections, or connect as a client to a remote server. Supports sending and receiving messages with
 	 * configurable reliability and ordering guarantees.
 	 */
-	class B3D_EXPORT NetworkPeer
+	class NetworkPeer
 	{
 	public:
-		NetworkPeer();
-		~NetworkPeer();
+		B3D_EXPORT NetworkPeer();
+		B3D_EXPORT ~NetworkPeer();
 
 		/**
 		 * Starts the peer as a server, listening for incoming connections on the specified port.
@@ -231,7 +231,7 @@ namespace b3d
 		 * @param	maxConnections		Maximum number of simultaneous connections allowed.
 		 * @return						True if the server started successfully, false otherwise.
 		 */
-		bool StartServer(u16 port, u32 maxConnections);
+		B3D_EXPORT bool StartServer(u16 port, u32 maxConnections);
 
 		/**
 		 * Connects to a remote server as a client.
@@ -240,19 +240,19 @@ namespace b3d
 		 * @return				Connection ID that will be valid once connection completes, or Invalid if the
 		 *						connection attempt failed to start.
 		 */
-		ConnectionID Connect(const NetworkAddress& address);
+		B3D_EXPORT ConnectionID Connect(const NetworkAddress& address);
 
 		/**
 		 * Disconnects from a specific peer.
 		 *
 		 * @param	connection	Connection ID to disconnect.
 		 */
-		void Disconnect(ConnectionID connection);
+		B3D_EXPORT void Disconnect(ConnectionID connection);
 
 		/**
 		 * Disconnects all connected peers and shuts down the peer.
 		 */
-		void DisconnectAll();
+		B3D_EXPORT void DisconnectAll();
 
 		/**
 		 * Polls for new messages received from the network. Messages are appended to the provided container.
@@ -275,7 +275,7 @@ namespace b3d
 		 * }
 		 * @endcode
 		 */
-		void PollMessages(Vector<NetworkMessage>& outMessages, u32 maxMessages = 32);
+		B3D_EXPORT void PollMessages(Vector<NetworkMessage>& outMessages, u32 maxMessages = 32);
 
 		/**
 		 * Sends a message to a specific connection.
@@ -285,7 +285,7 @@ namespace b3d
 		 * @param	size		Size of the message data in bytes.
 		 * @param	flags		Flags controlling send behavior (reliability, priority, etc.).
 		 */
-		void SendMessage(ConnectionID connection, const u8* data, u32 size, NetworkSendFlags flags = NetworkSendFlagBits::Reliable);
+		B3D_EXPORT void SendMessage(ConnectionID connection, const u8* data, u32 size, NetworkSendFlags flags = NetworkSendFlagBits::Reliable);
 
 		/**
 		 * Broadcasts a message to all connected peers.
@@ -294,7 +294,7 @@ namespace b3d
 		 * @param	size	Size of the message data in bytes.
 		 * @param	flags	Flags controlling send behavior (reliability, priority, etc.).
 		 */
-		void BroadcastMessage(const u8* data, u32 size, NetworkSendFlags flags = NetworkSendFlagBits::Reliable);
+		B3D_EXPORT void BroadcastMessage(const u8* data, u32 size, NetworkSendFlags flags = NetworkSendFlagBits::Reliable);
 
 		/**
 		 * Retrieves connection quality information for a specific connection.
@@ -303,7 +303,7 @@ namespace b3d
 		 * @param	outInfo		Structure to fill with connection information.
 		 * @return				True if connection info was retrieved successfully, false if connection is invalid.
 		 */
-		bool GetConnectionInfo(ConnectionID connection, ConnectionInformation& outInfo) const;
+		B3D_EXPORT bool GetConnectionInfo(ConnectionID connection, ConnectionInformation& outInfo) const;
 
 		/**
 		 * Checks if a connection is currently active.
@@ -311,7 +311,7 @@ namespace b3d
 		 * @param	connection	Connection to check.
 		 * @return				True if connected, false otherwise.
 		 */
-		bool IsConnected(ConnectionID connection) const;
+		B3D_EXPORT bool IsConnected(ConnectionID connection) const;
 
 		/**
 		 * Retrieves the current state of a connection.
@@ -319,14 +319,14 @@ namespace b3d
 		 * @param	connection	Connection to query.
 		 * @return				Current connection state.
 		 */
-		ConnectionState GetConnectionState(ConnectionID connection) const;
+		B3D_EXPORT ConnectionState GetConnectionState(ConnectionID connection) const;
 
 		/**
 		 * Frees a message received via PollMessages. Must be called for each message after processing.
 		 *
 		 * @param	message		Message to free.
 		 */
-		void FreeMessage(NetworkMessage& message);
+		B3D_EXPORT void FreeMessage(NetworkMessage& message);
 
 	private:
 		struct Impl;
@@ -352,7 +352,7 @@ namespace b3d
 	 *
 	 * For full control over networking, use NetworkPeer directly instead of this wrapper.
 	 */
-	class B3D_EXPORT Network : public Module<Network>
+	class Network : public Module<Network>
 	{
 	public:
 		/**
@@ -381,7 +381,7 @@ namespace b3d
 		 * @param port			Port to listen on for incoming connections.
 		 * @param maxConnections	Maximum number of simultaneous client connections allowed.
 		 */
-		void Host(u16 port, u32 maxConnections = 64);
+		B3D_EXPORT void Host(u16 port, u32 maxConnections = 64);
 
 		/**
 		 * Connects to a remote server.
@@ -389,19 +389,19 @@ namespace b3d
 		 * @param host	Hostname or IP address of the server (e.g., "127.0.0.1" or "example.com").
 		 * @param port	Port of the server to connect to.
 		 */
-		void Connect(const char* host, u16 port);
+		B3D_EXPORT void Connect(const char* host, u16 port);
 
 		/**
 		 * Disconnects from the current network session (server or client).
 		 */
-		void Disconnect();
+		B3D_EXPORT void Disconnect();
 
 		/**
 		 * Updates the network system. Currently a stub for Phase 1.1.
 		 *
 		 * @param dt	Time elapsed since last update, in seconds.
 		 */
-		void Update(float dt);
+		B3D_EXPORT void Update(float dt);
 
 	private:
 		enum class NetworkState

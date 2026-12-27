@@ -21,7 +21,7 @@ namespace b3d
 	 *
 	 * Never changed once its StreamingData is added to a package: readers of the package index share the object.
 	 */
-	class B3D_EXPORT StreamingMetaData : public ResourceMetaData
+	class StreamingMetaData : public ResourceMetaData
 	{
 	public:
 		StreamingDataFormat Format; /**< Format of the bytes. */
@@ -31,14 +31,14 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class StreamingMetaDataRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** ID, name, meta-data and parent data version of a StreamingData, as its package entry holds them. */
-	struct B3D_EXPORT StreamingDataPackageEntry
+	struct StreamingDataPackageEntry
 	{
-		StreamingDataPackageEntry(const UUID& id, String name, TShared<const StreamingMetaData> metaData, const UUID& parentDataVersion);
+		B3D_EXPORT StreamingDataPackageEntry(const UUID& id, String name, TShared<const StreamingMetaData> metaData, const UUID& parentDataVersion);
 
 		UUID Id; /**< ID of the StreamingData. */
 		String Name; /**< Name of the package entry. The same for each StreamingData that holds the same part of the resource in another format. */
@@ -59,9 +59,9 @@ namespace b3d
 	};
 
 	/** A StreamingData and the location of its bytes, which can be read without loading it. See StreamingData::TryReadSourceBytes(). */
-	struct B3D_EXPORT StreamingDataSource
+	struct StreamingDataSource
 	{
-		StreamingDataSource(StreamingDataPackageEntry packageEntry, StreamingDataLocation location);
+		B3D_EXPORT StreamingDataSource(StreamingDataPackageEntry packageEntry, StreamingDataLocation location);
 
 		StreamingDataPackageEntry PackageEntry; /**< ID, name, meta-data and parent data version of the StreamingData. */
 		StreamingDataLocation Location; /**< Where its bytes are. Valid while the package that holds it is locked for reading. */
@@ -71,17 +71,17 @@ namespace b3d
 	 * Base class for resources that hold a block of bulk data of another resource (e.g. pixels for a face/mip of a texture). 
 	 * Each parent resource type has its own subclass. See IStreamable.
 	 */
-	class B3D_EXPORT StreamingData : public Resource
+	class StreamingData : public Resource
 	{
 	public:
 		/** Returns the bytes. */
 		const TShared<MemoryDataStream>& GetData() const { return mData; }
 
 		/** Returns the meta-data that describes the StreamingData, or null if it has none. */
-		TShared<StreamingMetaData> GetStreamingMetaData() const;
+		B3D_EXPORT TShared<StreamingMetaData> GetStreamingMetaData() const;
 
 		/** Returns the alignment in a package file of streaming data with @p byteCount bytes. */
-		static u32 GetAlignment(u32 byteCount);
+		B3D_EXPORT static u32 GetAlignment(u32 byteCount);
 
 		/**
 		 * Stores the StreamingData of a resource (see IStreamable::CreateStreamingData()). Adds each to @p streamingDataPackage as a
@@ -94,7 +94,7 @@ namespace b3d
 		 * @param	streamingDataPackage	Package to add the StreamingData to. May be @p resourcePackage.
 		 * @param	folder					Folder in @p streamingDataPackage to add the StreamingData to. Empty for its root.
 		 */
-		static void AddToPackages(const Package& resourcePackage, const UUID& resourceId, const Vector<TShared<StreamingData>>& streamingData,
+		B3D_EXPORT static void AddToPackages(const Package& resourcePackage, const UUID& resourceId, const Vector<TShared<StreamingData>>& streamingData,
 			Package& streamingDataPackage, const Path& folder);
 
 		/**
@@ -104,7 +104,7 @@ namespace b3d
 		 *
 		 * @param	resourceId	ID of the resource. It doesn't need to be in a registered package itself.
 		 */
-		static Vector<StreamingDataPackageEntry> CreatePackageEntryList(const UUID& resourceId);
+		B3D_EXPORT static Vector<StreamingDataPackageEntry> CreatePackageEntryList(const UUID& resourceId);
 
 		/**
 		 * Reads the bytes of StreamingData from their package files, and blocks until all are read. The caller must keep the packages locked for
@@ -113,11 +113,11 @@ namespace b3d
 		 * @param	sources	StreamingData to read.
 		 * @return			The bytes of each of @p sources, in the same order. Null for those that couldn't be read in full, which is logged.
 		 */
-		static Vector<TShared<MemoryDataStream>> TryReadSourceBytes(TArrayView<const StreamingDataSource> sources);
+		B3D_EXPORT static Vector<TShared<MemoryDataStream>> TryReadSourceBytes(TArrayView<const StreamingDataSource> sources);
 
 	protected:
-		StreamingData();
-		StreamingData(TShared<StreamingMetaData> metaData, TShared<MemoryDataStream> data);
+		B3D_EXPORT StreamingData();
+		B3D_EXPORT StreamingData(TShared<StreamingMetaData> metaData, TShared<MemoryDataStream> data);
 
 		bool IsCompressible() const override { return false; }
 
@@ -128,8 +128,8 @@ namespace b3d
 		/************************************************************************/
 	public:
 		friend class StreamingDataRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */

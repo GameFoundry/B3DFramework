@@ -28,7 +28,7 @@ namespace b3d
 	 * method, returning the same value as GetRtti(). Object returned by those methods is used for retrieving actual RTTI
 	 * data about the class.
 	 */
-	class B3D_EXPORT IReflectable
+	class IReflectable
 	{
 	public:
 		virtual ~IReflectable() = default;
@@ -42,17 +42,17 @@ namespace b3d
 		virtual RTTIType* GetRtti() const = 0;
 
 		/** Returns true if current RTTI class is derived from @p base (Or if it is the same type as base). */
-		bool IsDerivedFrom(const RTTIType* base) const;
+		B3D_EXPORT bool IsDerivedFrom(const RTTIType* base) const;
 
 		/** Returns an unique type identifier of the class. */
-		u32 GetTypeId() const;
+		B3D_EXPORT u32 GetTypeId() const;
 
 		/**
 		 * Returns the type name of the class.
 		 *
 		 * @note	Name is not necessarily unique.
 		 */
-		const String& GetTypeName() const;
+		B3D_EXPORT const String& GetTypeName() const;
 
 		/** Returns mutable flags specific to reflectable objects. */
 		ReflectableObjectFlags& GetReflectableObjectFlags() { return mReflectableObjectFlags; }
@@ -105,39 +105,35 @@ namespace b3d
 		}
 
 		/** Creates an empty instance of a class from a type identifier. */
-		static TShared<IReflectable> CreateInstanceFromTypeId(u32 rttiTypeId);
+		B3D_EXPORT static TShared<IReflectable> CreateInstanceFromTypeId(u32 rttiTypeId);
 
 		/** Returns all available RTTI types. */
-		static UnorderedMap<u32, RTTIType*>& GetAllRttiTypes()
-		{
-			static UnorderedMap<u32, RTTIType*> mAllRTTITypes;
-			return mAllRTTITypes;
-		}
+		B3D_EXPORT static UnorderedMap<u32, RTTIType*>& GetAllRttiTypes();
 
 		/** Returns class' RTTI type from type id. */
-		static RTTIType* GetRTTITypeFromTypeId(u32 rttiTypeId);
+		B3D_EXPORT static RTTIType* GetRTTITypeFromTypeId(u32 rttiTypeId);
 
 		/** Returns true if @p type is derived from @p base, or is the same type. */
-		static bool IsDerivedFrom(const RTTIType* type, const RTTIType* base);
+		B3D_EXPORT static bool IsDerivedFrom(const RTTIType* type, const RTTIType* base);
 
 		/** @name Internal
 		 *  @{
 		 */
 
 		/** Called by each type implementing RTTITypeBase, on program load. */
-		static void RegisterRTTITypeInternal(RTTIType* rttiType);
+		B3D_EXPORT static void RegisterRTTITypeInternal(RTTIType* rttiType);
 
 		/** Checks if the provided type id is unique. */
-		static bool IsTypeIdDuplicateInternal(u32 typeId);
+		B3D_EXPORT static bool IsTypeIdDuplicateInternal(u32 typeId);
 
 		/** Returns an interface you can use to access class' Run Time Type Information. */
-		static RTTIType* GetRttiStatic();
+		B3D_EXPORT static RTTIType* GetRttiStatic();
 
 		/** @} */
 
 	private:
 		/** Returns this object as the interface with ID @p interfaceId, or null if its class doesn't implement it. */
-		void* CastToInterface(u32 interfaceId) const;
+		B3D_EXPORT void* CastToInterface(u32 interfaceId) const;
 
 		B3D_SCRIPT_EXPORT(Exclude(true))
 		ReflectableObjectFlags mReflectableObjectFlags;

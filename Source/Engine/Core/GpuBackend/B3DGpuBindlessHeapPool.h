@@ -21,14 +21,14 @@ namespace b3d
 	 * Native heap behind the bindless resource heap. A command buffer gets and tracks the current native heap the first time it may read
 	 * it, and keeps it bound until its work completes. See GpuBindlessHeapPool.
 	 */
-	class B3D_EXPORT GpuBindlessHeap : public IGpuResource
+	class GpuBindlessHeap : public IGpuResource
 	{
 	public:
 		/**
 		 * @param	owner		Manager responsible for freeing the native heap.
 		 * @param	capacity	Number of slots in the native heap, including the invalid slot.
 		 */
-		GpuBindlessHeap(GpuResourceManager* owner, u32 capacity);
+		B3D_EXPORT GpuBindlessHeap(GpuResourceManager* owner, u32 capacity);
 
 		/** Returns the number of slots in the native heap, including the invalid slot. */
 		u32 GetCapacity() const { return mCapacity; }
@@ -61,23 +61,23 @@ namespace b3d
 	 *
 	 * @note	GetAndTrack() is thread safe. Other methods must be serialized with each other, and with writes into the native heaps.
 	 */
-	class B3D_EXPORT GpuBindlessHeapPool
+	class GpuBindlessHeapPool
 	{
 	public:
 		/** @param	maximumHeapCount	Maximum number of native heaps kept alive for reuse, including the current one. 1 disables reuse. */
-		explicit GpuBindlessHeapPool(u32 maximumHeapCount);
+		B3D_EXPORT explicit GpuBindlessHeapPool(u32 maximumHeapCount);
 
 		/** Destroys every native heap. No command buffer may bind them anymore. */
-		~GpuBindlessHeapPool();
+		B3D_EXPORT ~GpuBindlessHeapPool();
 
 		/** Makes @p heap the first current native heap. Takes ownership of it. */
-		void Initialize(GpuBindlessHeap* heap);
+		B3D_EXPORT void Initialize(GpuBindlessHeap* heap);
 
 		/**
 		 * Returns the current native heap, and tracks it with @p resourceTracker so it stays alive and isn't reused while the command
 		 * buffer that owns the tracker is recording or executing.
 		 */
-		GpuBindlessHeap* GetAndTrack(render::GpuResourceTracker& resourceTracker);
+		B3D_EXPORT GpuBindlessHeap* GetAndTrack(render::GpuResourceTracker& resourceTracker);
 
 		/** Returns the current native heap. Must not be used for binding, see GetAndTrack(). */
 		GpuBindlessHeap* GetCurrent() const { return mCurrent; }
@@ -101,7 +101,7 @@ namespace b3d
 		 * Removes an idle native heap of the current capacity from the pool and returns it, or returns null if there is none. The caller
 		 * copies its dirty slots (see GetDirtySlots()) and makes it current with MakeCurrent().
 		 */
-		GpuBindlessHeap* TakePooledHeap();
+		B3D_EXPORT GpuBindlessHeap* TakePooledHeap();
 
 		/** Returns the slots changed since @p heap was last current. */
 		const TBitfield<>& GetDirtySlots(const GpuBindlessHeap& heap) const { return heap.mDirtySlots; }
@@ -113,16 +113,16 @@ namespace b3d
 		 * @param	heap		Native heap holding the current contents of the resource heap, and @p updates. Takes ownership of it.
 		 * @param	updates		Slots whose descriptors changed with the switch.
 		 */
-		void MakeCurrent(GpuBindlessHeap* heap, TArrayView<const GpuBindlessSlotUpdate> updates);
+		B3D_EXPORT void MakeCurrent(GpuBindlessHeap* heap, TArrayView<const GpuBindlessSlotUpdate> updates);
 
 		/**
 		 * Records that resource slot @p slotIndex was written into the current native heap only, so other native heaps copy it before
 		 * they are current again. For slots no GPU work reads.
 		 */
-		void MarkSlotWritten(u32 slotIndex);
+		B3D_EXPORT void MarkSlotWritten(u32 slotIndex);
 
 		/** Pools or destroys retiring native heaps that no command buffer binds anymore. */
-		void ProcessRetiredHeaps();
+		B3D_EXPORT void ProcessRetiredHeaps();
 
 	private:
 		u32 mMaximumHeapCount;

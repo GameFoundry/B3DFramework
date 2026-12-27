@@ -22,7 +22,7 @@ namespace b3d
 	 *  @{
 	 */
 
-	class B3D_EXPORT MeshStreamingDataRTTI : public TRTTIType<MeshStreamingData, StreamingData, MeshStreamingDataRTTI>
+	class MeshStreamingDataRTTI : public TRTTIType<MeshStreamingData, StreamingData, MeshStreamingDataRTTI>
 	{
 	public:
 		const String& GetRttiName() override
@@ -55,7 +55,7 @@ namespace b3d
 		}
 	};
 
-	class B3D_EXPORT MeshStreamingMetaDataRTTI : public TRTTIType<MeshStreamingMetaData, StreamingMetaData, MeshStreamingMetaDataRTTI>
+	class MeshStreamingMetaDataRTTI : public TRTTIType<MeshStreamingMetaData, StreamingMetaData, MeshStreamingMetaDataRTTI>
 	{
 	private:
 		B3D_RTTI_BEGIN_MEMBERS

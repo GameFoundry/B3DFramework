@@ -26,7 +26,7 @@ namespace b3d
 	 * General purpose class used for encapsulating the reading and writing of data from and to various sources using a
 	 * common interface.
 	 */
-	class B3D_EXPORT DataStream
+	class DataStream
 	{
 	public:
 		/** Creates an unnamed stream. */
@@ -87,7 +87,7 @@ namespace b3d
 		 * @note	File streams may complete the operation on another thread, using the platform's native asynchronous
 		 *			I/O (which on some platforms can also perform hardware-accelerated IO/decompression).
 		 */
-		virtual TAsyncOp<TShared<MemoryDataStream>> ReadAsync(u64 offset, size_t byteCount, TOptional<DataRange> userSuppliedMemory = TOptional<DataRange>());
+		B3D_EXPORT virtual TAsyncOp<TShared<MemoryDataStream>> ReadAsync(u64 offset, size_t byteCount, TOptional<DataRange> userSuppliedMemory = TOptional<DataRange>());
 
 		/**
 		 * Write the requisite number of bytes to the stream and advance the write pointer.
@@ -110,7 +110,7 @@ namespace b3d
 		 *
 		 * @note	Stream must be readable.
 		 */
-		virtual size_t ReadBits(uint8_t* outData, uint32_t count);
+		B3D_EXPORT virtual size_t ReadBits(uint8_t* outData, uint32_t count);
 
 		/**
 		 * Writes bits from the provided buffer into the stream at the current cursor location and advances the cursor.
@@ -122,7 +122,7 @@ namespace b3d
 		 *
 		 * @note	Stream must be writeable.
 		 */
-		virtual size_t WriteBits(const uint8_t* data, uint32_t count);
+		B3D_EXPORT virtual size_t WriteBits(const uint8_t* data, uint32_t count);
 
 		/**
 		 * Writes the provided narrow string to the steam. String is convered to the required encoding before being written.
@@ -130,7 +130,7 @@ namespace b3d
 		 * @param	string		String containing narrow characters to write, encoded as UTF8.
 		 * @param	encoding	Encoding to convert the string to before writing.
 		 */
-		virtual void WriteString(const String& string, StringEncoding encoding = StringEncoding::UTF8);
+		B3D_EXPORT virtual void WriteString(const String& string, StringEncoding encoding = StringEncoding::UTF8);
 
 		/**
 		 * Writes the provided wide string to the steam. String is convered to the required encoding before being written.
@@ -139,7 +139,7 @@ namespace b3d
 		 * 						wide characters.
 		 * @param	encoding	Encoding to convert the string to before writing.
 		 */
-		virtual void WriteString(const WString& string, StringEncoding encoding = StringEncoding::UTF8);
+		B3D_EXPORT virtual void WriteString(const WString& string, StringEncoding encoding = StringEncoding::UTF8);
 
 		/**
 		 * Returns a string containing the entire stream.
@@ -149,7 +149,7 @@ namespace b3d
 		 * @note	This is a convenience method for text streams only, allowing you to retrieve a String object containing
 		 *			all the data in the stream.
 		 */
-		virtual String GetAsString();
+		B3D_EXPORT virtual String GetAsString();
 
 		/**
 		 * Returns a wide string containing the entire stream.
@@ -159,7 +159,7 @@ namespace b3d
 		 * @note	This is a convenience method for text streams only, allowing you to retrieve a WString object
 		 *			containing all the data in the stream.
 		 */
-		virtual WString GetAsWString();
+		B3D_EXPORT virtual WString GetAsWString();
 
 		/** Skip a defined number of bytes. Returns the actual number of bytes skipped. */
 		virtual size_t Skip(size_t count) = 0;
@@ -175,7 +175,7 @@ namespace b3d
 		 * requested alignment might not be achieved if count > 1 and it would move the cursor past the capacity of the
 		 * buffer, as the cursor will be clamped to buffer end regardless of alignment.
 		 */
-		virtual void Align(uint32_t count = 1);
+		B3D_EXPORT virtual void Align(uint32_t count = 1);
 
 		/** Returns true if the stream has reached the end. */
 		virtual bool Eof() const = 0;
@@ -218,21 +218,21 @@ namespace b3d
 		 */
 		virtual bool TryReadAt(u64 offset, void* outData, size_t byteCount, size_t& outBytesRead) const = 0;
 
-		static const u32 kStreamTempSize;
+		B3D_EXPORT static const u32 kStreamTempSize;
 
 		String mName;
 		size_t mSize = 0;
 	};
 
 	/** Data stream for handling data from memory. Data is stored in a memory block that is either owned by the stream (freed when stream goes out of scope), or owned externally. */
-	class B3D_EXPORT MemoryDataStream : public DataStream
+	class MemoryDataStream : public DataStream
 	{
 	public:
 		/**
 		 * Initializes an empty memory stream. As data is written the stream will grow its internal memory storage
 		 * automatically.
 		 */
-		MemoryDataStream();
+		B3D_EXPORT MemoryDataStream();
 
 		/**
 		 * Initializes a stream holding @p byteCount bytes of uninitialized data, to be filled through Data().
@@ -240,7 +240,7 @@ namespace b3d
 		 *
 		 * @param	byteCount	Number of bytes the stream holds.
 		 */
-		MemoryDataStream(size_t byteCount);
+		B3D_EXPORT MemoryDataStream(size_t byteCount);
 
 		/**
 		 * Wrap an existing memory chunk in a stream.
@@ -248,7 +248,7 @@ namespace b3d
 		 * @param 	memory		Memory to wrap the data stream around.
 		 * @param	size		Size of the memory chunk in bytes.
 		 */
-		MemoryDataStream(void* memory, size_t size);
+		B3D_EXPORT MemoryDataStream(void* memory, size_t size);
 
 		/**
 		 * Wrap an existing memory chunk in a stream, optionally transferring ownership of the memory to the stream.
@@ -259,7 +259,7 @@ namespace b3d
 		 * @param	takeOwnership	If true the stream takes ownership of the memory and frees it (via B3DFree()) when
 		 *							destroyed. If false the caller retains ownership and must ensure it outlives the stream.
 		 */
-		MemoryDataStream(void* memory, size_t size, bool takeOwnership);
+		B3D_EXPORT MemoryDataStream(void* memory, size_t size, bool takeOwnership);
 
 		/**
 		 * Wrap an existing memory chunk in a stream, transferring ownership of the memory to the stream. The memory is
@@ -273,7 +273,7 @@ namespace b3d
 		 *			capacity: writes past the end of the buffer are clamped, same as for streams that don't own their
 		 *			memory.
 		 */
-		MemoryDataStream(void* memory, size_t size, std::function<void(void*)> deleter);
+		B3D_EXPORT MemoryDataStream(void* memory, size_t size, std::function<void(void*)> deleter);
 
 		/**
 		 * @copydoc	MemoryDataStream(void*, size_t, std::function<void(void*)>)
@@ -283,27 +283,29 @@ namespace b3d
 		 */
 		template <typename DeleterType, typename = std::enable_if_t<std::is_invocable_v<DeleterType, void*> && !std::is_same_v<std::decay_t<DeleterType>, std::function<void(void*)>>>>
 		MemoryDataStream(void* memory, size_t size, DeleterType&& deleter)
-			: MemoryDataStream(memory, size, std::function<void(void*)>(std::forward<DeleterType>(deleter)))
-		{ }
+		{
+			// Doesn't delegate to the overload above, as MSVC then fails to link with the class' virtual table from other libraries
+			WrapMemory(memory, size, std::function<void(void*)>(std::forward<DeleterType>(deleter)));
+		}
 
 		/**
 		 * Create a stream which pre-buffers the contents of another stream. Data is read from the other stream's current
 		 * position to its end, advancing that position, so the new stream holds only the bytes that remained unread.
 		 */
-		MemoryDataStream(const MemoryDataStream& other);
+		B3D_EXPORT MemoryDataStream(const MemoryDataStream& other);
 
 		/**
 		 * Create a stream which pre-buffers the contents of another stream. Data is read from the other stream's current
 		 * position to its end, advancing that position, so the new stream holds only the bytes that remained unread.
 		 */
-		MemoryDataStream(const TShared<DataStream>& other);
+		B3D_EXPORT MemoryDataStream(const TShared<DataStream>& other);
 
 		/** Inherits the data from the provided stream, invalidating the source stream. */
-		MemoryDataStream(MemoryDataStream&& other);
-		~MemoryDataStream();
+		B3D_EXPORT MemoryDataStream(MemoryDataStream&& other);
+		B3D_EXPORT ~MemoryDataStream();
 
-		MemoryDataStream& operator=(const MemoryDataStream& other);
-		MemoryDataStream& operator=(MemoryDataStream&& other);
+		B3D_EXPORT MemoryDataStream& operator=(const MemoryDataStream& other);
+		B3D_EXPORT MemoryDataStream& operator=(MemoryDataStream&& other);
 
 		/** Get a pointer to the start of the memory block this stream holds. */
 		uint8_t* Data() const { return mData; }
@@ -312,15 +314,15 @@ namespace b3d
 		uint8_t* Cursor() const { return mCursor; }
 
 		bool IsFile() const override { return false; }
-		size_t Read(void* data, size_t byteCount) const override;
-		size_t Write(const void* data, size_t byteCount) override;
-		size_t Skip(size_t byteCount) override;
-		size_t Seek(size_t position) override;
-		size_t Tell() const override;
-		bool Eof() const override;
-		TShared<DataStream> Clone(bool copyData = true) const override;
+		B3D_EXPORT size_t Read(void* data, size_t byteCount) const override;
+		B3D_EXPORT size_t Write(const void* data, size_t byteCount) override;
+		B3D_EXPORT size_t Skip(size_t byteCount) override;
+		B3D_EXPORT size_t Seek(size_t position) override;
+		B3D_EXPORT size_t Tell() const override;
+		B3D_EXPORT bool Eof() const override;
+		B3D_EXPORT TShared<DataStream> Clone(bool copyData = true) const override;
 		bool Flush() override { return true; }
-		bool Close() override;
+		B3D_EXPORT bool Close() override;
 
 		/**
 		 * Disowns the internal memory buffer, ensuring it wont be released when the stream goes out of scope.
@@ -334,20 +336,23 @@ namespace b3d
 		}
 
 	protected:
-		bool TryReadAt(u64 offset, void* outData, size_t byteCount, size_t& outBytesRead) const override;
+		B3D_EXPORT bool TryReadAt(u64 offset, void* outData, size_t byteCount, size_t& outBytesRead) const override;
+
+		/** Makes the stream use @p memory, releasing it with @p deleter. The stream must not have a buffer yet. */
+		B3D_EXPORT void WrapMemory(void* memory, size_t size, std::function<void(void*)> deleter);
 
 		/** Reallocates the internal buffer making enough room for @p byteCount. */
-		void ReallocateBuffer(size_t byteCount);
+		B3D_EXPORT void ReallocateBuffer(size_t byteCount);
 
 		/** Detaches the stream from its current buffer, freeing it if owned, and resets the stream to its empty state. */
-		void ReleaseBuffer();
+		B3D_EXPORT void ReleaseBuffer();
 
 		/**
 		 * Ensures the underlying buffer has enough space to store @p size bytes. This will be calculated starting from the current offset.
 		 * If the new size exceeds current capacity and buffer supports resizing, it will be increased to fit the new size. If the buffer
 		 * cannot be resized, the amount of bytes that fit into the current buffer will be returned by this method.
 		 */
-		size_t EnsureEnoughSpace(size_t size);
+		B3D_EXPORT size_t EnsureEnoughSpace(size_t size);
 
 		uint8_t* mData = nullptr;
 		mutable uint8_t* mCursor = nullptr;

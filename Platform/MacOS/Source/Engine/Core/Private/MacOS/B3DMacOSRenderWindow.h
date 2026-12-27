@@ -19,7 +19,7 @@ namespace b3d
 	 */
 
 	/** Render window implementation for MacOS using Cocoa. */
-	class B3D_EXPORT MacOSRenderWindow : public RenderWindow
+	class MacOSRenderWindow : public RenderWindow
 	{
 		using Super = RenderWindow;
 
@@ -66,7 +66,7 @@ namespace b3d
 	namespace render
 	{
 		/** Render thread proxy for b3d::MacOSRenderWindow. */
-		class B3D_EXPORT MacOSRenderWindow : public RenderWindow
+		class MacOSRenderWindow : public RenderWindow
 		{
 			using Super = RenderWindow;
 

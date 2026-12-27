@@ -52,15 +52,15 @@ namespace b3d
 		struct SyncPacket;
 
 		/** Creates a new sprite glyph allocation. */
-		static TShared<SpriteGlyphAllocation> Create(const WeakSPtr<SpriteImageType>& owner, const TextureType& texture, const Area2& uvRange, float sizeInPoints);
+		B3D_EXPORT static TShared<SpriteGlyphAllocation> Create(const WeakSPtr<SpriteImageType>& owner, const TextureType& texture, const Area2& uvRange, float sizeInPoints);
 
 	protected:
 		friend class render::SpriteGlyphAllocation;
 
 		using TSpriteGlyphAllocation::TSpriteGlyphAllocation;
 
-		TShared<render::RenderProxy> CreateRenderProxy() const override;
-		RenderProxySyncPacket* CreateRenderProxySyncPacket(FrameAllocator& allocator, u32 flags) override;
+		B3D_EXPORT TShared<render::RenderProxy> CreateRenderProxy() const override;
+		B3D_EXPORT RenderProxySyncPacket* CreateRenderProxySyncPacket(FrameAllocator& allocator, u32 flags) override;
 	};
 
 	/** @} */
@@ -92,25 +92,25 @@ namespace b3d
 	 */
 
 	/** Implementation of SpriteImage that renders a single glyph from a Font. */
-	class B3D_EXPORT B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) SpriteGlyph : public CoreVariantType<SpriteImage, false>
+	class B3D_SCRIPT_EXPORT(DocumentationGroup(Rendering)) SpriteGlyph : public CoreVariantType<SpriteImage, false>
 	{
 	public:
-		TShared<SpriteImageAllocation> FindOrAllocateImageToFitArea(const Size2I& size) override;
-		TShared<SpriteImageAllocation> FindOrAllocateScaledImage(float scale) override;
+		B3D_EXPORT TShared<SpriteImageAllocation> FindOrAllocateImageToFitArea(const Size2I& size) override;
+		B3D_EXPORT TShared<SpriteImageAllocation> FindOrAllocateScaledImage(float scale) override;
 
 		/**	Creates a new sprite glyph. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(SpriteGlyph))
-		static HSpriteGlyph Create(const HFont& font, u32 glyph, float size = 8.0f);
+		B3D_EXPORT static HSpriteGlyph Create(const HFont& font, u32 glyph, float size = 8.0f);
 
 		/**	Creates a new sprite glyph. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(SpriteGlyph))
-		static HSpriteGlyph Create(const SpriteGlyphCreateInformation& createInformation);
+		B3D_EXPORT static HSpriteGlyph Create(const SpriteGlyphCreateInformation& createInformation);
 
 		/** Creates a new SpriteGlyph without a resource handle. Use Create() for normal use. */
-		static TShared<SpriteGlyph> CreateShared(const HFont& font, u32 glyph, float size = 8.0f);
+		B3D_EXPORT static TShared<SpriteGlyph> CreateShared(const HFont& font, u32 glyph, float size = 8.0f);
 
 		/** Creates a new SpriteGlyph without a resource handle. Use Create() for normal use. */
-		static TShared<SpriteGlyph> CreateShared(const SpriteGlyphCreateInformation& createInformation);
+		B3D_EXPORT static TShared<SpriteGlyph> CreateShared(const SpriteGlyphCreateInformation& createInformation);
 
 	private:
 		friend class SpriteGlyphRTTI;
@@ -122,9 +122,9 @@ namespace b3d
 		/** Allocates a sprite image using the provided size in points. */
 		TShared<SpriteGlyphAllocation> AllocateImage(float sizeInPoints);
 
-		void Initialize() override;
-		TShared<render::RenderProxy> CreateRenderProxy() const override;
-		RenderProxySyncPacket* CreateRenderProxySyncPacket(FrameAllocator& allocator, u32 flags) override;
+		B3D_EXPORT void Initialize() override;
+		B3D_EXPORT TShared<render::RenderProxy> CreateRenderProxy() const override;
+		B3D_EXPORT RenderProxySyncPacket* CreateRenderProxySyncPacket(FrameAllocator& allocator, u32 flags) override;
 
 		HFont mFont;
 		u32 mGlyph = 0;
@@ -139,8 +139,8 @@ namespace b3d
 
 	public:
 		friend class SpriteGlyphRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
+		B3D_EXPORT static RTTIType* GetRttiStatic();
+		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
 	/** @} */
@@ -157,8 +157,8 @@ namespace b3d
 		protected:
 			friend class b3d::SpriteGlyphAllocation;
 
-			SpriteGlyphAllocation(const WeakSPtr<SpriteImageType>& owner, const TextureType& atlasTexture, const Area2& uvRange, float sizeInPoints);
-			void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
+			B3D_EXPORT SpriteGlyphAllocation(const WeakSPtr<SpriteImageType>& owner, const TextureType& atlasTexture, const Area2& uvRange, float sizeInPoints);
+			B3D_EXPORT void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
 		};
 
 		/**
@@ -166,7 +166,7 @@ namespace b3d
 		 *
 		 * @note	Render thread.
 		 */
-		class B3D_EXPORT SpriteGlyph : public CoreVariantType<SpriteImage, true>
+		class SpriteGlyph : public CoreVariantType<SpriteImage, true>
 		{
 		public:
 		private:
@@ -174,7 +174,7 @@ namespace b3d
 
 			SpriteGlyph(const SpriteGlyphCreateInformation& createInformation, const TShared<SpriteImageAllocation>& defaultAllocatedImage);
 
-			void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
+			B3D_EXPORT void SyncFromCoreObject(const CoreSyncData& data, FrameAllocator& allocator) override;
 		};
 
 		/** @} */
