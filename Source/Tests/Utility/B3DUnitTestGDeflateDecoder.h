@@ -64,6 +64,9 @@ namespace b3d
 			Vector<u32> mSortedSymbols; /**< Symbols in the order of their codes. */
 		};
 
+		/** Reads the lengths of the Huffman codes of a block that doesn't use the predefined ones. Returns false if they are invalid. */
+		static bool TryReadCodeLengths(BitReader& reader, Vector<u8>& outLiteralCodeLengths, Vector<u8>& outDistanceCodeLengths);
+
 		/** Decompresses one tile, and adds its bytes to @p outData. */
 		static bool TryDecompressTile(TArrayView<const u8> tile, u32 uncompressedByteCount, Vector<u8>& outData);
 	};

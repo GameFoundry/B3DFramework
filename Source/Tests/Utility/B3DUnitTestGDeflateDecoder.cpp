@@ -168,6 +168,65 @@ bool UnitTestGDeflateDecoder::TryDecompress(TArrayView<const u8> stream, Vector<
 	return true;
 }
 
+bool UnitTestGDeflateDecoder::TryReadCodeLengths(BitReader& reader, Vector<u8>& outLiteralCodeLengths, Vector<u8>& outDistanceCodeLengths)
+{
+	const u32 literalCodeCount = reader.Read(0, 5) + 257;
+	const u32 distanceCodeCount = reader.Read(0, 5) + 1;
+	const u32 headerCodeCount = reader.Read(0, 4) + 4;
+	reader.EndValue(0);
+
+	u8 headerCodeLengths[19] = {};
+	for(u32 index = 0; index < headerCodeCount; ++index)
+	{
+		headerCodeLengths[kHeaderLengthOrder[index]] = (u8)reader.Read(index % kBitStreamCount, 3);
+		reader.EndValue(index % kBitStreamCount);
+	}
+
+	HuffmanCode headerCode;
+	if(!headerCode.TryBuild(TArrayView<const u8>(headerCodeLengths, 19)))
+		return false;
+
+	u8 codeLengths[kMaximumLiteralCodeCount + kMaximumDistanceCodeCount] = {};
+	const u32 codeLengthCount = literalCodeCount + distanceCodeCount;
+	u32 codeLengthIndex = 0;
+	for(u32 itemIndex = 0; codeLengthIndex < codeLengthCount; ++itemIndex)
+	{
+		const u32 bitStreamIndex = itemIndex % kBitStreamCount;
+		const u32 symbol = headerCode.ReadSymbol(reader, bitStreamIndex);
+		if(symbol == HuffmanCode::kInvalidSymbol || !reader.IsValid())
+			return false;
+
+		u32 repeatCount = 1;
+		u8 codeLength = 0;
+		if(symbol < 16)
+			codeLength = (u8)symbol;
+		else if(symbol == 16)
+		{
+			if(codeLengthIndex == 0)
+				return false;
+
+			repeatCount = 3 + reader.Read(bitStreamIndex, 2);
+			codeLength = codeLengths[codeLengthIndex - 1];
+		}
+		else if(symbol == 17)
+			repeatCount = 3 + reader.Read(bitStreamIndex, 3);
+		else
+			repeatCount = 11 + reader.Read(bitStreamIndex, 7);
+
+		reader.EndValue(bitStreamIndex);
+
+		if(codeLengthIndex + repeatCount > codeLengthCount)
+			return false;
+
+		for(u32 repeatIndex = 0; repeatIndex < repeatCount; ++repeatIndex)
+			codeLengths[codeLengthIndex++] = codeLength;
+	}
+
+	outLiteralCodeLengths.assign(codeLengths, codeLengths + literalCodeCount);
+	outDistanceCodeLengths.assign(codeLengths + literalCodeCount, codeLengths + codeLengthCount);
+	return true;
+}
+
 bool UnitTestGDeflateDecoder::TryDecompressTile(TArrayView<const u8> tile, u32 uncompressedByteCount, Vector<u8>& outData)
 {
 	const u64 tileStart = outData.size();
@@ -198,64 +257,21 @@ bool UnitTestGDeflateDecoder::TryDecompressTile(TArrayView<const u8> tile, u32 u
 			continue;
 		}
 
-		if(blockType != 2) // The other types are predefined codes, which our encoders don't use, and an invalid one
-			return false;
-
-		const u32 literalCodeCount = reader.Read(0, 5) + 257;
-		const u32 distanceCodeCount = reader.Read(0, 5) + 1;
-		const u32 headerCodeCount = reader.Read(0, 4) + 4;
-		reader.EndValue(0);
-
-		u8 headerCodeLengths[19] = {};
-		for(u32 index = 0; index < headerCodeCount; ++index)
+		Vector<u8> literalCodeLengths;
+		Vector<u8> distanceCodeLengths;
+		if(blockType == 1) // Predefined codes
 		{
-			headerCodeLengths[kHeaderLengthOrder[index]] = (u8)reader.Read(index % kBitStreamCount, 3);
-			reader.EndValue(index % kBitStreamCount);
+			literalCodeLengths.assign(kMaximumLiteralCodeCount, 8);
+			std::fill(literalCodeLengths.begin() + 144, literalCodeLengths.begin() + 256, (u8)9);
+			std::fill(literalCodeLengths.begin() + 256, literalCodeLengths.begin() + 280, (u8)7);
+			distanceCodeLengths.assign(kMaximumDistanceCodeCount, 5);
 		}
-
-		HuffmanCode headerCode;
-		if(!headerCode.TryBuild(TArrayView<const u8>(headerCodeLengths, 19)))
+		else if(blockType != 2 || !TryReadCodeLengths(reader, literalCodeLengths, distanceCodeLengths))
 			return false;
-
-		u8 codeLengths[kMaximumLiteralCodeCount + kMaximumDistanceCodeCount] = {};
-		const u32 codeLengthCount = literalCodeCount + distanceCodeCount;
-		u32 codeLengthIndex = 0;
-		for(u32 itemIndex = 0; codeLengthIndex < codeLengthCount; ++itemIndex)
-		{
-			const u32 bitStreamIndex = itemIndex % kBitStreamCount;
-			const u32 symbol = headerCode.ReadSymbol(reader, bitStreamIndex);
-			if(symbol == HuffmanCode::kInvalidSymbol || !reader.IsValid())
-				return false;
-
-			u32 repeatCount = 1;
-			u8 codeLength = 0;
-			if(symbol < 16)
-				codeLength = (u8)symbol;
-			else if(symbol == 16)
-			{
-				if(codeLengthIndex == 0)
-					return false;
-
-				repeatCount = 3 + reader.Read(bitStreamIndex, 2);
-				codeLength = codeLengths[codeLengthIndex - 1];
-			}
-			else if(symbol == 17)
-				repeatCount = 3 + reader.Read(bitStreamIndex, 3);
-			else
-				repeatCount = 11 + reader.Read(bitStreamIndex, 7);
-
-			reader.EndValue(bitStreamIndex);
-
-			if(codeLengthIndex + repeatCount > codeLengthCount)
-				return false;
-
-			for(u32 repeatIndex = 0; repeatIndex < repeatCount; ++repeatIndex)
-				codeLengths[codeLengthIndex++] = codeLength;
-		}
 
 		HuffmanCode literalCode;
 		HuffmanCode distanceCode;
-		if(!literalCode.TryBuild(TArrayView<const u8>(codeLengths, literalCodeCount)) || !distanceCode.TryBuild(TArrayView<const u8>(codeLengths + literalCodeCount, distanceCodeCount)))
+		if(!literalCode.TryBuild(TArrayView<const u8>(literalCodeLengths.data(), literalCodeLengths.size())) || !distanceCode.TryBuild(TArrayView<const u8>(distanceCodeLengths.data(), distanceCodeLengths.size())))
 			return false;
 
 		// The bit streams take turns. One that read a match's length reads its distance on its next turn, and the match is copied then. Bytes of

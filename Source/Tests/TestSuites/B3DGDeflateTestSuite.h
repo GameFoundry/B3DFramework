@@ -6,7 +6,7 @@
 
 namespace b3d
 {
-	/** Tests for the GDeflate encoder that runs on the GPU. Its streams are decompressed on the CPU. Does nothing without a real GPU backend. */
+	/** Tests for GDeflate encoders. Their streams are decompressed on the CPU. Tests of the encoder that runs on the GPU do nothing without a real GPU backend. */
 	class GDeflateTestSuite : public TestSuite
 	{
 	public:
@@ -25,11 +25,17 @@ namespace b3d
 		/** Compresses data from several threads at once. Each stream has the same bytes as when the data is compressed alone. */
 		void TestConcurrentRequests();
 
+		/** Compresses the same few blocks many times at once, so batches grow to hundreds of tiles. Batches of every size create the same bytes. */
+		void TestManyRequests();
+
 		/** Destroys the encoder right after starting to compress. The operations are complete when the destructor returns. */
 		void TestDestroyWithActiveRequests();
 
 		/** Compresses no data, which fails, and then other data, which doesn't. */
 		void TestEmptyData();
+
+		/** Compresses with the encoder that tests use without a GPU. Its streams decompress to the original, and text gets at least 10% smaller. */
+		void TestCpuEncoder();
 
 		/**
 		 * Compresses every file in the folder passed with --test.gdeflateFolder. Every stream decompresses to the original. Logs the total size,

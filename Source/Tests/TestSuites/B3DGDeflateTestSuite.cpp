@@ -12,6 +12,7 @@
 #include "Utility/B3DCommandLine.h"
 #include "Utility/B3DTimer.h"
 #include "Utility/B3DUnitTestGDeflateDecoder.h"
+#include "Utility/B3DUnitTestGDeflateEncoder.h"
 
 using namespace b3d;
 
@@ -97,6 +98,12 @@ namespace
 		return stream != nullptr && UnitTestGDeflateDecoder::TryDecompress(GetStreamBytes(*stream), decompressedData) && decompressedData == data;
 	}
 
+	/** Returns true if both streams have the same bytes. */
+	bool AreStreamsEqual(const TShared<MemoryDataStream>& left, const TShared<MemoryDataStream>& right)
+	{
+		return left != nullptr && right != nullptr && left->Size() == right->Size() && memcmp(left->Data(), right->Data(), right->Size()) == 0;
+	}
+
 	/** FNV-1a hash of the tiles of GDeflate streams. */
 	class TileHash
 	{
@@ -134,8 +141,10 @@ GDeflateTestSuite::GDeflateTestSuite()
 	B3D_ADD_TEST(GDeflateTestSuite::TestCompress)
 	B3D_ADD_TEST(GDeflateTestSuite::TestIncompressibleData)
 	B3D_ADD_TEST(GDeflateTestSuite::TestConcurrentRequests)
+	B3D_ADD_TEST(GDeflateTestSuite::TestManyRequests)
 	B3D_ADD_TEST(GDeflateTestSuite::TestDestroyWithActiveRequests)
 	B3D_ADD_TEST(GDeflateTestSuite::TestEmptyData)
+	B3D_ADD_TEST(GDeflateTestSuite::TestCpuEncoder)
 	B3D_ADD_TEST(GDeflateTestSuite::TestFolder)
 }
 
@@ -252,10 +261,40 @@ void GDeflateTestSuite::TestConcurrentRequests()
 		TAsyncOp<TShared<MemoryDataStream>> operation = encoder.CompressAsync(TArrayView<const u8>(allData[dataIndex].data(), allData[dataIndex].size()));
 		operation.BlockUntilComplete();
 
-		const TShared<MemoryDataStream> separateStream = operation.GetReturnValue();
-		const bool isSame = streams[dataIndex] != nullptr && separateStream != nullptr && streams[dataIndex]->Size() == separateStream->Size()
-			&& memcmp(streams[dataIndex]->Data(), separateStream->Data(), separateStream->Size()) == 0;
-		B3D_TEST_ASSERT(isSame)
+		B3D_TEST_ASSERT(AreStreamsEqual(streams[dataIndex], operation.GetReturnValue()))
+	}
+}
+
+void GDeflateTestSuite::TestManyRequests()
+{
+	if(!HasGpu())
+		return;
+
+	constexpr u32 kRequestCount = 700;
+
+	DataGenerator generator;
+	Vector<Vector<u8>> allData;
+	for(u32 byteCount : { kTileSize, kTileSize / 2, kTileSize + 100, kTileSize * 3 })
+		allData.push_back(generator.CreateText(byteCount));
+
+	GpuGDeflateEncoder encoder;
+	Vector<TAsyncOp<TShared<MemoryDataStream>>> operations;
+	for(u32 requestIndex = 0; requestIndex < kRequestCount; ++requestIndex)
+	{
+		const Vector<u8>& data = allData[requestIndex % allData.size()];
+		operations.push_back(encoder.CompressAsync(TArrayView<const u8>(data.data(), data.size())));
+	}
+
+	for(u32 requestIndex = 0; requestIndex < kRequestCount; ++requestIndex)
+	{
+		operations[requestIndex].BlockUntilComplete();
+
+		const u32 dataIndex = requestIndex % (u32)allData.size();
+		const TShared<MemoryDataStream> stream = operations[requestIndex].GetReturnValue();
+		if(requestIndex == dataIndex)
+			B3D_TEST_ASSERT(IsStreamOf(stream, allData[dataIndex]))
+		else
+			B3D_TEST_ASSERT_MSG(AreStreamsEqual(stream, operations[dataIndex].GetReturnValue()), StringUtility::Format("Request {0} has other bytes than request {1}.", requestIndex, dataIndex))
 	}
 }
 
@@ -300,6 +339,30 @@ void GDeflateTestSuite::TestEmptyData()
 	const TAsyncOp<TShared<MemoryDataStream>> operation = encoder.CompressAsync(TArrayView<const u8>(data.data(), data.size()));
 	operation.BlockUntilComplete();
 	B3D_TEST_ASSERT(IsStreamOf(operation.GetReturnValue(), data))
+}
+
+void GDeflateTestSuite::TestCpuEncoder()
+{
+	DataGenerator generator;
+	Vector<Vector<u8>> allData;
+	allData.push_back(generator.CreateText(kTileSize * 2 + 77));
+	allData.push_back(generator.CreateRandomData(kTileSize + 3));
+	for(u32 periodByteCount : { 1u, 300u, 40000u })
+		allData.push_back(generator.CreateRepeatedData(periodByteCount, kTileSize));
+
+	for(u32 byteCount : { 1u, 3u, 4u, 65u, 300u })
+		allData.push_back(generator.CreateText(byteCount));
+
+	UnitTestGDeflateEncoder encoder;
+	for(const Vector<u8>& data : allData)
+	{
+		const TAsyncOp<TShared<MemoryDataStream>> operation = encoder.CompressAsync(TArrayView<const u8>(data.data(), data.size()));
+		B3D_TEST_ASSERT_MSG(operation.HasCompleted() && IsStreamOf(operation.GetReturnValue(), data), StringUtility::Format("{0} bytes didn't compress correctly.", (u64)data.size()))
+	}
+
+	// Users of the encoder only convert data that gets at least 10% smaller
+	const TShared<MemoryDataStream> textStream = encoder.CompressAsync(TArrayView<const u8>(allData[0].data(), allData[0].size())).GetReturnValue();
+	B3D_TEST_ASSERT(textStream->Size() * 10 < allData[0].size() * 9)
 }
 
 void GDeflateTestSuite::TestFolder()
