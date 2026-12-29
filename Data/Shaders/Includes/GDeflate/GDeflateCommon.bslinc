@@ -1,0 +1,254 @@
+// Shared by the passes of the GDeflate encoder. Each compresses a batch of tiles, and tiles don't depend on each other. In order:
+//   Chains   finds the previous position with the same hash for every position
+//   Matches  finds the longest match at every position
+//   Cost     finds the cheapest mix of literals and matches through each segment, given the estimated or real code lengths
+//   Walk     counts the symbols of that mix, and in the final pass writes its tokens
+//   Huffman  builds the tile's Huffman codes, and in the final pass the header of its block
+//   Encode   writes the tile as 32 interleaved bit streams
+// Cost, Walk and Huffman run twice. The first pass estimates the costs of symbols, the final one knows their code lengths.
+//
+// All passes use integers only, so the result is the same on every GPU.
+//
+// Every shader starts with a list of its input and output buffers. A buffer has the same number of elements for each tile, so the data of tile N
+// starts at N times that number.
+mixin GDeflateCommon
+{
+	code
+	{
+		#define TILE_SIZE 65536u
+
+		// Tiles are split into 64 segments, and matches never cross into another one. This lets 64 threads work on a tile.
+		#define SEGMENT_SIZE 1024u
+		#define SEGMENT_COUNT 64u
+
+		#define MINIMUM_MATCH_LENGTH 4u
+		#define MAXIMUM_MATCH_LENGTH 63u // One less than a power of two, see the ring buffer in GDeflateCost
+
+		// Words per tile in gOutput. More than a tile's size, as data that can't be compressed gets larger.
+		#define OUTPUT_STRIDE 16448u
+
+		// Symbols of the two codes, as indices: literals, end of block, lengths, then distances
+		#define END_OF_BLOCK_SYMBOL 256u
+		#define FIRST_LENGTH_SYMBOL 257u
+		#define FIRST_DISTANCE_SYMBOL 288u
+		#define SYMBOL_COUNT 320u
+
+		// Words of a tile in gCodes
+		#define CODES_SYMBOLS 0u // SYMBOL_COUNT codes, see GetCodeBits()
+		#define CODES_HEADER_BITS 320u // First 14 bits of the block header, after the block type
+		#define CODES_HEADER_LENGTH_COUNT 321u // Number of entries in CODES_HEADER_LENGTHS
+		#define CODES_HEADER_ITEM_COUNT 322u // Number of entries in CODES_HEADER_ITEMS
+		#define CODES_HEADER_CODES 324u // 19 codes, of the code that compresses the code lengths
+		#define CODES_HEADER_LENGTHS 344u // Lengths of those codes, in the order they are written
+		#define CODES_HEADER_ITEMS 364u // Up to 318 encoded code lengths, see HEADER_ITEM_BIT_COUNT
+		#define CODES_HISTOGRAM 700u // SYMBOL_COUNT counts
+		#define CODES_TOKEN_COUNTS 1024u // Number of tokens in each segment
+		#define CODES_STRIDE 1088u
+
+		// Entries of CODES_HEADER_ITEMS are ready to be written. The bits to write are in the lowest 24 bits of the word, and their number is above
+		// them.
+		#define HEADER_ITEM_BIT_COUNT 24u
+
+		// Returns the lowest bits of a value, and sets the others to 0. The number of bits must be less than 32.
+		uint GetLowestBits(uint value, uint bitCount)
+		{
+			const uint mask = (1u << bitCount) - 1u; // For example 0b111 for 3 bits
+			return value & mask;
+		}
+
+		// Some buffers hold two 16-bit values per word. Value N is in word N / 2, in the lower half if N is even and in the upper half if it is odd.
+		uint GetHalfWordShift(uint valueIndex)
+		{
+			return (valueIndex % 2u) * 16u;
+		}
+
+		uint UnpackHalfWord(uint word, uint valueIndex)
+		{
+			return (word >> GetHalfWordShift(valueIndex)) & 0xFFFFu;
+		}
+
+		uint PackHalfWords(uint evenValue, uint oddValue)
+		{
+			return evenValue | (oddValue << 16u);
+		}
+
+		// A token is a literal or a match, packed into a word:
+		//   bits 0 to 15   distance of the match - 1, or symbol of the literal
+		//   bits 16 to 22  length of the match, or 1 for a literal, as no match is that short
+		#define LITERAL_TOKEN_LENGTH 1u
+
+		uint PackLiteralToken(uint symbol)
+		{
+			return (LITERAL_TOKEN_LENGTH << 16u) | symbol;
+		}
+
+		uint GetTokenLength(uint token)
+		{
+			return token >> 16u;
+		}
+
+		uint GetMatchDistance(uint token)
+		{
+			return (token & 0xFFFFu) + 1u;
+		}
+
+		// Entries of gMatches hold both options for a position: the token of its match in the lowest 23 bits, or 0 if it has none, and its byte in
+		// the bits above
+		#define TOKEN_BIT_COUNT 23u
+
+		uint GetEntryMatchToken(uint entry)
+		{
+			return GetLowestBits(entry, TOKEN_BIT_COUNT);
+		}
+
+		uint GetEntryLiteral(uint entry)
+		{
+			return entry >> TOKEN_BIT_COUNT;
+		}
+
+		// A Huffman code has up to 15 bits. They are in the lower half of the word, and their number is in the upper half. The number is 0 for symbols
+		// that aren't used.
+		uint GetCodeBits(uint code)
+		{
+			return code & 0xFFFFu;
+		}
+
+		uint GetCodeLength(uint code)
+		{
+			return code >> 16u;
+		}
+
+		// Returns the position in a segment, of a position in the tile
+		uint GetSegmentPosition(uint tilePosition)
+		{
+			return tilePosition % SEGMENT_SIZE;
+		}
+
+		// Returns the index of an element of a segment, in data that 64 threads read side by side, each from its own segment. The segments
+		// are interleaved, so neighbouring threads read neighbouring addresses. Otherwise they all compete for the same few cache lines.
+		//
+		// Row 0 has elements 0 to 3 of segment 0, elements 0 to 3 of segment 1, and so on. Row 1 has elements 4 to 7 of every segment.
+		#define INTERLEAVED_ELEMENT_COUNT 4u
+
+		uint GetInterleavedIndex(uint segment, uint elementIndex)
+		{
+			const uint rowSize = SEGMENT_COUNT * INTERLEAVED_ELEMENT_COUNT;
+			const uint rowStart = (elementIndex / INTERLEAVED_ELEMENT_COUNT) * rowSize;
+			const uint segmentStartInRow = segment * INTERLEAVED_ELEMENT_COUNT;
+			const uint offsetInSegment = elementIndex % INTERLEAVED_ELEMENT_COUNT;
+
+			return rowStart + segmentStartInRow + offsetInSegment;
+		}
+
+		// Decisions of GDeflateCost, stored in gOutput until GDeflateEncode replaces them. There is one bit per position, set if its match is used.
+		// The words are interleaved: word 0 of every segment, then word 1 of every segment, and so on.
+		#define DECISIONS_PER_WORD 32u
+
+		uint GetDecisionsIndex(uint tileIndex, uint segment, uint segmentPosition)
+		{
+			const uint tileStart = tileIndex * OUTPUT_STRIDE;
+			const uint rowStart = (segmentPosition / DECISIONS_PER_WORD) * SEGMENT_COUNT;
+
+			return tileStart + rowStart + segment;
+		}
+
+		uint GetDecisionBit(uint position)
+		{
+			return 1u << (position % DECISIONS_PER_WORD);
+		}
+
+		// Lengths and distances are written as the symbol of a range, followed by extra bits that select a value in it. A slot is the index of the
+		// range, counted from the first length or distance symbol.
+		struct SlotAndExtraBits
+		{
+			uint Slot;
+			uint ExtraBitCount;
+			uint ExtraBits;
+		};
+
+		// Returns the slot of a match length from 3 to 257, whose symbol is FIRST_LENGTH_SYMBOL + Slot.
+		//
+		// There are 4 slots for each power of two. The highest set bit gives the power of two, the 2 bits after it select one of its slots, and all
+		// bits below are the extra bits. For length 18, the value is 15 = 0b1111:
+		//   1        highest bit, bit 3. Its slots start at 4 * (3 - 1) = 8
+		//    11      slot 8 + 3 = 11
+		//      1     extra bits, in this case one
+		SlotAndExtraBits GetLengthSlot(uint matchLength)
+		{
+			const uint value = matchLength - 3u;
+
+			SlotAndExtraBits output;
+			if (value < 4u)
+			{
+				output.Slot = value;
+				output.ExtraBitCount = 0u;
+				output.ExtraBits = 0u;
+			}
+			else
+			{
+				const uint highestBit = firstbithigh(value);
+				const uint extraBitCount = highestBit - 2u;
+				const uint firstSlot = 4u * (highestBit - 1u);
+				const uint slotSelector = (value >> extraBitCount) % 4u;
+
+				output.Slot = firstSlot + slotSelector;
+				output.ExtraBitCount = extraBitCount;
+				output.ExtraBits = GetLowestBits(value, extraBitCount);
+			}
+
+			return output;
+		}
+
+		// Returns the slot of a match distance, whose symbol is FIRST_DISTANCE_SYMBOL + Slot. Like GetLengthSlot(), but with 2 slots for each power
+		// of two, so only one bit after the highest one selects the slot.
+		SlotAndExtraBits GetDistanceSlot(uint distance)
+		{
+			const uint value = distance - 1u;
+
+			SlotAndExtraBits output;
+			if (value < 2u)
+			{
+				output.Slot = value;
+				output.ExtraBitCount = 0u;
+				output.ExtraBits = 0u;
+			}
+			else
+			{
+				const uint highestBit = firstbithigh(value);
+				const uint extraBitCount = highestBit - 1u;
+				const uint firstSlot = 2u * highestBit;
+				const uint slotSelector = (value >> extraBitCount) % 2u;
+
+				output.Slot = firstSlot + slotSelector;
+				output.ExtraBitCount = extraBitCount;
+				output.ExtraBits = GetLowestBits(value, extraBitCount);
+			}
+
+			return output;
+		}
+	};
+};
+
+// Input of the passes that read the uncompressed data
+mixin GDeflateInput
+{
+	code
+	{
+		StructuredBuffer<uint> gInput; // Has at least 128 bytes after the last tile, and zeros up to the next word after each tile
+		StructuredBuffer<uint2> gTiles;
+
+		// Returns the 4 bytes at any byte address, with the first one in the lowest bits
+		uint LoadInputDword(uint address)
+		{
+			const uint wordIndex = address / 4u;
+			const uint word = gInput[wordIndex];
+			const uint nextWord = gInput[wordIndex + 1u];
+
+			// Skip the bytes before the address, and fill up with the first bytes of the next word
+			const uint skippedBitCount = (address % 4u) * 8u;
+			const uint unalignedDword = (word >> skippedBitCount) | (nextWord << (32u - skippedBitCount));
+
+			return skippedBitCount == 0u ? word : unalignedDword; // Shifting by 32 bits would keep nextWord instead of removing it
+		}
+	};
+};

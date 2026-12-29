@@ -30,6 +30,7 @@
 #include "TestSuites/B3DSceneObjectTransformTestSuite.h"
 #include "TestSuites/B3DRenderableTestSuite.h"
 #include "TestSuites/B3DImporterTestSuite.h"
+#include "TestSuites/B3DGDeflateTestSuite.h"
 #include "TestSuites/B3DGUIStyleSheetTestSuite.h"
 #include "TestSuites/B3DGUIPointerEventTrackerTestSuite.h"
 #include "TestSuites/B3DGUITextLayoutTestSuite.h"
@@ -77,6 +78,7 @@ namespace b3d
 			registry.RegisterSuite(TestSuite::Create<SceneObjectTransformTestSuite>());
 			registry.RegisterSuite(TestSuite::Create<RenderableTestSuite>());
 			registry.RegisterSuite(TestSuite::Create<ImporterTestSuite>());
+			registry.RegisterSuite(TestSuite::Create<GDeflateTestSuite>());
 			registry.RegisterSuite(TestSuite::Create<GUIStyleSheetTestSuite>());
 			registry.RegisterSuite(TestSuite::Create<GUIPointerEventTrackerTestSuite>());
 			registry.RegisterSuite(TestSuite::Create<GUITextLayoutTestSuite>());
