@@ -3,6 +3,7 @@
 #include "FileSystem/B3DFileSystem.h"
 #include "FileSystem/B3DDataStream.h"
 #include "Debug/B3DDebug.h"
+#include "Utility/B3DUUID.h"
 
 using namespace b3d;
 
@@ -155,21 +156,58 @@ bool FileSystem::Remove(const Path& path, bool recursively)
 
 bool FileSystem::Move(const Path& oldPath, const Path& newPath, bool overwriteExisting)
 {
-	if(FileSystem::Exists(newPath))
+	if(!FileSystem::Exists(oldPath))
 	{
-		if(overwriteExisting)
-		{
-			if(!FileSystem::Remove(newPath))
-				return false;
-		}
-		else
-		{
-			B3D_LOG(Warning, LogFileSystem, "Move operation failed because another file already exists at the new path: \"{0}\"", newPath);
-			return false;
-		}
+		B3D_LOG(Error, LogFileSystem, "Move operation failed because there is no file or folder at the old path: \"{0}\"", oldPath);
+		return false;
 	}
 
-	return FileSystem::MoveFile(oldPath, newPath);
+	if(oldPath.Equals(newPath, true))
+		return true;
+
+	if(!FileSystem::Exists(newPath))
+		return FileSystem::MoveFile(oldPath, newPath);
+
+	if(!overwriteExisting)
+	{
+		B3D_LOG(Warning, LogFileSystem, "Move operation failed because another file already exists at the new path: \"{0}\"", newPath);
+		return false;
+	}
+
+	// Rename the existing file or folder instead of removing it, so it can be put back if the move fails
+	const Path backupPath = Path::Combine(newPath.GetParent(), Path(newPath.GetTail() + "." + UUIDGenerator::GenerateRandom().ToString() + ".backup"));
+	if(!FileSystem::MoveFile(newPath, backupPath))
+		return false;
+
+	// Renaming the new path also takes away the old one if both are the same file, or if the old one is inside of the new one
+	const bool isOldPathMissing = !FileSystem::Exists(oldPath);
+	if(!isOldPathMissing && FileSystem::MoveFile(oldPath, newPath))
+	{
+		if(!FileSystem::Remove(backupPath))
+			B3D_LOG(Warning, LogFileSystem, "Failed to remove \"{0}\", which holds the replaced contents of \"{1}\".", backupPath, newPath);
+
+		return true;
+	}
+
+	// A failed move to another file system can leave an incomplete copy behind
+	if(FileSystem::Exists(newPath))
+		FileSystem::Remove(newPath);
+
+	if(!FileSystem::MoveFile(backupPath, newPath))
+	{
+		B3D_LOG(Error, LogFileSystem, "Failed to restore \"{0}\". Its previous contents are at \"{1}\".", newPath, backupPath);
+		return false;
+	}
+
+	if(!isOldPathMissing)
+		return false;
+
+	// Paths that differ only in letter case are the same file on some file systems, which the restore has just renamed
+	if(oldPath == newPath)
+		return true;
+
+	B3D_LOG(Error, LogFileSystem, "Move operation failed because \"{0}\" is inside of \"{1}\".", oldPath, newPath);
+	return false;
 }
 
 Path FileSystem::ResolveSourceTreePath(const Path& path)

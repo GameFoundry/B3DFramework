@@ -63,12 +63,15 @@ namespace b3d
 		B3D_EXPORT static bool Remove(const Path& fullPath, bool recursively = true);
 
 		/**
-		 * Moves a file or a folder from one to another path. This can also be used as a rename operation.
+		 * Moves a file or a folder from one to another path. This can also be used as a rename operation. If the move fails, the
+		 * existing file/folder is put back at the new location. If it can't be put back, it remains next to it under a name ending in
+		 * ".backup", which is logged.
 		 *
 		 * @param	oldPath			 	Full path to the old file/folder.
 		 * @param	newPath			 	Full path to the new file/folder.
 		 * @param	overwriteExisting	(optional) If true, any existing file/folder at the new location will be
-		 *								overwritten, otherwise an exception will be thrown if a file/folder already exists.
+		 *								overwritten, otherwise the move fails if a file/folder already exists.
+		 * @return						True if the file/folder is at the new path. Also true if both paths are equal.
 		 */
 		B3D_EXPORT static bool Move(const Path& oldPath, const Path& newPath, bool overwriteExisting = true);
 
