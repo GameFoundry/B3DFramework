@@ -28,15 +28,19 @@ namespace b3d
 			if(operationType.IsSet(RTTIOperationType::WriteBit))
 			{
 				if(!operationType.IsSet(RTTIOperationType::PreExistingObjectBit))
+				{
+					// The package loader can deserialize a material before its shader. InitializeIfLoaded
+					// applies these parameters when the shader becomes available.
+					object.mParameters = mMaterialParameters;
 					object.Initialize();
+				}
+				else if(mMaterialParameters)
+				{
+					object.InitializeVariations();
 
-				if(!mMaterialParameters)
-					return;
-
-				object.InitializeVariations();
-
-				if(object.GetVariationCount() > 0)
-					object.SetParams(mMaterialParameters);
+					if(object.GetVariationCount() > 0)
+						object.SetParams(mMaterialParameters);
+				}
 			}
 		}
 

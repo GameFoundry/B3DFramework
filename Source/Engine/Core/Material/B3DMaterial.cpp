@@ -713,7 +713,8 @@ RenderProxySyncPacket* Material::CreateRenderProxySyncPacket(FrameAllocator& all
 	syncPacket->IsSyncingAllParameters = (GetRenderProxyDirtyFlags() & ~((u32)MaterialDirtyFlags::Parameter)) != 0;
 	syncPacket->DirtyMaterialParametersPacket = nullptr;
 
-	if(mParameters != nullptr)
+	// Parameters restored before the shader has loaded don't match its layout yet
+	if(mParameters != nullptr && !mVariations.empty())
 		syncPacket->DirtyMaterialParametersPacket = mParameters->CreateSyncPacket(allocator, syncPacket->IsSyncingAllParameters);
 	
 	return syncPacket;
