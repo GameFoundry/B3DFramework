@@ -48,6 +48,10 @@ bool HasReflectableChildren(RTTIType* type)
 
 static void FindResourceDependenciesRecursive(IReflectable& object, FrameAllocator& allocator, bool recurseChildren, UnorderedMap<UUID, ResourceDependency>& outDependencies)
 {
+	// Objects on the path from the root to the current object. Finding one of them again means the references form a cycle.
+	FrameVector<const IReflectable*> ancestors;
+	ancestors.push_back(&object);
+
 	auto fnFieldFilter = [](const RTTIFieldSchema& fieldSchema)
 		{
 			if(fieldSchema.Info.Flags.IsSet(RTTIFieldFlag::SkipInReferenceSearch))
@@ -57,7 +61,7 @@ static void FindResourceDependenciesRecursive(IReflectable& object, FrameAllocat
 		};
 
 	Function<void(const RTTIFieldDataTypeSchema&, RTTIObjectWrapper::Value<true>&)> fnProcessFieldTupleValue =
-		[&outDependencies, &fnFieldFilter, &fnProcessFieldTupleValue, recurseChildren](const RTTIFieldDataTypeSchema& fieldTypeSchema, RTTIObjectWrapper::Value<true>& value)
+		[&outDependencies, &fnFieldFilter, &fnProcessFieldTupleValue, &ancestors, recurseChildren](const RTTIFieldDataTypeSchema& fieldTypeSchema, RTTIObjectWrapper::Value<true>& value)
 	{
 		if(fieldTypeSchema.Type == RTTIFieldDataType::Reflectable)
 		{
@@ -82,7 +86,14 @@ static void FindResourceDependenciesRecursive(IReflectable& object, FrameAllocat
 			if(fieldTypeSchema.Type == RTTIFieldDataType::Reflectable || fieldTypeSchema.Type == RTTIFieldDataType::ReflectablePointer)
 			{
 				RTTIObjectWrapper::Object<true> wrappedChildObject = value.GetObject();
-				RTTIObjectWrapper::IterateFieldTupleValues(wrappedChildObject, RTTIOperationType::GatherReferences, fnProcessFieldTupleValue, fnFieldFilter);
+				const IReflectable* const childObject = wrappedChildObject.GetWrappedObject();
+				const bool isCycle = std::find(ancestors.begin(), ancestors.end(), childObject) != ancestors.end();
+				if(childObject != nullptr && !isCycle)
+				{
+					ancestors.push_back(childObject);
+					RTTIObjectWrapper::IterateFieldTupleValues(wrappedChildObject, RTTIOperationType::GatherReferences, fnProcessFieldTupleValue, fnFieldFilter);
+					ancestors.pop_back();
+				}
 			}
 		}
 	};

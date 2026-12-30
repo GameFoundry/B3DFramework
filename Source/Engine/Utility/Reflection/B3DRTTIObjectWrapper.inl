@@ -440,7 +440,7 @@ namespace b3d::RTTIObjectWrapper
 			{
 				TShared<IRTTIIterator> iteratorCopy = mIterator->Clone(*mFrameAllocator);
 
-				const void* fieldValue = field.GetIteratorValue(mRTTITypeInstance, mObject, *mFrameAllocator, *mIterator);
+				const void* fieldValue = field.GetIteratorValue(otherIterator.mRTTITypeInstance, otherIterator.mObject, *mFrameAllocator, *otherIterator.mIterator);
 
 				if(!iteratorCopy->SeekToKey(fieldValue))
 					return {};
@@ -643,8 +643,9 @@ namespace b3d::RTTIObjectWrapper
 		{
 			TShared<IReflectable> object = field->GetReflectablePointer(fieldValue, mTupleElementIndex);
 
-			const u32 typeId = fieldTypeSchema.FieldTypeId;
-			return Object<true>(object.get(), IReflectable::GetRTTITypeFromTypeId(typeId), mFrameAllocator);
+			// A base class pointer can reference a derived type with additional fields, e.g. a scene component.
+			RTTIType* const type = object ? object->GetRtti() : IReflectable::GetRTTITypeFromTypeId(fieldTypeSchema.FieldTypeId);
+			return Object<true>(object.get(), type, mFrameAllocator);
 		}
 		else if(fieldTypeSchema.Type == RTTIFieldDataType::Reflectable)
 		{
