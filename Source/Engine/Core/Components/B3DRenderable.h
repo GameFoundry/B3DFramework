@@ -152,10 +152,10 @@ namespace b3d
 		struct RenderableTransformDirty {};
 
 		/** Creates all Renderable data fragments, a world transform, and allocates a renderer ID. Entity is ready for rendering after this call. Returns the Renderable data fragment. */
-		Renderable& CreateRenderable(Registry& registry, Entity entity, const TShared<RendererScene>& rendererScene, const Transform& transform = Transform::kIdentity);
+		B3D_EXPORT Renderable& CreateRenderable(Registry& registry, Entity entity, const TShared<RendererScene>& rendererScene, const Transform& transform = Transform::kIdentity);
 
 		/** Removes all Renderable fragments. Cleanup (ID deallocation, dirty tags) is handled by the associated RendererScene when it is notified the fragment has been removed. */
-		void DestroyRenderable(Registry& registry, Entity entity);
+		B3D_EXPORT void DestroyRenderable(Registry& registry, Entity entity);
 
 		/** ECS utility for Renderable renderer objects. Provides fragment creation, renderer registration, dirty marking, and scene migration. */
 		using RenderableECSUtility = TRendererObjectECSUtility<RenderableId, RenderableDirty, RenderableTransformDirty,

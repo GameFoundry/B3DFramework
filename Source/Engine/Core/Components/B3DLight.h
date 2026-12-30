@@ -188,10 +188,10 @@ namespace b3d
 		struct LightTransformDirty {};
 
 		/** Creates all Light data fragments, a world transform, and allocates a renderer ID. Entity is ready for rendering after this call. Returns the Light data fragment. */
-		Light& CreateLight(Registry& registry, Entity entity, const TShared<RendererScene>& rendererScene, const Transform& transform = Transform::kIdentity);
+		B3D_EXPORT Light& CreateLight(Registry& registry, Entity entity, const TShared<RendererScene>& rendererScene, const Transform& transform = Transform::kIdentity);
 
 		/** Removes all Light fragments. Cleanup (ID deallocation, dirty tags) is handled by the associated RendererScene when it is notified the fragment has been removed. */
-		void DestroyLight(Registry& registry, Entity entity);
+		B3D_EXPORT void DestroyLight(Registry& registry, Entity entity);
 
 		/** ECS utility for Light renderer objects. Provides fragment creation, renderer registration, dirty marking, and scene migration. */
 		using LightECSUtility = TRendererObjectECSUtility<

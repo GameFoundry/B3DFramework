@@ -551,10 +551,10 @@ namespace b3d
 		struct ParticleSystemTransformDirty {};
 
 		/** Creates all ParticleSystem data fragments, a world transform, and allocates a renderer ID. Entity is ready for rendering after this call. Returns the ParticleSystem data fragment. */
-		ParticleSystem& CreateParticleSystem(Registry& registry, Entity entity, const TShared<RendererScene>& rendererScene, const Transform& transform = Transform::kIdentity);
+		B3D_EXPORT ParticleSystem& CreateParticleSystem(Registry& registry, Entity entity, const TShared<RendererScene>& rendererScene, const Transform& transform = Transform::kIdentity);
 
 		/** Removes all ParticleSystem fragments. Cleanup (ID deallocation, dirty tags) is handled by the associated RendererScene when it is notified the fragment has been removed. */
-		void DestroyParticleSystem(Registry& registry, Entity entity);
+		B3D_EXPORT void DestroyParticleSystem(Registry& registry, Entity entity);
 
 		/** ECS utility for ParticleSystem renderer objects. Provides fragment creation, renderer registration, dirty marking, and scene migration. */
 		using ParticleSystemECSUtility = TRendererObjectECSUtility<
