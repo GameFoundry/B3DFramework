@@ -100,7 +100,7 @@ namespace b3d
 
 	RendererId RendererScene::AllocateRenderableId(ecs::Registry& registry, ecs::Entity entity)
 	{
-		RendererId objectId = mRenderableStorage->AllocateRendererId();
+		RendererId objectId = mRenderableStorage ? mRenderableStorage->AllocateRendererId() : kInvalidRendererId;
 		registry.AddComponent<ecs::RenderableId>(entity, ecs::RenderableId{objectId});
 
 		return objectId;
@@ -120,7 +120,7 @@ namespace b3d
 
 	RendererId RendererScene::AllocateLightId(ecs::Registry& registry, ecs::Entity entity)
 	{
-		RendererId objectId = mLightStorage->AllocateRendererId();
+		RendererId objectId = mLightStorage ? mLightStorage->AllocateRendererId() : kInvalidRendererId;
 		registry.AddComponent<ecs::LightId>(entity, ecs::LightId{objectId});
 
 		return objectId;
@@ -140,7 +140,7 @@ namespace b3d
 
 	RendererId RendererScene::AllocateDecalId(ecs::Registry& registry, ecs::Entity entity)
 	{
-		RendererId objectId = mDecalStorage->AllocateRendererId();
+		RendererId objectId = mDecalStorage ? mDecalStorage->AllocateRendererId() : kInvalidRendererId;
 		registry.AddComponent<ecs::DecalId>(entity, ecs::DecalId{objectId});
 
 		return objectId;
@@ -160,7 +160,7 @@ namespace b3d
 
 	RendererId RendererScene::AllocateParticleSystemId(ecs::Registry& registry, ecs::Entity entity)
 	{
-		RendererId objectId = mParticleSystemStorage->AllocateRendererId();
+		RendererId objectId = mParticleSystemStorage ? mParticleSystemStorage->AllocateRendererId() : kInvalidRendererId;
 		registry.AddComponent<ecs::ParticleSystemId>(entity, ecs::ParticleSystemId{objectId});
 
 		return objectId;
@@ -180,7 +180,7 @@ namespace b3d
 
 	RendererId RendererScene::AllocateReflectionProbeId(ecs::Registry& registry, ecs::Entity entity)
 	{
-		RendererId objectId = mReflectionProbeStorage->AllocateRendererId();
+		RendererId objectId = mReflectionProbeStorage ? mReflectionProbeStorage->AllocateRendererId() : kInvalidRendererId;
 		registry.AddComponent<ecs::ReflectionProbeId>(entity, ecs::ReflectionProbeId{objectId});
 
 		return objectId;
