@@ -21,7 +21,7 @@ namespace b3d
         /// <returns>Imported resource.</returns>
         public static T Import<T>(string inputFilePath, ImportOptions importOptions, UUID UUID) where T: Resource
         {
-            return Internal_import(inputFilePath, importOptions, ref UUID) as T;
+            return Internal_Import(inputFilePath, importOptions, ref UUID) as T;
         }
 
         /// <summary>
@@ -37,7 +37,7 @@ namespace b3d
         public static T Import<T>(string inputFilePath, ImportOptions importOptions) where T: Resource
         {
             UUID UUID = new UUID();
-            return Internal_import(inputFilePath, importOptions, ref UUID) as T;
+            return Internal_Import(inputFilePath, importOptions, ref UUID) as T;
         }
 
         /// <summary>
@@ -50,7 +50,7 @@ namespace b3d
         {
             ImportOptions importOptions = null;
             UUID UUID = new UUID();
-            return Internal_import(inputFilePath, importOptions, ref UUID) as T;
+            return Internal_Import(inputFilePath, importOptions, ref UUID) as T;
         }
     }
 }

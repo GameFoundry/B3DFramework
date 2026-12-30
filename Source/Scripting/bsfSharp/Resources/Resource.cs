@@ -66,6 +66,9 @@ namespace b3d
 
         public static UUID Empty = new UUID(0, 0, 0, 0);
 
+        /// <summary>Returns an empty identifier.</summary>
+        public static UUID Default() => default(UUID);
+
         public UUID(uint data0, uint data1, uint data2, uint data3)
         {
             this.data0 = data0;
@@ -75,12 +78,12 @@ namespace b3d
         }
 
         /// <summary>
-        /// Checks has the UUID been initialized to a valid value.
+        /// Checks whether the identifier is empty, meaning it doesn't identify anything.
         /// </summary>
-        /// <returns>True if UUID is initialized.</returns>
+        /// <returns>True if the identifier is empty.</returns>
         public bool IsEmpty()
         {
-            return data0 == 0 && data1 == 1 && data2 == 0 && data3 == 0;
+            return data0 == 0 && data1 == 0 && data2 == 0 && data3 == 0;
         }
 
         public static bool operator ==(UUID lhs, UUID rhs)

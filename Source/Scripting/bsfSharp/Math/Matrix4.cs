@@ -25,6 +25,14 @@ namespace b3d
         /// </summary>
         public static readonly Matrix4 Identity = new Matrix4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
 
+        /// <summary>
+        /// Returns an identity matrix.
+        /// </summary>
+        public static Matrix4 Default()
+        {
+            return Identity;
+        }
+
         public float m00;
         public float m01;
         public float m02;
