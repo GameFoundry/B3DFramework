@@ -25,17 +25,7 @@ shader GDeflateEncode
 		RWStructuredBuffer<uint> gOutput;
 		RWStructuredBuffer<uint> gOutputWordCounts;
 
-		#define STREAM_COUNT 32u
 		#define NO_WORD 0xFFFFFFFFu
-
-		// Start of a block: one bit that is set for the last block, and two bits with the type
-		#define BLOCK_START_BIT_COUNT 3u
-		#define LAST_BLOCK_BIT 1u
-		#define BLOCK_TYPE_SHIFT 1u
-		#define CUSTOM_CODES_BLOCK_TYPE 2u // The block comes with its own Huffman codes
-
-		#define HEADER_BITS_BIT_COUNT 14u
-		#define HEADER_LENGTH_BIT_COUNT 3u
 
 		// Larger than any tile needs. Keeps the GPU from hanging if a driver gets something wrong.
 		#define MAXIMUM_ROUND_COUNT 140000u
@@ -88,13 +78,6 @@ shader GDeflateEncode
 
 			sStreamMaskIndex = (sStreamMaskIndex + 1u) % 3u;
 			return mask;
-		}
-
-		// Returns how many of the streams in @p mask come before @p stream
-		uint CountStreamsBefore(uint mask, uint stream)
-		{
-			const uint streamsBefore = GetLowestBits(mask, stream);
-			return countbits(streamsBefore);
 		}
 
 		void WriteWord(uint wordIndex, uint value)
@@ -209,7 +192,7 @@ shader GDeflateEncode
 			for (uint firstLength = 0u; firstLength < headerLengthCount; firstLength += STREAM_COUNT)
 			{
 				if (firstLength + stream < headerLengthCount)
-					WriteBits(gCodes[codesOffset + CODES_HEADER_LENGTHS + firstLength + stream], HEADER_LENGTH_BIT_COUNT);
+					WriteBits(gCodes[codesOffset + CODES_HEADER_LENGTHS + firstLength + stream], HEADER_CODE_LENGTH_BIT_COUNT);
 
 				EndRound(stream);
 			}

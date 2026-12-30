@@ -44,7 +44,7 @@ namespace b3d::render
 
 namespace
 {
-	/** Uncompressed size of every tile of a stream but the last, in bytes. Same as TILE_SIZE in GDeflateCommon.bslinc. */
+	/** Uncompressed size of every tile of a stream but the last, in bytes. Same as TILE_SIZE in GDeflateFormat.bslinc. */
 	constexpr u32 kTileSize = 64 * 1024;
 
 	/** Maximum number of tiles in a stream, whose header has 16 bits for them. */

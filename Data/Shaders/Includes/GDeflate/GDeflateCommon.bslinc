@@ -1,3 +1,5 @@
+#include "$ENGINE$\GDeflate\GDeflateFormat.bslinc"
+
 // Shared by the passes of the GDeflate encoder. Each compresses a batch of tiles, and tiles don't depend on each other. In order:
 //   Chains   finds the previous position with the same hash for every position
 //   Matches  finds the longest match at every position
@@ -13,10 +15,10 @@
 // starts at N times that number.
 mixin GDeflateCommon
 {
+	mixin GDeflateFormat;
+
 	code
 	{
-		#define TILE_SIZE 65536u
-
 		// Tiles are split into 64 segments, and matches never cross into another one. This lets 64 threads work on a tile.
 		#define SEGMENT_SIZE 1024u
 		#define SEGMENT_COUNT 64u
@@ -26,12 +28,6 @@ mixin GDeflateCommon
 
 		// Words per tile in gOutput. More than a tile's size, as data that can't be compressed gets larger.
 		#define OUTPUT_STRIDE 16448u
-
-		// Symbols of the two codes, as indices: literals, end of block, lengths, then distances
-		#define END_OF_BLOCK_SYMBOL 256u
-		#define FIRST_LENGTH_SYMBOL 257u
-		#define FIRST_DISTANCE_SYMBOL 288u
-		#define SYMBOL_COUNT 320u
 
 		// Words of a tile in gCodes
 		#define CODES_SYMBOLS 0u // SYMBOL_COUNT codes, see GetCodeBits()
@@ -48,13 +44,6 @@ mixin GDeflateCommon
 		// Entries of CODES_HEADER_ITEMS are ready to be written. The bits to write are in the lowest 24 bits of the word, and their number is above
 		// them.
 		#define HEADER_ITEM_BIT_COUNT 24u
-
-		// Returns the lowest bits of a value, and sets the others to 0. The number of bits must be less than 32.
-		uint GetLowestBits(uint value, uint bitCount)
-		{
-			const uint mask = (1u << bitCount) - 1u; // For example 0b111 for 3 bits
-			return value & mask;
-		}
 
 		// Some buffers hold two 16-bit values per word. Value N is in word N / 2, in the lower half if N is even and in the upper half if it is odd.
 		uint GetHalfWordShift(uint valueIndex)

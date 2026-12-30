@@ -6,7 +6,10 @@
 
 namespace b3d
 {
-	/** Tests for GDeflate encoders. Their streams are decompressed on the CPU. Tests of the encoder that runs on the GPU do nothing without a real GPU backend. */
+	/**
+	 * Tests for GDeflate encoders and decoders. Streams of the encoders are also decompressed on the CPU. Tests of the encoder and the decoder that run
+	 * on the GPU do nothing without a real GPU backend.
+	 */
 	class GDeflateTestSuite : public TestSuite
 	{
 	public:
@@ -38,9 +41,30 @@ namespace b3d
 		void TestCpuEncoder();
 
 		/**
-		 * Compresses every file in the folder passed with --test.gdeflateFolder. Every stream decompresses to the original. Logs the total size,
-		 * the speed and the hash of the compressed bytes. Does nothing without the parameter.
+		 * Decompresses streams of several encoders on the GPU at once: with own, predefined and no Huffman codes, short and long matches, and sizes
+		 * around those of a word and a tile. The results are the same as the original, and memory between them is unchanged.
+		 */
+		void TestGpuDecoder();
+
+		/**
+		 * Decompresses damaged streams on the GPU: with changed bytes, cut off, and with other sizes. Memory outside of their regions is unchanged.
+		 * The GPU accepts every tile that the decoder of the tests accepts, with the same result.
+		 */
+		void TestGpuDecoderDamagedStreams();
+
+		/** Records decompression with invalid regions and buffers, which fails without recording anything. */
+		void TestGpuDecoderInvalidArguments();
+
+		/**
+		 * Compresses every file in the folder passed with --test.gdeflateFolder. Every stream decompresses to the original, on the CPU and the GPU.
+		 * Logs the total size, the speed and the hash of the compressed bytes. Does nothing without the parameter.
 		 */
 		void TestFolder();
+
+		/**
+		 * Decompresses every stream in the folder passed with --test.gdeflateStreamFolder on the GPU. The results are the same as on the CPU. Logs the
+		 * speed. Does nothing without the parameter.
+		 */
+		void TestStreamFolder();
 	};
 } // namespace b3d

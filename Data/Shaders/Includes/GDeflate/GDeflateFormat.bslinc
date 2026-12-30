@@ -1,0 +1,78 @@
+// Constants of the GDeflate format, shared by the encoder and the decoder.
+//
+// Data is split into tiles of 64 KiB that are compressed separately. A tile has blocks, like those of Deflate, but its symbols are dealt out to
+// 32 bit streams, in rounds of one symbol for each. A decoder holds at least 32 bits of every bit stream. After each round it reads another
+// 32-bit word for those with less, in the order of the bit streams, and the words are stored in that order.
+mixin GDeflateFormat
+{
+	code
+	{
+		#define TILE_SIZE 65536u
+		#define STREAM_COUNT 32u
+
+		// Symbols of the two codes of a block, as indices: literals, end of block, lengths, then distances
+		#define END_OF_BLOCK_SYMBOL 256u
+		#define FIRST_LENGTH_SYMBOL 257u
+		#define FIRST_DISTANCE_SYMBOL 288u
+		#define SYMBOL_COUNT 320u
+
+		// The two codes of a block
+		#define LITERAL_CODE 0u // Literals, end of block and lengths
+		#define DISTANCE_CODE 1u
+		#define DISTANCE_CODE_SYMBOL_COUNT (SYMBOL_COUNT - FIRST_DISTANCE_SYMBOL)
+
+		// Start of a block: one bit that is set for the last block, and two bits with the type
+		#define BLOCK_START_BIT_COUNT 3u
+		#define LAST_BLOCK_BIT 1u
+		#define BLOCK_TYPE_SHIFT 1u
+		#define UNCOMPRESSED_BLOCK_TYPE 0u
+		#define PREDEFINED_CODES_BLOCK_TYPE 1u
+		#define CUSTOM_CODES_BLOCK_TYPE 2u // The block comes with its own Huffman codes
+
+		// Next part of a block that isn't compressed: its number of bytes
+		#define UNCOMPRESSED_SIZE_BIT_COUNT 16u
+
+		// Next part of a block with its own codes: the number of code lengths of each code, minus the smallest number that the format allows
+		#define HEADER_BITS_BIT_COUNT 14u
+		#define LITERAL_LENGTHS_MINIMUM 257u
+		#define LITERAL_LENGTHS_BIT_COUNT 5u
+		#define DISTANCE_LENGTHS_MINIMUM 1u
+		#define DISTANCE_LENGTHS_BIT_COUNT 5u
+		#define DISTANCE_LENGTHS_SHIFT 5u
+		#define HEADER_LENGTHS_MINIMUM 4u
+		#define HEADER_LENGTHS_BIT_COUNT 4u
+		#define HEADER_LENGTHS_SHIFT 10u
+
+		// The code lengths are compressed with a code of their own, the header code. Its own lengths come first, with 3 bits each.
+		#define HEADER_CODE_LENGTH_BIT_COUNT 3u
+		#define HEADER_CODE_SYMBOL_COUNT 19u
+
+		// Symbols of the header code, after the code lengths 0 to 15
+		#define REPEAT_PREVIOUS_SYMBOL 16u // 3 to 6 times, 2 extra bits
+		#define REPEAT_PREVIOUS_MINIMUM 3u
+		#define REPEAT_ZERO_SHORT_SYMBOL 17u // 3 to 10 times, 3 extra bits
+		#define REPEAT_ZERO_SHORT_MINIMUM 3u
+		#define REPEAT_ZERO_LONG_SYMBOL 18u // 11 to 138 times, 7 extra bits
+		#define REPEAT_ZERO_LONG_MINIMUM 11u
+
+		// Longest code that the format allows
+		#define MAXIMUM_CODE_LENGTH 15u
+
+		// Symbols of the header code, in the order in which their lengths are stored
+		static const uint kHeaderLengthOrder[HEADER_CODE_SYMBOL_COUNT] = { 16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15 };
+
+		// Returns the lowest bits of a value, and sets the others to 0. The number of bits must be less than 32.
+		uint GetLowestBits(uint value, uint bitCount)
+		{
+			const uint mask = (1u << bitCount) - 1u; // For example 0b111 for 3 bits
+			return value & mask;
+		}
+
+		// Returns how many of the bit streams in @p mask come before @p stream
+		uint CountStreamsBefore(uint mask, uint stream)
+		{
+			const uint streamsBefore = GetLowestBits(mask, stream);
+			return countbits(streamsBefore);
+		}
+	};
+};

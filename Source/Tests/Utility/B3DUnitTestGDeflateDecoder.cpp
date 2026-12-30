@@ -236,6 +236,10 @@ bool UnitTestGDeflateDecoder::TryDecompressTile(TArrayView<const u8> tile, u32 u
 	bool isLastBlock = false;
 	while(!isLastBlock)
 	{
+		// Without this, a tile that ends too early never has a last block, as the missing words are read as empty blocks
+		if(!reader.IsValid())
+			return false;
+
 		isLastBlock = reader.Read(0, 1) != 0;
 		const u32 blockType = reader.Read(0, 2);
 		reader.EndValue(0);

@@ -26,37 +26,25 @@ shader GDeflateHuffman
 
 		RWStructuredBuffer<uint> gCodes;
 
-		// The three codes. Each has a range of its own in the arrays below, at the same offset.
-		#define LITERAL_CODE 0u // Literals, end of block and lengths
+		// A third code, which compresses the code lengths of the literal code and the distance code
+		#define HEADER_CODE 2u
+
+		// Each code has a range of its own in the arrays below, at the same offset
 		#define LITERAL_CODE_OFFSET 0u
 		#define LITERAL_CODE_SYMBOL_COUNT 288u
-		#define DISTANCE_CODE 1u
 		#define DISTANCE_CODE_OFFSET FIRST_DISTANCE_SYMBOL
-		#define DISTANCE_CODE_SYMBOL_COUNT 32u
-		#define HEADER_CODE 2u // Compresses the code lengths of the other two
 		#define HEADER_CODE_OFFSET 320u
-		#define HEADER_CODE_SYMBOL_COUNT 19u
 		#define SYMBOL_CAPACITY 340u
 
-		// Symbols of the header code, after the code lengths 0 to 15
-		#define REPEAT_PREVIOUS_SYMBOL 16u // 3 to 6 times, 2 extra bits
-		#define REPEAT_PREVIOUS_MINIMUM 3u
+		// Largest number of times that a symbol of the header code repeats a code length
 		#define REPEAT_PREVIOUS_MAXIMUM 6u
-		#define REPEAT_ZERO_SHORT_SYMBOL 17u // 3 to 10 times, 3 extra bits
-		#define REPEAT_ZERO_SHORT_MINIMUM 3u
-		#define REPEAT_ZERO_LONG_SYMBOL 18u // 11 to 138 times, 7 extra bits
-		#define REPEAT_ZERO_LONG_MINIMUM 11u
 		#define REPEAT_ZERO_LONG_MAXIMUM 138u
 
-		// Smallest and largest number of code lengths that the format allows in a block header
-		#define LITERAL_LENGTHS_MINIMUM 257u
+		// Largest number of code lengths in a block header
 		#define LITERAL_LENGTHS_MAXIMUM 286u
-		#define DISTANCE_LENGTHS_MINIMUM 1u
 		#define DISTANCE_LENGTHS_MAXIMUM 32u
-		#define HEADER_LENGTHS_MINIMUM 4u
 
-		// Longest codes that the format allows
-		#define MAXIMUM_CODE_LENGTH 15u
+		// Longest header code that the format allows
 		#define MAXIMUM_HEADER_CODE_LENGTH 7u
 		#define LENGTH_COUNT_STRIDE 16u // Entries per code in gLengthCounts
 
@@ -393,16 +381,15 @@ shader GDeflateHuffman
 				WriteCodes(HEADER_CODE, HEADER_CODE_OFFSET, HEADER_CODE_SYMBOL_COUNT, codesOffset + CODES_HEADER_CODES);
 
 				// The lengths of the header code come first, in an order that tends to put unused ones at the end
-				static const uint kHeaderLengthOrder[HEADER_CODE_SYMBOL_COUNT] = { 16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15 };
 				uint headerLengthCount = HEADER_CODE_SYMBOL_COUNT;
 				while (headerLengthCount > HEADER_LENGTHS_MINIMUM && gCodeLengths[HEADER_CODE_OFFSET + kHeaderLengthOrder[headerLengthCount - 1u]] == 0u)
 					--headerLengthCount;
 
 				// The first part has the number of lengths of each code, minus the smallest number that the format allows
-				const uint literalLengthBits = literalLengthCount - LITERAL_LENGTHS_MINIMUM; // Bits 0 to 4
-				const uint distanceLengthBits = distanceLengthCount - DISTANCE_LENGTHS_MINIMUM; // Bits 5 to 9
-				const uint headerLengthBits = headerLengthCount - HEADER_LENGTHS_MINIMUM; // Bits 10 to 13
-				gCodes[codesOffset + CODES_HEADER_BITS] = literalLengthBits | (distanceLengthBits << 5u) | (headerLengthBits << 10u);
+				const uint literalLengthBits = literalLengthCount - LITERAL_LENGTHS_MINIMUM;
+				const uint distanceLengthBits = distanceLengthCount - DISTANCE_LENGTHS_MINIMUM;
+				const uint headerLengthBits = headerLengthCount - HEADER_LENGTHS_MINIMUM;
+				gCodes[codesOffset + CODES_HEADER_BITS] = literalLengthBits | (distanceLengthBits << DISTANCE_LENGTHS_SHIFT) | (headerLengthBits << HEADER_LENGTHS_SHIFT);
 				gCodes[codesOffset + CODES_HEADER_LENGTH_COUNT] = headerLengthCount;
 				gCodes[codesOffset + CODES_HEADER_ITEM_COUNT] = itemCount;
 
