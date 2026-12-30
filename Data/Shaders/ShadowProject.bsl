@@ -20,6 +20,11 @@ shader ShadowProject
 		write = false;
 	};
 	
+	raster
+	{
+		clip = false; // The shadow frustum of large lights can end behind the far plane
+	};
+	
 	stencil
 	{
 		enabled = true;

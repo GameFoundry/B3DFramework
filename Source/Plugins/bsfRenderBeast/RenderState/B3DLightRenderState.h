@@ -56,6 +56,12 @@ namespace b3d
 		 */
 		Vector3 GetShiftedLightPosition(const LightProxy& proxy);
 
+		/**
+		 * Calculates a sphere that encloses the geometry used for rendering a radial or a spot light. For spot lights the geometry can
+		 * extend past the bounds of the light.
+		 */
+		Sphere GetLightGeometryBounds(const LightProxy& proxy);
+
 		/** Container for all GBuffer textures. */
 		struct GBufferTextures
 		{

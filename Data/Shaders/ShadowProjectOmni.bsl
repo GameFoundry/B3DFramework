@@ -34,6 +34,7 @@ shader ShadowProjectOmni
 	raster
 	{
 		cull = cw;
+		clip = false; // Large lights can end behind the far plane
 	};
 	#else
 	depth

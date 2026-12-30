@@ -16,9 +16,25 @@ namespace render {
 
 static const u32 kLightDataBufferIncrement = 16 * sizeof(LightData);
 
+namespace
+{
+	/** Returns half of the angle covered by a spot light. */
+	Radian GetSpotLightHalfAngle(const LightProxy& proxy)
+	{
+		return Math::Clamp(proxy.GetSpotAngle() * 0.5f, Degree(0), Degree(89));
+	}
+
+	/** Returns the radius of the base of the cone used for rendering a spot light. */
+	float GetSpotLightConeRadius(const LightProxy& proxy, Radian halfAngle)
+	{
+		const float extraRadius = proxy.GetSourceRadius() / Math::Tan(halfAngle * 0.5f);
+		return Math::Sin(halfAngle) * (proxy.GetAttenuationRadius() + extraRadius);
+	}
+}
+
 void GetLightParameters(const LightProxy& proxy, LightData& output)
 {
-	Radian spotAngle = Math::Clamp(proxy.GetSpotAngle() * 0.5f, Degree(0), Degree(89));
+	Radian spotAngle = GetSpotLightHalfAngle(proxy);
 	Radian spotFalloffAngle = Math::Clamp(proxy.GetSpotFalloffAngle() * 0.5f, Degree(0), (Degree)spotAngle);
 	Color color = proxy.GetColor();
 
@@ -75,9 +91,7 @@ void PopulateLightUniformBuffer(const LightProxy& proxy, TShared<GpuBuffer>& buf
 	lightGeometry.Y = (float)RendererUtility::kSpotLightStencilSliceCount;
 	lightGeometry.Z = proxy.GetBounds().Radius;
 
-	float extraRadius = lightData.SrcRadius / Math::Tan(lightData.SpotAngles.X * 0.5f);
-	float coneRadius = Math::Sin(lightData.SpotAngles.X) * (proxy.GetAttenuationRadius() + extraRadius);
-	lightGeometry.W = coneRadius;
+	lightGeometry.W = GetSpotLightConeRadius(proxy, Radian(lightData.SpotAngles.X));
 
 	gPerLightUniformDefinition.gLightGeometry.Set(uniforms, lightGeometry, 0, index);
 
@@ -100,6 +114,25 @@ Vector3 GetShiftedLightPosition(const LightProxy& proxy)
 		return tfrm.GetPosition() - direction * (proxy.GetSourceRadius() / Math::Tan(proxy.GetSpotAngle() * 0.5f));
 	else
 		return tfrm.GetPosition();
+}
+
+Sphere GetLightGeometryBounds(const LightProxy& proxy)
+{
+	if(proxy.GetType() != LightType::Spot)
+		return proxy.GetBounds();
+
+	// The geometry is a cone with a hemisphere on its base. The sides of both are moved outwards so that their edges don't cut into them.
+	const Radian halfAngle = GetSpotLightHalfAngle(proxy);
+	const float coneRadius = GetSpotLightConeRadius(proxy, halfAngle);
+	const float coneHeight = coneRadius / Math::Tan(halfAngle);
+	const float hemisphereRadius = coneRadius / Math::Cos(Math::kPi / (float)RendererUtility::kSpotLightStencilSideCount);
+
+	const float halfLength = (coneHeight + hemisphereRadius) * 0.5f;
+	const float centerDistance = std::min(coneHeight, halfLength);
+	const float radius = std::max(hemisphereRadius, halfLength);
+
+	const Vector3 direction = -proxy.GetWorldTransform().GetRotation().ZAxis();
+	return Sphere(GetShiftedLightPosition(proxy) + direction * centerDistance, radius);
 }
 
 void GBufferParameterBinding::Initialize(GpuDevice& gpuDevice, GpuProgramType type, const GpuPipelineParameterLayout& parameterLayout)

@@ -33,6 +33,7 @@ mixin DeferredLightCommon
 	{
 		#if INSIDE_GEOMETRY
 		cull = cw;
+		clip = false; // Large lights can end behind the far plane
 		#else
 		cull = ccw;
 		#endif

@@ -77,8 +77,9 @@ StandardDeferred::LightBatches StandardDeferred::PrepareLightBatches(FrameGraphP
 		// For point/spot lights, determine if viewer is inside
 		if(lightType != LightType::Directional)
 		{
-			float distSqrd = (proxy.GetBounds().Center - viewProperties.ViewOrigin).SquaredLength();
-			float boundRadius = proxy.GetBounds().Radius + viewProperties.NearPlane * 3.0f;
+			const Sphere geometryBounds = GetLightGeometryBounds(proxy);
+			float distSqrd = (geometryBounds.Center - viewProperties.ViewOrigin).SquaredLength();
+			float boundRadius = geometryBounds.Radius + viewProperties.NearPlane * 3.0f;
 			key.IsInside = distSqrd < (boundRadius * boundRadius);
 		}
 

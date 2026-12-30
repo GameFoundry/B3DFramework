@@ -26,6 +26,7 @@ shader ShadowProjectStencil
 	raster
 	{
 		cull = none;
+		clip = false; // The stencil is only correct if the near and far plane don't cut the shadow frustum open
 	};
 	
 	#if USE_ZFAIL_STENCIL
