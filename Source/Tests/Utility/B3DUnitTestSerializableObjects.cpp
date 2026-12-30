@@ -17,6 +17,16 @@ namespace b3d
 		return GetRttiStatic();
 	}
 
+	RTTIType* UnitTestSerializationObjectC::GetRttiStatic()
+	{
+		return UnitTestSerializationObjectCRTTI::Instance();
+	}
+
+	RTTIType* UnitTestSerializationObjectC::GetRtti() const
+	{
+		return GetRttiStatic();
+	}
+
 	RTTIType* UnitTestSerializationObjectA::GetRttiStatic()
 	{
 		return UnitTestSerializationObjectARTTI::Instance();

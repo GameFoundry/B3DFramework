@@ -94,6 +94,9 @@ FileSystemTestSuite::FileSystemTestSuite()
 	B3D_ADD_TEST(FileSystemTestSuite::TestMove);
 	B3D_ADD_TEST(FileSystemTestSuite::TestMoveOverwriteExisting);
 	B3D_ADD_TEST(FileSystemTestSuite::TestMoveNoOverwriteExisting);
+	B3D_ADD_TEST(FileSystemTestSuite::TestMoveOverwriteExistingFolder);
+	B3D_ADD_TEST(FileSystemTestSuite::TestMoveFailureKeepsDestination);
+	B3D_ADD_TEST(FileSystemTestSuite::TestMoveToSamePath);
 	B3D_ADD_TEST(FileSystemTestSuite::TestCopy);
 	B3D_ADD_TEST(FileSystemTestSuite::TestCopyRecursive);
 	B3D_ADD_TEST(FileSystemTestSuite::TestCopyOverwriteExisting);
@@ -811,6 +814,84 @@ void FileSystemTestSuite::TestMoveNoOverwriteExisting()
 	B3D_TEST_ASSERT(FileSystem::Exists(source));
 	B3D_TEST_ASSERT(FileSystem::Exists(destination));
 	B3D_TEST_ASSERT(ReadFile(destination) == "move-data-destination-3");
+}
+
+void FileSystemTestSuite::TestMoveOverwriteExistingFolder()
+{
+	const Path parent = mTestDirectory + "move-folders/";
+	const Path source = parent + "source/";
+	const Path destination = parent + "destination/";
+	FileSystem::CreateFolder(parent);
+	FileSystem::CreateFolder(source);
+	FileSystem::CreateFolder(destination);
+	CreateFile(source + "new-file", "new");
+	CreateFile(destination + "old-file", "old");
+
+	B3D_TEST_ASSERT(FileSystem::Move(source, destination));
+	B3D_TEST_ASSERT(!FileSystem::Exists(source));
+	B3D_TEST_ASSERT(ReadFile(destination + "new-file") == "new");
+	B3D_TEST_ASSERT(!FileSystem::Exists(destination + "old-file"));
+
+	// The replaced folder isn't left behind under another name
+	Vector<Path> files;
+	Vector<Path> folders;
+	FileSystem::GetChildren(parent, files, folders);
+	B3D_TEST_ASSERT(files.empty() && folders.size() == 1);
+}
+
+void FileSystemTestSuite::TestMoveFailureKeepsDestination()
+{
+	const Path parent = mTestDirectory + "move-failure/";
+	const Path source = parent + "source";
+	const Path destination = parent + "destination";
+	FileSystem::CreateFolder(parent);
+	CreateFile(destination, "destination");
+
+	LoggingScope logScope(*this);
+	logScope.IgnoreError("no file or folder at the old path");
+	logScope.IgnoreError("in use");
+	logScope.IgnoreError("Sharing violation");
+
+	B3D_TEST_ASSERT(!FileSystem::Move(source, destination));
+	B3D_TEST_ASSERT(ReadFile(destination) == "destination");
+
+	CreateFile(source, "source");
+	{
+		const TShared<DataStream> openSource = FileSystem::OpenFile(source);
+		B3D_TEST_ASSERT(openSource != nullptr);
+		B3D_TEST_ASSERT(!FileSystem::Move(source, destination));
+	}
+
+	B3D_TEST_ASSERT(ReadFile(source) == "source");
+	B3D_TEST_ASSERT(ReadFile(destination) == "destination");
+
+	// The source is inside of the folder it would replace
+	const Path outerFolder = parent + "outer/";
+	const Path innerFile = outerFolder + "inner";
+	FileSystem::CreateFolder(outerFolder);
+	CreateFile(innerFile, "inner");
+	logScope.IgnoreError("is inside of");
+	B3D_TEST_ASSERT(!FileSystem::Move(innerFile, outerFolder));
+	B3D_TEST_ASSERT(ReadFile(innerFile) == "inner");
+
+	Vector<Path> files;
+	Vector<Path> folders;
+	FileSystem::GetChildren(parent, files, folders);
+	B3D_TEST_ASSERT(files.size() == 2 && folders.size() == 1);
+}
+
+void FileSystemTestSuite::TestMoveToSamePath()
+{
+	const Path path = mTestDirectory + "move-same-path";
+	CreateFile(path, "content");
+
+	B3D_TEST_ASSERT(FileSystem::Move(path, path));
+	B3D_TEST_ASSERT(ReadFile(path) == "content");
+
+	// The same file on file systems that ignore letter case
+	const Path renamedPath = mTestDirectory + "Move-Same-Path";
+	B3D_TEST_ASSERT(FileSystem::Move(path, renamedPath));
+	B3D_TEST_ASSERT(ReadFile(renamedPath) == "content");
 }
 
 void FileSystemTestSuite::TestCopy()

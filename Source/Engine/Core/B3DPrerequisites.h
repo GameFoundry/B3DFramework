@@ -856,6 +856,7 @@ namespace b3d
 		TID_MeshStreamingData = 1315,
 		TID_MeshStreamingMetaData = 1316,
 		TID_MeshLevelOfDetailByteCounts = 1317,
+		TID_UnitTestSerializationObjectC = 1318,
 
 		// Moved from Engine layer
 		TID_Camera = 30000,

@@ -51,6 +51,12 @@ namespace b3d
 		void TestMove();
 		void TestMoveOverwriteExisting();
 		void TestMoveNoOverwriteExisting();
+		/** Verifies a folder can replace another folder, including its contents. */
+		void TestMoveOverwriteExistingFolder();
+		/** Verifies a move that can't succeed keeps the file at the destination. */
+		void TestMoveFailureKeepsDestination();
+		/** Verifies moving a file to its own path keeps the file, also when only the letter case changes. */
+		void TestMoveToSamePath();
 		void TestCopy();
 		void TestCopyRecursive();
 		void TestCopyOverwriteExisting();

@@ -121,6 +121,32 @@ namespace b3d
 		}
 	};
 
+	class UnitTestSerializationObjectCRTTI : public TRTTIType<UnitTestSerializationObjectC, UnitTestSerializationObjectB, UnitTestSerializationObjectCRTTI>
+	{
+	private:
+		B3D_RTTI_BEGIN_MEMBERS
+			B3D_RTTI_MEMBER(Resource, 0)
+			B3D_RTTI_MEMBER(Object, 1)
+		B3D_RTTI_END_MEMBERS
+
+	public:
+		const String& GetRttiName() override
+		{
+			static String name = "UnitTestSerializationObjectC";
+			return name;
+		}
+
+		u32 GetRttiId() const override
+		{
+			return TID_UnitTestSerializationObjectC;
+		}
+
+		TShared<IReflectable> NewRttiObject() override
+		{
+			return B3DMakeShared<UnitTestSerializationObjectC>();
+		}
+	};
+
 	class UnitTestInterfaceObjectARTTI : public TRTTIType<UnitTestInterfaceObjectA, IReflectable, UnitTestInterfaceObjectARTTI, IUnitTestInterfaceA>
 	{
 	public:

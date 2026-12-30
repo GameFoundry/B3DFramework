@@ -45,6 +45,21 @@ namespace b3d
 		RTTIType* GetRtti() const override;
 	};
 
+	/** Adds a resource and an object reference to its base type, so tests can reference it through a pointer to the base. */
+	struct UnitTestSerializationObjectC : UnitTestSerializationObjectB
+	{
+		HResource Resource;
+		TShared<UnitTestSerializationObjectB> Object;
+
+		/************************************************************************/
+		/* 								RTTI		                     		*/
+		/************************************************************************/
+	public:
+		friend class UnitTestSerializationObjectCRTTI;
+		static RTTIType* GetRttiStatic();
+		RTTIType* GetRtti() const override;
+	};
+
 	struct UnitTestSerializationObjectA : IReflectable
 	{
 		UnitTestSerializationObjectA()

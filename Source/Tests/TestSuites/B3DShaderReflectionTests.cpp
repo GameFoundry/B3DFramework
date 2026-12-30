@@ -9,11 +9,17 @@
 #include "Material/B3DShaderCompiler.h"
 #include "Material/B3DShaderRegistry.h"
 #include "Resources/B3DPackage.h"
+#include "Resources/B3DPackageManager.h"
+#include "Resources/B3DResources.h"
+#include "Managers/B3DResourceListenerManager.h"
 #include "Material/B3DPass.h"
 #include "GpuBackend/B3DGpuProgram.h"
 #include "GpuBackend/B3DGpuProgramParameterDescription.h"
 #include "Serialization/B3DBinarySerializer.h"
 #include "FileSystem/B3DDataStream.h"
+#include "FileSystem/B3DFileSystem.h"
+#include "Utility/B3DScopeGuard.h"
+#include "Utility/B3DUUID.h"
 #include "Utility/B3DUtility.h"
 #include "GpuBackend/B3DGpuDevice.h"
 #include "GpuBackend/B3DGpuDeviceCapabilities.h"
@@ -165,6 +171,75 @@ shader MaterialAdapterQueuedUploadTest
 		render::GpuBufferUtility::Read(buffer, 0, sizeof(value), &value);
 		B3D_TEST_ASSERT(value == expected)
 	}, "CoreTestSuite::TestMaterialParameterAdapterQueuedUpload", true);
+}
+
+void CoreTestSuite::TestMaterialLoadedBeforeShader()
+{
+	const TShared<IShaderCompiler> compiler = ShaderCompilers::Instance().GetCompiler("bsl");
+	B3D_TEST_ASSERT(compiler != nullptr)
+	if(compiler == nullptr)
+		return;
+
+	const String source = R"(
+shader MaterialLoadedBeforeShaderTest
+{
+	code
+	{
+		cbuffer Parameters { float Value; };
+		RWStructuredBuffer<float> Output;
+		[numthreads(1, 1, 1)]
+		void csmain() { Output[0] = Value; }
+	};
+};
+)";
+	TShared<Shader> compiledShader;
+	const String language = ShaderCompilers::Instance().DetectActiveShadingLanguage();
+	const ShaderCompilerResult result = compiler->Compile("MaterialLoadedBeforeShaderTest", source, {}, { language }, true, compiledShader);
+	B3D_TEST_ASSERT_MSG(result.ErrorMessage.empty(), result.ErrorMessage)
+	B3D_TEST_ASSERT(compiledShader != nullptr)
+	if(compiledShader == nullptr)
+		return;
+
+	const Path packagePath = FileSystem::GetTemporaryFolderPath() + ("b3d-material-before-shader-" + UUIDGenerator::GenerateRandom().ToString() + Package::kPackageExtension);
+	ScopeGuard removePackage([&packagePath]()
+	{
+		GetResources().UnloadAllUnused();
+		GetPackageManager().UnloadPackage(packagePath);
+		FileSystem::Remove(packagePath);
+	});
+
+	const float expected = 0.75f;
+	{
+		const HShader shader = B3DStaticResourceCast<Shader>(GetResources().CreateResourceHandle(compiledShader));
+		compiledShader = nullptr;
+
+		const HMaterial material = Material::Create(shader);
+		material->SetFloat("Value", expected);
+
+		const TShared<Package> package = Package::Create("package");
+		package->AddResource(Path("shader"), shader);
+		package->AddResource(Path("material"), material);
+		B3D_TEST_ASSERT(GetPackageManager().SavePackage(package, packagePath, PackageManagerSavePackageOptions()) != nullptr)
+	}
+
+	GetResources().UnloadAllUnused();
+
+	const HMaterial material = GetResources().Load<Material>(Path(packagePath.ToString() + "/material"), ResourceLoadOptions(false, false));
+	B3D_TEST_ASSERT(material.IsLoaded(false))
+	if(!material.IsLoaded(false))
+		return;
+
+	B3D_TEST_ASSERT(!material->GetShader().IsLoaded(false))
+
+	// Registers the material as a listener of its shader, then notifies it that the shader has loaded
+	ResourceListenerManager::Instance().Update();
+	const HShader shader = GetResources().Load<Shader>(Path(packagePath.ToString() + "/shader"), ResourceLoadOptions(false));
+	ResourceListenerManager::Instance().Update();
+
+	B3D_TEST_ASSERT(shader.IsLoaded(false))
+	B3D_TEST_ASSERT(material->GetVariationCount() > 0)
+	if(material->GetVariationCount() > 0)
+		B3D_TEST_ASSERT(material->GetFloat("Value") == expected)
 }
 
 void CoreTestSuite::TestShaderReflectionCompilation()

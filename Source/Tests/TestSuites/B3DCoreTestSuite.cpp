@@ -24,6 +24,7 @@
 #include "Utility/B3DScopeGuard.h"
 #include "Threading/B3DBlockingCall.h"
 #include "Utility/B3DUUID.h"
+#include "Resources/B3DPlainText.h"
 #include "FileSystem/B3DFileSystem.h"
 #include "Serialization/B3DBinaryDelta.h"
 #if B3D_PLATFORM_MACOS
@@ -71,6 +72,8 @@ CoreTestSuite::CoreTestSuite()
 	B3D_ADD_TEST(CoreTestSuite::TestRTTIObjectWrapperComparison)
 	B3D_ADD_TEST(CoreTestSuite::TestRTTIObjectWrapperFieldFilter)
 	B3D_ADD_TEST(CoreTestSuite::TestBinaryDelta)
+	B3D_ADD_TEST(CoreTestSuite::TestBinaryDeltaDerivedObject)
+	B3D_ADD_TEST(CoreTestSuite::TestFindResourceDependencies)
 	B3D_ADD_TEST(CoreTestSuite::TestPersistentCacheLockedEntry)
 	B3D_ADD_TEST(CoreTestSuite::TestPersistentCacheVersion)
 	B3D_ADD_TEST(CoreTestSuite::TestShaderParameterDescription)
@@ -79,6 +82,7 @@ CoreTestSuite::CoreTestSuite()
 #if !B3D_PLATFORM_PS5
 	B3D_ADD_TEST(CoreTestSuite::TestMaterialParameterAdapterCompilation)
 	B3D_ADD_TEST(CoreTestSuite::TestMaterialParameterAdapterQueuedUpload)
+	B3D_ADD_TEST(CoreTestSuite::TestMaterialLoadedBeforeShader)
 	B3D_ADD_TEST(CoreTestSuite::TestShaderReflectionCompilation)
 	B3D_ADD_TEST(CoreTestSuite::TestRayTracingShaderCompilation)
 	B3D_ADD_TEST(CoreTestSuite::TestShaderLanguageDefines)
@@ -781,6 +785,92 @@ void CoreTestSuite::TestBinaryDelta()
 	deltaHandler.ApplyDelta(objectA, delta, applyDeltaRTTIOperationContext);
 
 	UnitTestSerializationHelpers::TestAssertObjectsMatch(*this, objectA, objectB, true);
+}
+
+void CoreTestSuite::TestBinaryDeltaDerivedObject()
+{
+	const HPlainText resource = PlainText::Create(L"text");
+
+	const TShared<UnitTestSerializationObjectC> derivedObject = B3DMakeShared<UnitTestSerializationObjectC>();
+	derivedObject->IntA = 7;
+	derivedObject->Resource = resource;
+
+	const TShared<UnitTestSerializationObjectA> original = B3DMakeShared<UnitTestSerializationObjectA>();
+	const TShared<UnitTestSerializationObjectA> modified = B3DMakeShared<UnitTestSerializationObjectA>();
+	original->ObjPtrD = nullptr;
+	modified->ObjPtrD = derivedObject;
+
+	IDeltaHandler& deltaHandler = original->GetRtti()->GetDeltaHandler();
+	RTTIOperationEngineContext generateDeltaContext;
+	const TShared<SerializedObject> delta = deltaHandler.GenerateDelta(original, modified, generateDeltaContext);
+	B3D_TEST_ASSERT(delta != nullptr)
+	if(delta == nullptr)
+		return;
+
+	// Only the pointer differs. Unchanged map entries must be recognized as such.
+	const bool hasSingleField = delta->SubObjects.size() == 1 && delta->SubObjects[0].FieldEntries.size() == 1;
+	B3D_TEST_ASSERT(hasSingleField)
+	if(!hasSingleField)
+		return;
+
+	const TShared<SerializedObject> objectDelta = B3DRTTICast<SerializedObject>(delta->SubObjects[0].FieldEntries.begin()->second.Value);
+	B3D_TEST_ASSERT(objectDelta != nullptr)
+	if(objectDelta == nullptr)
+		return;
+
+	B3D_TEST_ASSERT(objectDelta->GetRootTypeId() == TID_UnitTestSerializationObjectC)
+
+	const TShared<UnitTestSerializationObjectC> decodedObject = B3DRTTICast<UnitTestSerializationObjectC>(objectDelta->Decode(generateDeltaContext));
+	B3D_TEST_ASSERT(decodedObject != nullptr)
+	if(decodedObject == nullptr)
+		return;
+
+	B3D_TEST_ASSERT(decodedObject->IntA == 7)
+	B3D_TEST_ASSERT(decodedObject->Resource.GetId() == resource.GetId())
+}
+
+void CoreTestSuite::TestFindResourceDependencies()
+{
+	const HPlainText firstResource = PlainText::Create(L"first");
+	const HPlainText secondResource = PlainText::Create(L"second");
+
+	const TShared<UnitTestSerializationObjectC> firstObject = B3DMakeShared<UnitTestSerializationObjectC>();
+	const TShared<UnitTestSerializationObjectC> secondObject = B3DMakeShared<UnitTestSerializationObjectC>();
+	firstObject->Resource = firstResource;
+	firstObject->Object = secondObject;
+	secondObject->Resource = secondResource;
+	secondObject->Object = firstObject;
+	ScopeGuard breakCycle([&secondObject]() { secondObject->Object = nullptr; });
+
+	const auto fnGetReferenceCount = [](const Vector<ResourceDependency>& dependencies, const HResource& resource)
+	{
+		for(const ResourceDependency& dependency : dependencies)
+		{
+			if(dependency.Resource.GetId() == resource.GetId())
+				return dependency.ReferenceCount;
+		}
+
+		return 0u;
+	};
+
+	const Vector<ResourceDependency> cycleDependencies = Utility::FindResourceDependencies(*firstObject);
+	B3D_TEST_ASSERT(cycleDependencies.size() == 2)
+	B3D_TEST_ASSERT(fnGetReferenceCount(cycleDependencies, firstResource) == 1)
+	B3D_TEST_ASSERT(fnGetReferenceCount(cycleDependencies, secondResource) == 1)
+
+	const Vector<ResourceDependency> directDependencies = Utility::FindResourceDependencies(*firstObject, false);
+	B3D_TEST_ASSERT(directDependencies.size() == 1)
+	B3D_TEST_ASSERT(fnGetReferenceCount(directDependencies, firstResource) == 1)
+
+	// An object referenced twice isn't a cycle, so both references count
+	secondObject->Object = nullptr;
+	const TShared<UnitTestSerializationObjectA> root = B3DMakeShared<UnitTestSerializationObjectA>();
+	root->ObjPtrA = secondObject;
+	root->ObjPtrB = secondObject;
+
+	const Vector<ResourceDependency> sharedDependencies = Utility::FindResourceDependencies(*root);
+	B3D_TEST_ASSERT(sharedDependencies.size() == 1)
+	B3D_TEST_ASSERT(fnGetReferenceCount(sharedDependencies, secondResource) == 2)
 }
 
 #if B3D_PROFILING_ENABLED

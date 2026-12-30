@@ -12,9 +12,19 @@ namespace b3d
 		HComponent ComponentReference;
 		String StringValue;
 
+		u32 EnabledCount = 0; /**< Number of OnEnabled() calls. Not serialized. */
+		u32 DisabledCount = 0; /**< Number of OnDisabled() calls. Not serialized. */
+		u32 UpdateCount = 0; /**< Number of Update() calls. Not serialized. */
+
 		/************************************************************************/
 		/* 							COMPONENT OVERRIDES                    		*/
 		/************************************************************************/
+	public:
+		void Update() override { UpdateCount++; }
+
+	protected:
+		void OnEnabled() override { EnabledCount++; }
+		void OnDisabled() override { DisabledCount++; }
 
 	protected:
 		friend class SceneObject;
