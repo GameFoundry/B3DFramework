@@ -26,12 +26,12 @@ namespace b3d::render
 {
 	namespace
 	{
-		class GDeflateChainsMaterial : public RendererMaterial<GDeflateChainsMaterial> { RMAT_DEF("GDeflateChains.bsl") };
-		class GDeflateMatchesMaterial : public RendererMaterial<GDeflateMatchesMaterial> { RMAT_DEF("GDeflateMatches.bsl") };
-		class GDeflateCostMaterial : public RendererMaterial<GDeflateCostMaterial> { RMAT_DEF("GDeflateCost.bsl") };
-		class GDeflateWalkMaterial : public RendererMaterial<GDeflateWalkMaterial> { RMAT_DEF("GDeflateWalk.bsl") };
-		class GDeflateHuffmanMaterial : public RendererMaterial<GDeflateHuffmanMaterial> { RMAT_DEF("GDeflateHuffman.bsl") };
-		class GDeflateEncodeMaterial : public RendererMaterial<GDeflateEncodeMaterial> { RMAT_DEF("GDeflateEncode.bsl") };
+		class GDeflateChainsMaterial : public RendererMaterial<GDeflateChainsMaterial> { RMAT_DEF("GDeflate/GDeflateChains.bsl") };
+		class GDeflateMatchesMaterial : public RendererMaterial<GDeflateMatchesMaterial> { RMAT_DEF("GDeflate/GDeflateMatches.bsl") };
+		class GDeflateCostMaterial : public RendererMaterial<GDeflateCostMaterial> { RMAT_DEF("GDeflate/GDeflateCost.bsl") };
+		class GDeflateWalkMaterial : public RendererMaterial<GDeflateWalkMaterial> { RMAT_DEF("GDeflate/GDeflateWalk.bsl") };
+		class GDeflateHuffmanMaterial : public RendererMaterial<GDeflateHuffmanMaterial> { RMAT_DEF("GDeflate/GDeflateHuffman.bsl") };
+		class GDeflateEncodeMaterial : public RendererMaterial<GDeflateEncodeMaterial> { RMAT_DEF("GDeflate/GDeflateEncode.bsl") };
 
 		/** Returns the variation of material @p T for the first or the final pass. */
 		template<class T>

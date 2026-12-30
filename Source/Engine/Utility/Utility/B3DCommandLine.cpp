@@ -18,35 +18,11 @@ namespace b3d
 		if (argc > 0)
 			sExecutablePath = argv[0];
 
-		// Build command-line string from arguments (excluding executable)
-		TArray<String> allTokens;
-		StringStream commandLineBuilder;
+		TArray<String> arguments;
 		for (i32 argumentIndex = 1; argumentIndex < argc; argumentIndex++)
-		{
-			if (argumentIndex > 1)
-				commandLineBuilder <<" ";
+			arguments.Add(argv[argumentIndex]);
 
-			const String& argument = argv[argumentIndex];
-
-			// Quote arguments that contain spaces
-			if (argument.find(' ') != String::npos)
-			{
-				commandLineBuilder << "\"";
-				commandLineBuilder << argument;
-				commandLineBuilder << "\"";
-
-				allTokens.Add("\"" + argument + "\"");
-			}
-			else
-			{
-				commandLineBuilder << argument;
-
-				allTokens.Add(argument);
-			}
-		}
-
-		sCommandLine = commandLineBuilder.str();
-		Parse(allTokens);
+		Parse(arguments);
 	}
 
 	void CommandLine::Initialize(const String& commandLine)
@@ -100,27 +76,13 @@ namespace b3d
 
 		// First token is executable path
 		if (!allTokens.Empty())
-		{
 			sExecutablePath = allTokens[0];
 
-			// Build command-line from remaining tokens
-			StringStream commandLineBuilder;
-			for (u32 tokenIndex = 1; tokenIndex < allTokens.size(); tokenIndex++)
-			{
-				if (tokenIndex > 1)
-					commandLineBuilder << " ";
+		TArray<String> arguments;
+		for (u32 tokenIndex = 1; tokenIndex < allTokens.size(); tokenIndex++)
+			arguments.Add(allTokens[tokenIndex]);
 
-				commandLineBuilder << allTokens[tokenIndex];
-			}
-
-			sCommandLine = commandLineBuilder.str();
-		}
-		else
-		{
-			sCommandLine = "";
-		}
-
-		Parse(allTokens);
+		Parse(arguments);
 	}
 
 	const String& CommandLine::GetArgument(u32 index)
@@ -221,14 +183,24 @@ namespace b3d
 
 	void CommandLine::Parse(const TArray<String>& tokens)
 	{
-		sArguments.clear();
+		sArguments = tokens;
 		sParameters.clear();
 
-		if (sCommandLine.empty())
-			return;
+		StringStream commandLineBuilder;
+		for (u32 tokenIndex = 0; tokenIndex < tokens.size(); tokenIndex++)
+		{
+			if (tokenIndex > 0)
+				commandLineBuilder << " ";
 
-		// Store all tokens as arguments
-		sArguments = tokens;
+			// Only the full command line needs quotes. As a part of the arguments they would end up in parameter names and values.
+			const bool needsQuotes = tokens[tokenIndex].find(' ') != String::npos;
+			if (needsQuotes)
+				commandLineBuilder << "\"" << tokens[tokenIndex] << "\"";
+			else
+				commandLineBuilder << tokens[tokenIndex];
+		}
+
+		sCommandLine = commandLineBuilder.str();
 
 		// Process parameters
 		for (u32 tokenIndex = 0; tokenIndex < tokens.size(); tokenIndex++)

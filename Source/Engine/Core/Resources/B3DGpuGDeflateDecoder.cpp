@@ -15,7 +15,7 @@ namespace b3d::render
 {
 	namespace
 	{
-		class GDeflateDecodeMaterial : public RendererMaterial<GDeflateDecodeMaterial> { RMAT_DEF("GDeflateDecode.bsl") };
+		class GDeflateDecodeMaterial : public RendererMaterial<GDeflateDecodeMaterial> { RMAT_DEF("GDeflate/GDeflateDecode.bsl") };
 	} // namespace
 } // namespace b3d::render
 

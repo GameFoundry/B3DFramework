@@ -5,6 +5,7 @@
 #include "B3DECSTestSuite.h"
 #include "B3DFileSystemTestSuite.h"
 #include "Utility/B3DBitfield.h"
+#include "Utility/B3DCommandLine.h"
 #include "Utility/B3DTArray.h"
 #include "Utility/B3DTime.h"
 #include "Math/B3DComplex.h"
@@ -281,6 +282,7 @@ UtilityTestSuite::UtilityTestSuite()
 	B3D_ADD_TEST(UtilityTestSuite::TestSchedulerThreadUnbinding)
 	B3D_ADD_TEST(UtilityTestSuite::TestSchedulerLastThreadUnbinding)
 	B3D_ADD_TEST(UtilityTestSuite::TestSchedulerShutdown)
+	B3D_ADD_TEST(UtilityTestSuite::TestCommandLine)
 	B3D_ADD_TEST(UtilityTestSuite::TestHashedString)
 	B3D_ADD_TEST(UtilityTestSuite::TestUnique)
 	B3D_ADD_TEST(UtilityTestSuite::TestPool)
@@ -2010,6 +2012,55 @@ void UtilityTestSuite::TestSPSCQueue()
 
 	B3DDelete(producerThread);
 	B3DDelete(consumerThread);
+}
+
+void UtilityTestSuite::TestCommandLine()
+{
+	auto fnInitialize = [](Vector<String> arguments)
+	{
+		Vector<char*> argumentPointers;
+		for(String& argument : arguments)
+			argumentPointers.push_back(argument.data());
+
+		CommandLine::Initialize((int)argumentPointers.size(), argumentPointers.data());
+	};
+
+	// The command line is global, so put back the real one at the end
+	Vector<String> originalArguments = { CommandLine::GetExecutablePath().ToString() };
+	for(u32 argumentIndex = 0; argumentIndex < CommandLine::GetArgumentCount(); ++argumentIndex)
+		originalArguments.push_back(CommandLine::GetArgument(argumentIndex));
+
+	const String commandLine = "-input \"Some Folder/Shaders\" \"--output=Other Folder/Store.b3d\" -count=5 --Name value -force";
+
+	for(bool isString : { false, true })
+	{
+		if(isString)
+			CommandLine::Initialize("\"Program Folder/Program.exe\" " + commandLine);
+		else
+			fnInitialize({ "Program Folder/Program.exe", "-input", "Some Folder/Shaders", "--output=Other Folder/Store.b3d", "-count=5", "--Name", "value", "-force" });
+
+		B3D_TEST_ASSERT(CommandLine::GetExecutablePath() == Path("Program Folder/Program.exe"))
+		B3D_TEST_ASSERT(CommandLine::Get() == commandLine)
+
+		B3D_TEST_ASSERT(CommandLine::GetArgumentCount() == 7)
+		B3D_TEST_ASSERT(CommandLine::GetArgument(0) == "-input")
+		B3D_TEST_ASSERT(CommandLine::GetArgument(1) == "Some Folder/Shaders")
+
+		B3D_TEST_ASSERT(CommandLine::GetAllParameters().size() == 5)
+		B3D_TEST_ASSERT(CommandLine::GetParameterValue("input") == "Some Folder/Shaders")
+		B3D_TEST_ASSERT(CommandLine::GetParameterValue("output") == "Other Folder/Store.b3d")
+		B3D_TEST_ASSERT(CommandLine::GetParameterValueAsInt("count") == 5)
+		B3D_TEST_ASSERT(CommandLine::GetParameterValue("name") == "value")
+		B3D_TEST_ASSERT(CommandLine::HasParameter("force"))
+		B3D_TEST_ASSERT(CommandLine::GetParameterValue("force").empty())
+	}
+
+	fnInitialize({ "Program.exe" });
+	B3D_TEST_ASSERT(CommandLine::Get().empty())
+	B3D_TEST_ASSERT(CommandLine::GetArgumentCount() == 0)
+	B3D_TEST_ASSERT(CommandLine::GetAllParameters().empty())
+
+	fnInitialize(originalArguments);
 }
 
 void UtilityTestSuite::TestHashedString()

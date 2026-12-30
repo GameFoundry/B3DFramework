@@ -46,6 +46,8 @@ namespace b3d
 		void TestSchedulerLastThreadUnbinding();
 		/** Verifies destroying a scheduler waits for the tasks that its running tasks post. */
 		void TestSchedulerShutdown();
+		/** Verifies command lines are parsed the same from separate arguments and from a string, including arguments that contain spaces. */
+		void TestCommandLine();
 		void TestHashedString();
 		void TestUnique();
 		void TestPool();

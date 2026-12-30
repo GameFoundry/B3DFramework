@@ -33,7 +33,7 @@ namespace b3d
 		 */
 		B3D_EXPORT static void Initialize(const String& commandLine);
 
-		/** Gets the full command-line string (excluding executable path). */
+		/** Gets the full command-line string (excluding executable path). Arguments that contain spaces are in quotes. */
 		static const String& Get() { return sCommandLine; }
 
 		/**
@@ -51,7 +51,7 @@ namespace b3d
 		static u32 GetArgumentCount() { return (u32)sArguments.size(); }
 
 		/**
-		 * Get argument at specific index (0-based, excluding executable).
+		 * Get argument at specific index (0-based, excluding executable), without the quotes around it.
 		 *
 		 * @param	index	The argument index (0-based).
 		 * @return			The argument string, or empty string if index is out of bounds.
@@ -115,7 +115,7 @@ namespace b3d
 		static const UnorderedMap<String, String>& GetAllParameters() { return sParameters; }
 
 	private:
-		/** Parse the command-line with proper quote and escape character handling. Populates sArguments and sParameters. */
+		/** Populates sCommandLine, sArguments and sParameters from @p tokens, the arguments without the executable path or quotes around them. */
 		static void Parse(const TArray<String>& tokens);
 
 		B3D_EXPORT static Path sExecutablePath;

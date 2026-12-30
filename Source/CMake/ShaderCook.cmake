@@ -1,6 +1,7 @@
 # Offline shader cooking. Input folders containing raw shader code are registered by appending to the
-# B3D_SHADER_COOK_INPUT_FOLDERS global property, and libraries the cook must load are registered through
-# B3DRegisterShaderCookModule(). Both must happen before B3DAddShaderCookTarget() runs.
+# B3D_SHADER_COOK_INPUT_FOLDERS global property. Folders nested in them are searched too, except those appended to the
+# B3D_SHADER_COOK_EXCLUDED_FOLDERS global property. Libraries the cook must load are registered through
+# B3DRegisterShaderCookModule(). All of it must happen before B3DAddShaderCookTarget() runs.
 
 # Registers a library the shader cook must load, because loading it registers content the cook needs (currently
 # renderer materials declared with RMAT_DEF).
@@ -62,6 +63,8 @@ function(B3DAddShaderCookTarget)
 		return()
 	endif()
 
+	get_property(cookExcludedFolders GLOBAL PROPERTY B3D_SHADER_COOK_EXCLUDED_FOLDERS)
+
 	if(TARGET BansheeCookTool)
 		set(cookTool "$<TARGET_FILE:BansheeCookTool>")
 		set(cookToolDependency BansheeCookTool ${cookModules})
@@ -109,8 +112,24 @@ function(B3DAddShaderCookTarget)
 	endforeach()
 	file(GLOB_RECURSE cookInputFiles CONFIGURE_DEPENDS ${globPatterns})
 
+	# Shared code in excluded folders stays, as cooked shaders can include it
+	foreach(cookExcludedFolder ${cookExcludedFolders})
+		foreach(cookInputFile ${cookInputFiles})
+			cmake_path(IS_PREFIX cookExcludedFolder "${cookInputFile}" NORMALIZE isExcluded)
+			if(isExcluded AND cookInputFile MATCHES "\\.bsl$")
+				list(REMOVE_ITEM cookInputFiles "${cookInputFile}")
+			endif()
+		endforeach()
+	endforeach()
+
 	# The tool takes folders and modules as single ';'-separated parameters; $<SEMICOLON> keeps CMake from splitting them.
 	list(JOIN cookInputFolders "$<SEMICOLON>" cookInputParameter)
+
+	set(cookExcludeArguments "")
+	if(cookExcludedFolders)
+		list(JOIN cookExcludedFolders "$<SEMICOLON>" cookExcludeParameter)
+		set(cookExcludeArguments -exclude "${cookExcludeParameter}")
+	endif()
 
 	set(cookModuleArguments "")
 	if(cookModules)
@@ -121,7 +140,7 @@ function(B3DAddShaderCookTarget)
 	add_custom_command(
 		OUTPUT "${storePath}"
 		# CMake also tracks library changes, which the tool's shader-source timestamp check cannot detect.
-		COMMAND "${cookTool}" -force -input "${cookInputParameter}" ${cookModuleArguments} -output "${storePath}" -language ${cookLanguage} --unattended
+		COMMAND "${cookTool}" -force -input "${cookInputParameter}" ${cookExcludeArguments} ${cookModuleArguments} -output "${storePath}" -language ${cookLanguage} --unattended
 		DEPENDS ${cookInputFiles} ${cookToolDependency}
 		COMMENT "Cooking prebuilt shader store (${cookLanguage})"
 		VERBATIM)

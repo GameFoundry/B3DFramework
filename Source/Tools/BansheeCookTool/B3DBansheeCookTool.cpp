@@ -16,6 +16,7 @@
 #include "Utility/B3DCommandLine.h"
 #include "String/B3DString.h"
 #include "Debug/B3DDebug.h"
+#include <algorithm>
 #include <sstream>
 
 using namespace b3d;
@@ -37,22 +38,31 @@ namespace
 	}
 
 	/**
-	 * Returns the latest last-modified time of any file in @p folder (recursively). Used for the skip-up-to-date check so
-	 * a change to any shader or shader include forces a re-cook.
+	 * Returns the latest last-modified time of the files in @p folder and the folders nested in it, except the shaders in
+	 * @p excludedFolders. Returns 0 if there are no such files.
 	 */
-	std::time_t GetNewestModifiedTime(const Path& folder)
+	std::time_t GetNewestModifiedTime(const Path& folder, const Vector<Path>& excludedFolders)
 	{
 		std::time_t newest = 0;
-		FileSystem::Iterate(folder, [&newest](const Path& file)
-		{
-			const std::time_t modifiedTime = FileSystem::GetLastModifiedTime(file);
-			if(modifiedTime > newest)
-				newest = modifiedTime;
-
-			return true;
-		}, nullptr, true);
+		for(const Path& file : ShaderCookerSource::GetFiles(folder, excludedFolders))
+			newest = std::max(newest, FileSystem::GetLastModifiedTime(file));
 
 		return newest;
+	}
+
+	/** Returns the non-empty entries of a list separated by ';', without whitespace around them. */
+	template<class T>
+	Vector<T> ParseList(const String& parameter)
+	{
+		Vector<T> entries;
+		for(const String& entry : StringUtility::Split(parameter, ";"))
+		{
+			const String trimmed = StringUtility::Trim(entry);
+			if(!trimmed.empty())
+				entries.push_back(T(trimmed));
+		}
+
+		return entries;
 	}
 
 	/** Returns a comma-separated listing of @p folders, for log output. */
@@ -68,6 +78,32 @@ namespace
 		}
 
 		return stream.str();
+	}
+
+	/**
+	 * Removes repeated entries of the same source file from @p outItems. Returns false and logs an error if different source files
+	 * have the same cache name (see ShaderRegistry::GetShaderCacheName()), in which case only the first of them is kept.
+	 */
+	bool RemoveDuplicateItems(Vector<ShaderCookItem>& outItems)
+	{
+		Vector<ShaderCookItem> uniqueItems;
+		UnorderedMap<String, Path> pathsByCacheName;
+		bool areNamesUnique = true;
+
+		for(ShaderCookItem& item : outItems)
+		{
+			const auto [found, isNew] = pathsByCacheName.emplace(ShaderRegistry::GetShaderCacheName(item.CachePrefix, item.Name), item.SourcePath);
+			if(isNew)
+				uniqueItems.push_back(std::move(item));
+			else if(found->second != item.SourcePath)
+			{
+				B3D_LOG(Error, LogResources, "Shaders \"{0}\" and \"{1}\" have the same name. Rename one of them, as shaders are looked up by name, without their folder.", found->second.ToString(), item.SourcePath.ToString());
+				areNamesUnique = false;
+			}
+		}
+
+		outItems = std::move(uniqueItems);
+		return areNamesUnique;
 	}
 
 	/**
@@ -99,11 +135,11 @@ namespace
 	}
 
 	/**
-	 * Runs the shader cook: all *.bsl shaders from @p inputFolders into a single store package. @p modules name the
-	 * libraries whose renderer materials must be registered before the shaders are classified. Returns the process exit
-	 * code.
+	 * Runs the shader cook: all *.bsl shaders from @p inputFolders and the folders nested in them, except those in
+	 * @p excludedFolders, into a single store package. @p modules name the libraries whose renderer materials must be
+	 * registered before the shaders are classified. Returns the process exit code.
 	 */
-	int RunShaderCook(const Vector<Path>& inputFolders, const Vector<String>& modules, const Path& outputPath, const String& language, bool force)
+	int RunShaderCook(const Vector<Path>& inputFolders, const Vector<Path>& excludedFolders, const Vector<String>& modules, const Path& outputPath, const String& language, bool force)
 	{
 		if(!IsLanguageSupported(language))
 			return 2;
@@ -139,7 +175,7 @@ namespace
 
 			std::time_t newestInputTime = 0;
 			for(const Path& inputFolder : inputFolders)
-				newestInputTime = std::max(newestInputTime, GetNewestModifiedTime(inputFolder));
+				newestInputTime = std::max(newestInputTime, GetNewestModifiedTime(inputFolder, excludedFolders));
 
 			if(outputTime >= newestInputTime)
 			{
@@ -158,9 +194,13 @@ namespace
 		Vector<ShaderCookItem> items;
 		for(const Path& inputFolder : inputFolders)
 		{
-			ShaderCookerSource source(inputFolder);
+			ShaderCookerSource source(inputFolder, excludedFolders);
 			source.GetItems(items);
 		}
+
+		// Shaders are found more than once if one input folder is nested in another
+		if(!RemoveDuplicateItems(items))
+			return 1;
 
 		WarnAboutUncookedRendererMaterials(items, inputFolders);
 
@@ -182,10 +222,13 @@ int main(int argc, char* argv[])
 	CommandLine::Initialize(argc, argv);
 
 	// CLI: -input takes one or more shader source folders, separated by ';' (defaults to the engine's builtin shader
-	// folder). -modules takes the names of libraries that declare renderer materials, separated by ';' (for example
+	// folder). Folders nested in them are searched too, except those passed through -exclude, also separated by ';'.
+	// -modules takes the names of libraries that declare renderer materials, separated by ';' (for example
 	// "-modules bsfRenderBeast;FrameworkTests"). -output names the store package to write and -language the single
-	// low-level shading language to cook for (for example "-language vksl"). -force re-cooks even if up to date.
+	// low-level shading language to cook for (for example "-language vksl"). -force re-cooks even if up to date. It is
+	// needed after changing only the parameters, as the up-to-date check compares nothing but file times.
 	const String inputParameter = CommandLine::GetParameterValue("input");
+	const String excludeParameter = CommandLine::GetParameterValue("exclude");
 	const String modulesParameter = StringUtility::Trim(CommandLine::GetParameterValue("modules"));
 	const String outputParameter = CommandLine::GetParameterValue("output");
 
@@ -207,31 +250,20 @@ int main(int argc, char* argv[])
 
 	Application::StartUp(createInformation);
 
-	Vector<Path> inputFolders;
-	for(const String& folder : StringUtility::Split(inputParameter, ";"))
-	{
-		const String trimmed = StringUtility::Trim(folder);
-		if(!trimmed.empty())
-			inputFolders.push_back(Path(trimmed));
-	}
+	Vector<Path> inputFolders = ParseList<Path>(inputParameter);
+	const Vector<Path> excludedFolders = ParseList<Path>(excludeParameter);
 
 	if(inputFolders.empty())
 		inputFolders.push_back(BuiltinResources::GetShaderFolder());
 
-	Vector<String> modules;
-	for(const String& module : StringUtility::Split(modulesParameter, ";"))
-	{
-		const String trimmed = StringUtility::Trim(module);
-		if(!trimmed.empty())
-			modules.push_back(trimmed);
-	}
+	const Vector<String> modules = ParseList<String>(modulesParameter);
 
 	const Path outputPath = outputParameter.empty() ? ShaderRegistry::GetPrebuiltStorePath() : Path(outputParameter);
 
-	B3D_LOG(Info, LogGeneric, "Banshee Cook Tool started. Input {0}, modules \"{1}\", output \"{2}\", language \"{3}\", force {4}.",
-		MakeFolderListing(inputFolders), modulesParameter, outputPath.ToString(), language, force ? "yes" : "no");
+	B3D_LOG(Info, LogGeneric, "Banshee Cook Tool started. Input {0}, excluded folders: {1}, modules \"{2}\", output \"{3}\", language \"{4}\", force {5}.",
+		MakeFolderListing(inputFolders), excludedFolders.empty() ? String("none") : MakeFolderListing(excludedFolders), modulesParameter, outputPath.ToString(), language, force ? "yes" : "no");
 
-	int exitCode = RunShaderCook(inputFolders, modules, outputPath, language, force);
+	int exitCode = RunShaderCook(inputFolders, excludedFolders, modules, outputPath, language, force);
 
 	Application::ShutDown();
 	return exitCode;

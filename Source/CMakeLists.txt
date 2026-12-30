@@ -198,6 +198,11 @@ endif()
 # Engine shaders are cooked into the prebuilt shader store (see B3DAddShaderCookTarget).
 set_property(GLOBAL APPEND PROPERTY B3D_SHADER_COOK_INPUT_FOLDERS "${B3D_FRAMEWORK_ROOT_FOLDER}/Data/Shaders")
 
+# Only the test suites use these
+if(NOT B3D_BUILD_TESTS)
+	set_property(GLOBAL APPEND PROPERTY B3D_SHADER_COOK_EXCLUDED_FOLDERS "${B3D_FRAMEWORK_ROOT_FOLDER}/Data/Shaders/Tests")
+endif()
+
 # Offline asset cook tool
 if(B3D_BUILD_COOK_TOOL)
 	if(NOT TARGET bsfSL)

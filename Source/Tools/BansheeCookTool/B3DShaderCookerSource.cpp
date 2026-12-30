@@ -8,6 +8,7 @@
 #include "FileSystem/B3DFileSystem.h"
 #include "FileSystem/B3DDataStream.h"
 #include "Debug/B3DDebug.h"
+#include <algorithm>
 #include <sstream>
 
 using namespace b3d;
@@ -28,9 +29,24 @@ namespace
 	}
 }
 
-ShaderCookerSource::ShaderCookerSource(Path shaderFolder)
-	: mShaderFolder(std::move(shaderFolder))
+ShaderCookerSource::ShaderCookerSource(Path shaderFolder, Vector<Path> excludedFolders)
+	: mShaderFolder(std::move(shaderFolder)), mExcludedFolders(std::move(excludedFolders))
 {
+}
+
+Vector<Path> ShaderCookerSource::GetFiles(const Path& folder, const Vector<Path>& excludedFolders)
+{
+	Vector<Path> files;
+	FileSystem::Iterate(folder, [&files, &excludedFolders](const Path& file)
+	{
+		const bool isExcluded = file.GetExtension() == ".bsl" && std::any_of(excludedFolders.begin(), excludedFolders.end(), [&file](const Path& excludedFolder) { return excludedFolder.Includes(file); });
+		if(!isExcluded)
+			files.push_back(file);
+
+		return true;
+	});
+
+	return files;
 }
 
 void ShaderCookerSource::GetItems(Vector<ShaderCookItem>& outItems)
@@ -45,12 +61,7 @@ void ShaderCookerSource::GetItems(Vector<ShaderCookItem>& outItems)
 	for(const RendererMaterialManager::RendererMaterialShaderInfo& info : rendererMaterialShaders)
 		rendererMaterialsByName[info.ShaderPath.GetFilename(false)].push_back(info.Defines);
 
-	// Glob the top-level *.bsl files. GetChildren is non-recursive, so sub-folders (which hold shared shader code, not standalone shaders) are naturally excluded.
-	Vector<Path> files;
-	Vector<Path> directories;
-	FileSystem::GetChildren(mShaderFolder, files, directories);
-
-	for(const Path& file : files)
+	for(const Path& file : GetFiles(mShaderFolder, mExcludedFolders))
 	{
 		if(file.GetExtension() != ".bsl")
 			continue;
