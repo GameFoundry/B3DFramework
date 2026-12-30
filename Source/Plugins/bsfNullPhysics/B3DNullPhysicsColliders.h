@@ -15,14 +15,6 @@ namespace b3d
 	/** Null implementation of ColliderShape. */
 	class NullPhysicsColliderShape : public ColliderShape
 	{
-	public:
-		ColliderShapeType GetType() const override { return ColliderShapeType::Box; }
-		void SetShape(const PlaneColliderShapeInformation& information) override {}
-		void SetShape(const BoxColliderShapeInformation& information) override {}
-		void SetShape(const SphereColliderShapeInformation& information) override {}
-		void SetShape(const CapsuleColliderShapeInformation& information) override {}
-		void SetShape(const MeshColliderShapeInformation& information) override {}
-
 	protected:
 		void UpdateTransform() override {}
 	};

@@ -1,0 +1,400 @@
+//************************************* B3D Framework - Copyright 2026 Marko Pintera *************************************//
+//*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
+#include "B3DPhysicsTestSuite.h"
+
+#include "Components/B3DBoxCollider.h"
+#include "Components/B3DCapsuleCollider.h"
+#include "Components/B3DMeshCollider.h"
+#include "Components/B3DPlaneCollider.h"
+#include "Components/B3DRigidbody.h"
+#include "Components/B3DSphereCollider.h"
+#include "GpuBackend/B3DVertexDescription.h"
+#include "Math/B3DAABox.h"
+#include "Mesh/B3DMeshData.h"
+#include "Physics/B3DColliderTriangles.h"
+#include "Physics/B3DPhysics.h"
+#include "Physics/B3DPhysicsMesh.h"
+#include "Scene/B3DSceneInstance.h"
+#include "Scene/B3DSceneObject.h"
+#include "Utility/B3DShapeMeshes3D.h"
+
+using namespace b3d;
+
+/** Bounds large enough for all shapes used by the tests. */
+static const AABox kTestBounds(Vector3(-100.0f, -100.0f, -100.0f), Vector3(100.0f, 100.0f, 100.0f));
+
+/** Returns world space triangles of all shapes of a collider. */
+static ColliderTriangles GetColliderTriangles(const Collider& collider, const AABox& planeBounds = kTestBounds)
+{
+	ColliderTriangles triangles;
+	for(const auto& shape : collider.GetShapes())
+		triangles.AddShape(shape->GetShapeInformation(), shape->GetWorldTransform(), planeBounds);
+
+	return triangles;
+}
+
+/** Returns the direction the front side of a triangle with clockwise winding faces. The length is twice the triangle's area. */
+static Vector3 GetTriangleDirection(const Vector3& a, const Vector3& b, const Vector3& c)
+{
+	return Vector3::Cross(c - a, b - a);
+}
+
+/** Returns the volume enclosed by the triangles. Negative if the triangles face inwards. */
+static float GetEnclosedVolume(const ColliderTriangles& triangles)
+{
+	const Vector<Vector3>& vertices = triangles.GetVertices();
+	const Vector<u32>& indices = triangles.GetIndices();
+
+	float volume = 0.0f;
+	for(u64 index = 0; index < indices.size(); index += 3)
+	{
+		const Vector3 a = vertices[indices[index]] - vertices[0];
+		const Vector3 b = vertices[indices[index + 1]] - vertices[0];
+		const Vector3 c = vertices[indices[index + 2]] - vertices[0];
+		volume += a.Dot(Vector3::Cross(c, b)) / 6.0f;
+	}
+
+	return volume;
+}
+
+/** Checks that a ray cast at the front of every triangle hits the collider at the triangle. The collider must be convex. */
+static bool AreTrianglesOnSurface(const SceneInstance& scene, const Collider& collider, const ColliderTriangles& triangles, float tolerance)
+{
+	static constexpr float kRayStartDistance = 5.0f;
+
+	const Vector<Vector3>& vertices = triangles.GetVertices();
+	const Vector<u32>& indices = triangles.GetIndices();
+	for(u64 index = 0; index < indices.size(); index += 3)
+	{
+		const Vector3& a = vertices[indices[index]];
+		const Vector3& b = vertices[indices[index + 1]];
+		const Vector3& c = vertices[indices[index + 2]];
+
+		const Vector3 direction = Vector3::Normalize(GetTriangleDirection(a, b, c));
+		const Vector3 rayOrigin = (a + b + c) / 3.0f + direction * kRayStartDistance;
+
+		PhysicsQueryHit colliderHit;
+		if(!collider.RayCast(rayOrigin, -direction, colliderHit) || !Math::ApproxEquals(colliderHit.Distance, kRayStartDistance, tolerance))
+			return false;
+
+		PhysicsQueryHit sceneHit;
+		if(!scene.GetPhysicsScene()->RayCast(rayOrigin, -direction, sceneHit) || !Math::ApproxEquals(sceneHit.Distance, kRayStartDistance, tolerance))
+			return false;
+	}
+
+	return !indices.empty();
+}
+
+/** Creates mesh data of a box with positions and normals, and 32-bit indices. */
+static TShared<MeshData> CreateBoxMeshData(const AABox& box)
+{
+	TInlineArray<VertexElement, 8> vertexElements = { VertexElement(VET_FLOAT3, VES_POSITION), VertexElement(VET_FLOAT3, VES_NORMAL) };
+
+	u32 vertexCount = 0;
+	u32 indexCount = 0;
+	ShapeMeshes3D::GetNumElementsAaBox(vertexCount, indexCount);
+
+	const TShared<MeshData> meshData = MeshData::Create(vertexCount, indexCount, B3DMakeShared<VertexDescription>(vertexElements));
+	ShapeMeshes3D::SolidAaBox(box, meshData, 0, 0);
+
+	return meshData;
+}
+
+PhysicsTestSuite::PhysicsTestSuite()
+	: TestSuite("PhysicsTestSuite")
+{
+	B3D_ADD_TEST(PhysicsTestSuite::TestColliderShapeInformation)
+	B3D_ADD_TEST(PhysicsTestSuite::TestColliderShapeLifetime)
+	B3D_ADD_TEST(PhysicsTestSuite::TestColliderTriangles)
+	B3D_ADD_TEST(PhysicsTestSuite::TestColliderTrianglesPlane)
+	B3D_ADD_TEST(PhysicsTestSuite::TestColliderTrianglesMeshData)
+	B3D_ADD_TEST(PhysicsTestSuite::TestStaticObstacle)
+	B3D_ADD_TEST(PhysicsTestSuite::TestAffectsNavigationClone)
+}
+
+void PhysicsTestSuite::TestColliderShapeInformation()
+{
+	/** Shape without a physics object, the same as that of the null physics plugin. */
+	class TestColliderShape : public ColliderShape
+	{
+	protected:
+		void UpdateTransform() override {}
+	};
+
+	for(const TShared<ColliderShape>& shape : { ColliderShape::CreateEmpty(), TShared<ColliderShape>(B3DMakeShared<TestColliderShape>()) })
+	{
+		B3D_TEST_ASSERT(shape->GetType() == ColliderShapeType::Plane)
+
+		shape->SetShape(BoxColliderShapeInformation(Vector3(1.0f, 2.0f, 3.0f)));
+		B3D_TEST_ASSERT(shape->GetType() == ColliderShapeType::Box)
+		B3D_TEST_ASSERT(shape->GetBoxShapeInformation().Extents == Vector3(1.0f, 2.0f, 3.0f))
+
+		shape->SetShape(SphereColliderShapeInformation(4.0f));
+		B3D_TEST_ASSERT(shape->GetType() == ColliderShapeType::Sphere)
+		B3D_TEST_ASSERT(shape->GetSphereShapeInformation().Radius == 4.0f)
+
+		shape->SetShape(CapsuleColliderShapeInformation(5.0f, 6.0f));
+		B3D_TEST_ASSERT(shape->GetType() == ColliderShapeType::Capsule)
+		B3D_TEST_ASSERT(shape->GetCapsuleShapeInformation().Radius == 5.0f)
+		B3D_TEST_ASSERT(shape->GetCapsuleShapeInformation().HalfHeight == 6.0f)
+
+		shape->SetShape(MeshColliderShapeInformation());
+		B3D_TEST_ASSERT(shape->GetType() == ColliderShapeType::Mesh)
+
+		ColliderTriangles triangles;
+		triangles.AddShape(shape->GetShapeInformation(), shape->GetWorldTransform(), kTestBounds);
+		B3D_TEST_ASSERT_MSG(triangles.GetIndices().empty(), "A mesh shape without a mesh has triangles.")
+
+		shape->SetShape(PlaneColliderShapeInformation());
+		B3D_TEST_ASSERT(shape->GetType() == ColliderShapeType::Plane)
+	}
+}
+
+void PhysicsTestSuite::TestColliderShapeLifetime()
+{
+	const TShared<SceneInstance> scene = SceneInstance::Create("TestColliderShapeLifetime");
+
+	const HSceneObject sceneObject = scene->CreateSceneObject("Collider");
+	sceneObject->SetPosition(Vector3(1.0f, 2.0f, 3.0f));
+
+	const HBoxCollider collider = sceneObject->AddComponent<BoxCollider>();
+	collider->SetCenter(Vector3(10.0f, 0.0f, 0.0f));
+
+	const TShared<ColliderShape> shape = collider->GetShapes()[0];
+	B3D_TEST_ASSERT(shape->GetParentCollider() == collider.Get())
+	B3D_TEST_ASSERT(shape->GetWorldTransform().GetPosition() == Vector3(11.0f, 2.0f, 3.0f))
+
+	sceneObject->Destroy(true);
+	B3D_TEST_ASSERT(shape->GetParentCollider() == nullptr)
+	B3D_TEST_ASSERT(shape->GetWorldTransform().GetPosition() == Vector3(10.0f, 0.0f, 0.0f))
+
+	scene->Destroy();
+}
+
+void PhysicsTestSuite::TestColliderTriangles()
+{
+	// Collision with a round shape happens at its real surface, which the triangles are a bit inside of
+	static constexpr float kFlatTolerance = 0.002f;
+	static constexpr float kRoundTolerance = 0.031f;
+
+	const TShared<SceneInstance> scene = SceneInstance::Create("TestColliderTriangles");
+
+	const TShared<MeshData> meshData = CreateBoxMeshData(AABox(Vector3(-0.5f, -1.0f, 0.0f), Vector3(1.0f, 0.5f, 2.0f)));
+	const HPhysicsMesh convexMesh = PhysicsMesh::Create(meshData, PhysicsMeshType::Convex);
+	const HPhysicsMesh triangleMesh = PhysicsMesh::Create(meshData, PhysicsMeshType::Triangle);
+
+	const Quaternion rotation(Vector3::Normalize(Vector3(1.0f, 2.0f, -0.5f)), Degree(50.0f));
+	const Vector3 center(0.5f, 1.0f, -0.25f);
+
+	for(const Vector3& scale : { Vector3::kOne, Vector3(2.0f, 1.5f, 0.5f), Vector3(-2.0f, 1.5f, 0.5f), Vector3(-2.0f, -1.5f, -0.5f) })
+	{
+		const float volumeScale = Math::Abs(scale.X * scale.Y * scale.Z);
+		const float radiusScale = Math::Abs(scale.X);
+		const float heightScale = Math::Abs(scale.Y);
+
+		const auto fnCreateSceneObject = [&scene, &rotation, &scale]()
+		{
+			const HSceneObject sceneObject = scene->CreateSceneObject("Collider");
+			sceneObject->SetPosition(Vector3(10.0f, -5.0f, 3.0f));
+			sceneObject->SetRotation(rotation);
+			sceneObject->SetScale(scale);
+
+			return sceneObject;
+		};
+
+		const auto fnTestCollider = [this, &scene](const HCollider& collider, float expectedVolume, float volumeTolerance, float surfaceTolerance)
+		{
+			const ColliderTriangles triangles = GetColliderTriangles(*collider);
+			B3D_TEST_ASSERT_MSG(Math::ApproxEquals(GetEnclosedVolume(triangles), expectedVolume, expectedVolume * volumeTolerance), "Collider triangles don't enclose the expected volume.")
+			B3D_TEST_ASSERT_MSG(AreTrianglesOnSurface(*scene, *collider, triangles, surfaceTolerance), "Collider triangles don't match the physics shape.")
+		};
+
+		HSceneObject sceneObject = fnCreateSceneObject();
+		const HBoxCollider boxCollider = sceneObject->AddComponent<BoxCollider>();
+		boxCollider->SetExtents(Vector3(0.5f, 1.0f, 2.0f));
+		boxCollider->SetCenter(center);
+		fnTestCollider(boxCollider, 8.0f * volumeScale, 0.001f, kFlatTolerance);
+		sceneObject->Destroy(true);
+
+		sceneObject = fnCreateSceneObject();
+		const HSphereCollider sphereCollider = sceneObject->AddComponent<SphereCollider>();
+		sphereCollider->SetRadius(1.5f);
+		sphereCollider->SetCenter(center);
+
+		const float sphereRadius = 1.5f * radiusScale;
+		fnTestCollider(sphereCollider, 4.0f / 3.0f * Math::kPi * sphereRadius * sphereRadius * sphereRadius, 0.05f, kRoundTolerance);
+		sceneObject->Destroy(true);
+
+		sceneObject = fnCreateSceneObject();
+		const HCapsuleCollider capsuleCollider = sceneObject->AddComponent<CapsuleCollider>();
+		capsuleCollider->SetRadius(0.75f);
+		capsuleCollider->SetHalfHeight(2.0f);
+		capsuleCollider->SetNormal(Vector3(1.0f, 1.0f, 0.0f));
+		capsuleCollider->SetCenter(center);
+
+		const float capsuleRadius = 0.75f * radiusScale;
+		const float capsuleVolume = Math::kPi * capsuleRadius * capsuleRadius * (4.0f / 3.0f * capsuleRadius + 4.0f * heightScale);
+		fnTestCollider(capsuleCollider, capsuleVolume, 0.05f, kRoundTolerance);
+		sceneObject->Destroy(true);
+
+		for(const HPhysicsMesh& mesh : { convexMesh, triangleMesh })
+		{
+			sceneObject = fnCreateSceneObject();
+			const HMeshCollider meshCollider = sceneObject->AddComponent<MeshCollider>();
+			meshCollider->SetMesh(mesh);
+			fnTestCollider(meshCollider, 4.5f * volumeScale, 0.001f, kFlatTolerance);
+			sceneObject->Destroy(true);
+		}
+	}
+
+	scene->Destroy();
+}
+
+void PhysicsTestSuite::TestColliderTrianglesPlane()
+{
+	const TShared<SceneInstance> scene = SceneInstance::Create("TestColliderTrianglesPlane");
+	const HSceneObject sceneObject = scene->CreateSceneObject("Collider");
+	const HPlaneCollider planeCollider = sceneObject->AddComponent<PlaneCollider>();
+
+	const AABox bounds(Vector3(-10.0f, -2.0f, 5.0f), Vector3(20.0f, 6.0f, 15.0f));
+
+	const auto fnTestPlane = [this, &scene, &planeCollider, &bounds](const Vector3& normal, float distance, float expectedArea)
+	{
+		planeCollider->SetNormal(normal);
+		planeCollider->SetDistance(distance);
+
+		const ColliderTriangles triangles = GetColliderTriangles(*planeCollider, bounds);
+		const Vector<Vector3>& vertices = triangles.GetVertices();
+		const Vector<u32>& indices = triangles.GetIndices();
+
+		const Vector3 unitNormal = Vector3::Normalize(normal);
+		float area = 0.0f;
+		for(u64 index = 0; index < indices.size(); index += 3)
+			area += GetTriangleDirection(vertices[indices[index]], vertices[indices[index + 1]], vertices[indices[index + 2]]).Dot(unitNormal) * 0.5f;
+
+		B3D_TEST_ASSERT_MSG(Math::ApproxEquals(area, expectedArea, expectedArea * 0.001f + 0.001f), "Plane triangles don't cover the bounds, or face the wrong way.")
+
+		for(const Vector3& vertex : vertices)
+		{
+			B3D_TEST_ASSERT_MSG(Math::ApproxEquals(vertex.Dot(unitNormal), distance, 0.001f), "Plane triangles aren't on the plane.")
+			B3D_TEST_ASSERT_MSG(bounds.Contains(vertex, 0.001f), "Plane triangles are outside of the bounds.")
+		}
+
+		if(expectedArea > 0.0f)
+			B3D_TEST_ASSERT_MSG(AreTrianglesOnSurface(*scene, *planeCollider, triangles, 0.002f), "Plane triangles don't match the physics shape.")
+	};
+
+	fnTestPlane(Vector3::kUnitY, 1.0f, 300.0f);
+	fnTestPlane(-Vector3::kUnitY, 1.0f, 300.0f);
+	fnTestPlane(Vector3::kUnitX, 3.0f, 80.0f);
+	fnTestPlane(-Vector3::kUnitZ, -10.0f, 240.0f);
+
+	// Slanted plane x + y = 3, cut at both the bottom and the top of the bounds
+	fnTestPlane(Vector3(1.0f, 1.0f, 0.0f), 3.0f / std::sqrt(2.0f), 80.0f * std::sqrt(2.0f));
+
+	// Outside of the bounds
+	fnTestPlane(Vector3::kUnitY, 7.0f, 0.0f);
+	fnTestPlane(Vector3::kUnitY, -3.0f, 0.0f);
+
+	// Plane x + y + z = 13 crosses the axes 20 units from the minimum of the bounds, which extend 8 units along Y and 10 along Z
+	const float fullTriangleArea = std::sqrt(3.0f) / 2.0f * 20.0f * 20.0f;
+	const float topTriangleArea = std::sqrt(3.0f) / 2.0f * 12.0f * 12.0f;
+	const float sideTriangleArea = std::sqrt(3.0f) / 2.0f * 10.0f * 10.0f;
+	const float overlapTriangleArea = std::sqrt(3.0f) / 2.0f * 2.0f * 2.0f;
+	fnTestPlane(Vector3::kOne, 13.0f / std::sqrt(3.0f), fullTriangleArea - topTriangleArea - sideTriangleArea + overlapTriangleArea);
+
+	scene->Destroy();
+}
+
+void PhysicsTestSuite::TestColliderTrianglesMeshData()
+{
+	TInlineArray<VertexElement, 8> vertexElements = { VertexElement(VET_FLOAT2, VES_TEXCOORD), VertexElement(VET_FLOAT3, VES_POSITION) };
+	const TShared<MeshData> meshData = MeshData::Create(3, 3, B3DMakeShared<VertexDescription>(vertexElements), IT_16BIT);
+
+	const Vector3 positions[] = { Vector3(0.0f, 0.0f, 0.0f), Vector3(1.0f, 0.0f, 0.0f), Vector3(0.0f, 1.0f, 0.0f) };
+	auto positionIterator = meshData->GetVec3DataIter(VES_POSITION);
+	for(const Vector3& position : positions)
+		positionIterator.AddValue(position);
+
+	u16* const indices = meshData->GetIndices16();
+	indices[0] = 0;
+	indices[1] = 2;
+	indices[2] = 1;
+
+	// Added twice, to verify that indices of the second mesh are relative to its own vertices
+	ColliderTriangles triangles;
+	triangles.AddMesh(*meshData, Transform::kIdentity);
+	triangles.AddMesh(*meshData, Transform(Vector3(5.0f, 0.0f, 0.0f), Quaternion::kIdentity, Vector3(-2.0f, 1.0f, 1.0f)));
+
+	B3D_TEST_ASSERT((triangles.GetIndices() == Vector<u32>{ 0, 2, 1, 3, 4, 5 }))
+	B3D_TEST_ASSERT(triangles.GetVertices().size() == 6)
+	B3D_TEST_ASSERT(triangles.GetVertices()[2] == Vector3(0.0f, 1.0f, 0.0f))
+	B3D_TEST_ASSERT(triangles.GetVertices()[4] == Vector3(3.0f, 0.0f, 0.0f))
+
+	triangles.Clear();
+	B3D_TEST_ASSERT(triangles.GetVertices().empty() && triangles.GetIndices().empty())
+}
+
+void PhysicsTestSuite::TestStaticObstacle()
+{
+	for(const ComponentState componentState : { ComponentState::Running, ComponentState::Stopped })
+	{
+		const TShared<SceneInstance> scene = SceneInstance::Create("TestStaticObstacle");
+		scene->SetComponentState(componentState);
+
+		const HSceneObject parentSceneObject = scene->CreateSceneObject("Parent");
+		const HSceneObject sceneObject = scene->CreateSceneObject("Collider");
+		sceneObject->SetParent(parentSceneObject);
+
+		const HBoxCollider collider = sceneObject->AddComponent<BoxCollider>();
+		B3D_TEST_ASSERT(collider->IsStaticObstacle())
+
+		collider->SetIsTrigger(true);
+		B3D_TEST_ASSERT(!collider->IsStaticObstacle())
+		collider->SetIsTrigger(false);
+		B3D_TEST_ASSERT(collider->IsStaticObstacle())
+
+		collider->SetEnabled(false);
+		B3D_TEST_ASSERT(!collider->IsStaticObstacle())
+		collider->SetEnabled(true);
+		B3D_TEST_ASSERT(collider->IsStaticObstacle())
+
+		parentSceneObject->SetActive(false);
+		B3D_TEST_ASSERT(!collider->IsStaticObstacle())
+		parentSceneObject->SetActive(true);
+		B3D_TEST_ASSERT(collider->IsStaticObstacle())
+
+		// Added after the collider, which a stopped scene doesn't notify the collider about
+		const HRigidbody rigidbody = parentSceneObject->AddComponent<Rigidbody>();
+		B3D_TEST_ASSERT(!collider->IsStaticObstacle())
+		rigidbody->SetEnabled(false);
+		B3D_TEST_ASSERT(collider->IsStaticObstacle())
+		rigidbody->SetEnabled(true);
+		B3D_TEST_ASSERT(!collider->IsStaticObstacle())
+
+		// Non-kinematic rigidbodies don't accept planes, but still move them
+		const HPlaneCollider planeCollider = sceneObject->AddComponent<PlaneCollider>();
+		B3D_TEST_ASSERT(planeCollider->GetRigidbody() == nullptr)
+		B3D_TEST_ASSERT(!planeCollider->IsStaticObstacle())
+
+		sceneObject->SetParent(scene->GetRoot());
+		B3D_TEST_ASSERT(collider->IsStaticObstacle())
+		B3D_TEST_ASSERT(planeCollider->IsStaticObstacle())
+
+		scene->Destroy();
+	}
+}
+
+void PhysicsTestSuite::TestAffectsNavigationClone()
+{
+	const TShared<SceneInstance> scene = SceneInstance::Create("TestAffectsNavigationClone");
+
+	const HSceneObject sceneObject = scene->CreateSceneObject("Collider");
+	const HBoxCollider collider = sceneObject->AddComponent<BoxCollider>();
+	B3D_TEST_ASSERT(collider->GetAffectsNavigation())
+
+	collider->SetAffectsNavigation(false);
+	B3D_TEST_ASSERT(!sceneObject->Clone()->GetComponent<BoxCollider>()->GetAffectsNavigation())
+
+	scene->Destroy();
+}

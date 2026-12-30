@@ -581,9 +581,6 @@ bool PhysX::RayCast(const Vector3& origin, const Vector3& unitDirection, const C
 	float nearestHitDistance = FLT_MAX;
 	bool isAnythingHit = false;
 
-	const Transform& transform = collider.SceneObject()->GetTransform();
-	const PxTransform colliderTransform = ToPxTransform(transform.GetPosition(), transform.GetRotation());
-
 	const TInlineArray<TShared<ColliderShape>, 1>& shapes = collider.GetShapes();
 	for(const auto& entry : shapes)
 	{
@@ -592,13 +589,13 @@ bool PhysX::RayCast(const Vector3& origin, const Vector3& unitDirection, const C
 		if(pxShape == nullptr)
 			continue;
 
-		const PxTransform shapeTransform = ToPxTransform(entry->GetPosition(), entry->GetRotation());
-		const PxTransform combinedTransform = colliderTransform.transform(shapeTransform);
+		const Transform worldTransform = entry->GetWorldTransform();
+		const PxTransform pxWorldTransform = ToPxTransform(worldTransform.GetPosition(), worldTransform.GetRotation());
 
 		PxRaycastHit hitInfo;
 		PxU32 maxHits = 1;
 		PxHitFlags hitFlags = PxHitFlag::eDEFAULT | PxHitFlag::eUV;
-		PxU32 hitCount = PxGeometryQuery::raycast(ToPxVector(origin), ToPxVector(unitDirection), pxShape->getGeometry(), combinedTransform, maxDistance, hitFlags, maxHits, &hitInfo);
+		PxU32 hitCount = PxGeometryQuery::raycast(ToPxVector(origin), ToPxVector(unitDirection), pxShape->getGeometry(), pxWorldTransform, maxDistance, hitFlags, maxHits, &hitInfo);
 
 		if(hitCount > 0 && hitInfo.distance < nearestHitDistance)
 		{

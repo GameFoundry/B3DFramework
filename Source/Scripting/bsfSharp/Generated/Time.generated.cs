@@ -45,7 +45,9 @@ namespace b3d
 			get { return Internal_GetFrameDelta(); }
 		}
 
-		/// <summary>Returns the sequential index of the current frame. First frame is 0.</summary>
+		/// <summary>
+		/// Returns the sequential index of the current frame, starting at 1. Returns 0 before the first frame.
+		/// </summary>
 		/// <returns>The current frame.</returns>
 		[NativeWrapper]
 		public static ulong CurrentFrameIndex

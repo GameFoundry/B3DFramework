@@ -84,6 +84,8 @@ namespace b3d
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_GetLayer", (void*)&ScriptCollider::InternalGetLayer);
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_SetCollisionReportMode", (void*)&ScriptCollider::InternalSetCollisionReportMode);
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_GetCollisionReportMode", (void*)&ScriptCollider::InternalGetCollisionReportMode);
+		sInteropMetaData.ScriptClass->AddInternalCall("Internal_SetAffectsNavigation", (void*)&ScriptCollider::InternalSetAffectsNavigation);
+		sInteropMetaData.ScriptClass->AddInternalCall("Internal_GetAffectsNavigation", (void*)&ScriptCollider::InternalGetAffectsNavigation);
 
 		OnCollisionBeginThunk = (OnCollisionBeginThunkDefinition)sInteropMetaData.ScriptClass->GetMethodExact("Internal_OnCollisionBegin", "CollisionData&")->GetThunk();
 		OnCollisionStayThunk = (OnCollisionStayThunkDefinition)sInteropMetaData.ScriptClass->GetMethodExact("Internal_OnCollisionStay", "CollisionData&")->GetThunk();
@@ -259,6 +261,28 @@ namespace b3d
 		tmp__output = static_cast<Collider*>(self->GetNativeObject())->GetCollisionReportMode();
 
 		CollisionReportMode __output;
+		__output = tmp__output;
+
+		return __output;
+	}
+
+	void ScriptCollider::InternalSetAffectsNavigation(ScriptColliderWrapperBase* self, bool value)
+	{
+		if(!self->IsNativeObjectValid())
+			return;
+
+		static_cast<Collider*>(self->GetNativeObject())->SetAffectsNavigation(value);
+	}
+
+	bool ScriptCollider::InternalGetAffectsNavigation(ScriptColliderWrapperBase* self)
+	{
+		bool tmp__output;
+		if(!self->IsNativeObjectValid())
+			return {};
+
+		tmp__output = static_cast<Collider*>(self->GetNativeObject())->GetAffectsNavigation();
+
+		bool __output;
 		__output = tmp__output;
 
 		return __output;

@@ -84,6 +84,24 @@ namespace b3d
 		B3D_SCRIPT_EXPORT(ExportName(CollisionReportMode), Property(Getter))
 		CollisionReportMode GetCollisionReportMode() const { return mCollisionReportMode; }
 
+		/**
+		 * Determines if the collider is taken into account when navigation is built for the scene. Has no effect on triggers and
+		 * colliders controlled by a Rigidbody, which are never taken into account. Enabled by default.
+		 */
+		B3D_SCRIPT_EXPORT(ExportName(AffectsNavigation), Property(Setter))
+		void SetAffectsNavigation(bool value) { mAffectsNavigation = value; }
+
+		/** @copydoc SetAffectsNavigation */
+		B3D_SCRIPT_EXPORT(ExportName(AffectsNavigation), Property(Getter))
+		bool GetAffectsNavigation() const { return mAffectsNavigation; }
+
+		/**
+		 * Checks if the collider is an obstacle that physics doesn't move. That is the case if the collider is enabled, isn't a
+		 * trigger, and there is no enabled Rigidbody on its scene object or the closest parent that has one. Independent of the
+		 * mobility of the scene object. Can be used whether or not the scene is playing.
+		 */
+		B3D_EXPORT bool IsStaticObstacle() const;
+
 		/** Determines the Rigidbody that controls this collider (if any). */
 		HRigidbody GetRigidbody() const { return mParentRigidbody; }
 
@@ -170,6 +188,12 @@ namespace b3d
 		B3D_EXPORT void UpdateCollisionReportMode();
 
 		/**
+		 * Returns the Rigidbody of this scene object, or of the closest parent that has one. Returns null if there is none, or if
+		 * the closest one is disabled. The Rigidbody isn't necessarily a valid parent for this collider.
+		 */
+		HRigidbody FindClosestRigidbody() const;
+
+		/**
 		 * Searches the parent scene object hierarchy to find a parent Rigidbody component, and determines if shapes need to be
 		 * detached/attached if the parent rigidbody changed, was added or removed. Returns true if parent changed.
 		 */
@@ -185,6 +209,7 @@ namespace b3d
 		HPhysicsMaterial mMaterial;
 		float mMass = 1.0f;
 		bool mIsTrigger = false;
+		bool mAffectsNavigation = true;
 
 		HRigidbody mParentRigidbody;
 

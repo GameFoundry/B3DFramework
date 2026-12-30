@@ -86,6 +86,18 @@ namespace b3d
 		}
 
 		/// <summary>
+		/// Determines if the collider is taken into account when navigation is built for the scene. Has no effect on triggers 
+		/// and colliders controlled by a Rigidbody, which are never taken into account. Enabled by default.
+		/// </summary>
+		[ShowInInspector]
+		[NativeWrapper]
+		public bool AffectsNavigation
+		{
+			get { return Internal_GetAffectsNavigation(mCachedPtr); }
+			set { Internal_SetAffectsNavigation(mCachedPtr, value); }
+		}
+
+		/// <summary>
 		/// Triggered when some object starts interacting with the collider. Only triggered if proper collision report mode is 
 		/// turned on.
 		/// </summary>
@@ -131,6 +143,10 @@ namespace b3d
 		private static extern void Internal_SetCollisionReportMode(IntPtr thisPtr, CollisionReportMode mode);
 		[MethodImpl(MethodImplOptions.InternalCall)]
 		private static extern CollisionReportMode Internal_GetCollisionReportMode(IntPtr thisPtr);
+		[MethodImpl(MethodImplOptions.InternalCall)]
+		private static extern void Internal_SetAffectsNavigation(IntPtr thisPtr, bool value);
+		[MethodImpl(MethodImplOptions.InternalCall)]
+		private static extern bool Internal_GetAffectsNavigation(IntPtr thisPtr);
 		private void Internal_OnCollisionBegin(ref CollisionData p0)
 		{
 			OnCollisionBegin?.Invoke(p0);

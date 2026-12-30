@@ -154,6 +154,13 @@ void Collider::OnDestroyed()
 		mParentRigidbody = nullptr;
 	}
 
+	// Shapes can be referenced elsewhere, and outlive the collider
+	for(const auto& shape : mShapes)
+	{
+		if(shape != nullptr)
+			shape->SetParentCollider(nullptr);
+	}
+
 	B3D_ASSERT(mImplementation == nullptr);
 }
 
@@ -284,6 +291,11 @@ bool Collider::SetRigidbody(const HRigidbody& rigidbody)
 	return true;
 }
 
+bool Collider::IsStaticObstacle() const
+{
+	return GetEnabled() && !mIsTrigger && FindClosestRigidbody() == nullptr;
+}
+
 bool Collider::RayCast(const Ray& ray, PhysicsQueryHit& outHit, float maximumDistance) const
 {
 	return GetPhysics().RayCast(ray.Origin, ray.Direction, *this, outHit, maximumDistance);
@@ -294,28 +306,31 @@ bool Collider::RayCast(const Vector3& origin, const Vector3& direction, PhysicsQ
 	return GetPhysics().RayCast(origin, direction, *this, outHit, maximumDistance);
 }
 
+HRigidbody Collider::FindClosestRigidbody() const
+{
+	HSceneObject currentSO = SO();
+	while(currentSO != nullptr)
+	{
+		const HRigidbody rigidbody = currentSO->GetComponent<Rigidbody>();
+		if(rigidbody != nullptr)
+			return rigidbody->GetEnabled() ? rigidbody : HRigidbody();
+
+		currentSO = currentSO->GetParent();
+	}
+
+	return HRigidbody();
+}
+
 bool Collider::RefreshParentRigidbody()
 {
 	if(mIsTrigger)
 		return SetRigidbody(HRigidbody());
 
-	HSceneObject currentSO = SO();
-	while(currentSO != nullptr)
-	{
-		HRigidbody parent = currentSO->GetComponent<Rigidbody>();
-		if(parent != nullptr)
-		{
-			if(parent->GetEnabled() && IsValidParent(parent))
-				return SetRigidbody(parent);
-			else
-				return SetRigidbody(HRigidbody());
-		}
-
-		currentSO = currentSO->GetParent();
-	}
-
-	// Not found
-	return SetRigidbody(HRigidbody());
+	const HRigidbody rigidbody = FindClosestRigidbody();
+	if(rigidbody != nullptr && IsValidParent(rigidbody))
+		return SetRigidbody(rigidbody);
+	else
+		return SetRigidbody(HRigidbody());
 }
 
 void Collider::UpdateTransform(bool updateShapeTransforms)

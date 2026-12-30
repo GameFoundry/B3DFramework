@@ -61,5 +61,7 @@ namespace b3d
 		static uint64_t InternalGetLayer(ScriptColliderWrapperBase* self);
 		static void InternalSetCollisionReportMode(ScriptColliderWrapperBase* self, CollisionReportMode mode);
 		static CollisionReportMode InternalGetCollisionReportMode(ScriptColliderWrapperBase* self);
+		static void InternalSetAffectsNavigation(ScriptColliderWrapperBase* self, bool value);
+		static bool InternalGetAffectsNavigation(ScriptColliderWrapperBase* self);
 	};
 }

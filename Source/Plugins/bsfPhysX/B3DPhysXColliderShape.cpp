@@ -20,6 +20,9 @@
 using namespace physx;
 using namespace b3d;
 
+/** Smallest size of a shape, as PhysX only supports sizes larger than zero. */
+static constexpr float kMinimumShapeSize = 0.0001f;
+
 PhysXColliderShape::~PhysXColliderShape()
 {
 	DestroyShape();
@@ -134,8 +137,7 @@ void PhysXColliderShape::SetContinuousCollisionDetection(bool value)
 
 void PhysXColliderShape::SetShape(const PlaneColliderShapeInformation& information)
 {
-	mShapeInformation = information;
-	mShapeType = ColliderShapeType::Plane;
+	Super::SetShape(information);
 
 	const PxPlaneGeometry geometry;
 	SetGeometry(geometry);
@@ -143,35 +145,32 @@ void PhysXColliderShape::SetShape(const PlaneColliderShapeInformation& informati
 
 void PhysXColliderShape::SetShape(const BoxColliderShapeInformation& information)
 {
-	mShapeInformation = information;
-	mShapeType = ColliderShapeType::Box;
+	Super::SetShape(information);
 
-	const PxBoxGeometry geometry(ToPxVector(Vector3::Max(information.Extents * mWorldSpaceScale, Vector3(0.0001f, 0.0001f, 0.0001f))));
+	const PxBoxGeometry geometry(ToPxVector(Vector3::Max(information.GetScaled(mWorldSpaceScale).Extents, Vector3(kMinimumShapeSize, kMinimumShapeSize, kMinimumShapeSize))));
 	SetGeometry(geometry);
 }
 
 void PhysXColliderShape::SetShape(const SphereColliderShapeInformation& information)
 {
-	mShapeInformation = information;
-	mShapeType = ColliderShapeType::Sphere;
+	Super::SetShape(information);
 
-	const PxSphereGeometry geometry(Math::Max(information.Radius * mWorldSpaceScale.X, 0.0001f));
+	const PxSphereGeometry geometry(Math::Max(information.GetScaled(mWorldSpaceScale).Radius, kMinimumShapeSize));
 	SetGeometry(geometry);
 }
 
 void PhysXColliderShape::SetShape(const CapsuleColliderShapeInformation& information)
 {
-	mShapeInformation = information;
-	mShapeType = ColliderShapeType::Capsule;
+	Super::SetShape(information);
 
-	const PxCapsuleGeometry geometry(Math::Max(information.Radius * mWorldSpaceScale.X, 0.0001f), Math::Max(information.HalfHeight * mWorldSpaceScale.Y, 0.0001f));
+	const CapsuleColliderShapeInformation scaledCapsule = information.GetScaled(mWorldSpaceScale);
+	const PxCapsuleGeometry geometry(Math::Max(scaledCapsule.Radius, kMinimumShapeSize), Math::Max(scaledCapsule.HalfHeight, kMinimumShapeSize));
 	SetGeometry(geometry);
 }
 
 void PhysXColliderShape::SetShape(const MeshColliderShapeInformation& information)
 {
-	mShapeInformation = information;
-	mShapeType = ColliderShapeType::Mesh;
+	Super::SetShape(information);
 
 	const HPhysicsMesh& mesh = information.Mesh;
 	if(!mesh.IsValid())
@@ -337,7 +336,7 @@ void PhysXColliderShape::SetFilter()
 
 void PhysXColliderShape::RecreateShape()
 {
-	switch(mShapeType)
+	switch(GetType())
 	{
 	default:
 	case ColliderShapeType::Plane:

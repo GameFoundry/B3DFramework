@@ -6,6 +6,7 @@
 #include "Physics/B3DPhysicsCommon.h"
 #include "Math/B3DVector3.h"
 #include "Math/B3DQuaternion.h"
+#include "Math/B3DTransform.h"
 #include <variant>
 
 namespace b3d
@@ -38,6 +39,9 @@ namespace b3d
 			: Extents(extents)
 		{ }
 
+		/** Returns the box with the provided scale applied. Mirroring doesn't affect the box. */
+		B3D_EXPORT BoxColliderShapeInformation GetScaled(const Vector3& scale) const;
+
 		Vector3 Extents = Vector3(0.5f, 0.5f, 0.5f); /**< Half-size of the box (Distance from center to one side of the box). */
 	};
 
@@ -48,6 +52,9 @@ namespace b3d
 			: Radius(radius)
 		{ }
 
+		/** Returns the sphere with the provided scale applied. Only the scale along the X axis is used, as spheres cannot be scaled non-uniformly. */
+		B3D_EXPORT SphereColliderShapeInformation GetScaled(const Vector3& scale) const;
+
 		float Radius;
 	};
 
@@ -57,6 +64,9 @@ namespace b3d
 		CapsuleColliderShapeInformation(float radius = 0.5f, float halfHeight = 0.5f)
 			: Radius(radius), HalfHeight(halfHeight)
 		{ }
+
+		/** Returns the capsule with the provided scale applied. The X axis scales the radius, and the Y axis the height. */
+		B3D_EXPORT CapsuleColliderShapeInformation GetScaled(const Vector3& scale) const;
 
 		float Radius;
 		float HalfHeight;
@@ -72,7 +82,7 @@ namespace b3d
 		HPhysicsMesh Mesh;
 	};
 
-	/** Variant type that is able to contain information about all collider shape types. */
+	/** Variant type that is able to contain information about all collider shape types, in the same order as in ColliderShapeType. */
 	struct ColliderShapeInformation : std::variant<PlaneColliderShapeInformation, BoxColliderShapeInformation, SphereColliderShapeInformation, CapsuleColliderShapeInformation, MeshColliderShapeInformation>
 	{
 		using Super = std::variant<PlaneColliderShapeInformation, BoxColliderShapeInformation, SphereColliderShapeInformation, CapsuleColliderShapeInformation, MeshColliderShapeInformation>;
@@ -88,7 +98,7 @@ namespace b3d
 
 		/** Returns the type of the collider shape. */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(Type))
-		virtual ColliderShapeType GetType() const = 0;
+		ColliderShapeType GetType() const { return (ColliderShapeType)mShapeInformation.index(); }
 
 		/** Position of the collider shape, relative to the parent collider. */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(Position))
@@ -191,23 +201,26 @@ namespace b3d
 
 		/** Changes or sets the collider shape to a plane. */
 		B3D_SCRIPT_EXPORT()
-		virtual void SetShape(const PlaneColliderShapeInformation& information) = 0;
+		virtual void SetShape(const PlaneColliderShapeInformation& information) { mShapeInformation = information; }
 
 		/** Changes or sets the collider shape to a box. */
 		B3D_SCRIPT_EXPORT()
-		virtual void SetShape(const BoxColliderShapeInformation& information) = 0;
+		virtual void SetShape(const BoxColliderShapeInformation& information) { mShapeInformation = information; }
 
 		/** Changes or sets the collider shape to a sphere. */
 		B3D_SCRIPT_EXPORT()
-		virtual void SetShape(const SphereColliderShapeInformation& information) = 0;
+		virtual void SetShape(const SphereColliderShapeInformation& information) { mShapeInformation = information; }
 
 		/** Changes or sets the collider shape to a capsule. */
 		B3D_SCRIPT_EXPORT()
-		virtual void SetShape(const CapsuleColliderShapeInformation& information) = 0;
+		virtual void SetShape(const CapsuleColliderShapeInformation& information) { mShapeInformation = information; }
 
 		/** Changes or sets the collider shape to a mesh. */
 		B3D_SCRIPT_EXPORT()
-		virtual void SetShape(const MeshColliderShapeInformation& information) = 0;
+		virtual void SetShape(const MeshColliderShapeInformation& information) { mShapeInformation = information; }
+
+		/** Returns information about the shape, whatever its type is. */
+		const ColliderShapeInformation& GetShapeInformation() const { return mShapeInformation; }
 
 		/** Returns information about the plane shape. Will return default shape information if the current shape is not a plane. */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(PlaneShapeInformation))
@@ -228,6 +241,9 @@ namespace b3d
 		/** Returns information about the mesh shape. Will return default shape information if the current shape is not a mesh. */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(MeshShapeInformation))
 		B3D_EXPORT MeshColliderShapeInformation GetMeshShapeInformation() const;
+
+		/** Returns the transform of the shape in world space. It is relative to the origin if the shape isn't part of a collider. */
+		B3D_EXPORT Transform GetWorldTransform() const;
 
 		/** Creates a new plane collider shape. */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(ColliderShape))

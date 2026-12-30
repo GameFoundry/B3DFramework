@@ -241,6 +241,23 @@ else if (shapeType == ColliderShapeType::Sphere)
 }
 ~~~~~~~~~~~~~
 
+## Getting shape triangles
+
+Use @b3d::ColliderTriangles to turn shapes into a list of world space triangles, for example to draw them or to process collision geometry. Round shapes are approximated, while planes are limited to the bounds you provide, as they are infinite.
+
+~~~~~~~~~~~~~{.cpp}
+const AABox planeBounds(Vector3(-100.0f, -100.0f, -100.0f), Vector3(100.0f, 100.0f, 100.0f));
+
+ColliderTriangles triangles;
+for(const TShared<ColliderShape>& shape : boxCollider->GetShapes())
+	triangles.AddShape(shape->GetShapeInformation(), shape->GetWorldTransform(), planeBounds);
+
+const Vector<Vector3>& vertices = triangles.GetVertices();
+const Vector<u32>& indices = triangles.GetIndices(); // Three per triangle
+~~~~~~~~~~~~~
+
+To create the triangles on another thread, first copy the shape information and the world transform on the main thread, then pass the copies to **AddShape()**. Don't access the collider or its shapes from the other thread.
+
 # Multiple shapes per collider
 
 While the basic collider components (**PlaneCollider**, **BoxCollider**, etc.) create a single shape automatically, you can assign multiple shapes to a single collider for complex collision geometry. This allows you to build compound colliders from multiple primitive shapes.

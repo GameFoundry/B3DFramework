@@ -62,8 +62,8 @@ namespace b3d
 
 		/// <summary>
 		/// Determines the priority of the audio source. If more audio sources are playing than supported by the hardware, some 
-		/// might get disabled. By setting a higher priority the audio source is guaranteed to be disabled after sources with 
-		/// lower priority.
+		/// might get disabled. Sources with a higher priority are disabled after sources with a lower priority, if the audio 
+		/// backend supports priorities. OpenAudio ignores them.
 		/// </summary>
 		[ShowInInspector]
 		[NativeWrapper]
@@ -98,7 +98,8 @@ namespace b3d
 
 		/// <summary>
 		/// Determines the current time of playback. If playback hasn&apos;t yet started, it specifies the time at which playback 
-		/// will start at. The time is in seconds, in range [0, clipLength].
+		/// will start at. The time is in seconds, in range [0, clipLength]. Changing it has no effect while the clip is still 
+		/// loading.
 		/// </summary>
 		[NativeWrapper]
 		public float Time
@@ -123,7 +124,10 @@ namespace b3d
 			get { return Internal_GetState(mCachedPtr); }
 		}
 
-		/// <summary>Starts playing the currently assigned audio clip.</summary>
+		/// <summary>
+		/// Starts playing the currently assigned audio clip. Continues from where it was paused if paused, or restarts if 
+		/// already playing. If the clip is still loading, playback starts once it is loaded.
+		/// </summary>
 		public void Play()
 		{
 			Internal_Play(mCachedPtr);

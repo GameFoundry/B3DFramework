@@ -25,6 +25,7 @@ namespace b3d
 			B3D_RTTI_MEMBER(mMass, 4)
 			B3D_RTTI_MEMBER(mIsTrigger, 5)
 			B3D_RTTI_MEMBER(mCollisionReportMode, 8)
+			B3D_RTTI_MEMBER(mAffectsNavigation, 9)
 		B3D_RTTI_END_MEMBERS
 	public:
 		const String& GetRttiName() override

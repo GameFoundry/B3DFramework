@@ -1799,7 +1799,7 @@ Be aware that this value will be ignored if GUI element is part of a layout sinc
 			</returns>
 		</method>
 		<method native="SetPixels" script="SetPixels" static="false">
-			<doc>Sets pixels for the specified mip level and face.</doc>
+			<doc>Sets pixels for the specified mip level and face. A CPU-cached texture retains the supplied pixels. Treat them as read-only after assigning them.</doc>
 			<param name="data" type="PixelData">
 				<doc>Pixels to assign to the specified mip level. Pixel data must match the mip level size and texture pixel format.</doc>
 			</param>
@@ -3031,7 +3031,7 @@ Use {0}, {1}, etc. in the string value for values that might change dynamically.
 			<doc>Gets the time since last frame was executed. Only gets updated once per frame.</doc>
 		</property>
 		<property name="CurrentFrameIndex" type="ulong" getter="GetCurrentFrameIndex" setter="" static="false">
-			<doc>Returns the sequential index of the current frame. First frame is 0.</doc>
+			<doc>Returns the sequential index of the current frame, starting at 1. Returns 0 before the first frame.</doc>
 		</property>
 		<property name="TimePrecise" type="ulong" getter="GetTimePrecise" setter="" static="false">
 			<doc>Returns the precise time since application start, in microseconds. Unlike other time methods this is not only updated every frame, but will return exact time at the moment it is called.</doc>
@@ -3061,7 +3061,7 @@ Use {0}, {1}, etc. in the string value for values that might change dynamically.
 		<doc>Represents a source for emitting audio. Audio can be played spatially (gun shot), or normally (music). Each audio source must have an AudioClip to play-back, and it can also have a position in the case of spatial (3D) audio.
 Whether or not an audio source is spatial is controlled by the assigned AudioClip. The volume and the pitch of a spatial audio source is controlled by its position and the AudioListener&apos;s position/direction/velocity.</doc>
 		<method native="Play" script="Play" static="false">
-			<doc>Starts playing the currently assigned audio clip.</doc>
+			<doc>Starts playing the currently assigned audio clip. Continues from where it was paused if paused, or restarts if already playing. If the clip is still loading, playback starts once it is loaded.</doc>
 		</method>
 		<method native="Pause" script="Pause" static="false">
 			<doc>Pauses the audio playback.</doc>
@@ -3082,7 +3082,7 @@ Whether or not an audio source is spatial is controlled by the assigned AudioCli
 			<doc>Determines whether the audio clip should loop when it finishes playing.</doc>
 		</property>
 		<property name="Priority" type="int" getter="GetPriority" setter="SetPriority" static="false">
-			<doc>Determines the priority of the audio source. If more audio sources are playing than supported by the hardware, some might get disabled. By setting a higher priority the audio source is guaranteed to be disabled after sources with lower priority.</doc>
+			<doc>Determines the priority of the audio source. If more audio sources are playing than supported by the hardware, some might get disabled. Sources with a higher priority are disabled after sources with a lower priority, if the audio backend supports priorities. OpenAudio ignores them.</doc>
 		</property>
 		<property name="MinDistance" type="float" getter="GetMinDistance" setter="SetMinDistance" static="false">
 			<doc>Minimum distance at which audio attenuation starts. When the listener is closer to the source than this value, audio is heard at full volume. Once farther away the audio starts attenuating.</doc>
@@ -3091,7 +3091,7 @@ Whether or not an audio source is spatial is controlled by the assigned AudioCli
 			<doc>Attenuation that controls how quickly does audio volume drop off as the listener moves further from the source.</doc>
 		</property>
 		<property name="Time" type="float" getter="GetTime" setter="SetTime" static="false">
-			<doc>Determines the current time of playback. If playback hasn&apos;t yet started, it specifies the time at which playback will start at. The time is in seconds, in range [0, clipLength].</doc>
+			<doc>Determines the current time of playback. If playback hasn&apos;t yet started, it specifies the time at which playback will start at. The time is in seconds, in range [0, clipLength]. Changing it has no effect while the clip is still loading.</doc>
 		</property>
 		<property name="PlayOnStart" type="bool" getter="GetPlayOnStart" setter="SetPlayOnStart" static="false">
 			<doc>Sets whether playback should start as soon as the component is enabled.</doc>
@@ -3438,21 +3438,6 @@ Whether or not an audio source is spatial is controlled by the assigned AudioCli
 			<doc>Actual curve containing animation data.</doc>
 		</field>
 	</struct>
-	<enum native="BuiltinMesh" script="BuiltinMesh">
-		<doc>Types of builtin meshes that are always available.</doc>
-		<enumentry native="Cone" script="Cone">
-		</enumentry>
-		<enumentry native="Box" script="Box">
-		</enumentry>
-		<enumentry native="Sphere" script="Sphere">
-		</enumentry>
-		<enumentry native="Cylinder" script="Cylinder">
-		</enumentry>
-		<enumentry native="Quad" script="Quad">
-		</enumentry>
-		<enumentry native="Disc" script="Disc">
-		</enumentry>
-	</enum>
 	<struct native="VirtualAxisCreateInformation" script="VirtualAxisCreateInformation">
 		<doc>Information used for initializing a virtual axis.</doc>
 		<ctor>
@@ -3473,6 +3458,21 @@ Whether or not an audio source is spatial is controlled by the assigned AudioCli
 			<doc>If enabled, axis values will be normalized to [-1, 1] range. Most axes already come in normalized form and this value will not affect such axes. Some axes, like mouse movement are not normalized by default and will instead report relative movement. By enabling this you will normalize such axes to [-1, 1] range.</doc>
 		</field>
 	</struct>
+	<enum native="BuiltinMesh" script="BuiltinMesh">
+		<doc>Types of builtin meshes that are always available.</doc>
+		<enumentry native="Cone" script="Cone">
+		</enumentry>
+		<enumentry native="Box" script="Box">
+		</enumentry>
+		<enumentry native="Sphere" script="Sphere">
+		</enumentry>
+		<enumentry native="Cylinder" script="Cylinder">
+		</enumentry>
+		<enumentry native="Quad" script="Quad">
+		</enumentry>
+		<enumentry native="Disc" script="Disc">
+		</enumentry>
+	</enum>
 	<class native="ShaderVariationParameters" script="ShaderVariationParameters">
 		<doc>Contains information about a single variation of a Shader. Each variation can have a separate set of #defines that control shader compilation.</doc>
 		<ctor>
@@ -3869,57 +3869,6 @@ Whether or not an audio source is spatial is controlled by the assigned AudioCli
 			<doc>Determines was video mode user created or provided by the API/OS. API/OS created video modes can contain additional information that allows the video mode to be used more accurately and you should use them when possible.</doc>
 		</field>
 	</struct>
-	<enum native="FontWeight" script="FontWeight">
-		<doc>Weight of a font face, on the same 100-900 scale used by the OS/2 table of a font file and by CSS. Values other than the named ones are valid, as some families ship intermediate weights.</doc>
-		<enumentry native="Thin" script="Thin">
-		</enumentry>
-		<enumentry native="ExtraBold" script="ExtraBold">
-		</enumentry>
-		<enumentry native="Normal" script="Normal">
-		</enumentry>
-		<enumentry native="ExtraLight" script="ExtraLight">
-		</enumentry>
-		<enumentry native="Light" script="Light">
-		</enumentry>
-		<enumentry native="Medium" script="Medium">
-		</enumentry>
-		<enumentry native="Bold" script="Bold">
-		</enumentry>
-		<enumentry native="Black" script="Black">
-		</enumentry>
-		<enumentry native="SemiBold" script="SemiBold">
-		</enumentry>
-	</enum>
-	<class native="ResourceMetaData" script="ResourceMetaData">
-		<doc>Class containing meta-information describing a resource.</doc>
-	</class>
-	<enum native="TextureUsageFlag" script="TextureUsageFlag">
-		<doc>@{</doc>
-		<enumentry native="MutableFormat" script="MutableFormat">
-			<doc>Allows retrieving views of the texture using a different format than specified on creation.</doc>
-		</enumentry>
-		<enumentry native="DepthStencil" script="DepthStencil">
-			<doc>Texture used as a depth/stencil buffer by the GPU. Must be combined with StoreOnGPU flag.</doc>
-		</enumentry>
-		<enumentry native="StoreOnCPUWithGPUAccess" script="Dynamic">
-			<doc>Places the texture into CPU memory accessible to the GPU. This means the texture is faster to update from the CPU, but it&apos;s slower to access by the GPU. Not allowed for GPU-writeable textures (render target, depth stencil or unordered access).</doc>
-		</enumentry>
-		<enumentry native="Default" script="Default">
-			<doc>Default setting suitable for majority of textures.</doc>
-		</enumentry>
-		<enumentry native="RenderTarget" script="Render">
-			<doc>Texture that can be rendered to by the GPU. Must be combined with StoreOnGPU flag.</doc>
-		</enumentry>
-		<enumentry native="AllowUnorderedAccessOnTheGPU" script="LoadStore">
-			<doc>Ensures that the GPU can perform unordered write operations on the texture. Generally used for textures in compute operations. Must be combined with StoreOnGPU flag.</doc>
-		</enumentry>
-		<enumentry native="CPUCached" script="CPUCached">
-			<doc>All texture data will also be cached in CPU memory for fast read access from the CPU. Only relevant for main thread textures, ignored for render thread textures.</doc>
-		</enumentry>
-		<enumentry native="AllowConcurrentQueueReads" script="ConcurrentQueueReads">
-			<doc>Indicates that the texture may be read by shaders on multiple GPU queues concurrently. Writes and transfer operations remain synchronized normally.</doc>
-		</enumentry>
-	</enum>
 	<struct native="RenderWindowCreateInformation" script="RenderWindowCreateInformation">
 		<doc>Structure that is used for initializing a render window.</doc>
 		<ctor>
@@ -4104,6 +4053,9 @@ This object is intended to remain static in the world. You /can/ move it, but it
 		<property name="Layer" type="ulong" getter="GetLayer" setter="SetLayer" static="false">
 		</property>
 		<property name="CollisionReportMode" type="CollisionReportMode" getter="GetCollisionReportMode" setter="SetCollisionReportMode" static="false">
+		</property>
+		<property name="AffectsNavigation" type="bool" getter="GetAffectsNavigation" setter="SetAffectsNavigation" static="false">
+			<doc>Determines if the collider is taken into account when navigation is built for the scene. Has no effect on triggers and colliders controlled by a Rigidbody, which are never taken into account. Enabled by default.</doc>
 		</property>
 		<event native="OnCollisionBegin" script="OnCollisionBegin" static="false">
 			<doc>Triggered when some object starts interacting with the collider. Only triggered if proper collision report mode is turned on.</doc>
@@ -4425,24 +4377,6 @@ This object is intended to remain static in the world. You /can/ move it, but it
 			<doc>Triggered when the element loses focus.</doc>
 		</event>
 	</class>
-	<class native="GUIHorizontalSlider" script="GUIHorizontalSlider">
-		<doc>A horizontal slider with a draggable handle.</doc>
-		<ctor>
-			<doc>Creates a new GUI element.</doc>
-			<param name="styleClass" type="string">
-				<doc>Style class that will be used for determining GUI element visuals from the current style sheet. If no class is provided, default style is determined based on GUI element type.</doc>
-			</param>
-			<param name="options" type="GUIOption">
-				<doc>Additional options that control GUI element size and position. This will override options set in the style sheet.</doc>
-			</param>
-		</ctor>
-		<ctor>
-			<doc>Creates a new GUI element.</doc>
-			<param name="options" type="GUIOption">
-				<doc>Additional options that control GUI element size and position. This will override options set in the style sheet.</doc>
-			</param>
-		</ctor>
-	</class>
 	<class native="BuiltinResources" script="BuiltinResources">
 		<doc>Holds references to built-in resources used by the core engine.</doc>
 		<method native="GetBuiltinShader" script="GetBuiltinShader" static="false">
@@ -4496,6 +4430,24 @@ This object is intended to remain static in the world. You /can/ move it, but it
 		<property name="DefaultFont" type="Font" getter="GetDefaultFont" setter="" static="false">
 			<doc>Returns the default font used by the engine.</doc>
 		</property>
+	</class>
+	<class native="GUIHorizontalSlider" script="GUIHorizontalSlider">
+		<doc>A horizontal slider with a draggable handle.</doc>
+		<ctor>
+			<doc>Creates a new GUI element.</doc>
+			<param name="styleClass" type="string">
+				<doc>Style class that will be used for determining GUI element visuals from the current style sheet. If no class is provided, default style is determined based on GUI element type.</doc>
+			</param>
+			<param name="options" type="GUIOption">
+				<doc>Additional options that control GUI element size and position. This will override options set in the style sheet.</doc>
+			</param>
+		</ctor>
+		<ctor>
+			<doc>Creates a new GUI element.</doc>
+			<param name="options" type="GUIOption">
+				<doc>Additional options that control GUI element size and position. This will override options set in the style sheet.</doc>
+			</param>
+		</ctor>
 	</class>
 	<struct native="ParticleSkinnedMeshShapeSettings" script="ParticleSkinnedMeshShapeSettings">
 		<doc>Information describing a ParticleEmitterSkinnedMeshShape.</doc>
@@ -7924,6 +7876,57 @@ Attributes are split into up to three vertex streams: positions in stream 0; nor
 		<enumentry native="PNTU" script="PNTU">
 		</enumentry>
 	</enum>
+	<enum native="FontWeight" script="FontWeight">
+		<doc>Weight of a font face, on the same 100-900 scale used by the OS/2 table of a font file and by CSS. Values other than the named ones are valid, as some families ship intermediate weights.</doc>
+		<enumentry native="Thin" script="Thin">
+		</enumentry>
+		<enumentry native="ExtraBold" script="ExtraBold">
+		</enumentry>
+		<enumentry native="Normal" script="Normal">
+		</enumentry>
+		<enumentry native="ExtraLight" script="ExtraLight">
+		</enumentry>
+		<enumentry native="Light" script="Light">
+		</enumentry>
+		<enumentry native="Medium" script="Medium">
+		</enumentry>
+		<enumentry native="Bold" script="Bold">
+		</enumentry>
+		<enumentry native="Black" script="Black">
+		</enumentry>
+		<enumentry native="SemiBold" script="SemiBold">
+		</enumentry>
+	</enum>
+	<class native="ResourceMetaData" script="ResourceMetaData">
+		<doc>Class containing meta-information describing a resource.</doc>
+	</class>
+	<enum native="TextureUsageFlag" script="TextureUsageFlag">
+		<doc>@{</doc>
+		<enumentry native="MutableFormat" script="MutableFormat">
+			<doc>Allows retrieving views of the texture using a different format than specified on creation.</doc>
+		</enumentry>
+		<enumentry native="DepthStencil" script="DepthStencil">
+			<doc>Texture used as a depth/stencil buffer by the GPU. Must be combined with StoreOnGPU flag.</doc>
+		</enumentry>
+		<enumentry native="StoreOnCPUWithGPUAccess" script="Dynamic">
+			<doc>Places the texture into CPU memory accessible to the GPU. This means the texture is faster to update from the CPU, but it&apos;s slower to access by the GPU. Not allowed for GPU-writeable textures (render target, depth stencil or unordered access).</doc>
+		</enumentry>
+		<enumentry native="Default" script="Default">
+			<doc>Default setting suitable for majority of textures.</doc>
+		</enumentry>
+		<enumentry native="RenderTarget" script="Render">
+			<doc>Texture that can be rendered to by the GPU. Must be combined with StoreOnGPU flag.</doc>
+		</enumentry>
+		<enumentry native="AllowUnorderedAccessOnTheGPU" script="LoadStore">
+			<doc>Ensures that the GPU can perform unordered write operations on the texture. Generally used for textures in compute operations. Must be combined with StoreOnGPU flag.</doc>
+		</enumentry>
+		<enumentry native="CPUCached" script="CPUCached">
+			<doc>All texture data will also be cached in CPU memory for fast read access from the CPU. Only relevant for main thread textures, ignored for render thread textures.</doc>
+		</enumentry>
+		<enumentry native="AllowConcurrentQueueReads" script="ConcurrentQueueReads">
+			<doc>Indicates that the texture may be read by shaders on multiple GPU queues concurrently. Writes and transfer operations remain synchronized normally.</doc>
+		</enumentry>
+	</enum>
 	<struct native="ShaderVariationParameterValue" script="ShaderVariationParameterValue">
 		<doc>Represents a single potential value of a shader variation parameter and optionally its name.</doc>
 		<ctor>
@@ -8055,77 +8058,6 @@ Attributes are split into up to three vertex streams: positions in stream 0; nor
 	</class>
 	<class native="PackageMetaData" script="PackageMetaData">
 		<doc>Contains meta-data for the entirety of a Package (not individual resources).</doc>
-	</class>
-	<enum native="BuiltinTexture" script="BuiltinTexture">
-		<doc>Types of builtin textures that are always available.</doc>
-		<enumentry native="White" script="White">
-		</enumentry>
-		<enumentry native="Black" script="Black">
-		</enumentry>
-		<enumentry native="BokehFlare" script="BokehFlare">
-		</enumentry>
-		<enumentry native="Normal" script="Normal">
-		</enumentry>
-		<enumentry native="White3D" script="White3D">
-		</enumentry>
-		<enumentry native="Black3D" script="Black3D">
-		</enumentry>
-	</enum>
-	<class native="GUIResizableVerticalScrollBar" script="GUIResizableVerticalScrollBar">
-		<doc>Specialization of a GUIScrollBar for vertical scrolling, with the ability to resize the scroll bar.</doc>
-		<ctor>
-			<doc>Creates a new GUI element.</doc>
-			<param name="styleClass" type="string">
-				<doc>Style class that will be used for determining GUI element visuals from the current style sheet. If no class is provided, default style is determined based on GUI element type.</doc>
-			</param>
-			<param name="options" type="GUIOption">
-				<doc>Additional options that control GUI element size and position. This will override options set in the style sheet.</doc>
-			</param>
-		</ctor>
-		<ctor>
-			<doc>Creates a new GUI element.</doc>
-			<param name="options" type="GUIOption">
-				<doc>Additional options that control GUI element size and position. This will override options set in the style sheet.</doc>
-			</param>
-		</ctor>
-	</class>
-	<enum native="BuiltinShader" script="BuiltinShader">
-		<doc>Types of builtin shaders that are always available.</doc>
-		<enumentry native="Decal" script="Decal">
-			<doc>Special shader used for rendering decals that project onto other geometry.</doc>
-		</enumentry>
-		<enumentry native="ParticlesLitOpaque" script="ParticlesLitOpaque">
-			<doc>Special shader used for rendering particles with lighting using the deferred rendering pipeline (no support for transparency).</doc>
-		</enumentry>
-		<enumentry native="Custom" script="Custom">
-		</enumentry>
-		<enumentry native="Standard" script="Standard">
-			<doc>Physically based shader used for opaque 3D geometry.</doc>
-		</enumentry>
-		<enumentry native="Transparent" script="Transparent">
-			<doc>Physically based shader used for transparent 3D geometry.</doc>
-		</enumentry>
-		<enumentry native="ParticlesUnlit" script="ParticlesUnlit">
-			<doc>Special shader used for rendering particles without any lighting, with support for transparency.</doc>
-		</enumentry>
-		<enumentry native="ParticlesLit" script="ParticlesLit">
-			<doc>Special shader used for rendering particles with lighting using the forward rendering pipeline (supports transparency).</doc>
-		</enumentry>
-	</enum>
-	<class native="ResourceDragAndDropData" script="ResourceDragAndDropData">
-		<doc>Information about a single or multiple dragged resources, represented as paths.</doc>
-		<ctor>
-		</ctor>
-		<ctor>
-			<param name="relativeResourcePath" type="string">
-			</param>
-		</ctor>
-		<ctor>
-			<param name="relativeResourcePaths" type="string">
-			</param>
-		</ctor>
-		<property name="RelativeResourcePaths" type="string" getter="GetRelativeResourcePaths" setter="SetRelativeResourcePaths" static="false">
-		</property>
 	</class>
 	<enum native="ButtonCode" script="ButtonCode">
 		<doc>Contains all possible input buttons, including keyboard scan codes, mouse buttons and gamepad buttons.</doc>
@@ -8779,6 +8711,44 @@ A layout without a style class only arranges its children: it draws nothing, rec
 		<property name="SceneObjects" type="SceneObject" getter="GetSceneObjects" setter="SetSceneObjects" static="false">
 		</property>
 	</class>
+	<class native="ResourceDragAndDropData" script="ResourceDragAndDropData">
+		<doc>Information about a single or multiple dragged resources, represented as paths.</doc>
+		<ctor>
+		</ctor>
+		<ctor>
+			<param name="relativeResourcePath" type="string">
+			</param>
+		</ctor>
+		<ctor>
+			<param name="relativeResourcePaths" type="string">
+			</param>
+		</ctor>
+		<property name="RelativeResourcePaths" type="string" getter="GetRelativeResourcePaths" setter="SetRelativeResourcePaths" static="false">
+		</property>
+	</class>
+	<enum native="BuiltinShader" script="BuiltinShader">
+		<doc>Types of builtin shaders that are always available.</doc>
+		<enumentry native="Decal" script="Decal">
+			<doc>Special shader used for rendering decals that project onto other geometry.</doc>
+		</enumentry>
+		<enumentry native="ParticlesLitOpaque" script="ParticlesLitOpaque">
+			<doc>Special shader used for rendering particles with lighting using the deferred rendering pipeline (no support for transparency).</doc>
+		</enumentry>
+		<enumentry native="Custom" script="Custom">
+		</enumentry>
+		<enumentry native="Standard" script="Standard">
+			<doc>Physically based shader used for opaque 3D geometry.</doc>
+		</enumentry>
+		<enumentry native="Transparent" script="Transparent">
+			<doc>Physically based shader used for transparent 3D geometry.</doc>
+		</enumentry>
+		<enumentry native="ParticlesUnlit" script="ParticlesUnlit">
+			<doc>Special shader used for rendering particles without any lighting, with support for transparency.</doc>
+		</enumentry>
+		<enumentry native="ParticlesLit" script="ParticlesLit">
+			<doc>Special shader used for rendering particles with lighting using the forward rendering pipeline (supports transparency).</doc>
+		</enumentry>
+	</enum>
 	<class native="DragAndDrop" script="DragAndDrop">
 		<doc>Handles GUI drag and drop operations. When active GUI elements will be notified of any drag events and will be able to retrieve dragged data. When cursor is released the data will be dropped and underlying GUI elements will be notified the data is dropped. The dropped data is also available for a single frame via GetDropData() method.</doc>
 		<method native="StartDrag" script="StartDrag" static="false">
@@ -9730,6 +9700,39 @@ If this is disabled, then color grading and white balancing will not be enabled 
 			</param>
 		</ctor>
 	</class>
+	<class native="GUIResizableVerticalScrollBar" script="GUIResizableVerticalScrollBar">
+		<doc>Specialization of a GUIScrollBar for vertical scrolling, with the ability to resize the scroll bar.</doc>
+		<ctor>
+			<doc>Creates a new GUI element.</doc>
+			<param name="styleClass" type="string">
+				<doc>Style class that will be used for determining GUI element visuals from the current style sheet. If no class is provided, default style is determined based on GUI element type.</doc>
+			</param>
+			<param name="options" type="GUIOption">
+				<doc>Additional options that control GUI element size and position. This will override options set in the style sheet.</doc>
+			</param>
+		</ctor>
+		<ctor>
+			<doc>Creates a new GUI element.</doc>
+			<param name="options" type="GUIOption">
+				<doc>Additional options that control GUI element size and position. This will override options set in the style sheet.</doc>
+			</param>
+		</ctor>
+	</class>
+	<enum native="BuiltinTexture" script="BuiltinTexture">
+		<doc>Types of builtin textures that are always available.</doc>
+		<enumentry native="White" script="White">
+		</enumentry>
+		<enumentry native="Black" script="Black">
+		</enumentry>
+		<enumentry native="BokehFlare" script="BokehFlare">
+		</enumentry>
+		<enumentry native="Normal" script="Normal">
+		</enumentry>
+		<enumentry native="White3D" script="White3D">
+		</enumentry>
+		<enumentry native="Black3D" script="Black3D">
+		</enumentry>
+	</enum>
 	<struct native="FontFaceStyle" script="FontFaceStyle">
 		<doc>Identifies a single face within a font family.</doc>
 		<ctor>

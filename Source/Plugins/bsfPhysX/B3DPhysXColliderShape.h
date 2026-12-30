@@ -20,8 +20,6 @@ namespace b3d
 	public:
 		~PhysXColliderShape() override;
 
-		ColliderShapeType GetType() const override { return mShapeType; }
-
 		void SetPosition(const Vector3& position) override;
 		void SetRotation(const Quaternion& rotation) override;
 		void SetScale(const Vector3& scale) override;
@@ -71,7 +69,6 @@ namespace b3d
 
 		physx::PxShape* mShape = nullptr;
 		physx::PxRigidActor* mActor = nullptr;
-		ColliderShapeType mShapeType = ColliderShapeType::Plane;
 		Vector3 mWorldSpaceScale = Vector3::kOne;
 	};
 

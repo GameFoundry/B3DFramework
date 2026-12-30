@@ -120,7 +120,10 @@ namespace b3d
 			return Internal_GetPixels(mCachedPtr, face, mipLevel);
 		}
 
-		/// <summary>Sets pixels for the specified mip level and face.</summary>
+		/// <summary>
+		/// Sets pixels for the specified mip level and face. A CPU-cached texture retains the supplied pixels. Treat them as 
+		/// read-only after assigning them.
+		/// </summary>
 		/// <param name="data">
 		/// Pixels to assign to the specified mip level. Pixel data must match the mip level size and texture pixel format.
 		/// </param>
