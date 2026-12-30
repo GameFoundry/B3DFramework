@@ -97,6 +97,9 @@ void Component::QueueForDestroy(bool removeFromParent)
 
 void Component::Initialize()
 {
+	// GameObjectTransientFlag::Disabled isn't serialized, so derive it from DisabledSelf and the state of the parent scene object
+	RefreshEnabledState(false);
+
 	SetGameObjectFlag(GameObjectTransientFlag::Initialized);
 }
 
