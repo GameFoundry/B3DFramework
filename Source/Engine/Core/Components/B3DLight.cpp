@@ -383,10 +383,13 @@ Light::Light()
 void Light::Initialize()
 {
 	SetShared(B3DStaticGameObjectCast<Light>(mThisHandle).GetShared());
-	ecs::LightECSUtility::CreateFragmentsIfMissing(*GetECSRegistry(), GetECSEntity());
+	const bool isNewLight = ecs::LightECSUtility::CreateFragmentsIfMissing(*GetECSRegistry(), GetECSEntity());
 	Component::Initialize();
 	CoreObject::Initialize();
-	UpdateAttenuationRange();
+
+	// Loaded and cloned lights already have a radius, which could have been set by the user
+	if(isNewLight || GetFragment().AutoAttenuation)
+		UpdateAttenuationRange();
 }
 
 void Light::OnCreated()
