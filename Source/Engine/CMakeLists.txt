@@ -17,6 +17,7 @@ endif()
 # Packages
 find_package(snappy REQUIRED)
 find_package(freetype REQUIRED)
+find_package(RecastNavigation REQUIRED)
 
 if(B3D_ENABLE_NETWORKING)
 	find_package(GameNetworkingSockets REQUIRED)
@@ -112,6 +113,9 @@ target_link_libraries(bsf PRIVATE ${snappy_LIBRARIES})
 
 ## External lib: Freetype
 target_link_libraries(bsf PRIVATE ${freetype_LIBRARIES})
+
+## External lib: RecastNavigation
+target_link_libraries(bsf PRIVATE ${RecastNavigation_LIBRARIES})
 
 ## External lib: GameNetworkingSockets
 if(B3D_ENABLE_NETWORKING)

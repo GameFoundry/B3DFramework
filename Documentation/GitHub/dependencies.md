@@ -112,6 +112,13 @@ B3D_CMAKE_GENERATOR="Ninja" ./B3DBuildSnappy.sh
 - Compile as a static library, CPU simulation only
 - Build script: `B3DBuildPhysX.sh`
 
+**RecastNavigation**
+- Recast and Detour 1.6.0
+- https://github.com/recastnavigation/recastnavigation (tag *v1.6.0*)
+- Required by bsf (navigation)
+- Compile as static libraries with `RECASTNAVIGATION_DT_POLYREF64=ON`
+- Build script: `B3DBuildRecastNavigation.sh`
+
 **OpenAL**
 - OpenAL Soft 1.17.2
 - https://github.com/kcat/openal-soft

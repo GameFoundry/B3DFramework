@@ -68,6 +68,11 @@ RootDir="$(cd "$FrameworkDir/.." &> /dev/null && pwd)"
 # Platform detection
 Platform="$OSTYPE"
 
+# Newer versions of Git for Windows report "cygwin" instead of "msys"
+if [[ $Platform == "cygwin" ]]; then
+	Platform="win32"
+fi
+
 # Default options
 Backend=""
 NoUpload=false

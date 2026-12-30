@@ -24,6 +24,11 @@ for _arg in "$@"; do
 done
 Platform="${Platform:-$OSTYPE}"
 
+# Newer versions of Git for Windows report "cygwin" instead of "msys"
+if [[ $Platform == "cygwin" ]]; then
+	Platform="win32"
+fi
+
 # Extra arguments forwarded to every dependency's `cmake` configure step. Empty for the
 # built-in host platforms; a platform fragment (sourced below) may set it, e.g. to inject a
 # cross-compilation toolchain file. Left intentionally unquoted at the call sites so multiple
