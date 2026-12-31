@@ -203,6 +203,7 @@ namespace b3d
 		StringTable = TID_StringTable,
 		PhysicsMaterial = TID_PhysicsMaterial,
 		PhysicsMesh = TID_PhysicsMesh,
+		NavigationMesh = TID_NavigationMesh,
 		AudioClip = TID_AudioClip,
 		AnimationClip = TID_AnimationClip,
 		VectorField = TID_VectorField,

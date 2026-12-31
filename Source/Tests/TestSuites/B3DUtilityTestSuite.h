@@ -31,6 +31,10 @@ namespace b3d
 		void TestBitStreamAlignment();
 		/** Verifies every n-bit value converts to a normalized float and back unchanged, and that floats just below 1 convert to the largest value. */
 		void TestNormalizedIntegerConversion();
+		/** Verifies floor and ceil to an integer for whole and fractional numbers of different sizes. */
+		void TestFloorAndCeilToInt();
+		/** Verifies that only values that aren't a number are reported as such, including for negative and infinite values. */
+		void TestIsNaN();
 		void TestRTTIIterator();
 		void TestRTTIInterfaces();
 		void TestThreadEventQueue();

@@ -37,6 +37,10 @@ target_include_directories(FrameworkTests PRIVATE
 # Libraries
 target_link_libraries(FrameworkTests PUBLIC bsf)
 
+## Navigation tests search the built data with Detour
+find_package(RecastNavigation REQUIRED)
+target_link_libraries(FrameworkTests PRIVATE ${RecastNavigation_LIBRARIES})
+
 # Plugin dependencies (needed for Core layer tests)
 B3DAddRuntimeDependencies(FrameworkTests)
 foreach(pluginDependency bsfFBXImporter bsfFontImporter bsfFreeImgImporter bsfSL)

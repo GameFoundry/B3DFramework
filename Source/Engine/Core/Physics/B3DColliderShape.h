@@ -93,6 +93,9 @@ namespace b3d
 		 * shape must have a loaded mesh.
 		 */
 		B3D_EXPORT AABox CalculateBounds(const Transform& transform) const;
+
+		/** Returns a hash of the type and size of the shape. It doesn't include the mesh of a mesh shape, see PhysicsMesh::GetContentHash(). */
+		B3D_EXPORT u64 GenerateHash() const;
 	};
 
 	/** Represents a single collider shape that can be assigned to a collider. */

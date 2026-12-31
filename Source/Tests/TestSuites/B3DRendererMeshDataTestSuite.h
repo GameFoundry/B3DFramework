@@ -43,6 +43,9 @@ namespace b3d
 		 */
 		void TestCombine();
 
+		/** Checks that the bounds of a mesh whose vertices are mostly on one side contain it tightly. */
+		void TestBounds();
+
 		/** Cooks a triangle and a convex physics mesh from the split cube, and checks that the cooked vertices are the cube's corners. */
 		void TestPhysicsMesh();
 

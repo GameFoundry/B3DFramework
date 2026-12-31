@@ -54,6 +54,9 @@ namespace b3d
 		/** Removes all triangles, but keeps the memory for the triangles added next. */
 		B3D_EXPORT void Clear();
 
+		/** Moves all triangles out of the list, which leaves it empty. See GetVertices() and GetIndices() for their format. */
+		B3D_EXPORT void Release(Vector<Vector3>& outVertices, Vector<u32>& outIndices);
+
 		/** Returns world space positions of all vertices. */
 		const Vector<Vector3>& GetVertices() const { return mVertices; }
 

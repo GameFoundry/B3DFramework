@@ -24,6 +24,12 @@ namespace b3d
 		void TestColliderTrianglesMeshData();
 		/** Verifies which colliders are static, in both a playing and a stopped scene. */
 		void TestStaticObstacle();
+		/** Verifies bounds of all shapes contain their triangles closely when moved, rotated, scaled and mirrored. */
+		void TestColliderShapeBounds();
+		/** Verifies the hash of a collider shape depends on its type and size. */
+		void TestColliderShapeHash();
+		/** Verifies the bounds and the content hash of a physics mesh, also after it is saved and loaded. */
+		void TestPhysicsMesh();
 		/** Verifies a cloned collider keeps its navigation setting. */
 		void TestAffectsNavigationClone();
 	};

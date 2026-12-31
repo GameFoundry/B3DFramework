@@ -1,0 +1,69 @@
+diff --git a/Recast/Source/RecastRegion.cpp b/Recast/Source/RecastRegion.cpp
+index 4a7e841..1e0e334 100644
+--- a/Recast/Source/RecastRegion.cpp
++++ b/Recast/Source/RecastRegion.cpp
+@@ -1330,6 +1330,20 @@ struct rcSweepSpan
+ 	unsigned short nei;	// neighbour id
+ };
+ 
++// Returns the number of sweep spans needed for any row. Each span of a row can start a new one, and their ids start at 1.
++static int getMaxSweepCount(const rcCompactHeightfield& chf)
++{
++	int maxSpanCount = 0;
++	for (int y = 0; y < chf.height; ++y)
++	{
++		int spanCount = 0;
++		for (int x = 0; x < chf.width; ++x)
++			spanCount += (int)chf.cells[x+y*chf.width].count;
++		maxSpanCount = rcMax(maxSpanCount, spanCount);
++	}
++	return maxSpanCount + 1;
++}
++
+ /// @par
+ /// 
+ /// Non-null regions will consist of connected, non-overlapping walkable spans that form a single contour.
+@@ -1368,7 +1382,7 @@ bool rcBuildRegionsMonotone(rcContext* ctx, rcCompactHeightfield& chf,
+ 	}
+ 	memset(srcReg,0,sizeof(unsigned short)*chf.spanCount);
+ 
+-	const int nsweeps = rcMax(chf.width,chf.height);
++	const int nsweeps = getMaxSweepCount(chf);
+ 	rcScopedDelete<rcSweepSpan> sweeps((rcSweepSpan*)rcAlloc(sizeof(rcSweepSpan)*nsweeps, RC_ALLOC_TEMP));
+ 	if (!sweeps)
+ 	{
+@@ -1424,6 +1438,12 @@ bool rcBuildRegionsMonotone(rcContext* ctx, rcCompactHeightfield& chf,
+ 				
+ 				if (!previd)
+ 				{
++					if (rid >= RC_BORDER_REG)
++					{
++						ctx->log(RC_LOG_ERROR, "rcBuildRegionsMonotone: Row ID overflow");
++						return false;
++					}
++
+ 					previd = rid++;
+ 					sweeps[previd].rid = previd;
+ 					sweeps[previd].ns = 0;
+@@ -1466,6 +1486,12 @@ bool rcBuildRegionsMonotone(rcContext* ctx, rcCompactHeightfield& chf,
+ 			}
+ 			else
+ 			{
++				if (id >= RC_BORDER_REG)
++				{
++					ctx->log(RC_LOG_ERROR, "rcBuildRegionsMonotone: Region ID overflow");
++					return false;
++				}
++
+ 				sweeps[i].id = id++;
+ 			}
+ 		}
+@@ -1677,7 +1703,7 @@ bool rcBuildLayerRegions(rcContext* ctx, rcCompactHeightfield& chf,
+ 	}
+ 	memset(srcReg,0,sizeof(unsigned short)*chf.spanCount);
+ 	
+-	const int nsweeps = rcMax(chf.width,chf.height);
++	const int nsweeps = getMaxSweepCount(chf);
+ 	rcScopedDelete<rcSweepSpan> sweeps((rcSweepSpan*)rcAlloc(sizeof(rcSweepSpan)*nsweeps, RC_ALLOC_TEMP));
+ 	if (!sweeps)
+ 	{

@@ -8,6 +8,7 @@
 #include "Components/B3DPlaneCollider.h"
 #include "Components/B3DRigidbody.h"
 #include "Components/B3DSphereCollider.h"
+#include "FileSystem/B3DDataStream.h"
 #include "GpuBackend/B3DVertexDescription.h"
 #include "Math/B3DAABox.h"
 #include "Mesh/B3DMeshData.h"
@@ -16,6 +17,7 @@
 #include "Physics/B3DPhysicsMesh.h"
 #include "Scene/B3DSceneInstance.h"
 #include "Scene/B3DSceneObject.h"
+#include "Serialization/B3DBinarySerializer.h"
 #include "Utility/B3DShapeMeshes3D.h"
 
 using namespace b3d;
@@ -108,6 +110,9 @@ PhysicsTestSuite::PhysicsTestSuite()
 	B3D_ADD_TEST(PhysicsTestSuite::TestColliderTriangles)
 	B3D_ADD_TEST(PhysicsTestSuite::TestColliderTrianglesPlane)
 	B3D_ADD_TEST(PhysicsTestSuite::TestColliderTrianglesMeshData)
+	B3D_ADD_TEST(PhysicsTestSuite::TestColliderShapeBounds)
+	B3D_ADD_TEST(PhysicsTestSuite::TestColliderShapeHash)
+	B3D_ADD_TEST(PhysicsTestSuite::TestPhysicsMesh)
 	B3D_ADD_TEST(PhysicsTestSuite::TestStaticObstacle)
 	B3D_ADD_TEST(PhysicsTestSuite::TestAffectsNavigationClone)
 }
@@ -331,8 +336,115 @@ void PhysicsTestSuite::TestColliderTrianglesMeshData()
 	B3D_TEST_ASSERT(triangles.GetVertices()[2] == Vector3(0.0f, 1.0f, 0.0f))
 	B3D_TEST_ASSERT(triangles.GetVertices()[4] == Vector3(3.0f, 0.0f, 0.0f))
 
+	Vector<Vector3> releasedVertices;
+	Vector<u32> releasedIndices;
+	triangles.Release(releasedVertices, releasedIndices);
+	B3D_TEST_ASSERT(releasedVertices.size() == 6 && (releasedIndices == Vector<u32>{ 0, 2, 1, 3, 4, 5 }))
+	B3D_TEST_ASSERT(triangles.GetVertices().empty() && triangles.GetIndices().empty())
+
+	triangles.AddMesh(*meshData, Transform::kIdentity);
 	triangles.Clear();
 	B3D_TEST_ASSERT(triangles.GetVertices().empty() && triangles.GetIndices().empty())
+}
+
+void PhysicsTestSuite::TestColliderShapeBounds()
+{
+	const AABox meshBounds(Vector3(-1.0f, -0.5f, -2.0f), Vector3(3.0f, 1.0f, 2.0f));
+	const HPhysicsMesh convexMesh = PhysicsMesh::Create(CreateBoxMeshData(meshBounds), PhysicsMeshType::Convex);
+	const HPhysicsMesh triangleMesh = PhysicsMesh::Create(CreateBoxMeshData(meshBounds), PhysicsMeshType::Triangle);
+
+	const ColliderShapeInformation shapes[] = {
+		BoxColliderShapeInformation(Vector3(1.0f, 2.0f, 3.0f)),
+		SphereColliderShapeInformation(1.5f),
+		CapsuleColliderShapeInformation(0.5f, 2.0f),
+		MeshColliderShapeInformation(convexMesh),
+		MeshColliderShapeInformation(triangleMesh)
+	};
+
+	const Transform transforms[] = {
+		Transform::kIdentity,
+		Transform(Vector3(10.0f, -5.0f, 3.0f), Quaternion(Vector3::Normalize(Vector3(1.0f, 2.0f, 3.0f)), Degree(50.0f)), Vector3::kOne),
+		Transform(Vector3(-3.0f, 1.0f, 7.0f), Quaternion(Vector3::kUnitX, Degree(120.0f)), Vector3(-2.0f, 0.5f, 3.0f))
+	};
+
+	for(const ColliderShapeInformation& shape : shapes)
+	{
+		for(const Transform& transform : transforms)
+		{
+			ColliderTriangles triangles;
+			triangles.AddShape(shape, transform, kTestBounds);
+
+			AABox triangleBounds(triangles.GetVertices()[0], triangles.GetVertices()[0]);
+			for(const Vector3& vertex : triangles.GetVertices())
+				triangleBounds.Merge(vertex);
+
+			// Triangles of round shapes are slightly inside of the shape
+			static constexpr float kTolerance = 0.1f;
+			const AABox bounds = shape.CalculateBounds(transform);
+			for(u32 axis = 0; axis < 3; axis++)
+			{
+				B3D_TEST_ASSERT(bounds.Minimum[axis] <= triangleBounds.Minimum[axis] + 0.001f && bounds.Minimum[axis] >= triangleBounds.Minimum[axis] - kTolerance)
+				B3D_TEST_ASSERT(bounds.Maximum[axis] >= triangleBounds.Maximum[axis] - 0.001f && bounds.Maximum[axis] <= triangleBounds.Maximum[axis] + kTolerance)
+			}
+		}
+	}
+
+	B3D_TEST_ASSERT(ColliderShapeInformation(PlaneColliderShapeInformation()).CalculateBounds(Transform::kIdentity).Contains(Vector3(1e20f, -1e20f, 1e20f)))
+}
+
+void PhysicsTestSuite::TestColliderShapeHash()
+{
+	const ColliderShapeInformation shapes[] = {
+		PlaneColliderShapeInformation(),
+		BoxColliderShapeInformation(Vector3(1.0f, 2.0f, 3.0f)),
+		BoxColliderShapeInformation(Vector3(1.0f, 2.0f, 3.1f)),
+		SphereColliderShapeInformation(1.0f),
+		SphereColliderShapeInformation(1.1f),
+		CapsuleColliderShapeInformation(0.5f, 2.0f),
+		CapsuleColliderShapeInformation(2.0f, 0.5f),
+		MeshColliderShapeInformation()
+	};
+
+	Set<u64> hashes;
+	for(const ColliderShapeInformation& shape : shapes)
+	{
+		B3D_TEST_ASSERT(hashes.insert(shape.GenerateHash()).second)
+		B3D_TEST_ASSERT(ColliderShapeInformation(shape).GenerateHash() == shape.GenerateHash())
+	}
+}
+
+void PhysicsTestSuite::TestPhysicsMesh()
+{
+	const AABox bounds(Vector3(-1.0f, -0.5f, -2.0f), Vector3(3.0f, 1.0f, 2.0f));
+	const AABox otherBounds(Vector3(-1.0f, -0.5f, -2.0f), Vector3(3.0f, 1.0f, 2.1f));
+
+	Set<u64> contentHashes;
+	for(const PhysicsMeshType type : { PhysicsMeshType::Convex, PhysicsMeshType::Triangle })
+	{
+		const HPhysicsMesh mesh = PhysicsMesh::Create(CreateBoxMeshData(bounds), type);
+		B3D_TEST_ASSERT(mesh->GetContentHash() == PhysicsMesh::Create(CreateBoxMeshData(bounds), type)->GetContentHash())
+		B3D_TEST_ASSERT(contentHashes.insert(mesh->GetContentHash()).second)
+		B3D_TEST_ASSERT(contentHashes.insert(PhysicsMesh::Create(CreateBoxMeshData(otherBounds), type)->GetContentHash()).second)
+
+		const TShared<MemoryDataStream> stream = B3DMakeShared<MemoryDataStream>();
+		BinarySerializer serializer;
+		serializer.Encode(mesh.Get(), stream, BinarySerializerFlag::None);
+		stream->Seek(0);
+
+		const TShared<PhysicsMesh> loadedMesh = B3DRTTICast<PhysicsMesh>(serializer.Decode(stream, (u32)stream->Size()));
+		B3D_TEST_ASSERT(loadedMesh->GetType() == type)
+		B3D_TEST_ASSERT(loadedMesh->GetContentHash() == mesh->GetContentHash())
+
+		for(const AABox& meshBounds : { mesh->GetBounds(), loadedMesh->GetBounds() })
+		{
+			B3D_TEST_ASSERT(Math::ApproxEquals(meshBounds.Minimum, bounds.Minimum, 0.01f))
+			B3D_TEST_ASSERT(Math::ApproxEquals(meshBounds.Maximum, bounds.Maximum, 0.01f))
+		}
+
+		const HPhysicsMesh emptyMesh = PhysicsMesh::Create(nullptr, type);
+		B3D_TEST_ASSERT(emptyMesh->GetMeshData()->GetVertexCount() == 0)
+		B3D_TEST_ASSERT(emptyMesh->GetBounds().GetSize() == Vector3::kZero)
+	}
 }
 
 void PhysicsTestSuite::TestStaticObstacle()

@@ -15,6 +15,17 @@ B3DCheckoutDependency "$SourceFolder" https://github.com/recastnavigation/recast
 
 cd "$SourceFolder" || exit 1
 
+# Apply patch. Recast's fastest way of splitting an area into regions reserves memory for one region per cell along the side of
+# a tile. A row of cells can have more than that, as those of all floors count, in which case it writes past the end of the
+# memory. The patch reserves enough memory, and reports an error if there are too many regions.
+RecastPatch="$CurrentDirectory/Patches/RecastNavigation.patch"
+if git apply --reverse --check "$RecastPatch" 2>/dev/null; then
+	echo "Recast patch is already applied."
+else
+	echo "Applying Recast patch..."
+	git apply "$RecastPatch" || exit 1
+fi
+
 # Setup output folders
 OutputFolder="$PlatformDependencyFolder/RecastNavigation"
 B3DCleanDependencyFolder "$OutputFolder"

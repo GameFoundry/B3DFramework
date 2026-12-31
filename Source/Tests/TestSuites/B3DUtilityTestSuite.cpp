@@ -270,6 +270,8 @@ UtilityTestSuite::UtilityTestSuite()
 	B3D_ADD_TEST(UtilityTestSuite::TestBitStream)
 	B3D_ADD_TEST(UtilityTestSuite::TestBitStreamAlignment)
 	B3D_ADD_TEST(UtilityTestSuite::TestNormalizedIntegerConversion)
+	B3D_ADD_TEST(UtilityTestSuite::TestFloorAndCeilToInt)
+	B3D_ADD_TEST(UtilityTestSuite::TestIsNaN)
 	B3D_ADD_TEST(UtilityTestSuite::TestRTTIIterator)
 	B3D_ADD_TEST(UtilityTestSuite::TestRTTIInterfaces)
 	B3D_ADD_TEST(UtilityTestSuite::TestThreadEventQueue)
@@ -1329,6 +1331,37 @@ void UtilityTestSuite::TestVarInt()
 	readIdx += Bitwise::DecodeVarInt(iv, output + readIdx, writeIdx - readIdx);
 	B3D_TEST_ASSERT(iv == i4);
 	B3D_TEST_ASSERT(writeIdx == readIdx);
+}
+
+void UtilityTestSuite::TestIsNaN()
+{
+	B3D_TEST_ASSERT(Math::IsNaN(std::numeric_limits<float>::quiet_NaN()))
+	B3D_TEST_ASSERT(Math::IsNaN(-std::numeric_limits<float>::quiet_NaN()))
+	B3D_TEST_ASSERT(Math::IsNaN(std::numeric_limits<double>::quiet_NaN()))
+	B3D_TEST_ASSERT(Vector3(0.0f, std::numeric_limits<float>::quiet_NaN(), 0.0f).IsNaN())
+
+	for(const float value : { 0.0f, -0.0f, 1.0f, -1.0f, std::numeric_limits<float>::max(), std::numeric_limits<float>::denorm_min(), std::numeric_limits<float>::infinity(), -std::numeric_limits<float>::infinity() })
+	{
+		B3D_TEST_ASSERT(!Math::IsNaN(value))
+		B3D_TEST_ASSERT(!Math::IsNaN((double)value))
+	}
+}
+
+void UtilityTestSuite::TestFloorAndCeilToInt()
+{
+	// Large numbers have few bits left for the fraction, so adding to them before the conversion can round them to the next integer
+	const float values[] = { 0.0f, 0.25f, 0.5f, 0.75f, 1.0f, 1.0000001f, 2.0f, 3.0f, 99.999f, 1000.0f, 1000.5f, 8191.0f, 100000.0f, 100000.25f, 8388607.5f, 16777216.0f, 1000000000.0f };
+	for(const float value : values)
+	{
+		B3D_TEST_ASSERT(Math::FloorToInt(value) == (i32)std::floor(value))
+		B3D_TEST_ASSERT(Math::FloorToInt(-value) == (i32)std::floor(-value))
+		B3D_TEST_ASSERT(Math::CeilToInt(value) == (i32)std::ceil(value))
+		B3D_TEST_ASSERT(Math::CeilToInt(-value) == (i32)std::ceil(-value))
+		B3D_TEST_ASSERT(Math::CeilToPosInt(value) == (u32)std::ceil(value))
+	}
+
+	B3D_TEST_ASSERT(Math::FloorToInt(-3.0) == -3)
+	B3D_TEST_ASSERT(Math::FloorToInt(-3.000000001) == -4)
 }
 
 void UtilityTestSuite::TestNormalizedIntegerConversion()

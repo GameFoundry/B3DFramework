@@ -207,6 +207,14 @@ void ColliderTriangles::Clear()
 	mIndices.clear();
 }
 
+void ColliderTriangles::Release(Vector<Vector3>& outVertices, Vector<u32>& outIndices)
+{
+	outVertices = std::move(mVertices);
+	outIndices = std::move(mIndices);
+
+	Clear();
+}
+
 void ColliderTriangles::AddRoundShape(float radius, float halfHeight, const Transform& transform)
 {
 	// The middle of a segment is at radius * cos(half of the segment's angle) from the center of its circle. The surface curves in

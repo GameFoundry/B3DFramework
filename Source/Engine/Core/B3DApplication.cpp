@@ -82,6 +82,7 @@ namespace b3d
 	B3D_LOG_CATEGORY(LogRenderer)
 	B3D_LOG_CATEGORY(LogScene)
 	B3D_LOG_CATEGORY(LogPhysics)
+	B3D_LOG_CATEGORY(LogNavigation)
 	B3D_LOG_CATEGORY(LogAudio)
 	B3D_LOG_CATEGORY(LogNetwork)
 	B3D_LOG_CATEGORY(LogRenderBackend)

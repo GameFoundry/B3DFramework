@@ -5,7 +5,9 @@
 #include "GpuBackend/B3DVertexDescription.h"
 #include "Image/B3DColor.h"
 #include "Image/B3DPixelUtility.h"
+#include "Math/B3DAABox.h"
 #include "Math/B3DRandom.h"
+#include "Math/B3DSphere.h"
 #include "Math/B3DVector2.h"
 #include "Math/B3DVector3.h"
 #include "Math/B3DVector4.h"
@@ -279,6 +281,7 @@ RendererMeshDataTestSuite::RendererMeshDataTestSuite()
 	B3D_ADD_TEST(RendererMeshDataTestSuite::TestAccessors)
 	B3D_ADD_TEST(RendererMeshDataTestSuite::TestConvert)
 	B3D_ADD_TEST(RendererMeshDataTestSuite::TestCombine)
+	B3D_ADD_TEST(RendererMeshDataTestSuite::TestBounds)
 	B3D_ADD_TEST(RendererMeshDataTestSuite::TestPhysicsMesh)
 	B3D_ADD_TEST(RendererMeshDataTestSuite::TestParticleEmitter)
 }
@@ -553,6 +556,23 @@ void RendererMeshDataTestSuite::TestCombine()
 		Vector<SubMesh> mixedSubMeshes;
 		MeshData::Combine({ first, interleaved }, sourceSubMeshes, mixedSubMeshes);
 	}
+}
+
+void RendererMeshDataTestSuite::TestBounds()
+{
+	const Vector3 positions[] = { Vector3(0.0f, 0.0f, 0.0f), Vector3(0.0f, 1.0f, 0.0f), Vector3(0.0f, 2.0f, 0.0f), Vector3(0.0f, 0.0f, -4.0f), Vector3(10.0f, 0.0f, 0.0f) };
+	constexpr u32 kPositionCount = 5;
+
+	TInlineArray<VertexElement, 8> vertexElements = { VertexElement(VET_FLOAT3, VES_POSITION) };
+	const TShared<MeshData> meshData = MeshData::Create(kPositionCount, 0, B3DMakeShared<VertexDescription>(vertexElements));
+	meshData->SetVertexData(VES_POSITION, (u8*)positions, sizeof(positions));
+
+	const Bounds bounds = meshData->CalculateBounds();
+	B3D_TEST_ASSERT(IsNear(bounds.GetBox().Minimum, Vector3(0.0f, 0.0f, -4.0f), 1e-5f))
+	B3D_TEST_ASSERT(IsNear(bounds.GetBox().Maximum, Vector3(10.0f, 2.0f, 0.0f), 1e-5f))
+
+	for(const Vector3& position : positions)
+		B3D_TEST_ASSERT(bounds.GetSphere().Center.Distance(position) <= bounds.GetSphere().Radius + 1e-5f)
 }
 
 void RendererMeshDataTestSuite::TestPhysicsMesh()

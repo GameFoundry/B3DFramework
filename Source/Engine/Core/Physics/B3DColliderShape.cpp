@@ -9,6 +9,7 @@
 #include "Math/B3DTransform.h"
 #include "Scene/B3DSceneObject.h"
 #include "RTTI/B3DColliderShapeRTTI.h"
+#include "ThirdParty/CityHash/city.h"
 
 using namespace b3d;
 
@@ -74,6 +75,20 @@ AABox ColliderShapeInformation::CalculateBounds(const Transform& transform) cons
 		constexpr float kExtent = (float)kMaximumSceneExtent;
 		return AABox(Vector3(-kExtent, -kExtent, -kExtent), Vector3(kExtent, kExtent, kExtent));
 	}
+}
+
+u64 ColliderShapeInformation::GenerateHash() const
+{
+	Vector3 size = Vector3::kZero;
+	if(const auto* const box = std::get_if<BoxColliderShapeInformation>(this))
+		size = box->Extents;
+	else if(const auto* const sphere = std::get_if<SphereColliderShapeInformation>(this))
+		size.X = sphere->Radius;
+	else if(const auto* const capsule = std::get_if<CapsuleColliderShapeInformation>(this))
+		size = Vector3(capsule->Radius, capsule->HalfHeight, 0.0f);
+
+	const float values[] = { (float)index(), size.X, size.Y, size.Z };
+	return CityHash64((const char*)values, sizeof(values));
 }
 
 ColliderShape::ColliderShape()
