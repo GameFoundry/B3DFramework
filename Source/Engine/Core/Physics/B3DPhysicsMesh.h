@@ -30,6 +30,12 @@ namespace b3d
 		/** Returns the mesh's indices and vertices. */
 		B3D_EXPORT TShared<MeshData> GetMeshData() const;
 
+		/** Returns the bounds of the mesh, in the space of its vertices. */
+		B3D_EXPORT AABox GetBounds() const;
+
+		/** Returns a hash of the vertices, indices and type the mesh was created from. */
+		u64 GetContentHash() const { return mContentHash; }
+
 		/**
 		 * Creates a new physics mesh.
 		 *
@@ -65,6 +71,7 @@ namespace b3d
 		TShared<IPhysicsMeshImplementation> mImplementation;
 		TShared<MeshData> mInitMeshData; // Transient, only used during initalization
 		PhysicsMeshType mType; // Transient, only used during initalization
+		u64 mContentHash = 0;
 
 		/************************************************************************/
 		/* 								SERIALIZATION                      		*/
@@ -88,6 +95,9 @@ namespace b3d
 
 		/** Returns the mesh's indices and vertices. */
 		virtual TShared<MeshData> GetMeshData() const = 0;
+
+		/** Returns the bounds of the mesh, in the space of its vertices. */
+		virtual AABox GetBounds() const = 0;
 
 	protected:
 		friend class PhysicsMesh;

@@ -87,6 +87,12 @@ namespace b3d
 	{
 		using Super = std::variant<PlaneColliderShapeInformation, BoxColliderShapeInformation, SphereColliderShapeInformation, CapsuleColliderShapeInformation, MeshColliderShapeInformation>;
 		using Super::Super;
+
+		/**
+		 * Returns world space bounds of a shape with the provided world transform. The bounds of a plane contain the whole scene. A mesh
+		 * shape must have a loaded mesh.
+		 */
+		B3D_EXPORT AABox CalculateBounds(const Transform& transform) const;
 	};
 
 	/** Represents a single collider shape that can be assigned to a collider. */

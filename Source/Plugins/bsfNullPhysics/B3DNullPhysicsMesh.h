@@ -19,6 +19,7 @@ namespace b3d
 		~NullPhysicsMeshImplementation() override = default;
 
 		TShared<MeshData> GetMeshData() const override;
+		AABox GetBounds() const override;
 
 		/************************************************************************/
 		/* 								SERIALIZATION                      		*/

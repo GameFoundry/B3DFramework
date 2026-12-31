@@ -301,6 +301,17 @@ TShared<MeshData> PhysXMesh::GetMeshData() const
 	return meshData;
 }
 
+AABox PhysXMesh::GetBounds() const
+{
+	PxBounds3 bounds(PxVec3(0.0f), PxVec3(0.0f));
+	if(mConvexMesh != nullptr)
+		bounds = mConvexMesh->getLocalBounds();
+	else if(mTriangleMesh != nullptr)
+		bounds = mTriangleMesh->getLocalBounds();
+
+	return AABox(FromPxVector(bounds.minimum), FromPxVector(bounds.maximum));
+}
+
 RTTIType* PhysXMesh::GetRttiStatic()
 {
 	return PhysXMeshRTTI::Instance();

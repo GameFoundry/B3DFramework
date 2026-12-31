@@ -2,6 +2,7 @@
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "B3DNullPhysicsMesh.h"
 #include "RTTI/B3DNullPhysicsMeshRTTI.h"
+#include "Math/B3DBounds.h"
 #include "Mesh/B3DMeshData.h"
 #include "GpuBackend/B3DVertexDescription.h"
 
@@ -25,6 +26,14 @@ TShared<MeshData> NullPhysicsMeshImplementation::GetMeshData() const
 
 	TShared<VertexDescription> vertexDesc = B3DMakeShared<VertexDescription>(vertexElements);
 	return MeshData::Create(0, 0, vertexDesc);
+}
+
+AABox NullPhysicsMeshImplementation::GetBounds() const
+{
+	if(mMeshData == nullptr)
+		return AABox();
+
+	return mMeshData->CalculateBounds().GetBox();
 }
 
 RTTIType* NullPhysicsMeshImplementation::GetRttiStatic()

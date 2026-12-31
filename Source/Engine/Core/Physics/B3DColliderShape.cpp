@@ -2,8 +2,11 @@
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "Physics/B3DColliderShape.h"
 #include "B3DPhysics.h"
+#include "B3DPhysicsMesh.h"
 #include "Components/B3DCollider.h"
+#include "Math/B3DAABox.h"
 #include "Math/B3DMath.h"
+#include "Math/B3DTransform.h"
 #include "Scene/B3DSceneObject.h"
 #include "RTTI/B3DColliderShapeRTTI.h"
 
@@ -33,6 +36,44 @@ SphereColliderShapeInformation SphereColliderShapeInformation::GetScaled(const V
 CapsuleColliderShapeInformation CapsuleColliderShapeInformation::GetScaled(const Vector3& scale) const
 {
 	return CapsuleColliderShapeInformation(Math::Abs(Radius * scale.X), Math::Abs(HalfHeight * scale.Y));
+}
+
+AABox ColliderShapeInformation::CalculateBounds(const Transform& transform) const
+{
+	if(const auto* const box = std::get_if<BoxColliderShapeInformation>(this))
+	{
+		AABox bounds(-box->Extents, box->Extents);
+		bounds.TransformAffine(transform.GetMatrix());
+
+		return bounds;
+	}
+	else if(const auto* const sphere = std::get_if<SphereColliderShapeInformation>(this))
+	{
+		const float radius = sphere->GetScaled(transform.GetScale()).Radius;
+		const Vector3 extents(radius, radius, radius);
+
+		return AABox(transform.GetPosition() - extents, transform.GetPosition() + extents);
+	}
+	else if(const auto* const capsule = std::get_if<CapsuleColliderShapeInformation>(this))
+	{
+		const CapsuleColliderShapeInformation scaledCapsule = capsule->GetScaled(transform.GetScale());
+		const Vector3 centerToEnd = transform.GetRotation().Rotate(Vector3(scaledCapsule.HalfHeight, 0.0f, 0.0f));
+		const Vector3 extents(Math::Abs(centerToEnd.X) + scaledCapsule.Radius, Math::Abs(centerToEnd.Y) + scaledCapsule.Radius, Math::Abs(centerToEnd.Z) + scaledCapsule.Radius);
+
+		return AABox(transform.GetPosition() - extents, transform.GetPosition() + extents);
+	}
+	else if(const auto* const mesh = std::get_if<MeshColliderShapeInformation>(this))
+	{
+		AABox bounds = mesh->Mesh->GetBounds();
+		bounds.TransformAffine(transform.GetMatrix());
+
+		return bounds;
+	}
+	else
+	{
+		constexpr float kExtent = (float)kMaximumSceneExtent;
+		return AABox(Vector3(-kExtent, -kExtent, -kExtent), Vector3(kExtent, kExtent, kExtent));
+	}
 }
 
 ColliderShape::ColliderShape()

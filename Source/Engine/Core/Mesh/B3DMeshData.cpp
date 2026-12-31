@@ -8,6 +8,7 @@
 #include "RTTI/B3DMeshDataRTTI.h"
 #include "GpuBackend/B3DVertexDescription.h"
 #include "Debug/B3DDebug.h"
+#include "ThirdParty/CityHash/city.h"
 
 using namespace b3d;
 
@@ -339,6 +340,22 @@ u32 MeshData::GetStreamSize(u32 streamIndex) const
 u32 MeshData::GetStreamSize() const
 {
 	return mVertexDescription->GetVertexStride() * mVertexCount;
+}
+
+u64 MeshData::CalculateGeometryHash() const
+{
+	u64 hash = CityHash64((const char*)GetIndexData(), (u64)GetIndexCount() * GetIndexElementSize());
+
+	const VertexElement* const positionElement = GetVertexDescription()->FindElement(VES_POSITION);
+	if(positionElement == nullptr)
+		return hash;
+
+	const u32 vertexStride = GetVertexDescription()->GetVertexStride(positionElement->GetStreamIndex());
+	const u8* const positions = GetElementData(VES_POSITION, positionElement->GetSemanticIndex(), positionElement->GetStreamIndex());
+	for(u32 vertexIndex = 0; vertexIndex < GetVertexCount(); vertexIndex++)
+		hash = CityHash64WithSeed((const char*)positions + (u64)vertexIndex * vertexStride, positionElement->GetSize(), hash);
+
+	return hash;
 }
 
 Bounds MeshData::CalculateBounds() const

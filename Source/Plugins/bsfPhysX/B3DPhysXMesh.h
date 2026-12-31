@@ -20,6 +20,7 @@ namespace b3d
 		~PhysXMesh() override;
 
 		TShared<MeshData> GetMeshData() const override;
+		AABox GetBounds() const override;
 
 		/**
 		 * Returns the internal PhysX representation of a triangle mesh. Caller must ensure the physics mesh type is

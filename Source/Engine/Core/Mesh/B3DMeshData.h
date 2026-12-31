@@ -244,6 +244,9 @@ namespace b3d
 		/**	Calculates the bounds of all vertices stored in the internal buffer. */
 		B3D_EXPORT Bounds CalculateBounds() const;
 
+		/** Calculates a hash of the indices and vertex positions. Other vertex elements don't affect it. */
+		B3D_EXPORT u64 CalculateGeometryHash() const;
+
 		/**
 		 * Combines a number of submeshes and their mesh data into one large mesh data buffer. Attributes are matched by semantic, semantic
 		 * index and stream. If an attribute is missing from some of the mesh data, its vertices are filled with zeroes. Each attribute must be
