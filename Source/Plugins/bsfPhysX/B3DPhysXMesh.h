@@ -51,7 +51,7 @@ namespace b3d
 
 		u8* mCookedData = nullptr;
 		u32 mCookedDataSize = 0;
-		PhysicsMeshType mType;
+		PhysicsMeshType mType = PhysicsMeshType::Triangle;
 
 		/************************************************************************/
 		/* 								SERIALIZATION                      		*/

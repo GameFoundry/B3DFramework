@@ -17,6 +17,10 @@ namespace b3d
 	class PhysXMeshRTTI : public TRTTIType<PhysXMesh, IPhysicsMeshImplementation, PhysXMeshRTTI>
 	{
 	private:
+		B3D_RTTI_BEGIN_MEMBERS
+			B3D_RTTI_MEMBER(mType, 1)
+		B3D_RTTI_END_MEMBERS
+
 		RTTIDataBlock GetCookedData(PhysXMesh* obj)
 		{
 			return RTTIDataBlock(B3DMakeShared<MemoryDataStream>(obj->mCookedData, obj->mCookedDataSize), obj->mCookedDataSize);
