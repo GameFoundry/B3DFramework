@@ -6,6 +6,7 @@
 #include "Math/B3DDegree.h"
 #include "Math/B3DRadian.h"
 #include "Math/B3DUnitValue.h"
+#include <bit>
 
 namespace b3d
 {
@@ -369,11 +370,17 @@ namespace b3d
 			return length - fabs(val - length);
 		}
 
-		/** Checks if the value is a valid number. */
+		/** Checks if the value is not a number (NaN). */
 		template<class T>
 		static bool IsNaN(T value)
 		{
-			return value != value;
+			static_assert(std::is_same_v<T, float> || std::is_same_v<T, double>, "Only floating point types are supported.");
+
+			// Checks the bits, as compilers may assume a value always equals itself when fast floating point math is enabled
+			if constexpr(std::is_same_v<T, float>)
+				return (std::bit_cast<u32>(value) & 0x7FFFFFFFu) > 0x7F800000u;
+			else
+				return (std::bit_cast<u64>(value) & 0x7FFFFFFFFFFFFFFFull) > 0x7FF0000000000000ull;
 		}
 
 		/** Check if the value is a prime number. */
