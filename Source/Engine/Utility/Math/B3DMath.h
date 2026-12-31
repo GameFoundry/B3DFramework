@@ -223,8 +223,9 @@ namespace b3d
 		{
 			B3D_ASSERT(val >= (float)std::numeric_limits<int32_t>::min() && val <= (float)std::numeric_limits<int32_t>::max());
 
-			// Positive values need offset in order to truncate towards positive infinity (cast truncates towards zero)
-			return val >= 0.0f ? (int32_t)(val + kBiggestFloatSmallerThanOne) : (int32_t)val;
+			// The cast rounds towards zero
+			const int32_t truncated = (int32_t)val;
+			return truncated + (val > (float)truncated ? 1 : 0);
 		}
 
 		/**
@@ -235,7 +236,8 @@ namespace b3d
 		{
 			B3D_ASSERT(val >= 0 && val <= (float)std::numeric_limits<uint32_t>::max());
 
-			return (uint32_t)(val + kBiggestFloatSmallerThanOne);
+			const uint32_t truncated = (uint32_t)val;
+			return truncated + (val > (float)truncated ? 1 : 0);
 		}
 
 		/** Rounds up @p x to the multiple of @p multiple. */
@@ -291,8 +293,9 @@ namespace b3d
 		{
 			B3D_ASSERT(val >= (T)std::numeric_limits<i32>::min() && val <= (T)std::numeric_limits<i32>::max());
 
-			// Negative values need offset in order to truncate towards negative infinity (cast truncates towards zero)
-			return val >= (T)0.0 ? (i32)val : (i32)(val - kBiggestFloatSmallerThanOne);
+			// The cast rounds towards zero
+			const i32 truncated = (i32)val;
+			return truncated - (val < (T)truncated ? 1 : 0);
 		}
 
 		/**
