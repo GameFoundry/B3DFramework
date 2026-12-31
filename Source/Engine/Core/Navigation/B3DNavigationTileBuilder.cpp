@@ -30,7 +30,7 @@ using namespace b3d;
 namespace
 {
 	/** Part of the input hash of a tile. Increase after a change that makes the builder return different tiles for the same input, such as an update of Recast. */
-	constexpr u64 kBuilderVersion = 2;
+	constexpr u64 kBuilderVersion = 3;
 
 	/** Largest distance between the outline of a walkable area and its simplified version, in cells. */
 	constexpr float kMaximumOutlineError = 1.3f;

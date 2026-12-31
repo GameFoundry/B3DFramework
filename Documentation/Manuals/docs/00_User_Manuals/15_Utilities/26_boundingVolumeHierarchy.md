@@ -46,7 +46,7 @@ The options class must provide:
 
 - **SplitType** - Decides which elements go to which child node when a node is split. See below.
 
-- **GetBounds(element, context)** - Returns bounds for an element. *Context* is an optional pointer you provide when creating the tree. It's useful if elements are just indices into another array. The method is also called while searching, so *context* must remain valid for as long as you search the tree.
+- **GetBounds(element, context)** - Returns bounds for an element. They can be infinite, but the minimum must not be larger than the maximum. *Context* is an optional pointer you provide when creating the tree. It's useful if elements are just indices into another array. The method is also called while searching, so *context* must remain valid for as long as you search the tree.
 
 Then create the tree from an array of elements:
 
@@ -62,19 +62,27 @@ The tree keeps its own copy of the elements.
 
 - @b3d::BoundingVolumeMedianSplit gives a similar number of elements to each child node. It is the quickest to create and a good default.
 
-- @b3d::BoundingVolumeSurfaceAreaSplit looks for a split that makes searches visit fewer elements. The tree takes two to three times longer to create. Use it for a tree that is searched many times, in particular if some elements are much larger than others.
+- @b3d::BoundingVolumeSurfaceAreaSplit looks for a split that makes searches visit fewer elements. The tree takes about twice as long to create. Use it for a tree that is searched many times, in particular if some elements are much larger than others.
 
-You can also provide your own type. It needs a **Split()** method that orders the elements of a node so that those of the first child node come first, and returns their number. Each child node must receive at least one element. The method is only called for nodes with more than *maximumElementsPerNode* elements. This one splits elements by their height:
+You can also provide your own type. It needs:
+
+- **SplitElementType** - What the elements are represented by while they are being split. Either @b3d::BoundingVolumeElement, which has the bounds of an element, or @b3d::BoundingVolumeElementCenter, which only has their center. The latter is smaller, which makes the tree quicker to create.
+
+- **Split(elements, maximumElementsPerNode)** - A method that orders the elements of a node so that those of the first child node come first, and returns their number. Each child node must receive at least one element. The method is only called for nodes with more than *maximumElementsPerNode* elements.
+
+This one splits elements by their height:
 
 ~~~~~~~~~~~~~{.cpp}
 struct HeightSplit
 {
-	static u32 Split(TArrayView<BoundingVolumeElement> elements, u32 maximumElementsPerNode)
+	using SplitElementType = BoundingVolumeElementCenter;
+
+	static u32 Split(TArrayView<BoundingVolumeElementCenter> elements, u32 maximumElementsPerNode)
 	{
 		const u32 middle = (u32)elements.Size() / 2;
-		std::nth_element(elements.Begin(), elements.Begin() + middle, elements.End(), [](const BoundingVolumeElement& lhs, const BoundingVolumeElement& rhs)
+		std::nth_element(elements.Begin(), elements.Begin() + middle, elements.End(), [](const BoundingVolumeElementCenter& lhs, const BoundingVolumeElementCenter& rhs)
 		{
-			return lhs.Bounds.GetCenter().Y < rhs.Bounds.GetCenter().Y;
+			return lhs.Center.Y < rhs.Center.Y;
 		});
 
 		return middle;

@@ -109,9 +109,12 @@ struct DebugOctreeOptions
 typedef TOctTree<u32, DebugOctreeOptions> DebugOctree;
 
 /** Splits off a single element, which is the least balanced way to split. */
-struct DebugSingleElementSplit
+template<class ElementType>
+struct TDebugSingleElementSplit
 {
-	static u32 Split(TArrayView<BoundingVolumeElement> elements, u32 maximumElementsPerNode) { return 1; }
+	using SplitElementType = ElementType;
+
+	static u32 Split(TArrayView<SplitElementType> elements, u32 maximumElementsPerNode) { return 1; }
 };
 
 /** Elements are indices into an array of bounds, which is the context. */
@@ -851,7 +854,8 @@ void UtilityTestSuite::TestBoundingVolumeHierarchy()
 	const auto fnValidate = [](const Vector<AABox>& elementBounds)
 	{
 		return ValidateBoundingVolumeHierarchy<BoundingVolumeMedianSplit>(elementBounds) && ValidateBoundingVolumeHierarchy<BoundingVolumeSurfaceAreaSplit>(elementBounds) &&
-			ValidateBoundingVolumeHierarchy<DebugSingleElementSplit>(elementBounds);
+			ValidateBoundingVolumeHierarchy<TDebugSingleElementSplit<BoundingVolumeElement>>(elementBounds) &&
+			ValidateBoundingVolumeHierarchy<TDebugSingleElementSplit<BoundingVolumeElementCenter>>(elementBounds);
 	};
 
 	// Element counts around the number of elements that fit in a node, with sizes from very small to very large
@@ -873,6 +877,22 @@ void UtilityTestSuite::TestBoundingVolumeHierarchy()
 
 	// All elements at the same position
 	B3D_TEST_ASSERT(fnValidate(Vector<AABox>(1000, AABox(Vector3(1.0f, 2.0f, 3.0f), Vector3(2.0f, 3.0f, 4.0f)))))
+
+	// Some elements without an end
+	Vector<AABox> infiniteBounds;
+	for(u32 elementIndex = 0; elementIndex < 1000; elementIndex++)
+	{
+		const Vector3 position(random.GetSNorm() * 500.0f, 0.0f, random.GetSNorm() * 500.0f);
+		infiniteBounds.push_back(AABox(position, position + Vector3::kOne));
+		if(elementIndex % 100 == 0)
+			infiniteBounds.back().Maximum.X = std::numeric_limits<float>::infinity();
+		if(elementIndex % 200 == 0)
+			infiniteBounds.back().Minimum.X = -std::numeric_limits<float>::infinity();
+	}
+
+	infiniteBounds.push_back(AABox(Vector3(1e20f, 0.0f, 0.0f), Vector3(1e21f, 1.0f, 1.0f)));
+
+	B3D_TEST_ASSERT(fnValidate(infiniteBounds))
 
 	// Distances between elements grow quickly, so that there's no split with a similar number of elements in areas of a similar size
 	Vector<AABox> unevenBounds;
@@ -906,6 +926,57 @@ void UtilityTestSuite::TestBoundingVolumeHierarchy()
 	}
 
 	B3D_TEST_ASSERT(leafNodeCount == 64)
+
+	// Median split must separate the elements along the longest axis, no matter how they are ordered or how many have the same center
+	const auto fnValidateMedianSplit = [](const Vector<float>& centers)
+	{
+		Vector<BoundingVolumeElementCenter> splitElements;
+		for(u32 elementIndex = 0; elementIndex < (u32)centers.size(); elementIndex++)
+			splitElements.push_back(BoundingVolumeElementCenter(AABox(Vector3(0.0f, 0.0f, centers[elementIndex]), Vector3(0.0f, 0.0f, centers[elementIndex])), elementIndex));
+
+		const u32 firstChildElementCount = BoundingVolumeMedianSplit::Split(TArrayView<BoundingVolumeElementCenter>(splitElements), 16);
+		if(firstChildElementCount != Math::DivideAndRoundUp(Math::DivideAndRoundUp((u32)centers.size(), 16u), 2u) * 16)
+			return false;
+
+		float firstChildMaximum = -std::numeric_limits<float>::infinity();
+		float secondChildMinimum = std::numeric_limits<float>::infinity();
+		Vector<bool> isElementFound(centers.size(), false);
+		for(u32 elementIndex = 0; elementIndex < (u32)splitElements.size(); elementIndex++)
+		{
+			const BoundingVolumeElementCenter& element = splitElements[elementIndex];
+			if(isElementFound[element.ElementIndex] || element.Center.Z != centers[element.ElementIndex])
+				return false;
+
+			isElementFound[element.ElementIndex] = true;
+			if(elementIndex < firstChildElementCount)
+				firstChildMaximum = Math::Max(firstChildMaximum, element.Center.Z);
+			else
+				secondChildMinimum = Math::Min(secondChildMinimum, element.Center.Z);
+		}
+
+		return firstChildMaximum <= secondChildMinimum;
+	};
+
+	for(const u32 elementCount : { 17u, 128u, 129u, 200u, 1000u, 20000u })
+	{
+		Vector<float> randomCenters, fewDifferentCenters, mostlyEqualCenters, ascendingCenters, descendingCenters, repeatingCenters;
+		for(u32 elementIndex = 0; elementIndex < elementCount; elementIndex++)
+		{
+			randomCenters.push_back(random.GetSNorm());
+			fewDifferentCenters.push_back((float)(random.Get() % 3));
+			mostlyEqualCenters.push_back(random.Get() % 50 == 0 ? random.GetSNorm() : 0.5f);
+			ascendingCenters.push_back((float)elementIndex);
+			descendingCenters.push_back(-(float)elementIndex);
+			repeatingCenters.push_back((float)(elementIndex % (elementCount / 16)));
+		}
+
+		B3D_TEST_ASSERT(fnValidateMedianSplit(randomCenters))
+		B3D_TEST_ASSERT(fnValidateMedianSplit(fewDifferentCenters))
+		B3D_TEST_ASSERT(fnValidateMedianSplit(mostlyEqualCenters))
+		B3D_TEST_ASSERT(fnValidateMedianSplit(ascendingCenters))
+		B3D_TEST_ASSERT(fnValidateMedianSplit(descendingCenters))
+		B3D_TEST_ASSERT(fnValidateMedianSplit(repeatingCenters))
+	}
 }
 
 void UtilityTestSuite::TestInlineArray()

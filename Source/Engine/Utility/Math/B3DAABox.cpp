@@ -9,19 +9,6 @@
 using namespace b3d;
 
 template<typename T>
-TAABox<T>::TAABox(const TVector3<T>& min, const TVector3<T>& max)
-{
-	SetExtents(min, max);
-}
-
-template<typename T>
-void TAABox<T>::SetExtents(const TVector3<T>& min, const TVector3<T>& max)
-{
-	Minimum = min;
-	Maximum = max;
-}
-
-template<typename T>
 void TAABox<T>::Scale(const TVector3<T>& s)
 {
 	TVector3<T> center = GetCenter();
@@ -55,24 +42,6 @@ TVector3<T> TAABox<T>::GetCorner(Corner cornerToGet) const
 	default:
 		return TVector3<T>(kZeroTag);
 	}
-}
-
-template<typename T>
-void TAABox<T>::Merge(const TAABox<T>& rhs)
-{
-	TVector3<T> min = Minimum;
-	TVector3<T> max = Maximum;
-	max.Max(rhs.Maximum);
-	min.Min(rhs.Minimum);
-
-	SetExtents(min, max);
-}
-
-template<typename T>
-void TAABox<T>::Merge(const TVector3<T>& point)
-{
-	Maximum.Max(point);
-	Minimum.Min(point);
 }
 
 template<typename T>
@@ -150,28 +119,6 @@ void TAABox<T>::TransformAffine(const TMatrix4<T>& m)
 	}
 
 	SetExtents(min, max);
-}
-
-template<typename T>
-bool TAABox<T>::Intersects(const TAABox<T>& b2) const
-{
-	// Use up to 6 separating planes
-	if(Maximum.X < b2.Minimum.X)
-		return false;
-	if(Maximum.Y < b2.Minimum.Y)
-		return false;
-	if(Maximum.Z < b2.Minimum.Z)
-		return false;
-
-	if(Minimum.X > b2.Maximum.X)
-		return false;
-	if(Minimum.Y > b2.Maximum.Y)
-		return false;
-	if(Minimum.Z > b2.Maximum.Z)
-		return false;
-
-	// Otherwise, must be intersecting
-	return true;
 }
 
 template<typename T>
@@ -413,27 +360,6 @@ bool TAABox<T>::Intersects(const TRay<T>& ray, T& d1, T& d2) const
 }
 
 template<typename T>
-TVector3<T> TAABox<T>::GetCenter() const
-{
-	return TVector3<T>(
-		(Maximum.X + Minimum.X) * (T)0.5,
-		(Maximum.Y + Minimum.Y) * (T)0.5,
-		(Maximum.Z + Minimum.Z) * (T)0.5);
-}
-
-template<typename T>
-TVector3<T> TAABox<T>::GetSize() const
-{
-	return Maximum - Minimum;
-}
-
-template<typename T>
-TVector3<T> TAABox<T>::GetExtents() const
-{
-	return (Maximum - Minimum) * (T)0.5;
-}
-
-template<typename T>
 T TAABox<T>::GetRadius() const
 {
 	return GetExtents().Length();
@@ -447,30 +373,11 @@ T TAABox<T>::GetVolume() const
 }
 
 template<typename T>
-bool TAABox<T>::Contains(const TVector3<T>& v) const
-{
-	return Minimum.X <= v.X && v.X <= Maximum.X &&
-		Minimum.Y <= v.Y && v.Y <= Maximum.Y &&
-		Minimum.Z <= v.Z && v.Z <= Maximum.Z;
-}
-
-template<typename T>
 bool TAABox<T>::Contains(const TVector3<T>& v, T extra) const
 {
 	return (Minimum.X - extra) <= v.X && v.X <= (Maximum.X + extra) &&
 		(Minimum.Y - extra) <= v.Y && v.Y <= (Maximum.Y + extra) &&
 		(Minimum.Z - extra) <= v.Z && v.Z <= (Maximum.Z + extra);
-}
-
-template<typename T>
-bool TAABox<T>::Contains(const TAABox<T>& other) const
-{
-	return this->Minimum.X <= other.Minimum.X &&
-		this->Minimum.Y <= other.Minimum.Y &&
-		this->Minimum.Z <= other.Minimum.Z &&
-		other.Maximum.X <= this->Maximum.X &&
-		other.Maximum.Y <= this->Maximum.Y &&
-		other.Maximum.Z <= this->Maximum.Z;
 }
 
 template<typename T>

@@ -34,6 +34,16 @@ namespace b3d
 		 *  @{
 		 */
 
+		/** Loads four values from memory that doesn't need to be aligned. Faster than load_u() in configurations that only inline functions marked as inline. */
+		inline float32x4 LoadUnaligned(const float* values)
+		{
+			// Uses an internal function of the library, as its public load_u() calls a function that is missing the inline keyword
+			float32x4 output;
+			simdpp::SIMDPP_ARCH_NAMESPACE::detail::insn::i_load_u(output, reinterpret_cast<const char*>(values));
+
+			return output;
+		}
+
 		/**
 		 * Version of b3d::AABox suitable for SIMD use. Takes up a bit more memory than standard AABox and is always 16-byte
 		 * aligned.

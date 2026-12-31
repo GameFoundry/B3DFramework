@@ -50,12 +50,18 @@ namespace b3d
 		TAABox(const TAABox& copy) = default;
 
 		B3D_SCRIPT_EXPORT(Exclude(true))
-		TAABox(const TVector3<T>& min, const TVector3<T>& max);
+		TAABox(const TVector3<T>& min, const TVector3<T>& max)
+			: Minimum(min), Maximum(max)
+		{ }
 
 		~TAABox() = default;
 
 		/** Sets the minimum and maximum corners. */
-		void SetExtents(const TVector3<T>& min, const TVector3<T>& max);
+		void SetExtents(const TVector3<T>& min, const TVector3<T>& max)
+		{
+			Minimum = min;
+			Maximum = max;
+		}
 
 		/** Scales the box around the center by multiplying its extents with the provided scale. */
 		void Scale(const TVector3<T>& s);
@@ -64,10 +70,18 @@ namespace b3d
 		TVector3<T> GetCorner(Corner cornerToGet) const;
 
 		/** Merges the two boxes, creating a new bounding box that encapsulates them both. */
-		void Merge(const TAABox<T>& rhs);
+		void Merge(const TAABox<T>& rhs)
+		{
+			Minimum.Min(rhs.Minimum);
+			Maximum.Max(rhs.Maximum);
+		}
 
 		/** Expands the bounding box so it includes the provided point. */
-		void Merge(const TVector3<T>& point);
+		void Merge(const TVector3<T>& point)
+		{
+			Minimum.Min(point);
+			Maximum.Max(point);
+		}
 
 		/**
 		 * Transforms the bounding box by the given matrix.
@@ -93,7 +107,12 @@ namespace b3d
 		void TransformAffine(const TMatrix4<T>& matrix);
 
 		/** Returns true if this and the provided box intersect. */
-		bool Intersects(const TAABox<T>& b2) const;
+		bool Intersects(const TAABox<T>& b2) const
+		{
+			return Minimum.X <= b2.Maximum.X && b2.Minimum.X <= Maximum.X &&
+				Minimum.Y <= b2.Maximum.Y && b2.Minimum.Y <= Maximum.Y &&
+				Minimum.Z <= b2.Maximum.Z && b2.Minimum.Z <= Maximum.Z;
+		}
 
 		/** Returns true if the sphere intersects the bounding box. */
 		bool Intersects(const TSphere<T>& s) const;
@@ -108,13 +127,13 @@ namespace b3d
 		bool Intersects(const TRay<T>& ray, T& d1, T& d2) const;
 
 		/** Center of the box. */
-		TVector3<T> GetCenter() const;
+		TVector3<T> GetCenter() const { return (Minimum + Maximum) * (T)0.5; }
 
 		/** Size of the box (difference between minimum and maximum corners) */
-		TVector3<T> GetSize() const;
+		TVector3<T> GetSize() const { return Maximum - Minimum; }
 
 		/** Extents of the box (distance from center to one of the corners) */
-		TVector3<T> GetExtents() const;
+		TVector3<T> GetExtents() const { return (Maximum - Minimum) * (T)0.5; }
 
 		/** Radius of a sphere that fully encompasses the box. */
 		T GetRadius() const;
@@ -123,7 +142,12 @@ namespace b3d
 		T GetVolume() const;
 
 		/** Returns true if the provided point is inside the bounding box. */
-		bool Contains(const TVector3<T>& v) const;
+		bool Contains(const TVector3<T>& v) const
+		{
+			return Minimum.X <= v.X && v.X <= Maximum.X &&
+				Minimum.Y <= v.Y && v.Y <= Maximum.Y &&
+				Minimum.Z <= v.Z && v.Z <= Maximum.Z;
+		}
 
 		/**
 		 * Returns true if the provided point is inside the bounding box while expanding the bounds by @p extra in every
@@ -132,7 +156,12 @@ namespace b3d
 		bool Contains(const TVector3<T>& v, T extra) const;
 
 		/** Returns true if the provided bounding box is completely inside the bounding box. */
-		bool Contains(const TAABox<T>& other) const;
+		bool Contains(const TAABox<T>& other) const
+		{
+			return Minimum.X <= other.Minimum.X && other.Maximum.X <= Maximum.X &&
+				Minimum.Y <= other.Minimum.Y && other.Maximum.Y <= Maximum.Y &&
+				Minimum.Z <= other.Minimum.Z && other.Maximum.Z <= Maximum.Z;
+		}
 
 		bool operator==(const TAABox<T>& rhs) const;
 		bool operator!=(const TAABox<T>& rhs) const;
