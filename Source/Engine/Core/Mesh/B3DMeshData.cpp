@@ -376,19 +376,17 @@ Bounds MeshData::CalculateBounds() const
 		if(GetVertexCount() > 0)
 		{
 			Vector3 currentPosition = *(Vector3*)data;
-			Vector3 accumulator = currentPosition;
 			Vector3 minimum = currentPosition;
 			Vector3 maximum = currentPosition;
 
 			for(u32 vertexIndex = 1; vertexIndex < GetVertexCount(); vertexIndex++)
 			{
 				currentPosition = *(Vector3*)(data + stride * vertexIndex);
-				accumulator += currentPosition;
 				minimum = Vector3::Min(minimum, currentPosition);
 				maximum = Vector3::Max(maximum, currentPosition);
 			}
 
-			Vector3 center = accumulator / (float)GetVertexCount();
+			Vector3 center = (minimum + maximum) * 0.5f;
 			float radiusSquared = 0.0f;
 
 			for(u32 vertexIndex = 0; vertexIndex < GetVertexCount(); vertexIndex++)
