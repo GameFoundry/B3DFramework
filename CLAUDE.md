@@ -182,6 +182,8 @@ Design new mechanisms for the general case, not for the one use case at hand. Wh
 
 This is about shape, not speculation: don't add parameters or extension points that nothing uses yet.
 
+The framework is still in development, so a change may break backwards compatibility of the API and of saved data. Preserve it when that costs nothing, such as by giving a new RTTI field a new ID. Don't add API, conversions, fallbacks or other handling just to support old code or old data.
+
 ## Answering Questions and Planning
 
 - Be succinct: give the answer directly, note important gotchas, optionally a short example. No restating context, no exhaustive option surveys.
