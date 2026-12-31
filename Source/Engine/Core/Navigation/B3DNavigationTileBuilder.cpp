@@ -11,6 +11,7 @@
 #include "Threading/B3DScheduler.h"
 #include "Threading/B3DWaitGroup.h"
 #include "ThirdParty/CityHash/city.h"
+#include "Utility/B3DBoundingVolumeHierarchy.h"
 #include "Utility/B3DScopeGuard.h"
 
 #include <recastnavigation/DetourAlloc.h>
@@ -29,10 +30,7 @@ using namespace b3d;
 namespace
 {
 	/** Part of the input hash of a tile. Increase after a change that makes the builder return different tiles for the same input, such as an update of Recast. */
-	constexpr u64 kBuilderVersion = 1;
-
-	/** Number of triangles in a block of NavigationTriangleMesh. */
-	constexpr u32 kTrianglesPerBlock = 64;
+	constexpr u64 kBuilderVersion = 2;
 
 	/** Largest distance between the outline of a walkable area and its simplified version, in cells. */
 	constexpr float kMaximumOutlineError = 1.3f;
@@ -101,7 +99,41 @@ namespace
 		u32 mAgentIndex = 0;
 	};
 
-	/** Triangles of a collision mesh, in the space of the mesh. They are split into a tree of blocks of nearby triangles, so that those in a tile can be found quickly. */
+	/** Triangle of a collision mesh. */
+	struct NavigationTriangle
+	{
+		NavigationTriangle(u32 indexA, u32 indexB, u32 indexC)
+			: VertexIndices{ indexA, indexB, indexC }
+		{ }
+
+		u32 VertexIndices[3];
+	};
+
+	/** Options for the tree that finds the triangles in a tile. Context is an array with the positions of all vertices. */
+	struct NavigationTriangleTreeOptions
+	{
+		enum
+		{
+			MaximumElementsPerNode = 64
+		};
+
+		using SplitType = BoundingVolumeMedianSplit;
+
+		static AABox GetBounds(const NavigationTriangle& triangle, void* context)
+		{
+			const Vector3* const vertices = (const Vector3*)context;
+
+			AABox bounds(vertices[triangle.VertexIndices[0]], vertices[triangle.VertexIndices[0]]);
+			bounds.Merge(vertices[triangle.VertexIndices[1]]);
+			bounds.Merge(vertices[triangle.VertexIndices[2]]);
+
+			return bounds;
+		}
+	};
+
+	using NavigationTriangleTree = TBoundingVolumeHierarchy<NavigationTriangle, NavigationTriangleTreeOptions>;
+
+	/** Triangles of a collision mesh, in the space of the mesh. */
 	class NavigationTriangleMesh
 	{
 	public:
@@ -109,149 +141,33 @@ namespace
 			: mMesh(mesh)
 		{ }
 
-		/** Decodes the mesh and splits its triangles into blocks. */
+		/** Decodes the mesh. Must be called before accessing the triangles. */
 		void Initialize()
 		{
 			ColliderTriangles decodedTriangles;
 			decodedTriangles.AddMesh(*mMesh->GetMeshData(), Transform::kIdentity);
 
-			Vector<u32> decodedIndices;
-			decodedTriangles.Release(mVertices, decodedIndices);
-			if(decodedIndices.empty())
-				return;
+			Vector<u32> indices;
+			decodedTriangles.Release(mVertices, indices);
 
-			Vector<Triangle> triangles;
-			triangles.reserve(decodedIndices.size() / 3);
-			for(u32 firstIndex = 0; firstIndex < (u32)decodedIndices.size(); firstIndex += 3)
-				triangles.push_back(Triangle(mVertices[decodedIndices[firstIndex]] + mVertices[decodedIndices[firstIndex + 1]] + mVertices[decodedIndices[firstIndex + 2]], firstIndex));
+			Vector<NavigationTriangle> triangles;
+			triangles.reserve(indices.size() / 3);
+			for(u64 index = 0; index < indices.size(); index += 3)
+				triangles.push_back(NavigationTriangle(indices[index], indices[index + 1], indices[index + 2]));
 
-			SplitIntoBlocks(triangles);
-
-			mIndices.reserve(decodedIndices.size());
-			for(const Triangle& triangle : triangles)
-			{
-				for(u32 corner = 0; corner < 3; corner++)
-					mIndices.push_back(decodedIndices[triangle.FirstIndex + corner]);
-			}
-
-			const u32 blockCount = GetBlockCount();
-			mNodeBounds.reserve((u64)blockCount * 2 - 1);
-			AddNode(0, blockCount);
-		}
-
-		/**
-		 * Calls @p fnProcessTriangles for blocks of triangles whose bounds pass a check. It receives indices into GetVertices(), three
-		 * for each triangle. @p fnCheckBounds must also accept all bounds that contain bounds it accepts.
-		 */
-		template<class CheckBoundsType, class ProcessTrianglesType>
-		void FindTriangles(const CheckBoundsType& fnCheckBounds, const ProcessTrianglesType& fnProcessTriangles) const
-		{
-			if(!mIndices.empty())
-				FindTrianglesInNode(fnCheckBounds, fnProcessTriangles, 0, 0, GetBlockCount());
+			mTriangles = NavigationTriangleTree(triangles, mVertices.data());
 		}
 
 		/** Returns the positions of all vertices. */
 		const Vector<Vector3>& GetVertices() const { return mVertices; }
 
+		/** Returns the triangles. */
+		const NavigationTriangleTree& GetTriangles() const { return mTriangles; }
+
 	private:
-		/** Triangle that's being assigned to a block. */
-		struct Triangle
-		{
-			Triangle(const Vector3& cornerSum, u32 firstIndex)
-				: CornerSum(cornerSum), FirstIndex(firstIndex)
-			{ }
-
-			Vector3 CornerSum; /**< Sum of the corners, which orders triangles the same as their centers do. */
-			u32 FirstIndex; /**< Index of the first corner. */
-		};
-
-		/** Returns the number of blocks. Each has kTrianglesPerBlock triangles, except the last one that can have fewer. */
-		u32 GetBlockCount() const { return Math::DivideAndRoundUp((u32)mIndices.size() / 3, kTrianglesPerBlock); }
-
-		/** Adds a tree node with the provided blocks, followed by its children. Returns the bounds of the node. */
-		AABox AddNode(u32 firstBlock, u32 blockCount)
-		{
-			const u64 nodeIndex = mNodeBounds.size();
-			mNodeBounds.emplace_back();
-
-			AABox bounds;
-			if(blockCount > 1)
-			{
-				const u32 firstChildBlockCount = GetFirstChildBlockCount(blockCount);
-				bounds = AddNode(firstBlock, firstChildBlockCount);
-				bounds.Merge(AddNode(firstBlock + firstChildBlockCount, blockCount - firstChildBlockCount));
-			}
-			else
-			{
-				const TArrayView<const u32> indices = GetBlockIndices(firstBlock);
-				bounds = AABox(mVertices[indices[0]], mVertices[indices[0]]);
-				for(const u32 index : indices)
-					bounds.Merge(mVertices[index]);
-			}
-
-			mNodeBounds[nodeIndex] = bounds;
-			return bounds;
-		}
-
-		/** Same as FindTriangles(), for a single tree node with the provided blocks. */
-		template<class CheckBoundsType, class ProcessTrianglesType>
-		void FindTrianglesInNode(const CheckBoundsType& fnCheckBounds, const ProcessTrianglesType& fnProcessTriangles, u32 nodeIndex, u32 firstBlock, u32 blockCount) const
-		{
-			if(!fnCheckBounds(mNodeBounds[nodeIndex]))
-				return;
-
-			if(blockCount > 1)
-			{
-				// A child with N blocks has 2 * N - 1 nodes
-				const u32 firstChildBlockCount = GetFirstChildBlockCount(blockCount);
-				FindTrianglesInNode(fnCheckBounds, fnProcessTriangles, nodeIndex + 1, firstBlock, firstChildBlockCount);
-				FindTrianglesInNode(fnCheckBounds, fnProcessTriangles, nodeIndex + 2 * firstChildBlockCount, firstBlock + firstChildBlockCount, blockCount - firstChildBlockCount);
-			}
-			else
-				fnProcessTriangles(GetBlockIndices(firstBlock));
-		}
-
-		/** Returns the indices of a block. */
-		TArrayView<const u32> GetBlockIndices(u32 blockIndex) const
-		{
-			const u64 firstIndex = (u64)blockIndex * kTrianglesPerBlock * 3;
-			return TArrayView<const u32>(mIndices.data() + firstIndex, Math::Min((u64)kTrianglesPerBlock * 3, (u64)mIndices.size() - firstIndex));
-		}
-
-		/** Returns how many blocks of a tree node belong to its first child. The rest belong to the second child. */
-		static u32 GetFirstChildBlockCount(u32 blockCount) { return Math::DivideAndRoundUp(blockCount, 2u); }
-
-		/** Orders the triangles by splitting them in half along the longest axis, until each part fits in a block. */
-		static void SplitIntoBlocks(TArrayView<Triangle> triangles)
-		{
-			if(triangles.Size() <= kTrianglesPerBlock)
-				return;
-
-			AABox bounds(triangles[0].CornerSum, triangles[0].CornerSum);
-			for(const Triangle& triangle : triangles)
-				bounds.Merge(triangle.CornerSum);
-
-			const Vector3 size = bounds.GetSize();
-			u32 longestAxis = size.X >= size.Y ? 0 : 1;
-			if(size.Z > size[longestAxis])
-				longestAxis = 2;
-
-			const u32 blockCount = Math::DivideAndRoundUp((u32)triangles.Size(), kTrianglesPerBlock);
-			const u64 middle = (u64)GetFirstChildBlockCount(blockCount) * kTrianglesPerBlock;
-
-			std::nth_element(triangles.Begin(), triangles.Begin() + middle, triangles.End(), [longestAxis](const Triangle& lhs, const Triangle& rhs)
-			{
-				return lhs.CornerSum[longestAxis] < rhs.CornerSum[longestAxis];
-			});
-
-			SplitIntoBlocks(TArrayView<Triangle>(triangles.Data(), middle));
-			SplitIntoBlocks(TArrayView<Triangle>(triangles.Data() + middle, triangles.Size() - middle));
-		}
-
 		TShared<PhysicsMesh> mMesh;
 		Vector<Vector3> mVertices;
-		Vector<u32> mIndices; /**< Three for each triangle, sorted by block. */
-		Vector<AABox> mNodeBounds; /**< Bounds of the tree nodes. A node is followed by all nodes of its first child, and then those of its second. */
+		NavigationTriangleTree mTriangles;
 	};
 
 	/** Shape that affects at least one of the tiles that are being built. */
@@ -520,28 +436,28 @@ namespace
 			const Vector3& scale = transform.GetScale();
 			const bool isMirrored = scale.X * scale.Y * scale.Z < 0.0f;
 
-			const auto fnCheckBounds = [this, &matrix](const AABox& bounds)
+			NavigationTriangleTree::NodeIterator nodeIterator(mesh.GetTriangles());
+			while(nodeIterator.MoveNext())
 			{
-				AABox worldBounds = bounds;
-				worldBounds.TransformAffine(matrix);
+				AABox bounds = nodeIterator.GetCurrent().GetBounds();
+				bounds.TransformAffine(matrix);
+				if(!OverlapsTile(bounds.Minimum, bounds.Maximum))
+					continue;
 
-				return OverlapsTile(worldBounds.Minimum, worldBounds.Maximum);
-			};
-
-			mesh.FindTriangles(fnCheckBounds, [this, &vertices, &matrix, isMirrored](TArrayView<const u32> indices)
-			{
-				for(u64 index = 0; index < indices.Size(); index += 3)
+				for(const NavigationTriangle& triangle : nodeIterator.GetElements())
 				{
-					const Vector3 a = matrix.MultiplyAffine(vertices[indices[index]]);
-					const Vector3 b = matrix.MultiplyAffine(vertices[indices[index + 1]]);
-					const Vector3 c = matrix.MultiplyAffine(vertices[indices[index + 2]]);
+					const Vector3 a = matrix.MultiplyAffine(vertices[triangle.VertexIndices[0]]);
+					const Vector3 b = matrix.MultiplyAffine(vertices[triangle.VertexIndices[1]]);
+					const Vector3 c = matrix.MultiplyAffine(vertices[triangle.VertexIndices[2]]);
 
 					if(isMirrored)
 						AddTriangle(a, c, b);
 					else
 						AddTriangle(a, b, c);
 				}
-			});
+
+				nodeIterator.PushChildren();
+			}
 		}
 
 		/** Adds triangles of a shape that isn't a mesh. */

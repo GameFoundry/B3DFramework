@@ -19,6 +19,7 @@ namespace b3d
 		void TestEnsure();
 		void TestBitfield();
 		void TestOctree();
+		void TestBoundingVolumeHierarchy();
 		void TestInlineArray();
 		void TestArray();
 		void TestArrayEraseLifetimes();

@@ -23,6 +23,7 @@
 #include "Allocators/B3DRangeAllocator.h"
 #include "Allocators/B3DFrameAllocator.h"
 #include "Allocators/B3DStackAllocator.h"
+#include "Utility/B3DBoundingVolumeHierarchy.h"
 #include "Utility/B3DSpatialTree.h"
 #include "Utility/B3DBitstream.h"
 #include "Utility/B3DBufferedBitstream.h"
@@ -33,6 +34,7 @@
 #include "Threading/B3DScheduler.h"
 
 #include <algorithm>
+#include <numeric>
 #include <thread>
 
 using namespace b3d;
@@ -105,6 +107,26 @@ struct DebugOctreeOptions
 };
 
 typedef TOctTree<u32, DebugOctreeOptions> DebugOctree;
+
+/** Splits off a single element, which is the least balanced way to split. */
+struct DebugSingleElementSplit
+{
+	static u32 Split(TArrayView<BoundingVolumeElement> elements, u32 maximumElementsPerNode) { return 1; }
+};
+
+/** Elements are indices into an array of bounds, which is the context. */
+template<class SplitTypeParameter>
+struct TDebugBoundingVolumeOptions
+{
+	enum
+	{
+		MaximumElementsPerNode = 16
+	};
+
+	using SplitType = SplitTypeParameter;
+
+	static AABox GetBounds(u32 elementIndex, void* context) { return (*(const Vector<AABox>*)context)[elementIndex]; }
+};
 
 struct DebugQuadtreeElement
 {
@@ -259,6 +281,7 @@ UtilityTestSuite::UtilityTestSuite()
 	B3D_ADD_TEST(UtilityTestSuite::TestFiberFrameAllocator);
 	B3D_ADD_TEST(UtilityTestSuite::TestEnsure);
 	B3D_ADD_TEST(UtilityTestSuite::TestOctree);
+	B3D_ADD_TEST(UtilityTestSuite::TestBoundingVolumeHierarchy);
 	B3D_ADD_TEST(UtilityTestSuite::TestBitfield);
 	B3D_ADD_TEST(UtilityTestSuite::TestInlineArray);
 	B3D_ADD_TEST(UtilityTestSuite::TestArray);
@@ -750,6 +773,139 @@ void UtilityTestSuite::TestOctree()
 	// Ensure nothing goes wrong during element removal
 	for(auto& entry : octreeData.Elements)
 		octree.RemoveElement(entry.OctreeId);
+}
+
+/** Compares searches of a bounding volume hierarchy with checking all of its elements. */
+template<class SplitType>
+static bool ValidateBoundingVolumeHierarchy(Vector<AABox> elementBounds)
+{
+	using TreeType = TBoundingVolumeHierarchy<u32, TDebugBoundingVolumeOptions<SplitType>>;
+
+	Vector<u32> elements(elementBounds.size());
+	std::iota(elements.begin(), elements.end(), 0);
+	const TreeType tree(elements, &elementBounds);
+
+	// Every element is in the tree once
+	Vector<u32> treeElements = tree.GetElements();
+	std::sort(treeElements.begin(), treeElements.end());
+	if(treeElements != elements)
+		return false;
+
+	// Leaf nodes aren't too large, are visited in the order of their elements, and contain them
+	treeElements.clear();
+	typename TreeType::NodeIterator nodeIterator(tree);
+	while(nodeIterator.MoveNext())
+	{
+		const TArrayView<const u32> nodeElements = nodeIterator.GetElements();
+		if(nodeIterator.GetCurrent().IsLeaf() == nodeElements.IsEmpty() || nodeElements.Size() > 16)
+			return false;
+
+		for(const u32 elementIndex : nodeElements)
+		{
+			if(!nodeIterator.GetCurrent().GetBounds().Contains(elementBounds[elementIndex]))
+				return false;
+
+			treeElements.push_back(elementIndex);
+		}
+
+		nodeIterator.PushChildren();
+	}
+
+	if(treeElements != tree.GetElements())
+		return false;
+
+	// Only the root is visited if no child nodes are added
+	typename TreeType::NodeIterator rootIterator(tree);
+	if(rootIterator.MoveNext() != !elements.empty() || rootIterator.MoveNext())
+		return false;
+
+	// Search around some of the elements, everywhere, and outside of all elements
+	Vector<AABox> searchBounds = { AABox(Vector3(-1e6f, -1e6f, -1e6f), Vector3(1e6f, 1e6f, 1e6f)), AABox(Vector3(1e6f, 0.0f, 0.0f), Vector3(2e6f, 1.0f, 1.0f)) };
+	for(u64 elementIndex = 0; elementIndex < elementBounds.size(); elementIndex += 37)
+		searchBounds.push_back(elementBounds[elementIndex]);
+
+	for(const AABox& bounds : searchBounds)
+	{
+		Vector<u32> expectedElements;
+		for(const u32 elementIndex : elements)
+		{
+			if(elementBounds[elementIndex].Intersects(bounds))
+				expectedElements.push_back(elementIndex);
+		}
+
+		Vector<u32> foundElements;
+		typename TreeType::AreaIntersectIterator areaIterator(tree, bounds);
+		while(areaIterator.MoveNext())
+			foundElements.push_back(areaIterator.GetElement());
+
+		std::sort(foundElements.begin(), foundElements.end());
+		if(foundElements != expectedElements)
+			return false;
+	}
+
+	return true;
+}
+
+void UtilityTestSuite::TestBoundingVolumeHierarchy()
+{
+	const auto fnValidate = [](const Vector<AABox>& elementBounds)
+	{
+		return ValidateBoundingVolumeHierarchy<BoundingVolumeMedianSplit>(elementBounds) && ValidateBoundingVolumeHierarchy<BoundingVolumeSurfaceAreaSplit>(elementBounds) &&
+			ValidateBoundingVolumeHierarchy<DebugSingleElementSplit>(elementBounds);
+	};
+
+	// Element counts around the number of elements that fit in a node, with sizes from very small to very large
+	Random random(1234);
+	for(const u32 elementCount : { 0u, 1u, 2u, 16u, 17u, 32u, 33u, 48u, 49u, 1000u, 5000u })
+	{
+		Vector<AABox> elementBounds;
+		for(u32 elementIndex = 0; elementIndex < elementCount; elementIndex++)
+		{
+			const Vector3 center(random.GetSNorm() * 500.0f, random.GetSNorm() * 20.0f, random.GetSNorm() * 500.0f);
+			const float size = std::pow(10.0f, random.GetSNorm() * 2.5f - 0.5f);
+			const Vector3 extents = Vector3(random.GetUNorm(), random.GetUNorm(), random.GetUNorm()) * size;
+
+			elementBounds.push_back(AABox(center - extents, center + extents));
+		}
+
+		B3D_TEST_ASSERT(fnValidate(elementBounds))
+	}
+
+	// All elements at the same position
+	B3D_TEST_ASSERT(fnValidate(Vector<AABox>(1000, AABox(Vector3(1.0f, 2.0f, 3.0f), Vector3(2.0f, 3.0f, 4.0f)))))
+
+	// Distances between elements grow quickly, so that there's no split with a similar number of elements in areas of a similar size
+	Vector<AABox> unevenBounds;
+	for(u32 elementIndex = 0; elementIndex < 2000; elementIndex++)
+	{
+		const Vector3 position(std::pow(1.01f, (float)elementIndex) * 0.0001f, 0.0f, 0.0f);
+		unevenBounds.push_back(AABox(position, position));
+	}
+
+	B3D_TEST_ASSERT(fnValidate(unevenBounds))
+
+	// Bounds without a surface area must not result in more nodes than needed
+	Vector<AABox> lineBounds;
+	for(u32 elementIndex = 0; elementIndex < 1024; elementIndex++)
+		lineBounds.push_back(AABox(Vector3((float)elementIndex, 0.0f, 0.0f), Vector3((float)elementIndex, 0.0f, 0.0f)));
+
+	Vector<u32> lineElements(lineBounds.size());
+	std::iota(lineElements.begin(), lineElements.end(), 0);
+
+	using LineTree = TBoundingVolumeHierarchy<u32, TDebugBoundingVolumeOptions<BoundingVolumeSurfaceAreaSplit>>;
+	const LineTree lineTree(lineElements, &lineBounds);
+
+	u32 leafNodeCount = 0;
+	LineTree::NodeIterator lineNodeIterator(lineTree);
+	while(lineNodeIterator.MoveNext())
+	{
+		if(lineNodeIterator.GetCurrent().IsLeaf())
+			leafNodeCount++;
+
+		lineNodeIterator.PushChildren();
+	}
+
+	B3D_TEST_ASSERT(leafNodeCount == 64)
 }
 
 void UtilityTestSuite::TestInlineArray()
