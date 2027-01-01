@@ -15,6 +15,7 @@
 #include "Scene/B3DGameObjectManager.h"
 #include "GpuBackend/B3DRenderTarget.h"
 #include "Scene/B3DPrefab.h"
+#include "Navigation/B3DNavigationScene.h"
 #include "Physics/B3DPhysics.h"
 #include "Renderer/B3DRendererScene.h"
 #include "Particles/B3DParticleScene.h"
@@ -389,7 +390,7 @@ RTTIType* IEditorSceneInstance::GetRtti() const
 #endif
 
 SceneInstance::SceneInstance(ConstructPrivately dummy, const String& name, const HSceneObject& root, const UUID& associatedResourceId)
-	: mName(name), mRoot(root), mAssociatedResourceId(associatedResourceId), mPhysicsScene(GetPhysics().CreatePhysicsScene()), mRendererScene(RendererScene::Create()), mAnimationScene(AnimationScene::Create()), mParticleScene(ParticleScene::Create()), mGameObjectCollection(root->GetOwnerCollection())
+	: mName(name), mRoot(root), mAssociatedResourceId(associatedResourceId), mPhysicsScene(GetPhysics().CreatePhysicsScene()), mNavigationScene(NavigationScene::Create()), mRendererScene(RendererScene::Create()), mAnimationScene(AnimationScene::Create()), mParticleScene(ParticleScene::Create()), mGameObjectCollection(root->GetOwnerCollection())
 {
 }
 

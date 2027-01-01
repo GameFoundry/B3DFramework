@@ -44,5 +44,27 @@ namespace b3d
 		void TestTileHeightLimit();
 		/** Verifies the settings and the chunks can be saved and loaded. */
 		void TestSerialization();
+		/** Verifies paths go around obstacles, and start and end at the closest place to walk. */
+		void TestFindPath();
+		/** Verifies the results when the end can't be reached, the search takes too long, or there is no place to walk. */
+		void TestFindPathStatus();
+		/** Verifies paths are searched for by another thread, and that the search can outlive the scene. */
+		void TestFindPathAsync();
+		/** Verifies only places within the search distance are found, and those on the closest floor first. */
+		void TestFindNearestPoint();
+		/** Verifies which obstacles are hit by a ray, and where. */
+		void TestRayCast();
+		/** Verifies which changes to the scene make a path invalid. */
+		void TestPathValidity();
+		/** Verifies chunks are added and removed in order, and that those which can't be added log an error. */
+		void TestSceneChunks();
+		/** Verifies paths stay valid when more tiles are added than there is initially space for. */
+		void TestSceneGrowth();
+		/** Verifies queries can run on multiple threads while chunks are changing. */
+		void TestConcurrentQueries();
+		/** Verifies chunks are added in a reasonable time while another thread never stops searching. */
+		void TestContinuousQueries();
+		/** Verifies queries around positions that are 10 km from the origin. */
+		void TestDistantScene();
 	};
 } // namespace b3d

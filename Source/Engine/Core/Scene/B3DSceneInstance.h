@@ -16,6 +16,7 @@ namespace b3d
 	class RendererScene;
 	class LightProbeVolume;
 	class PhysicsScene;
+	class NavigationScene;
 
 	/** @addtogroup Scene-Internal
 	 *  @{
@@ -219,6 +220,10 @@ namespace b3d
 		B3D_SCRIPT_EXPORT(ExportName(Physics), Property(Getter))
 		const TShared<PhysicsScene>& GetPhysicsScene() const { return mPhysicsScene; }
 
+		/** Representation of the scene used for finding out where agents can walk. */
+		B3D_SCRIPT_EXPORT(ExportName(Navigation), Property(Getter))
+		const TShared<NavigationScene>& GetNavigationScene() const { return mNavigationScene; }
+
 		/**
 		 * Representation of the scene used by the renderer. Contains all the objects that need to be rendered.
 		 * Exact implementation depends on the renderer plugin used.
@@ -345,6 +350,7 @@ namespace b3d
 		UUID mAssociatedResourceId; /**< ID of the resource the scene was loaded from, if any. */
 		bool mIsActive = true;
 		TShared<PhysicsScene> mPhysicsScene;
+		TShared<NavigationScene> mNavigationScene;
 		TShared<RendererScene> mRendererScene;
 		TShared<AnimationScene> mAnimationScene;
 		TShared<ParticleScene> mParticleScene;

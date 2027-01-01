@@ -11,6 +11,7 @@
 #include "Wrappers/B3DScriptSceneObject.h"
 #include "B3DScriptResourceWrapper.h"
 #include "B3DScriptPhysicsScene.generated.h"
+#include "B3DScriptNavigationScene.generated.h"
 #include "../../../Engine/Core/Components/B3DCamera.h"
 #include "B3DScriptCamera.generated.h"
 
@@ -33,6 +34,7 @@ namespace b3d
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_GetRoot", (void*)&ScriptSceneInstance::InternalGetRoot);
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_IsActive", (void*)&ScriptSceneInstance::InternalIsActive);
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_GetPhysicsScene", (void*)&ScriptSceneInstance::InternalGetPhysicsScene);
+		sInteropMetaData.ScriptClass->AddInternalCall("Internal_GetNavigationScene", (void*)&ScriptSceneInstance::InternalGetNavigationScene);
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_GetAssociatedResourceId", (void*)&ScriptSceneInstance::InternalGetAssociatedResourceId);
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_GetMainCamera", (void*)&ScriptSceneInstance::InternalGetMainCamera);
 #if B3D_WITH_EDITOR
@@ -111,6 +113,20 @@ namespace b3d
 
 		MonoObject* __output;
 		__output = ScriptPhysicsScene::GetOrCreateScriptObject(tmp__output);
+
+		return __output;
+	}
+
+	MonoObject* ScriptSceneInstance::InternalGetNavigationScene(ScriptSceneInstance* self)
+	{
+		TShared<NavigationScene> tmp__output;
+		if(!self->IsNativeObjectValid())
+			return {};
+
+		tmp__output = static_cast<SceneInstance*>(self->GetNativeObject())->GetNavigationScene();
+
+		MonoObject* __output;
+		__output = ScriptNavigationScene::GetOrCreateScriptObject(tmp__output);
 
 		return __output;
 	}

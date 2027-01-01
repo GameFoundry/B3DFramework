@@ -26,6 +26,7 @@ namespace b3d
 		static MonoObject* InternalGetRoot(ScriptSceneInstance* self);
 		static bool InternalIsActive(ScriptSceneInstance* self);
 		static MonoObject* InternalGetPhysicsScene(ScriptSceneInstance* self);
+		static MonoObject* InternalGetNavigationScene(ScriptSceneInstance* self);
 		static void InternalGetAssociatedResourceId(ScriptSceneInstance* self, UUID* __output);
 		static MonoObject* InternalGetMainCamera(ScriptSceneInstance* self);
 #if B3D_WITH_EDITOR

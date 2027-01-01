@@ -1305,6 +1305,23 @@ Be aware that this value will be ignored if GUI element is part of a layout sinc
 		<property name="Entries" type="SubResource" getter="GetEntries" setter="SetEntries" static="false">
 		</property>
 	</class>
+	<struct native="NavigationPathOptions" script="NavigationPathOptions">
+		<doc>Options for finding a path.</doc>
+		<ctor>
+		</ctor>
+		<field name="MaximumNodeCount" type="int">
+			<doc>Limits how much of the world is searched. Raise it for long paths, or lower it to spend less time and memory when there is no path. Clamped to a range of 64 to 65535.</doc>
+		</field>
+		<field name="AgentIndex" type="int">
+			<doc>Index of the agent to search for, in NavigationSettings::Agents.</doc>
+		</field>
+		<field name="SearchRadius" type="float">
+			<doc>Positions provided to a query don&apos;t have to be exactly on the ground. This is the largest horizontal distance to the closest place where the agent can walk, in meters.</doc>
+		</field>
+		<field name="SearchHeight" type="float">
+			<doc>Same as SearchRadius, but for the vertical distance, both up and down. Use less than the height of a floor to never find the floor above or below.</doc>
+		</field>
+	</struct>
 	<struct native="TSize2&lt;float&gt;" script="TSize2&lt;float&gt;">
 		<doc>Encapsulates width/height in a single structure.</doc>
 		<ctor>
@@ -2753,6 +2770,143 @@ Use {0}, {1}, etc. in the string value for values that might change dynamically.
 			<doc>Determines the percent of the texture to account for when filtering for bloom. Larger values will include farther away pixels.</doc>
 		</property>
 	</class>
+	<class native="NavigationScene" script="NavigationScene">
+		<doc>Navigation of a scene, used for finding out where agents can walk. Agents can only walk in the chunks that were added to it.
+Queries can be called from any thread, also while chunks are being added or removed. The exception is the call to SetNavigationMesh(), during which no other method can be called. Each query sees a tile either before or after it changed, but a query that runs during a change can see only some of the changed tiles.</doc>
+		<method native="FindPath" script="FindPath" static="false">
+			<doc>Finds the shortest path between two positions. Blocks until the search is done. See FindPathAsync() for long paths.</doc>
+			<param name="start" type="Vector3">
+				<doc>World space position to start from.</doc>
+			</param>
+			<param name="end" type="Vector3">
+				<doc>World space position to walk to.</doc>
+			</param>
+			<param name="outPath" type="NavigationPath">
+				<doc>Path that was found. If there is no path to the end it leads as close to it as possible, see NavigationPath::Status. Provide the same object to multiple calls to avoid allocating its memory each time.</doc>
+			</param>
+			<param name="options" type="NavigationPathOptions">
+				<doc>Determines which agent the path is for, and how much time to spend on the search.</doc>
+			</param>
+			<returns type="bool">
+				<doc>True if the path leads to the end.</doc>
+			</returns>
+		</method>
+		<method native="FindPathAsync" script="FindPathAsync" static="false">
+			<doc>Same as FindPath(), except that the search is done by a worker thread. The path is returned when the operation completes.</doc>
+			<param name="start" type="Vector3">
+			</param>
+			<param name="end" type="Vector3">
+			</param>
+			<param name="options" type="NavigationPathOptions">
+			</param>
+			<returns type="AsyncOp&lt;NavigationPath&gt;">
+			</returns>
+		</method>
+		<method native="IsPathValid" script="IsPathValid" static="false">
+			<doc>Checks if the ground below a path is still the same as when the path was found. If not, there might be something in the way.</doc>
+			<param name="path" type="NavigationPath">
+				<doc>Path found in this scene.</doc>
+			</param>
+			<returns type="bool">
+				<doc>False if the ground was changed or removed, or if the path is empty. New shortcuts next to the path have no effect.</doc>
+			</returns>
+		</method>
+		<method native="FindNearestPoint" script="FindNearestPoint" static="false">
+			<doc>Finds the closest position on which an agent can stand. Ground directly below or above the position is preferred over closer ground next to it, if an agent could step up to it.</doc>
+			<param name="position" type="Vector3">
+				<doc>World space position to search around.</doc>
+			</param>
+			<param name="outPoint" type="Vector3">
+				<doc>Closest position on the ground, in world space. Only valid if the method returns true.</doc>
+			</param>
+			<param name="options" type="NavigationQueryOptions">
+				<doc>Determines which agent to search for, and how far from the position.</doc>
+			</param>
+			<returns type="bool">
+				<doc>True if there is a position within the search distance.</doc>
+			</returns>
+		</method>
+		<method native="RayCast" script="RayCast" static="false">
+			<doc>Checks if something is in the way of an agent that walks in a straight line. The line follows the ground, so the height of the end is ignored. Much faster than finding a path.</doc>
+			<param name="start" type="Vector3">
+				<doc>World space position to start from.</doc>
+			</param>
+			<param name="end" type="Vector3">
+				<doc>World space position to walk to.</doc>
+			</param>
+			<param name="outHit" type="NavigationRayHit">
+				<doc>Information about the hit. Only valid if the method returns true.</doc>
+			</param>
+			<param name="options" type="NavigationQueryOptions">
+				<doc>Determines which agent to check for.</doc>
+			</param>
+			<returns type="bool">
+				<doc>True if the agent can&apos;t get to the end, because of an obstacle, a ledge, or as there is no place to walk close to the start.</doc>
+			</returns>
+		</method>
+		<method native="FindPath" script="FindPath" static="false">
+			<doc>Finds the shortest path between two positions. Blocks until the search is done. See FindPathAsync() for long paths.</doc>
+			<param name="start" type="Vector3">
+				<doc>World space position to start from.</doc>
+			</param>
+			<param name="end" type="Vector3">
+				<doc>World space position to walk to.</doc>
+			</param>
+			<param name="outPath" type="NavigationPath">
+				<doc>Path that was found. If there is no path to the end it leads as close to it as possible, see NavigationPath::Status. Provide the same object to multiple calls to avoid allocating its memory each time.</doc>
+			</param>
+			<param name="options" type="NavigationPathOptions">
+			</param>
+			<returns type="bool">
+				<doc>True if the path leads to the end.</doc>
+			</returns>
+		</method>
+		<method native="FindPathAsync" script="FindPathAsync" static="false">
+			<doc>Same as FindPath(), except that the search is done by a worker thread. The path is returned when the operation completes.</doc>
+			<param name="start" type="Vector3">
+			</param>
+			<param name="end" type="Vector3">
+			</param>
+			<param name="options" type="NavigationPathOptions">
+			</param>
+			<returns type="AsyncOp&lt;NavigationPath&gt;">
+			</returns>
+		</method>
+		<method native="FindNearestPoint" script="FindNearestPoint" static="false">
+			<doc>Finds the closest position on which an agent can stand. Ground directly below or above the position is preferred over closer ground next to it, if an agent could step up to it.</doc>
+			<param name="position" type="Vector3">
+				<doc>World space position to search around.</doc>
+			</param>
+			<param name="outPoint" type="Vector3">
+				<doc>Closest position on the ground, in world space. Only valid if the method returns true.</doc>
+			</param>
+			<param name="options" type="NavigationQueryOptions">
+			</param>
+			<returns type="bool">
+				<doc>True if there is a position within the search distance.</doc>
+			</returns>
+		</method>
+		<method native="RayCast" script="RayCast" static="false">
+			<doc>Checks if something is in the way of an agent that walks in a straight line. The line follows the ground, so the height of the end is ignored. Much faster than finding a path.</doc>
+			<param name="start" type="Vector3">
+				<doc>World space position to start from.</doc>
+			</param>
+			<param name="end" type="Vector3">
+				<doc>World space position to walk to.</doc>
+			</param>
+			<param name="outHit" type="NavigationRayHit">
+				<doc>Information about the hit. Only valid if the method returns true.</doc>
+			</param>
+			<param name="options" type="NavigationQueryOptions">
+			</param>
+			<returns type="bool">
+				<doc>True if the agent can&apos;t get to the end, because of an obstacle, a ledge, or as there is no place to walk close to the start.</doc>
+			</returns>
+		</method>
+		<property name="NavigationMesh" type="RRef&lt;NavigationMesh&gt;" getter="GetNavigationMesh" setter="SetNavigationMesh" static="false">
+			<doc>Sets the navigation mesh whose chunks are used in the scene. Removes all chunks, and paths found before the call are no longer valid. Without a navigation mesh there is no place to walk.</doc>
+		</property>
+	</class>
 	<class native="AnimationUtility" script="AnimationUtility">
 		<doc>Helper class for dealing with animations, animation clips and curves.</doc>
 		<method native="EulerToQuaternionCurve" script="EulerToQuaternionCurve" static="true">
@@ -2835,6 +2989,18 @@ Use {0}, {1}, etc. in the string value for values that might change dynamically.
 		<enumentry native="A" script="A">
 		</enumentry>
 	</enum>
+	<struct native="SkeletonBoneInfoEx" script="BoneInfo">
+		<doc>Contains internal information about a single bone in a Skeleton.</doc>
+		<field name="Name" type="string">
+			<doc>Unique name of the bone.</doc>
+		</field>
+		<field name="Parent" type="int">
+			<doc>Index of the parent bone (within the relevant Skeleton object). -1 if root bone.</doc>
+		</field>
+		<field name="InvBindPose" type="Matrix4">
+			<doc>Inverse transform of the pose the skeleton was initially created in.</doc>
+		</field>
+	</struct>
 	<enum native="RangeComponent" script="RangeComponent">
 		<doc>Identifiers representing a range of values.</doc>
 		<enumentry native="Min" script="Min">
@@ -2862,18 +3028,6 @@ Use {0}, {1}, etc. in the string value for values that might change dynamically.
 		<enumentry native="ExpandingHeight" script="ExpandingHeight">
 		</enumentry>
 	</enum>
-	<struct native="SkeletonBoneInfoEx" script="BoneInfo">
-		<doc>Contains internal information about a single bone in a Skeleton.</doc>
-		<field name="Name" type="string">
-			<doc>Unique name of the bone.</doc>
-		</field>
-		<field name="Parent" type="int">
-			<doc>Index of the parent bone (within the relevant Skeleton object). -1 if root bone.</doc>
-		</field>
-		<field name="InvBindPose" type="Matrix4">
-			<doc>Inverse transform of the pose the skeleton was initially created in.</doc>
-		</field>
-	</struct>
 	<enum native="ObjectMobility" script="ObjectMobility">
 		<doc>Controls what kind of mobility restrictions a scene object has. This is used primarily as a performance hint to other systems. Generally the more restricted the mobility the higher performance can be achieved.</doc>
 		<enumentry native="Movable" script="Movable">
@@ -6175,6 +6329,9 @@ Angular degrees of freedom are partitioned as twist (around X axis) and swing (a
 		</property>
 		<property name="Physics" type="PhysicsScene" getter="GetPhysicsScene" setter="" static="false">
 			<doc>Representation of the scene used by the physics sub-system. Contains all the objects that can be physically interacted with. Exact implementation depends on the physics plugin used.</doc>
+		</property>
+		<property name="Navigation" type="NavigationScene" getter="GetNavigationScene" setter="" static="false">
+			<doc>Representation of the scene used for finding out where agents can walk.</doc>
 		</property>
 		<property name="AssociatedResourceId" type="UUID" getter="GetAssociatedResourceId" setter="" static="false">
 			<doc>Returns the ID of the resource that the scene instance is associated with (e.g. resource the scene was loaded from.).</doc>
@@ -11097,6 +11254,21 @@ If this is disabled, then color grading and white balancing will not be enabled 
 			<doc>Determines the currently active language. Any newly created strings will use this value.</doc>
 		</property>
 	</class>
+	<enum native="NavigationPathStatus" script="NavigationPathStatus">
+		<doc>Result of a search for a path.</doc>
+		<enumentry native="NotFound" script="NotFound">
+			<doc>There is no place to walk close to the start or the end. The path is empty.</doc>
+		</enumentry>
+		<enumentry native="SearchLimitReached" script="SearchLimitReached">
+			<doc>The search reached NavigationPathOptions::MaximumNodeCount, so it isn&apos;t known if the end can be reached. The path leads to the closest place that was found.</doc>
+		</enumentry>
+		<enumentry native="Partial" script="Partial">
+			<doc>The end can&apos;t be reached. The path leads to the closest place that can be.</doc>
+		</enumentry>
+		<enumentry native="Complete" script="Complete">
+			<doc>The path leads to the end.</doc>
+		</enumentry>
+	</enum>
 	<struct native="NavigationSettings" script="NavigationSettings">
 		<doc>Settings that navigation is built with. All parts of a navigation mesh must be built with the same settings.</doc>
 		<ctor>
@@ -11106,6 +11278,84 @@ If this is disabled, then color grading and white balancing will not be enabled 
 		</field>
 		<field name="Agents" type="NavigationAgentSettings">
 			<doc>Kinds of agents to build navigation for. There must be at least one.</doc>
+		</field>
+	</struct>
+	<struct native="NavigationQueryOptions" script="NavigationQueryOptions">
+		<doc>Options shared by all navigation queries.</doc>
+		<ctor>
+		</ctor>
+		<field name="AgentIndex" type="int">
+			<doc>Index of the agent to search for, in NavigationSettings::Agents.</doc>
+		</field>
+		<field name="SearchRadius" type="float">
+			<doc>Positions provided to a query don&apos;t have to be exactly on the ground. This is the largest horizontal distance to the closest place where the agent can walk, in meters.</doc>
+		</field>
+		<field name="SearchHeight" type="float">
+			<doc>Same as SearchRadius, but for the vertical distance, both up and down. Use less than the height of a floor to never find the floor above or below.</doc>
+		</field>
+	</struct>
+	<struct native="NavigationPathPoint" script="NavigationPathPoint">
+		<doc>Point on a navigation path.</doc>
+		<ctor>
+		</ctor>
+		<ctor>
+			<param name="position" type="Vector3">
+			</param>
+		</ctor>
+		<field name="Position" type="Vector3">
+			<doc>World space position on the ground.</doc>
+		</field>
+	</struct>
+	<struct native="NavigationPath" script="NavigationPath">
+		<doc>Path between two positions, on which an agent can walk.</doc>
+		<ctor>
+		</ctor>
+		<field name="Status" type="NavigationPathStatus">
+			<doc>Determines if the path leads to the end.</doc>
+		</field>
+		<field name="Points" type="NavigationPathPoint">
+			<doc>Points to walk through, including the first and the last one. The agent can walk in a straight line from one to the next. The ground between them can be higher or lower than the line, such as when walking over a hill.</doc>
+		</field>
+		<field name="Polygons" type="ulong">
+			<doc>Identifies the parts of the ground the path goes over. Used by NavigationScene::IsPathValid().</doc>
+		</field>
+		<field name="GroundId" type="ulong">
+			<doc>Identifies the scene and the agent the path was found for. Used by NavigationScene::IsPathValid().</doc>
+		</field>
+	</struct>
+	<class native="Physics" script="Physics">
+		<doc>Provides global physics settings, factory methods for physics objects and scene queries.</doc>
+		<method native="ToggleCollision" script="ToggleCollision" static="false">
+			<doc>Enables or disables collision between two layers. Each physics object can be assigned a specific layer, and here you can determine which layers can interact with each other.</doc>
+			<param name="groupA" type="ulong">
+			</param>
+			<param name="groupB" type="ulong">
+			</param>
+			<param name="enabled" type="bool">
+			</param>
+		</method>
+		<method native="IsCollisionEnabled" script="IsCollisionEnabled" static="false">
+			<doc>Checks if two collision layers are allowed to interact.</doc>
+			<param name="groupA" type="ulong">
+			</param>
+			<param name="groupB" type="ulong">
+			</param>
+			<returns type="bool">
+			</returns>
+		</method>
+	</class>
+	<struct native="NavigationRayHit" script="NavigationRayHit">
+		<doc>Hit information from a navigation ray cast.</doc>
+		<ctor>
+		</ctor>
+		<field name="Point" type="Vector3">
+			<doc>Last position on the ground before the hit, in world space.</doc>
+		</field>
+		<field name="Normal" type="Vector3">
+			<doc>Horizontal direction that points away from the edge that was hit. Zero if there is no place to walk close to the start.</doc>
+		</field>
+		<field name="Distance" type="float">
+			<doc>Distance to the hit, from the place on the ground that is closest to the start. Zero if there is none.</doc>
 		</field>
 	</struct>
 	<enum native="ParticleEmissionModeType" script="ParticleEmissionModeType">
@@ -11513,27 +11763,6 @@ If this is disabled, then color grading and white balancing will not be enabled 
 		<property name="Settings" type="ParticleCollisionsSettings" getter="GetSettings" setter="SetSettings" static="false">
 			<doc>Options describing the evolver.</doc>
 		</property>
-	</class>
-	<class native="Physics" script="Physics">
-		<doc>Provides global physics settings, factory methods for physics objects and scene queries.</doc>
-		<method native="ToggleCollision" script="ToggleCollision" static="false">
-			<doc>Enables or disables collision between two layers. Each physics object can be assigned a specific layer, and here you can determine which layers can interact with each other.</doc>
-			<param name="groupA" type="ulong">
-			</param>
-			<param name="groupB" type="ulong">
-			</param>
-			<param name="enabled" type="bool">
-			</param>
-		</method>
-		<method native="IsCollisionEnabled" script="IsCollisionEnabled" static="false">
-			<doc>Checks if two collision layers are allowed to interact.</doc>
-			<param name="groupA" type="ulong">
-			</param>
-			<param name="groupB" type="ulong">
-			</param>
-			<returns type="bool">
-			</returns>
-		</method>
 	</class>
 	<class native="PhysicsMaterial" script="PhysicsMaterial">
 		<doc>Material that controls how two physical objects interact with each other. Materials of both objects are used during their interaction and their combined values are used.</doc>

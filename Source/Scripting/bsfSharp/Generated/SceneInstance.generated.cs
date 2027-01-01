@@ -62,6 +62,13 @@ namespace b3d
 			get { return Internal_GetPhysicsScene(mCachedPtr); }
 		}
 
+		/// <summary>Representation of the scene used for finding out where agents can walk.</summary>
+		[NativeWrapper]
+		public NavigationScene Navigation
+		{
+			get { return Internal_GetNavigationScene(mCachedPtr); }
+		}
+
 		/// <summary>
 		/// Returns the ID of the resource that the scene instance is associated with (e.g. resource the scene was loaded from.).
 		/// </summary>
@@ -125,6 +132,8 @@ namespace b3d
 		private static extern bool Internal_IsActive(IntPtr thisPtr);
 		[MethodImpl(MethodImplOptions.InternalCall)]
 		private static extern PhysicsScene Internal_GetPhysicsScene(IntPtr thisPtr);
+		[MethodImpl(MethodImplOptions.InternalCall)]
+		private static extern NavigationScene Internal_GetNavigationScene(IntPtr thisPtr);
 		[MethodImpl(MethodImplOptions.InternalCall)]
 		private static extern void Internal_GetAssociatedResourceId(IntPtr thisPtr, out UUID __output);
 		[MethodImpl(MethodImplOptions.InternalCall)]

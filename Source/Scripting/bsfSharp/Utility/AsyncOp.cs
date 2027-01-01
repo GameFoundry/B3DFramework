@@ -45,19 +45,32 @@ namespace b3d
     }
 
     /// <summary>
-    /// Type you may use to check on the results of an asynchronous operation. Contains uninitialized data until
-    /// <see cref="AsyncOpBase.IsComplete"/> returns true.
+    /// Type you may use to check on the results of an asynchronous operation.
     /// </summary>
-    public class AsyncOp<T> : AsyncOpBase where T: class
+    public class AsyncOp<T> : AsyncOpBase
     {
+        private T cachedValue;
+        private bool isValueCached;
+
         /// <summary>
-        /// Retrieves the value returned by the async operation. Only valid if <see cref="IsCompleted"/> returns true.
+        /// Retrieves the value returned by the async operation. Returns the default value of the type, which is null for
+        /// classes, until <see cref="AsyncOpBase.IsComplete"/> returns true.
         /// </summary>
         /// <typeparam name="T">Type of the return value. Caller must ensure to provide the valid type.</typeparam>
         /// <returns>Return value of the async operation.</returns>
         public T Value
         {
-            get { return GenericValue as T; }
+            get
+            {
+                // Each native call creates a new managed object
+                if (!isValueCached && IsComplete)
+                {
+                    cachedValue = GenericValue is T value ? value : default(T);
+                    isValueCached = true;
+                }
+
+                return cachedValue;
+            }
         }
     }
 

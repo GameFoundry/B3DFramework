@@ -27,9 +27,9 @@ namespace b3d
 
 		public Vector3(float value)
 		{
-			this.X = 0;
-			this.Y = 0;
-			this.Z = 0;
+			this.X = value;
+			this.Y = value;
+			this.Z = value;
 		}
 
 		public Vector3(float x, float y, float z)

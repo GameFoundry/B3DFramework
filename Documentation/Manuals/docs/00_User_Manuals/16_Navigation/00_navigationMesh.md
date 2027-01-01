@@ -10,7 +10,7 @@ Navigation is represented by two resources:
 
 A world has one navigation mesh and as many chunks as are needed to cover it. As chunks are separate from each other, large worlds can be built, saved and loaded in parts.
 
-> Navigation currently can be built and saved, but there is no way to search for paths yet.
+Once they are built, add them to a scene to search for paths. See the [navigation queries](01_navigationScene.md) manual.
 
 # Settings
 Settings are provided through the @b3d::NavigationSettings structure. It must have at least one agent, which is a kind of character that navigation is built for. If characters have different sizes or abilities, add an agent for each kind. Each agent increases the build time and the size of the chunks.
