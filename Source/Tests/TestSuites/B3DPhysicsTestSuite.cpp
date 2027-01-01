@@ -4,6 +4,8 @@
 
 #include "Components/B3DBoxCollider.h"
 #include "Components/B3DCapsuleCollider.h"
+#include "Components/B3DCharacterController.h"
+#include "Components/B3DFixedJoint.h"
 #include "Components/B3DMeshCollider.h"
 #include "Components/B3DPlaneCollider.h"
 #include "Components/B3DRigidbody.h"
@@ -39,6 +41,23 @@ static ColliderTriangles GetColliderTriangles(const Collider& collider, const AA
 static Vector3 GetTriangleDirection(const Vector3& a, const Vector3& b, const Vector3& c)
 {
 	return Vector3::Cross(c - a, b - a);
+}
+
+/** Advances a scene by half a second. */
+static void Simulate(SceneInstance& scene)
+{
+	for(u32 stepIndex = 0; stepIndex < 30; stepIndex++)
+	{
+		scene.Update();
+		scene.GetPhysicsScene()->FixedUpdate(1.0f / 60.0f);
+	}
+}
+
+/** Checks if physics of a scene contains a shape that a vertical ray at the provided position hits. */
+static bool IsHitFromAbove(const SceneInstance& scene, const Vector3& position)
+{
+	PhysicsQueryHit hit;
+	return scene.GetPhysicsScene()->RayCast(position + Vector3(0.0f, 3.0f, 0.0f), -Vector3::kUnitY, hit, BS_ALL_LAYERS, 3.0f);
 }
 
 /** Returns the volume enclosed by the triangles. Negative if the triangles face inwards. */
@@ -114,6 +133,10 @@ PhysicsTestSuite::PhysicsTestSuite()
 	B3D_ADD_TEST(PhysicsTestSuite::TestColliderShapeHash)
 	B3D_ADD_TEST(PhysicsTestSuite::TestPhysicsMesh)
 	B3D_ADD_TEST(PhysicsTestSuite::TestStaticObstacle)
+	B3D_ADD_TEST(PhysicsTestSuite::TestRigidbodyMobility)
+	B3D_ADD_TEST(PhysicsTestSuite::TestColliderMobility)
+	B3D_ADD_TEST(PhysicsTestSuite::TestCharacterControllerMobility)
+	B3D_ADD_TEST(PhysicsTestSuite::TestPhysicsChangesWhileStopped)
 	B3D_ADD_TEST(PhysicsTestSuite::TestAffectsNavigationClone)
 }
 
@@ -457,6 +480,8 @@ void PhysicsTestSuite::TestStaticObstacle()
 		const HSceneObject parentSceneObject = scene->CreateSceneObject("Parent");
 		const HSceneObject sceneObject = scene->CreateSceneObject("Collider");
 		sceneObject->SetParent(parentSceneObject);
+		parentSceneObject->SetMobility(ObjectMobility::Movable);
+		sceneObject->SetMobility(ObjectMobility::Movable);
 
 		const HBoxCollider collider = sceneObject->AddComponent<BoxCollider>();
 		B3D_TEST_ASSERT(collider->IsStaticObstacle())
@@ -489,12 +514,223 @@ void PhysicsTestSuite::TestStaticObstacle()
 		B3D_TEST_ASSERT(planeCollider->GetRigidbody() == nullptr)
 		B3D_TEST_ASSERT(!planeCollider->IsStaticObstacle())
 
+		// The rigidbody can only move objects that are movable
+		sceneObject->SetMobility(ObjectMobility::Static);
+		B3D_TEST_ASSERT(collider->IsStaticObstacle())
+		B3D_TEST_ASSERT(planeCollider->IsStaticObstacle())
+		sceneObject->SetMobility(ObjectMobility::Movable);
+		B3D_TEST_ASSERT(!collider->IsStaticObstacle())
+		{
+			LoggingScope logScope(*this);
+			if(componentState == ComponentState::Running)
+				logScope.ExpectWarning("Rigidbody on scene object 'Parent' has no effect");
+
+			parentSceneObject->SetMobility(ObjectMobility::Static);
+		}
+
+		B3D_TEST_ASSERT(collider->IsStaticObstacle())
+		parentSceneObject->SetMobility(ObjectMobility::Movable);
+		B3D_TEST_ASSERT(!collider->IsStaticObstacle())
+
 		sceneObject->SetParent(scene->GetRoot());
 		B3D_TEST_ASSERT(collider->IsStaticObstacle())
 		B3D_TEST_ASSERT(planeCollider->IsStaticObstacle())
 
 		scene->Destroy();
 	}
+}
+
+void PhysicsTestSuite::TestRigidbodyMobility()
+{
+	const TShared<SceneInstance> scene = SceneInstance::Create("TestRigidbodyMobility");
+	LoggingScope logScope(*this);
+	logScope.ExpectWarning("Rigidbody on scene object 'StaticRigidbody' has no effect");
+#if B3D_BUILD_TYPE_DEVELOPMENT
+	logScope.ExpectWarning("Cannot move scene object 'StaticRigidbody'");
+#endif
+
+	const Vector3 position(5.0f, 10.0f, 0.0f);
+	const HSceneObject sceneObject = scene->CreateSceneObject("StaticRigidbody");
+	sceneObject->SetPosition(position);
+	const HBoxCollider collider = sceneObject->AddComponent<BoxCollider>();
+	const HRigidbody rigidbody = sceneObject->AddComponent<Rigidbody>();
+
+	const HSceneObject jointSceneObject = scene->CreateSceneObject("Joint");
+	const HFixedJoint joint = jointSceneObject->AddComponent<FixedJoint>();
+	joint->SetBody(JointBody::Target, rigidbody);
+	Simulate(*scene);
+
+	const auto fnUseRigidbody = [&rigidbody, &position]()
+	{
+		rigidbody->AddForce(Vector3(100.0f, 0.0f, 0.0f), ForceMode::Velocity);
+		rigidbody->AddTorque(Vector3(100.0f, 0.0f, 0.0f), ForceMode::Velocity);
+		rigidbody->AddForceAtPoint(Vector3(100.0f, 0.0f, 0.0f), position, PointForceMode::Impulse);
+		rigidbody->Sleep();
+		rigidbody->WakeUp();
+		rigidbody->SetIsKinematic(true);
+		rigidbody->Move(Vector3::kZero);
+		rigidbody->Rotate(Quaternion(Degree(0), Degree(90), Degree(0)));
+		rigidbody->SetIsKinematic(false);
+	};
+	fnUseRigidbody();
+	B3D_TEST_ASSERT(rigidbody->IsSleeping())
+
+	Simulate(*scene);
+	B3D_TEST_ASSERT(sceneObject->GetTransform().GetPosition() == position)
+	B3D_TEST_ASSERT(collider->GetRigidbody() == nullptr)
+	B3D_TEST_ASSERT(IsHitFromAbove(*scene, position))
+
+	// Falls down once it's allowed to move
+	jointSceneObject->Destroy(true);
+	sceneObject->SetMobility(ObjectMobility::Movable);
+	B3D_TEST_ASSERT(collider->GetRigidbody() == rigidbody)
+	Simulate(*scene);
+	const Vector3 movedPosition = sceneObject->GetTransform().GetPosition();
+	B3D_TEST_ASSERT(movedPosition.Y < position.Y - 0.5f)
+
+	// Stops in place, with the collider at the same position
+	sceneObject->SetMobility(ObjectMobility::Static);
+	B3D_TEST_ASSERT(collider->GetRigidbody() == nullptr)
+	fnUseRigidbody();
+	Simulate(*scene);
+	B3D_TEST_ASSERT(sceneObject->GetTransform().GetPosition() == movedPosition)
+	B3D_TEST_ASSERT(IsHitFromAbove(*scene, movedPosition))
+	B3D_TEST_ASSERT(!IsHitFromAbove(*scene, position))
+
+	scene->Destroy();
+}
+
+void PhysicsTestSuite::TestColliderMobility()
+{
+	const TShared<SceneInstance> scene = SceneInstance::Create("TestColliderMobility");
+
+	const Vector3 position(0.0f, 20.0f, 0.0f);
+	const HSceneObject bodySceneObject = scene->CreateSceneObject("Body");
+	bodySceneObject->SetMobility(ObjectMobility::Movable);
+	bodySceneObject->SetPosition(position);
+	bodySceneObject->AddComponent<SphereCollider>();
+	const HRigidbody rigidbody = bodySceneObject->AddComponent<Rigidbody>();
+
+	const Vector3 childPosition = position + Vector3(5.0f, 0.0f, 0.0f);
+	const HSceneObject childSceneObject = scene->CreateSceneObject("Child");
+	childSceneObject->SetParent(bodySceneObject);
+	childSceneObject->SetWorldPosition(childPosition);
+	const HBoxCollider collider = childSceneObject->AddComponent<BoxCollider>();
+	B3D_TEST_ASSERT(collider->GetRigidbody() == nullptr)
+
+	// Stays in place while the rigidbody falls
+	{
+		LoggingScope logScope(*this);
+#if B3D_BUILD_TYPE_DEVELOPMENT
+		logScope.ExpectWarning("Scene object 'Child' stays behind");
+#endif
+		Simulate(*scene);
+	}
+
+	B3D_TEST_ASSERT(bodySceneObject->GetTransform().GetPosition().Y < position.Y - 0.5f)
+	B3D_TEST_ASSERT(Math::ApproxEquals(childSceneObject->GetTransform().GetPosition(), childPosition, 0.001f))
+	B3D_TEST_ASSERT(IsHitFromAbove(*scene, childPosition))
+
+	// Moves with the rigidbody
+	childSceneObject->SetMobility(ObjectMobility::Movable);
+	B3D_TEST_ASSERT(collider->GetRigidbody() == rigidbody)
+	Simulate(*scene);
+	B3D_TEST_ASSERT(childSceneObject->GetTransform().GetPosition().Y < childPosition.Y - 0.5f)
+
+	childSceneObject->SetMobility(ObjectMobility::Static);
+	B3D_TEST_ASSERT(collider->GetRigidbody() == nullptr)
+
+	// A movable collider can't follow the rigidbody if there is a static object between them
+	const HSceneObject grandchildSceneObject = scene->CreateSceneObject("Grandchild");
+	grandchildSceneObject->SetMobility(ObjectMobility::Movable);
+	grandchildSceneObject->SetParent(childSceneObject);
+	const HBoxCollider grandchildCollider = grandchildSceneObject->AddComponent<BoxCollider>();
+	B3D_TEST_ASSERT(grandchildCollider->GetRigidbody() == nullptr)
+
+	childSceneObject->SetMobility(ObjectMobility::Movable);
+	B3D_TEST_ASSERT(grandchildCollider->GetRigidbody() == rigidbody)
+	childSceneObject->SetMobility(ObjectMobility::Static);
+	B3D_TEST_ASSERT(grandchildCollider->GetRigidbody() == nullptr)
+
+	scene->Destroy();
+}
+
+void PhysicsTestSuite::TestCharacterControllerMobility()
+{
+	const TShared<SceneInstance> scene = SceneInstance::Create("TestCharacterControllerMobility");
+
+	const HSceneObject sceneObject = scene->CreateSceneObject("Character");
+	const HCharacterController controller = sceneObject->AddComponent<CharacterController>();
+	scene->Update();
+
+	const Vector3 footPosition = controller->GetFootPosition();
+	{
+		LoggingScope logScope(*this);
+		logScope.ExpectWarning("Cannot move the CharacterController on scene object 'Character'");
+		controller->Move(Vector3(1.0f, 0.0f, 0.0f));
+		controller->SetFootPosition(Vector3(5.0f, 0.0f, 0.0f));
+	}
+
+	B3D_TEST_ASSERT(sceneObject->GetTransform().GetPosition() == Vector3::kZero)
+	B3D_TEST_ASSERT(controller->GetFootPosition() == footPosition)
+
+	sceneObject->SetMobility(ObjectMobility::Movable);
+	controller->Move(Vector3(1.0f, 0.0f, 0.0f));
+	B3D_TEST_ASSERT(Math::ApproxEquals(sceneObject->GetTransform().GetPosition(), Vector3(1.0f, 0.0f, 0.0f), 0.001f))
+
+	scene->Destroy();
+}
+
+void PhysicsTestSuite::TestPhysicsChangesWhileStopped()
+{
+	const TShared<SceneInstance> scene = SceneInstance::Create("TestPhysicsChangesWhileStopped");
+	LoggingScope logScope(*this);
+	logScope.ExpectWarning("Rigidbody on scene object 'Body' has no effect");
+
+	const HSceneObject colliderSceneObject = scene->CreateSceneObject("Collider");
+	colliderSceneObject->AddComponent<BoxCollider>();
+
+	const HSceneObject bodySceneObject = scene->CreateSceneObject("Body");
+	const HBoxCollider bodyCollider = bodySceneObject->AddComponent<BoxCollider>();
+	const HRigidbody rigidbody = bodySceneObject->AddComponent<Rigidbody>();
+	bodySceneObject->SetPosition(Vector3(-20.0f, 0.0f, 0.0f));
+	scene->Update();
+
+	scene->SetComponentState(ComponentState::Stopped);
+	colliderSceneObject->SetPosition(Vector3(20.0f, 0.0f, 0.0f));
+	bodySceneObject->SetPosition(Vector3(0.0f, 50.0f, 0.0f));
+	bodySceneObject->SetMobility(ObjectMobility::Movable);
+	scene->SetComponentState(ComponentState::Running);
+
+	B3D_TEST_ASSERT(IsHitFromAbove(*scene, Vector3(20.0f, 0.0f, 0.0f)))
+	B3D_TEST_ASSERT(!IsHitFromAbove(*scene, Vector3::kZero))
+	B3D_TEST_ASSERT(bodyCollider->GetRigidbody() == rigidbody)
+
+	Simulate(*scene);
+	const Vector3 position = bodySceneObject->GetTransform().GetPosition();
+	B3D_TEST_ASSERT(position.Y < 49.5f && position.Y > 30.0f)
+
+	// And back
+	scene->SetComponentState(ComponentState::Stopped);
+	bodySceneObject->SetMobility(ObjectMobility::Static);
+	scene->SetComponentState(ComponentState::Running);
+	B3D_TEST_ASSERT(bodyCollider->GetRigidbody() == nullptr)
+	Simulate(*scene);
+	B3D_TEST_ASSERT(bodySceneObject->GetTransform().GetPosition() == position)
+	B3D_TEST_ASSERT(IsHitFromAbove(*scene, position))
+
+	// The collider becomes static if the rigidbody it was attached to is removed
+	scene->SetComponentState(ComponentState::Stopped);
+	bodySceneObject->SetMobility(ObjectMobility::Movable);
+	B3D_TEST_ASSERT(bodyCollider->GetRigidbody() == rigidbody)
+	rigidbody->Destroy(true);
+	B3D_TEST_ASSERT(bodyCollider->GetRigidbody() == nullptr)
+	scene->SetComponentState(ComponentState::Running);
+	Simulate(*scene);
+	B3D_TEST_ASSERT(bodySceneObject->GetTransform().GetPosition() == position)
+	B3D_TEST_ASSERT(IsHitFromAbove(*scene, position))
+
+	scene->Destroy();
 }
 
 void PhysicsTestSuite::TestAffectsNavigationClone()

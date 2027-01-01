@@ -3029,7 +3029,7 @@ Queries can be called from any thread, also while chunks are being added or remo
 		</enumentry>
 	</enum>
 	<enum native="ObjectMobility" script="ObjectMobility">
-		<doc>Controls what kind of mobility restrictions a scene object has. This is used primarily as a performance hint to other systems. Generally the more restricted the mobility the higher performance can be achieved.</doc>
+		<doc>Controls what kind of mobility restrictions a scene object has. Generally the more restricted the mobility the higher performance can be achieved. The restrictions apply while the scene is playing. See SceneObject::SetMobility().</doc>
 		<enumentry native="Movable" script="Movable">
 			<doc>Scene object can be moved and has no mobility restrictions.</doc>
 		</enumentry>
@@ -3037,7 +3037,7 @@ Queries can be called from any thread, also while chunks are being added or remo
 			<doc>Scene object isn&apos;t allowed to be moved but is allowed to be visually changed in other ways (e.g. changing the displayed mesh or light intensity (depends on attached components).</doc>
 		</enumentry>
 		<enumentry native="Static" script="Static">
-			<doc>Scene object isn&apos;t allowed to be moved nor is it allowed to be visually changed. Object must be fully static.</doc>
+			<doc>Scene object isn&apos;t allowed to be moved nor is it allowed to be visually changed. Object must be fully static. This is the default.</doc>
 		</enumentry>
 	</enum>
 	<class native="RootMotion" script="RootMotion">
@@ -5611,7 +5611,8 @@ Sprite images also allow you to specify sprite sheet animation by varying which 
 		</field>
 	</struct>
 	<class native="CharacterController" script="CharacterController">
-		<doc>Special physics controller meant to be used for game characters. Uses the &quot;slide-and-collide&quot; physics instead of of the standard physics model to handle various issues with manually moving kinematic objects. Uses a capsule to represent the character&apos;s bounds.</doc>
+		<doc>Special physics controller meant to be used for game characters. Uses the &quot;slide-and-collide&quot; physics instead of of the standard physics model to handle various issues with manually moving kinematic objects. Uses a capsule to represent the character&apos;s bounds.
+The mobility of the scene object must be ObjectMobility::Movable, otherwise the controller doesn&apos;t move.</doc>
 		<method native="Move" script="Move" static="false">
 			<doc>Moves the controller in the specified direction by the specified amount, while interacting with surrounding geometry. Returns flags signaling where collision occurred after the movement.
 Does not account for gravity, you must apply it manually.</doc>
@@ -6333,6 +6334,10 @@ Angular degrees of freedom are partitioned as twist (around X axis) and swing (a
 		<property name="Navigation" type="NavigationScene" getter="GetNavigationScene" setter="" static="false">
 			<doc>Representation of the scene used for finding out where agents can walk.</doc>
 		</property>
+		<property name="AllowStaticMovement" type="bool" getter="GetAllowStaticMovement" setter="SetAllowStaticMovement" static="false">
+			<doc>Determines if scene objects can be moved regardless of their mobility. Disabled by default.
+Only has an effect while the scene is playing, as objects can always be moved while it is stopped, before its first update, and right after they are created. Enable it only while moving objects, as until it is disabled all objects follow their parents.</doc>
+		</property>
 		<property name="AssociatedResourceId" type="UUID" getter="GetAssociatedResourceId" setter="" static="false">
 			<doc>Returns the ID of the resource that the scene instance is associated with (e.g. resource the scene was loaded from.).</doc>
 		</property>
@@ -6447,7 +6452,8 @@ Angular degrees of freedom are partitioned as twist (around X axis) and swing (a
 	</class>
 	<class native="Rigidbody" script="Rigidbody">
 		<doc>Rigidbody is a dynamic physics object that can be moved using forces (or directly). It will interact with other static and dynamic physics objects in the scene accordingly (it will push other non-kinematic rigidbodies, and collide with static objects).
-The shape and mass of a rigidbody is governed by its colliders. At least one collider must be attached to the collider. To attach a collider, place it on the same scene object as the rigidbody, or a child scene object.</doc>
+The shape and mass of a rigidbody is governed by its colliders. At least one collider must be attached to the collider. To attach a collider, place it on the same scene object as the rigidbody, or a child scene object.
+The mobility of the scene object must be ObjectMobility::Movable, otherwise the rigidbody has no effect and its colliders are static. Likewise, colliders on child scene objects that aren&apos;t movable are static and aren&apos;t attached to the rigidbody.</doc>
 		<method native="Move" script="Move" static="false">
 			<doc>Moves the rigidbody to a specific position. This method will ensure physically correct movement, meaning the body will collide with other objects along the way.</doc>
 			<param name="position" type="Vector3">

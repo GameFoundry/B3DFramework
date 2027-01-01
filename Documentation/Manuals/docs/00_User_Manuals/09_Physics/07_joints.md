@@ -22,6 +22,8 @@ To assign bodies to a joint call @b3d::Joint::SetBody. The method accepts a @b3d
 ~~~~~~~~~~~~~{.cpp}
 // Create a rigidbody to manipulate with the joint
 HSceneObject rigidbodySceneObject = SceneObject::Create("Rigidbody");
+rigidbodySceneObject->SetMobility(ObjectMobility::Movable);
+
 HRigidbody rigidbody = rigidbodySceneObject->AddComponent<Rigidbody>();
 
 HBoxCollider boxCollider = rigidbodySceneObject->AddComponent<BoxCollider>();

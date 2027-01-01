@@ -171,6 +171,9 @@ We now have everything ready to use the component. You can create the component 
 // Create a scene object to add our component to
 HSceneObject cameraObject = SceneObject::Create("Camera");
 
+// Our component moves the scene object, which isn't allowed by default
+cameraObject->SetMobility(ObjectMobility::Movable);
+
 // We create a Camera component since our component relies on it
 HCamera camera = cameraObject->AddComponent<Camera>(primaryWindow);
 

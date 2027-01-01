@@ -70,6 +70,21 @@ namespace b3d
 		}
 
 		/// <summary>
+		/// Determines if scene objects can be moved regardless of their mobility. Disabled by default.
+		///
+		/// Only has an effect while the scene is playing, as objects can always be moved while it is stopped, before its first 
+		/// update, and right after they are created. Enable it only while moving objects, as until it is disabled all objects 
+		/// follow their parents.
+		/// </summary>
+		[ShowInInspector]
+		[NativeWrapper]
+		public bool AllowStaticMovement
+		{
+			get { return Internal_GetAllowStaticMovement(mCachedPtr); }
+			set { Internal_SetAllowStaticMovement(mCachedPtr, value); }
+		}
+
+		/// <summary>
 		/// Returns the ID of the resource that the scene instance is associated with (e.g. resource the scene was loaded from.).
 		/// </summary>
 		[NativeWrapper]
@@ -134,6 +149,10 @@ namespace b3d
 		private static extern PhysicsScene Internal_GetPhysicsScene(IntPtr thisPtr);
 		[MethodImpl(MethodImplOptions.InternalCall)]
 		private static extern NavigationScene Internal_GetNavigationScene(IntPtr thisPtr);
+		[MethodImpl(MethodImplOptions.InternalCall)]
+		private static extern void Internal_SetAllowStaticMovement(IntPtr thisPtr, bool allow);
+		[MethodImpl(MethodImplOptions.InternalCall)]
+		private static extern bool Internal_GetAllowStaticMovement(IntPtr thisPtr);
 		[MethodImpl(MethodImplOptions.InternalCall)]
 		private static extern void Internal_GetAssociatedResourceId(IntPtr thisPtr, out UUID __output);
 		[MethodImpl(MethodImplOptions.InternalCall)]

@@ -16,7 +16,7 @@ Collider::Collider(const HSceneObject& parent)
 {
 	SetName("Collider");
 
-	mNotifyFlags = (TransformChangedFlags)(TCF_Parent | TCF_Transform | TCF_NotifyStopped);
+	mNotifyFlags = (TransformChangedFlags)(TCF_Parent | TCF_Transform | TCF_Mobility | TCF_NotifyStopped);
 }
 
 Collider::Collider()
@@ -166,6 +166,8 @@ void Collider::OnDestroyed()
 
 void Collider::OnEnabled()
 {
+	mIsActive = true;
+
 	if(mParentRigidbody.IsValid())
 	{
 		for (const auto& shape : mShapes)
@@ -185,6 +187,8 @@ void Collider::OnEnabled()
 
 void Collider::OnDisabled()
 {
+	mIsActive = false;
+
 	if(mParentRigidbody.IsValid())
 	{
 		for (const auto& shape : mShapes)
@@ -200,10 +204,10 @@ void Collider::OnDisabled()
 
 void Collider::OnTransformChanged(TransformChangedFlags flags)
 {
-	if(!GetEnabled())
+	if(mImplementation == nullptr && mParentRigidbody == nullptr) // Not created yet
 		return;
 
-	if((flags & TCF_Parent) != 0)
+	if((flags & (TCF_Parent | TCF_Mobility)) != 0)
 		RefreshParentRigidbody();
 
 	const TShared<SceneInstance>& scene = SceneObject()->GetScene();
@@ -229,7 +233,7 @@ bool Collider::SetRigidbody(const HRigidbody& rigidbody)
 
 	if(mParentRigidbody.IsValid())
 	{
-		if(GetEnabled()) // If not enabled, shapes won't be part of the dynamic rigidbody
+		if(mIsActive) // If not active, shapes won't be part of the dynamic rigidbody
 		{
 			for(auto& shape : mShapes)
 			{
@@ -244,7 +248,7 @@ bool Collider::SetRigidbody(const HRigidbody& rigidbody)
 		for(auto& shape : mShapes)
 			mImplementation->DetachShape(shape);
 
-		if(GetEnabled()) // If not enabled, body won't be part of the scene
+		if(mIsActive) // If not active, body won't be part of the scene
 			mImplementation->RemoveFromScene();
 
 		mImplementation = nullptr;
@@ -253,7 +257,7 @@ bool Collider::SetRigidbody(const HRigidbody& rigidbody)
 	// Attach shapes to the new body, create internal implementation if needed
 	if(rigidbody.IsValid())
 	{
-		if(GetEnabled())
+		if(mIsActive)
 		{
 			for(auto& shape : mShapes)
 			{
@@ -277,7 +281,7 @@ bool Collider::SetRigidbody(const HRigidbody& rigidbody)
 		for(auto& shape : mShapes)
 			mImplementation->AttachShape(shape);
 
-		if(GetEnabled())
+		if(mIsActive)
 			mImplementation->AddToScene(*scene->GetPhysicsScene());
 	}
 
@@ -309,7 +313,7 @@ bool Collider::RayCast(const Vector3& origin, const Vector3& direction, PhysicsQ
 HRigidbody Collider::FindClosestRigidbody() const
 {
 	HSceneObject currentSO = SO();
-	while(currentSO != nullptr)
+	while(currentSO != nullptr && currentSO->IsMovable()) // Other objects stay in place when a rigidbody moves their parent
 	{
 		const HRigidbody rigidbody = currentSO->GetComponent<Rigidbody>();
 		if(rigidbody != nullptr)

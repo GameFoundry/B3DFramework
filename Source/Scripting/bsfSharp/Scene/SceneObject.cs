@@ -51,10 +51,14 @@ namespace b3d
         }
 
         /// <summary>
-        /// Sets the mobility of a scene object. This is used primarily as a performance hint to engine systems. Objects
-        /// with more restricted mobility will result in higher performance. Some mobility constraints will be enforced by
-        /// the engine itself, while for others the caller must be sure not to break the promise he made when mobility was
-        /// set. By default scene object's mobility is unrestricted.
+        /// Determines how a scene object is allowed to change. More restricted mobility results in higher performance. The
+        /// engine prevents objects that aren't movable from moving, but the caller must make sure
+        /// <see cref="ObjectMobility.Static"/> objects don't change visually.
+        ///
+        /// New scene objects are <see cref="ObjectMobility.Static"/>. Only <see cref="ObjectMobility.Movable"/> objects can be
+        /// moved while the scene is playing. All others stay in place, even if their parent moves, and development builds log a
+        /// warning on an attempt to move them. To place them, move them before the next scene update after they were created.
+        /// Once the scene is stopped, all objects can be moved.
         /// </summary>
         public ObjectMobility Mobility
         {

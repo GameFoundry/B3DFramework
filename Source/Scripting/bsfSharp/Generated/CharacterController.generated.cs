@@ -14,6 +14,8 @@ namespace b3d
 	/// Special physics controller meant to be used for game characters. Uses the &quot;slide-and-collide&quot; physics 
 	/// instead of of the standard physics model to handle various issues with manually moving kinematic objects. Uses a 
 	/// capsule to represent the character&apos;s bounds.
+	///
+	/// The mobility of the scene object must be ObjectMobility::Movable, otherwise the controller doesn&apos;t move.
 	/// </summary>
 	[ShowInInspector]
 	public partial class CharacterController : Component

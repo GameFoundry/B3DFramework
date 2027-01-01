@@ -138,6 +138,8 @@ namespace b3d
 	 * Special physics controller meant to be used for game characters. Uses the "slide-and-collide" physics instead of
 	 * of the standard physics model to handle various issues with manually moving kinematic objects. Uses a capsule to
 	 * represent the character's bounds.
+	 *
+	 * The mobility of the scene object must be ObjectMobility::Movable, otherwise the controller doesn't move.
 	 */
 	class B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) CharacterController : public Component
 	{
@@ -262,6 +264,9 @@ namespace b3d
 		B3D_EXPORT void OnDisabled() override;
 		B3D_EXPORT void OnEnabled() override;
 		B3D_EXPORT void OnTransformChanged(TransformChangedFlags flags) override;
+
+		/** Returns true if the scene object is movable. If it isn't, logs a warning. */
+		bool CheckIsMovable() const;
 
 		/** Updates the position by copying it from the controller to the component's scene object. */
 		B3D_EXPORT void UpdateSceneObjectPositionFromController();

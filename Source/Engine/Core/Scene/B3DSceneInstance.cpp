@@ -8,6 +8,7 @@
 #include "B3DSceneManager.h"
 #include "Components/B3DCamera.h"
 #include "Scene/B3DSceneObject.h"
+#include "Scene/B3DSceneObjectFragments.h"
 #include "Scene/B3DTransformSystem.h"
 #include "Scene/B3DComponent.h"
 #include "Components/B3DRenderable.h"
@@ -62,6 +63,9 @@ void SceneInstanceComponents::SetComponentState(ComponentState state)
 
 	// Make sure to change the state before calling any callbacks, so callbacks can query the state
 	mComponentState = state;
+
+	if(state == ComponentState::Stopped)
+		mUpdatedSinceStart = false;
 
 	// Make sure the per-state lists are up-to-date
 	ProcessStateChanges();
@@ -440,11 +444,29 @@ void SceneInstance::FixedUpdate()
 
 void SceneInstance::Update()
 {
-	ecs::TransformSystem::Update(mGameObjectCollection->GetECSRegistry());
+	ecs::Registry& registry = mGameObjectCollection->GetECSRegistry();
+	ecs::TransformSystem::Update(registry);
+
+	// Objects that aren't movable are in their final place now. This must come after the transform update, as they can't be moved by it afterwards.
+	registry.ClearStorage<ecs::JustCreated>();
+	mUpdatedSinceStart = !IsStopped();
+
 	SceneInstanceComponents::Update();
 	mGameObjectCollection->DestroyQueuedObjects();
 
 	mPhysicsScene->Update();
+}
+
+void SceneInstance::SetAllowStaticMovement(bool allow)
+{
+	if(mAllowStaticMovement == allow)
+		return;
+
+	// Apply the movement right away, otherwise the objects could still follow parents that move later
+	if(!allow)
+		ecs::TransformSystem::Update(mGameObjectCollection->GetECSRegistry());
+
+	mAllowStaticMovement = allow;
 }
 
 void SceneInstance::SetRoot(const HSceneObject& newRoot)
@@ -477,7 +499,7 @@ void SceneInstance::SetRoot(const HSceneObject& newRoot)
 		}
 
 		for(auto& entry : toMove)
-			entry->SetParent(newRoot, false);
+			entry->SetParent(newRoot);
 	}
 
 	oldRoot->Destroy();

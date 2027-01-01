@@ -22,8 +22,8 @@ namespace b3d
 		TCF_None = 0, /**< Component will not be notified about any events relating to the transform. */
 		TCF_Transform = 1 << 0, /**< Component will be notified when the its position, rotation or scale has changed. */
 		TCF_Parent = 1 << 1, /**< Component will be notified when its parent changes. */
-		TCF_Mobility = 1 << 2, /**< Component will be notified when mobility state changes. */
-		TCF_NotifyStopped = 1 << 3, /**< If set, stopped components will also receive transform & parent changed notifies. */
+		TCF_Mobility = 1 << 2, /**< Component will be notified when the mobility of its scene object, or any of the parents, changes. */
+		TCF_NotifyStopped = 1 << 3, /**< If set, the component will also be notified while it is stopped. */
 	};
 
 	/** Flags that specify the state and control behaviour of a GameObject. State of these flags is not serialized. */

@@ -6,17 +6,21 @@ So far we have only talked about static physical objects (colliders). Now it's t
 
 ~~~~~~~~~~~~~{.cpp}
 HSceneObject rigidbodySceneObject = SceneObject::Create("Rigidbody");
+rigidbodySceneObject->SetMobility(ObjectMobility::Movable);
+
 HRigidbody rigidbody = rigidbodySceneObject->AddComponent<Rigidbody>();
 ~~~~~~~~~~~~~
 
 > We call them "rigid" because their shape cannot be changed as a result of physics (unlike objects in the real world).
+
+Scene objects are static by default, so make sure to set their mobility to **ObjectMobility::Movable**. A rigidbody on a scene object that isn't movable has no effect.
 
 ![Rigidbody under the influence of gravity](../../Images/rigidbodyGravity.gif)
 
 # Shape
 A rigidbody represents a physical object, and as such must have a certain shape. To define a rigidbody shape, we use the **Collider** components we talked about in the previous chapter. Any collider component that is added to the same scene object as a rigidbody, or to a child of such a scene object, will define a shape of the rigidbody. A rigidbody can have one or multiple child colliders.
 
-Such collider components no longer represent static geometry and will be moved under the influence of the rigidbody.
+Such collider components no longer represent static geometry and will be moved under the influence of the rigidbody. Child scene objects must be movable as well, otherwise their colliders remain static geometry and aren't a part of the rigidbody.
 
 ~~~~~~~~~~~~~{.cpp}
 // Add a box shape to a rigidbody
@@ -27,6 +31,7 @@ boxCollider->SetExtents(Vector3(0.5f, 0.5f, 0.5f));
 
 // Add a sphere shape as a child scene object
 HSceneObject sphereSceneObject = SceneObject::Create("Sphere shape");
+sphereSceneObject->SetMobility(ObjectMobility::Movable);
 sphereSceneObject->SetParent(rigidbodySceneObject);
 
 HSphereCollider sphereCollider = sphereSceneObject->AddComponent<SphereCollider>();

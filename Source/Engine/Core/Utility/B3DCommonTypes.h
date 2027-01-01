@@ -991,8 +991,8 @@ namespace b3d
 	 */
 
 	/**
-	 * Controls what kind of mobility restrictions a scene object has. This is used primarily as a performance hint to
-	 * other systems. Generally the more restricted the mobility the higher performance can be achieved.
+	 * Controls what kind of mobility restrictions a scene object has. Generally the more restricted the mobility the higher
+	 * performance can be achieved. The restrictions apply while the scene is playing. See SceneObject::SetMobility().
 	 */
 	enum class B3D_SCRIPT_EXPORT() ObjectMobility
 	{
@@ -1003,7 +1003,7 @@ namespace b3d
 		 * displayed mesh or light intensity (depends on attached components).
 		 */
 		Immovable,
-		/** Scene object isn't allowed to be moved nor is it allowed to be visually changed. Object must be fully static. */
+		/** Scene object isn't allowed to be moved nor is it allowed to be visually changed. Object must be fully static. This is the default. */
 		Static
 	};
 

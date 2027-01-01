@@ -8,8 +8,12 @@ It is represented using the @b3d::CharacterController component.
 
 ~~~~~~~~~~~~~{.cpp}
 HSceneObject controllerSceneObject = SceneObject::Create("CharacterController");
+controllerSceneObject->SetMobility(ObjectMobility::Movable);
+
 HCharacterController characterController = controllerSceneObject->AddComponent<CharacterController>();
 ~~~~~~~~~~~~~
+
+The scene object must be movable, otherwise the controller stays in place.
 
 # Shape
 Similar to a rigidbody, the controller requires a shape to represent its surface. This shape is always a capsule, and you can control the size and orientation of it using the following methods:

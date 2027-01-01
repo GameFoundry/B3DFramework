@@ -1,5 +1,11 @@
 # Release notes
 
+## In development
+
+**Scene object mobility**
+ * Breaking change: new scene objects are now static by default, and static objects can no longer move while the scene is playing. They also stay in place if their parent moves. Call SceneObject::SetMobility(ObjectMobility::Movable) on all objects that move at runtime, and on their children. This includes objects with a Rigidbody or a CharacterController, animated bones, and most cameras.
+ * Objects that aren't movable can still be placed after they are created, until the next scene update, and while the scene is stopped. Tools can move them at any time by using SceneInstance::SetAllowStaticMovement.
+
 ## 0.2 - 2026-08-17
 
 **BSL improvements**

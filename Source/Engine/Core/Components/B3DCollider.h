@@ -97,8 +97,9 @@ namespace b3d
 
 		/**
 		 * Checks if the collider is an obstacle that physics doesn't move. That is the case if the collider is enabled, isn't a
-		 * trigger, and there is no enabled Rigidbody on its scene object or the closest parent that has one. Independent of the
-		 * mobility of the scene object. Can be used whether or not the scene is playing.
+		 * trigger, and there is no enabled Rigidbody on its scene object or the closest parent that has one. A Rigidbody doesn't
+		 * count if its scene object, the collider's scene object, or any object between them isn't movable. Can be used whether or
+		 * not the scene is playing.
 		 */
 		B3D_EXPORT bool IsStaticObstacle() const;
 
@@ -188,8 +189,8 @@ namespace b3d
 		B3D_EXPORT void UpdateCollisionReportMode();
 
 		/**
-		 * Returns the Rigidbody of this scene object, or of the closest parent that has one. Returns null if there is none, or if
-		 * the closest one is disabled. The Rigidbody isn't necessarily a valid parent for this collider.
+		 * Returns the Rigidbody of this scene object, or of the closest parent that has one. Returns null if there is none, if the
+		 * closest one is disabled, or if any scene object up to and including the one with the Rigidbody isn't movable. The Rigidbody isn't necessarily a valid parent for this collider.
 		 */
 		HRigidbody FindClosestRigidbody() const;
 
@@ -210,6 +211,7 @@ namespace b3d
 		float mMass = 1.0f;
 		bool mIsTrigger = false;
 		bool mAffectsNavigation = true;
+		bool mIsActive = false; /**< True between calls to OnEnabled() and OnDisabled(). Differs from GetEnabled() while the scene is stopped. */
 
 		HRigidbody mParentRigidbody;
 

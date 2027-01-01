@@ -24,6 +24,14 @@ namespace b3d
 		void TestColliderTrianglesMeshData();
 		/** Verifies which colliders are static, in both a playing and a stopped scene. */
 		void TestStaticObstacle();
+		/** Verifies a rigidbody only has an effect while its scene object is movable, and that using it otherwise is safe. */
+		void TestRigidbodyMobility();
+		/** Verifies colliders are only attached to the rigidbody of a parent while they can follow it. */
+		void TestColliderMobility();
+		/** Verifies a character controller only moves while its scene object is movable. */
+		void TestCharacterControllerMobility();
+		/** Verifies changes made while a scene is stopped apply to physics once it starts. */
+		void TestPhysicsChangesWhileStopped();
 		/** Verifies bounds of all shapes contain their triangles closely when moved, rotated, scaled and mirrored. */
 		void TestColliderShapeBounds();
 		/** Verifies the hash of a collider shape depends on its type and size. */

@@ -39,7 +39,8 @@ namespace b3d
 	/**
 	 * An object in the scene graph. It has a transform object that allows it to be positioned, scaled and rotated. It can
 	 * have other scene objects as children, and will have a scene object as a parent, in which case transform changes
-	 * to the parent are reflected to the child scene objects (children are relative to the parent).
+	 * to the parent are reflected to the child scene objects (children are relative to the parent). See SetMobility() for
+	 * exceptions.
 	 *
 	 * Each scene object can have one or multiple Component%s attached to it, where the components inherit the scene
 	 * object's transform, and receive updates about transform and hierarchy changes.
@@ -293,8 +294,11 @@ namespace b3d
 		/** Adds the ECS mobility tag for the given mobility. For fresh entities with no existing tags. */
 		void AddMobilityTag(ObjectMobility mobility);
 
-		/** Returns true if the scene object can be moved. This is true if the object has ObjectMobility::Movable mobility. */
-		bool IsMovable() const;
+		/** Returns true if the scene object can be moved at this moment, whether directly or by its parent. */
+		bool CanMove() const;
+
+		/** Same as CanMove(), but development builds log a warning if the object can't be moved. */
+		bool CheckCanMove() const;
 
 		/** Returns a mutable reference to the local transform stored in the ECS registry. */
 		Transform& GetMutableLocalTransform();
@@ -309,7 +313,8 @@ namespace b3d
 		void UpdateHierarchyDepthRecursive(u16 hierarchyDepth);
 
 		/**
-		 * Notifies components and child scene object that a transform has been changed.
+		 * Notifies components and child scene objects that a transform has been changed. Children that aren't allowed to move, and their
+		 * children, aren't notified about the movement.
 		 *
 		 * @param	flags		Specifies in what way was the transform changed.
 		 */
@@ -332,7 +337,8 @@ namespace b3d
 		 *
 		 * @param[in]	parent				New parent.
 		 * @param[in]	keepWorldTransform	Determines should the current transform be maintained even after the parent is
-		 *									changed (this means the local transform will be modified accordingly).
+		 *									changed (this means the local transform will be modified accordingly). Always treated
+		 *									as true if the object isn't allowed to move, see SetMobility().
 		 */
 		B3D_EXPORT void SetParent(const HSceneObject& parent, bool keepWorldTransform = true);
 
@@ -419,15 +425,20 @@ namespace b3d
 		B3D_EXPORT bool GetActive(bool self = false) const;
 
 		/**
-		 * Determines the mobility of a scene object. This is used primarily as a performance hint to engine systems. Objects
-		 * with more restricted mobility will result in higher performance. Some mobility constraints will be enforced by
-		 * the engine itself, while for others the caller must be sure not to break the promise he made when mobility was
-		 * set. By default scene object's mobility is unrestricted.
+		 * Determines how a scene object is allowed to change. More restricted mobility results in higher performance. The engine prevents
+		 * objects that aren't movable from moving, but the caller must make sure ObjectMobility::Static objects don't change visually.
+		 *
+		 * New scene objects are ObjectMobility::Static. Only ObjectMobility::Movable objects can be moved while the scene is playing. All
+		 * others stay in place, even if their parent moves, and development builds log a warning on an attempt to move them. To place
+		 * them, move them before the next scene update after they were created. Once the scene is stopped, all objects can be moved.
 		 */
 		B3D_EXPORT void SetMobility(ObjectMobility mobility);
 
 		/** @copydoc SetMobility */
 		B3D_EXPORT ObjectMobility GetMobility() const;
+
+		/** Checks if the mobility of the object is ObjectMobility::Movable. */
+		B3D_EXPORT bool IsMovable() const;
 
 		/** Makes a deep copy of this object (including all its children). Cloned object will be parented to the same parent as this object. */
 		B3D_EXPORT HSceneObject Clone();

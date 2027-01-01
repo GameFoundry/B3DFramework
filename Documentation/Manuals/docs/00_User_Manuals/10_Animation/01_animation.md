@@ -6,6 +6,8 @@ Animation playback is handled through the @b3d::Animation component. This compon
 
 ~~~~~~~~~~~~~{.cpp}
 HSceneObject animatedRenderableSceneObject = SceneObject::Create("Animated 3D object");
+animatedRenderableSceneObject->SetMobility(ObjectMobility::Movable);
+
 animatedRenderableSceneObject->AddComponent<Renderable>();
 // ...set up renderable mesh and material...
 
@@ -32,7 +34,7 @@ bool isPlaying = animation->IsPlaying();
 B3D_LOG(Info, LogGeneric, "Animation is playing: {0}", isPlaying);
 ~~~~~~~~~~~~~
 
-> While animation is playing the **SceneObject** will be updated with transform from the animation root bone. This means any transform values you have set manually will get overriden. If you require custom transform on the animated **SceneObject** you should instead create a parent **SceneObject** that you can apply your custom transform to.
+> While animation is playing the **SceneObject** will be updated with transform from the animation root bone. This means any transform values you have set manually will get overriden. If you require custom transform on the animated **SceneObject** you should instead create a parent **SceneObject** that you can apply your custom transform to. Scene objects that the animation moves must have their mobility set to **ObjectMobility::Movable**, as they stay in place otherwise.
 
 You can control the speed of the playback through @b3d::Animation::SetSpeed. The default value is 1, which represents normal speed, while lower values slow down playback accordingly (e.g. 0.5 is half speed) and higher values speed it up (2 is double speed). Use negative values to play animation in reverse. You can change animation speed during or before you start playing a clip.
 

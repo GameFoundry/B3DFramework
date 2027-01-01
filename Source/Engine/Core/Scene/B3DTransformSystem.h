@@ -19,8 +19,8 @@ namespace b3d::ecs
 		B3D_EXPORT static void Update(Registry& registry);
 
 	private:
-		/** Iterates through children of dirty entities, ensuring every descendant of a dirty entity is also tagged TransformDirty. */
-		 // NOTE: Currently redundant — NotifyTransformChanged() already recurses to children and tags each one. This method exists as a safety net and becomes essential when/if NotifyTransformChanged's child recursion is removed in a future phase.
+		/** Iterates through children of dirty entities, ensuring every movable descendant of a dirty entity is also tagged TransformDirty. */
+		 // NOTE: Currently redundant — NotifyTransformChanged() already recurses to children and tags each one. This method exists as a safety net and becomes essential when/if NotifyTransformChanged's child recursion is removed in a future phase. It must then also include children that are only allowed to move temporarily, see SceneObject::CanMove().
 		static void PropagateDirtyFlags(Registry& registry);
 
 		/** Sorts dirty entities by hierarchy depth and recomputes WorldTransform for each. */

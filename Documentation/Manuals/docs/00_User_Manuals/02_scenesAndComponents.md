@@ -118,6 +118,39 @@ sceneObject->LookAt(Vector3(100, 0, 100));
 sceneObject->Rotate(Vector3(0, Degree(45), 0));
 ~~~~~~~~~~~~~
 
+# Mobility
+
+Most objects in a scene never move, and the framework can handle those much more efficiently than the ones that do. Scene objects are therefore static by default, and you must tell the framework which ones will move by calling @b3d::SceneObject::SetMobility with one of the @b3d::ObjectMobility values:
+- **ObjectMobility::Static** - The object stays in place and doesn't change its appearance. This is the default.
+- **ObjectMobility::Immovable** - The object stays in place, but its appearance can change (e.g. the color of a light).
+- **ObjectMobility::Movable** - The object can move and change in any way.
+
+~~~~~~~~~~~~~{.cpp}
+HSceneObject door = SceneObject::Create("Door");
+
+// This object moves while the game is running
+door->SetMobility(ObjectMobility::Movable);
+~~~~~~~~~~~~~
+
+Scene objects that aren't movable can still be placed freely:
+- Right after they are created, until the next scene update
+- After a scene is loaded or starts playing, until its first update
+- While the scene is stopped
+
+Afterwards any attempt to move them is ignored, and development builds log a warning. This is also true for objects with a movable parent: if the parent moves, the object stays in place. To make an object follow its parent, make it movable as well.
+
+> Any object moved by physics, animation or your own components must be movable. This includes characters and cameras, as well as all of their children.
+
+Tools that need to move such objects while the scene is playing can allow it by calling @b3d::SceneInstance::SetAllowStaticMovement.
+
+~~~~~~~~~~~~~{.cpp}
+const TShared<SceneInstance>& scene = sceneObject->GetScene();
+
+scene->SetAllowStaticMovement(true);
+sceneObject->SetPosition(Vector3(30, 0, 0));
+scene->SetAllowStaticMovement(false);
+~~~~~~~~~~~~~
+
 # Scene object hierarchy
 
 As mentioned, scene objects can be arranged in a hierarchy. Hierarchies allow you to transform multiple scene objects at once, since any transforms applied to a parent will also be applied to a child.

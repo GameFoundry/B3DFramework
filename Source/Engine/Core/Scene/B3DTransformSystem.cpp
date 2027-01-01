@@ -29,7 +29,11 @@ namespace b3d::ecs
 
 			const Children& children = registry.GetComponents<Children>(current);
 			for(Entity child : children.Entities)
-				registry.AddTag<TransformDirty>(child);
+			{
+				// Other objects only follow their parent in special cases, and SceneObject has already tagged them then
+				if(registry.HasAllOf<Movable>(child))
+					registry.AddTag<TransformDirty>(child);
+			}
 		}
 	}
 

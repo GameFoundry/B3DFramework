@@ -9,14 +9,19 @@ A bone component must always be added on a scene object that is a child of a sce
 
 ~~~~~~~~~~~~~{.cpp}
 HSceneObject animatedRenderableSceneObject = SceneObject::Create("Animated 3D object");
+animatedRenderableSceneObject->SetMobility(ObjectMobility::Movable);
+
 // Set up renderable...
 HAnimation animation = animatedRenderableSceneObject->AddComponent<Animation>();
 
 HSceneObject boneSceneObject = SceneObject::Create("Bone");
+boneSceneObject->SetMobility(ObjectMobility::Movable);
 boneSceneObject->SetParent(animatedRenderableSceneObject);
 
 HBone bone = boneSceneObject->AddComponent<Bone>();
 ~~~~~~~~~~~~~
+
+The scene objects of bones, and any scene objects attached to them, must be movable. Otherwise they won't follow the animation.
 
 After the component has been added to the scene you must specify the name of the bone it will mimic. You can find information about all bones in a specific **Mesh** by calling @b3d::Mesh::GetSkeleton(). This will return a @b3d::Skeleton object which allows you to enumerate all bones.
 
@@ -39,6 +44,7 @@ After it is set-up, you can now attach scene objects as children of the bone, an
 ~~~~~~~~~~~~~{.cpp}
 // Set up a sword to animate with the hand bone
 HSceneObject swordSceneObject = SceneObject::Create("Sword");
+swordSceneObject->SetMobility(ObjectMobility::Movable);
 // Set up renderable...
 
 swordSceneObject->SetParent(boneSceneObject);

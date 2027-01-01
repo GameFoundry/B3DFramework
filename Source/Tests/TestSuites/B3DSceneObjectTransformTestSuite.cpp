@@ -17,6 +17,20 @@ using namespace b3d;
 
 static constexpr float kEpsilon = 0.001f;
 
+/** Checks if the world position of a scene object is approximately equal to the provided one. */
+static bool IsAt(const HSceneObject& sceneObject, const Vector3& position)
+{
+	return Math::ApproxEquals(sceneObject->GetTransform().GetPosition(), position, kEpsilon);
+}
+
+/** Expects a warning about a scene object that isn't allowed to move. Only development builds log them. */
+static void ExpectMovementWarning(TestSuite::LoggingScope& logScope, const String& pattern)
+{
+#if B3D_BUILD_TYPE_DEVELOPMENT
+	logScope.ExpectWarning(pattern);
+#endif
+}
+
 SceneObjectTransformTestSuite::SceneObjectTransformTestSuite()
 	: TestSuite("SceneObjectTransformTestSuite")
 {
@@ -28,6 +42,14 @@ SceneObjectTransformTestSuite::SceneObjectTransformTestSuite()
 	B3D_ADD_TEST(SceneObjectTransformTestSuite::TestTransformDirtyTag)
 	B3D_ADD_TEST(SceneObjectTransformTestSuite::TestMobilityTags)
 	B3D_ADD_TEST(SceneObjectTransformTestSuite::TestMobilityAffectsTransformDirty)
+
+	// Mobility Tests
+	B3D_ADD_TEST(SceneObjectTransformTestSuite::TestStaticMovementBlocked)
+	B3D_ADD_TEST(SceneObjectTransformTestSuite::TestStaticChildStaysBehind)
+	B3D_ADD_TEST(SceneObjectTransformTestSuite::TestPlacementAfterCreation)
+	B3D_ADD_TEST(SceneObjectTransformTestSuite::TestMovementWhileStopped)
+	B3D_ADD_TEST(SceneObjectTransformTestSuite::TestStaticParentChange)
+	B3D_ADD_TEST(SceneObjectTransformTestSuite::TestAllowStaticMovement)
 
 	// Phase 2: TransformSystem Tests
 	B3D_ADD_TEST(SceneObjectTransformTestSuite::TestTransformSystemRootOnly)
@@ -249,14 +271,7 @@ void SceneObjectTransformTestSuite::TestMobilityTags()
 	HSceneObject sceneObject = scene->CreateSceneObject("TestObject");
 	ecs::Entity entity = sceneObject->GetECSEntity();
 
-	// Default mobility should be Movable
-	B3D_TEST_ASSERT(sceneObject->GetMobility() == ObjectMobility::Movable)
-	B3D_TEST_ASSERT(registry.HasAllOf<ecs::Movable>(entity))
-	B3D_TEST_ASSERT(!registry.HasAllOf<ecs::Immovable>(entity))
-	B3D_TEST_ASSERT(!registry.HasAllOf<ecs::Static>(entity))
-
-	// Set to Static
-	sceneObject->SetMobility(ObjectMobility::Static);
+	// Default mobility should be Static
 	B3D_TEST_ASSERT(sceneObject->GetMobility() == ObjectMobility::Static)
 	B3D_TEST_ASSERT(!registry.HasAllOf<ecs::Movable>(entity))
 	B3D_TEST_ASSERT(!registry.HasAllOf<ecs::Immovable>(entity))
@@ -274,6 +289,11 @@ void SceneObjectTransformTestSuite::TestMobilityTags()
 	B3D_TEST_ASSERT(sceneObject->GetMobility() == ObjectMobility::Movable)
 	B3D_TEST_ASSERT(registry.HasAllOf<ecs::Movable>(entity))
 
+	// Set back to Static
+	sceneObject->SetMobility(ObjectMobility::Static);
+	B3D_TEST_ASSERT(sceneObject->GetMobility() == ObjectMobility::Static)
+	B3D_TEST_ASSERT(!registry.HasAllOf<ecs::Movable>(entity))
+
 	scene->Destroy();
 }
 
@@ -285,15 +305,17 @@ void SceneObjectTransformTestSuite::TestMobilityAffectsTransformDirty()
 	HSceneObject sceneObject = scene->CreateSceneObject("TestObject");
 	ecs::Entity entity = sceneObject->GetECSEntity();
 
-	// Set to Static
-	sceneObject->SetMobility(ObjectMobility::Static);
-
-	// Resolve transform
-	sceneObject->UpdateWorldTransformIfDirty();
+	// Resolve transform, and end the period in which static objects can be placed
+	scene->Update();
 	B3D_TEST_ASSERT(!registry.HasAllOf<ecs::TransformDirty>(entity))
 
 	// Try to modify position — static objects skip TCF_Transform so dirty should NOT be set
-	sceneObject->SetPosition(Vector3(1.0f, 0.0f, 0.0f));
+	{
+		LoggingScope logScope(*this);
+		ExpectMovementWarning(logScope, "Cannot move scene object 'TestObject'");
+		sceneObject->SetPosition(Vector3(1.0f, 0.0f, 0.0f));
+	}
+
 	B3D_TEST_ASSERT(!registry.HasAllOf<ecs::TransformDirty>(entity))
 
 	// Set to Movable and modify — dirty SHOULD be set
@@ -304,6 +326,278 @@ void SceneObjectTransformTestSuite::TestMobilityAffectsTransformDirty()
 
 	sceneObject->SetPosition(Vector3(2.0f, 0.0f, 0.0f));
 	B3D_TEST_ASSERT(registry.HasAllOf<ecs::TransformDirty>(entity))
+
+	scene->Destroy();
+}
+
+/************************************************************************/
+/* 							Mobility Tests								*/
+/************************************************************************/
+
+void SceneObjectTransformTestSuite::TestStaticMovementBlocked()
+{
+	const TShared<SceneInstance> scene = SceneInstance::Create("TestStaticMovementBlocked");
+
+	for(const ObjectMobility mobility : { ObjectMobility::Static, ObjectMobility::Immovable })
+	{
+		const String name = mobility == ObjectMobility::Static ? "BlockedStatic" : "BlockedImmovable";
+		const HSceneObject sceneObject = scene->CreateSceneObject(name);
+		sceneObject->SetMobility(mobility);
+		sceneObject->SetPosition(Vector3(1.0f, 2.0f, 3.0f));
+		scene->Update();
+
+		LoggingScope logScope(*this);
+		ExpectMovementWarning(logScope, "Cannot move scene object '" + name + "'");
+
+		sceneObject->SetPosition(Vector3(5.0f, 5.0f, 5.0f));
+		const Quaternion rotation(Degree(0), Degree(90), Degree(0));
+		sceneObject->SetRotation(rotation);
+		sceneObject->SetScale(Vector3(5.0f, 5.0f, 5.0f));
+		sceneObject->SetWorldPosition(Vector3(5.0f, 5.0f, 5.0f));
+		sceneObject->SetWorldRotation(rotation);
+		sceneObject->SetWorldScale(Vector3(5.0f, 5.0f, 5.0f));
+		sceneObject->SetLocalTransform(Transform(Vector3(5.0f, 5.0f, 5.0f), rotation, Vector3(5.0f, 5.0f, 5.0f)));
+		sceneObject->Move(Vector3(5.0f, 5.0f, 5.0f));
+		sceneObject->MoveRelative(Vector3(5.0f, 5.0f, 5.0f));
+		sceneObject->Rotate(Vector3::kUnitY, Degree(90));
+		sceneObject->Rotate(rotation);
+		sceneObject->Roll(Degree(90));
+		sceneObject->Yaw(Degree(90));
+		sceneObject->Pitch(Degree(90));
+		sceneObject->LookAt(Vector3(100.0f, 0.0f, 0.0f));
+		scene->Update();
+
+		for(const Transform& transform : { sceneObject->GetLocalTransform(), sceneObject->GetTransform() })
+		{
+			B3D_TEST_ASSERT(Math::ApproxEquals(transform.GetPosition(), Vector3(1.0f, 2.0f, 3.0f), kEpsilon))
+			B3D_TEST_ASSERT(Math::ApproxEquals(transform.GetRotation(), Quaternion::kIdentity, kEpsilon))
+			B3D_TEST_ASSERT(Math::ApproxEquals(transform.GetScale(), Vector3::kOne, kEpsilon))
+		}
+	}
+
+	scene->Destroy();
+}
+
+void SceneObjectTransformTestSuite::TestStaticChildStaysBehind()
+{
+	const TShared<SceneInstance> scene = SceneInstance::Create("TestStaticChildStaysBehind");
+
+	const HSceneObject parent = scene->CreateSceneObject("LeavingParent");
+	const HSceneObject staticChild = scene->CreateSceneObject("StayingChild");
+	const HSceneObject grandchild = scene->CreateSceneObject("Grandchild");
+	const HSceneObject movableChild = scene->CreateSceneObject("MovableChild");
+	staticChild->SetParent(parent);
+	grandchild->SetParent(staticChild);
+	movableChild->SetParent(parent);
+
+	parent->SetMobility(ObjectMobility::Movable);
+	grandchild->SetMobility(ObjectMobility::Movable);
+	movableChild->SetMobility(ObjectMobility::Movable);
+
+	parent->SetPosition(Vector3(10.0f, 0.0f, 0.0f));
+	staticChild->SetPosition(Vector3(1.0f, 0.0f, 0.0f));
+	grandchild->SetPosition(Vector3(0.0f, 1.0f, 0.0f));
+	movableChild->SetPosition(Vector3(2.0f, 0.0f, 0.0f));
+	scene->Update();
+	B3D_TEST_ASSERT(IsAt(staticChild, Vector3(11.0f, 0.0f, 0.0f)))
+
+	LoggingScope logScope(*this);
+	ExpectMovementWarning(logScope, "Scene object 'StayingChild' stays behind when its parent 'LeavingParent' moves");
+
+	for(u32 index = 0; index < 3; index++)
+	{
+		const Vector3 parentPosition(20.0f, (float)index, 0.0f);
+		parent->SetPosition(parentPosition);
+		parent->SetScale(Vector3(2.0f, 2.0f, 2.0f));
+
+		// Before and after the transforms are updated as a part of the scene
+		for(u32 updateIndex = 0; updateIndex < 2; updateIndex++)
+		{
+			B3D_TEST_ASSERT(IsAt(staticChild, Vector3(11.0f, 0.0f, 0.0f)))
+			B3D_TEST_ASSERT(IsAt(grandchild, Vector3(11.0f, 1.0f, 0.0f)))
+			B3D_TEST_ASSERT(IsAt(movableChild, parentPosition + Vector3(4.0f, 0.0f, 0.0f)))
+			B3D_TEST_ASSERT(Math::ApproxEquals(staticChild->GetTransform().GetScale(), Vector3::kOne, kEpsilon))
+
+			// Local transform must still lead to the same world transform
+			Transform transform = staticChild->GetLocalTransform();
+			transform.MakeWorld(parent->GetTransform());
+			B3D_TEST_ASSERT(Math::ApproxEquals(transform.GetPosition(), Vector3(11.0f, 0.0f, 0.0f), kEpsilon))
+
+			scene->Update();
+		}
+	}
+
+	// Movable children of the static child can still move on their own
+	grandchild->SetPosition(Vector3(0.0f, 2.0f, 0.0f));
+	B3D_TEST_ASSERT(IsAt(grandchild, Vector3(11.0f, 2.0f, 0.0f)))
+
+	// Changing the mobility doesn't move the child, and it only follows movement that happens afterwards
+	parent->SetPosition(Vector3(30.0f, 0.0f, 0.0f));
+	staticChild->SetMobility(ObjectMobility::Movable);
+	B3D_TEST_ASSERT(IsAt(staticChild, Vector3(11.0f, 0.0f, 0.0f)))
+
+	parent->SetPosition(Vector3(31.0f, 0.0f, 0.0f));
+	B3D_TEST_ASSERT(IsAt(staticChild, Vector3(12.0f, 0.0f, 0.0f)))
+	B3D_TEST_ASSERT(IsAt(grandchild, Vector3(12.0f, 2.0f, 0.0f)))
+
+	// Movement from before the child becomes static still applies to it
+	parent->SetPosition(Vector3(32.0f, 0.0f, 0.0f));
+	staticChild->SetMobility(ObjectMobility::Static);
+	parent->SetPosition(Vector3(40.0f, 0.0f, 0.0f));
+	scene->Update();
+	B3D_TEST_ASSERT(IsAt(staticChild, Vector3(13.0f, 0.0f, 0.0f)))
+
+	scene->Destroy();
+}
+
+void SceneObjectTransformTestSuite::TestPlacementAfterCreation()
+{
+	const TShared<SceneInstance> scene = SceneInstance::Create("TestPlacementAfterCreation");
+	scene->Update();
+
+	// Objects created in a scene that is already playing
+	const HSceneObject parent = scene->CreateSceneObject("PlacedParent");
+	const HSceneObject child = scene->CreateSceneObject("PlacedChild");
+	child->SetParent(parent);
+	child->SetPosition(Vector3(1.0f, 0.0f, 0.0f));
+	parent->SetPosition(Vector3(10.0f, 0.0f, 0.0f));
+	B3D_TEST_ASSERT(IsAt(child, Vector3(11.0f, 0.0f, 0.0f)))
+
+	parent->SetPosition(Vector3(20.0f, 0.0f, 0.0f));
+	scene->Update();
+	B3D_TEST_ASSERT(IsAt(parent, Vector3(20.0f, 0.0f, 0.0f)))
+	B3D_TEST_ASSERT(IsAt(child, Vector3(21.0f, 0.0f, 0.0f)))
+
+	{
+		LoggingScope logScope(*this);
+		ExpectMovementWarning(logScope, "Cannot move scene object 'PlacedParent'");
+		ExpectMovementWarning(logScope, "Cannot move scene object 'PlacedChild'");
+		parent->SetPosition(Vector3(30.0f, 0.0f, 0.0f));
+		child->SetPosition(Vector3(30.0f, 0.0f, 0.0f));
+	}
+
+	B3D_TEST_ASSERT(IsAt(parent, Vector3(20.0f, 0.0f, 0.0f)))
+	B3D_TEST_ASSERT(IsAt(child, Vector3(21.0f, 0.0f, 0.0f)))
+
+	// Clones can be placed as well
+	const HSceneObject clone = parent->Clone();
+	clone->SetPosition(Vector3(50.0f, 0.0f, 0.0f));
+	scene->Update();
+	B3D_TEST_ASSERT(IsAt(clone, Vector3(50.0f, 0.0f, 0.0f)))
+	B3D_TEST_ASSERT(IsAt(clone->GetChild(0), Vector3(51.0f, 0.0f, 0.0f)))
+
+	{
+		LoggingScope logScope(*this);
+		ExpectMovementWarning(logScope, "Cannot move scene object 'PlacedParent'");
+		clone->SetPosition(Vector3(60.0f, 0.0f, 0.0f));
+	}
+
+	B3D_TEST_ASSERT(IsAt(clone, Vector3(50.0f, 0.0f, 0.0f)))
+
+	scene->Destroy();
+}
+
+void SceneObjectTransformTestSuite::TestMovementWhileStopped()
+{
+	const TShared<SceneInstance> scene = SceneInstance::Create("TestMovementWhileStopped");
+	const HSceneObject parent = scene->CreateSceneObject("StoppedParent");
+	const HSceneObject child = scene->CreateSceneObject("StoppedChild");
+	child->SetParent(parent);
+	scene->Update();
+
+	scene->SetComponentState(ComponentState::Stopped);
+	scene->Update();
+	parent->SetPosition(Vector3(1.0f, 0.0f, 0.0f));
+	B3D_TEST_ASSERT(IsAt(child, Vector3(1.0f, 0.0f, 0.0f)))
+
+	// Still possible until the first update
+	scene->SetComponentState(ComponentState::Running);
+	parent->SetPosition(Vector3(2.0f, 0.0f, 0.0f));
+	scene->Update();
+	B3D_TEST_ASSERT(IsAt(child, Vector3(2.0f, 0.0f, 0.0f)))
+
+	{
+		LoggingScope logScope(*this);
+		ExpectMovementWarning(logScope, "Cannot move scene object 'StoppedParent'");
+		parent->SetPosition(Vector3(3.0f, 0.0f, 0.0f));
+	}
+
+	B3D_TEST_ASSERT(IsAt(child, Vector3(2.0f, 0.0f, 0.0f)))
+
+	scene->SetComponentState(ComponentState::Paused);
+	scene->Update();
+	{
+		LoggingScope logScope(*this);
+		ExpectMovementWarning(logScope, "Cannot move scene object 'StoppedParent'");
+		parent->SetPosition(Vector3(3.0f, 0.0f, 0.0f));
+	}
+
+	B3D_TEST_ASSERT(IsAt(parent, Vector3(2.0f, 0.0f, 0.0f)))
+
+	scene->Destroy();
+}
+
+void SceneObjectTransformTestSuite::TestStaticParentChange()
+{
+	const TShared<SceneInstance> scene = SceneInstance::Create("TestStaticParentChange");
+	const HSceneObject parent = scene->CreateSceneObject("NewParent");
+	const HSceneObject child = scene->CreateSceneObject("AttachedChild");
+	parent->SetPosition(Vector3(10.0f, 0.0f, 0.0f));
+	child->SetPosition(Vector3(1.0f, 0.0f, 0.0f));
+	scene->Update();
+
+	{
+		LoggingScope logScope(*this);
+		ExpectMovementWarning(logScope, "Cannot move scene object 'AttachedChild'");
+		child->SetParent(parent, false);
+	}
+
+	B3D_TEST_ASSERT(child->GetParent() == parent)
+	B3D_TEST_ASSERT(IsAt(child, Vector3(1.0f, 0.0f, 0.0f)))
+	B3D_TEST_ASSERT(Math::ApproxEquals(child->GetLocalTransform().GetPosition(), Vector3(-9.0f, 0.0f, 0.0f), kEpsilon))
+
+	child->SetParent(scene->GetRoot());
+	B3D_TEST_ASSERT(IsAt(child, Vector3(1.0f, 0.0f, 0.0f)))
+
+	child->SetMobility(ObjectMobility::Movable);
+	child->SetParent(parent, false);
+	B3D_TEST_ASSERT(IsAt(child, Vector3(11.0f, 0.0f, 0.0f)))
+
+	scene->Destroy();
+}
+
+void SceneObjectTransformTestSuite::TestAllowStaticMovement()
+{
+	const TShared<SceneInstance> scene = SceneInstance::Create("TestAllowStaticMovement");
+	const HSceneObject parent = scene->CreateSceneObject("ToolParent");
+	const HSceneObject child = scene->CreateSceneObject("ToolChild");
+	child->SetParent(parent);
+	parent->SetMobility(ObjectMobility::Movable);
+	scene->Update();
+	B3D_TEST_ASSERT(!scene->GetAllowStaticMovement())
+
+	scene->SetAllowStaticMovement(true);
+	B3D_TEST_ASSERT(scene->GetAllowStaticMovement())
+	child->SetPosition(Vector3(0.0f, 1.0f, 0.0f));
+	parent->SetPosition(Vector3(1.0f, 0.0f, 0.0f));
+	scene->SetAllowStaticMovement(false);
+
+	// Movement after the tool is done no longer affects the child
+	{
+		LoggingScope logScope(*this);
+		ExpectMovementWarning(logScope, "Scene object 'ToolChild' stays behind");
+		parent->SetPosition(Vector3(2.0f, 0.0f, 0.0f));
+	}
+
+	B3D_TEST_ASSERT(IsAt(child, Vector3(1.0f, 1.0f, 0.0f)))
+
+	{
+		LoggingScope logScope(*this);
+		ExpectMovementWarning(logScope, "Cannot move scene object 'ToolChild'");
+		child->SetPosition(Vector3(5.0f, 0.0f, 0.0f));
+	}
+
+	B3D_TEST_ASSERT(IsAt(child, Vector3(1.0f, 1.0f, 0.0f)))
 
 	scene->Destroy();
 }
@@ -550,6 +844,7 @@ void SceneObjectTransformTestSuite::TestSceneObjectSerialization()
 	root->SetMobility(ObjectMobility::Immovable);
 
 	child->SetPosition(Vector3(1.0f, 2.0f, 3.0f));
+	child->SetMobility(ObjectMobility::Movable);
 
 	// Resolve transforms before serializing
 	root->UpdateWorldTransformIfDirty();
@@ -589,6 +884,8 @@ void SceneObjectTransformTestSuite::TestSceneObjectSerialization()
 	const Transform& childLocal = deserializedChild->GetLocalTransform();
 	B3D_TEST_ASSERT(Math::ApproxEquals(childLocal.GetPosition(), Vector3(1.0f, 2.0f, 3.0f), kEpsilon))
 
+	B3D_TEST_ASSERT(deserializedChild->GetMobility() == ObjectMobility::Movable)
+
 	// Clean up deserialized hierarchy
 	deserialized->Destroy(true);
 
@@ -608,7 +905,8 @@ void SceneObjectTransformTestSuite::TestSceneObjectClone()
 
 	root->SetPosition(Vector3(1.0f, 2.0f, 3.0f));
 	childA->SetPosition(Vector3(4.0f, 5.0f, 6.0f));
-	childA->SetMobility(ObjectMobility::Static);
+	childA->SetMobility(ObjectMobility::Immovable);
+	childB->SetMobility(ObjectMobility::Movable);
 	childB->SetPosition(Vector3(7.0f, 8.0f, 9.0f));
 
 	// Clone into the same scene
@@ -633,7 +931,9 @@ void SceneObjectTransformTestSuite::TestSceneObjectClone()
 	B3D_TEST_ASSERT(clonedChildB->GetId() != childB->GetId())
 
 	// Verify mobility matches
-	B3D_TEST_ASSERT(clonedChildA->GetMobility() == ObjectMobility::Static)
+	B3D_TEST_ASSERT(clone->GetMobility() == ObjectMobility::Static)
+	B3D_TEST_ASSERT(clonedChildA->GetMobility() == ObjectMobility::Immovable)
+	B3D_TEST_ASSERT(clonedChildB->GetMobility() == ObjectMobility::Movable)
 
 	scene->Destroy();
 }

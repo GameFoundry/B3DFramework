@@ -15,7 +15,7 @@ Rigidbody::Rigidbody(const HSceneObject& parent)
 {
 	SetName("Rigidbody");
 
-	mNotifyFlags = (TransformChangedFlags)(TCF_Parent | TCF_Transform);
+	mNotifyFlags = (TransformChangedFlags)(TCF_Parent | TCF_Transform | TCF_Mobility);
 }
 
 Rigidbody::Rigidbody()
@@ -24,7 +24,7 @@ Rigidbody::Rigidbody()
 
 void Rigidbody::Move(const Vector3& position)
 {
-	if(GetIsKinematic())
+	if(GetIsKinematic() && mIsInPhysicsScene)
 		mImplementation->Move(position);
 	else
 		SO()->SetWorldPosition(position);
@@ -32,7 +32,7 @@ void Rigidbody::Move(const Vector3& position)
 
 void Rigidbody::Rotate(const Quaternion& rotation)
 {
-	if(GetIsKinematic())
+	if(GetIsKinematic() && mIsInPhysicsScene)
 		mImplementation->Rotate(rotation);
 	else
 		SO()->SetWorldRotation(rotation);
@@ -64,17 +64,19 @@ void Rigidbody::SetIsKinematic(bool kinematic)
 
 bool Rigidbody::IsSleeping() const
 {
-	return mImplementation->IsSleeping();
+	return !mIsInPhysicsScene || mImplementation->IsSleeping();
 }
 
 void Rigidbody::Sleep()
 {
-	mImplementation->Sleep();
+	if(mIsInPhysicsScene)
+		mImplementation->Sleep();
 }
 
 void Rigidbody::WakeUp()
 {
-	mImplementation->WakeUp();
+	if(mIsInPhysicsScene)
+		mImplementation->WakeUp();
 }
 
 void Rigidbody::SetSleepThreshold(float threshold)
@@ -219,17 +221,20 @@ void Rigidbody::SetFlags(RigidbodyFlags flags)
 
 void Rigidbody::AddForce(const Vector3& force, ForceMode mode)
 {
-	mImplementation->AddForce(force, mode);
+	if(mIsInPhysicsScene)
+		mImplementation->AddForce(force, mode);
 }
 
 void Rigidbody::AddTorque(const Vector3& torque, ForceMode mode)
 {
-	mImplementation->AddTorque(torque, mode);
+	if(mIsInPhysicsScene)
+		mImplementation->AddTorque(torque, mode);
 }
 
 void Rigidbody::AddForceAtPoint(const Vector3& force, const Vector3& position, PointForceMode mode)
 {
-	mImplementation->AddForceAtPoint(force, position, mode);
+	if(mIsInPhysicsScene)
+		mImplementation->AddForceAtPoint(force, position, mode);
 }
 
 Vector3 Rigidbody::GetVelocityAtPoint(const Vector3& point) const
@@ -249,6 +254,10 @@ void Rigidbody::UpdateColliders()
 	{
 		HSceneObject currentSO = todo.top();
 		todo.pop();
+
+		// Such objects stay in place when the rigidbody moves, and so do their children
+		if(!currentSO->IsMovable())
+			continue;
 
 		if(currentSO->HasComponent<Collider>())
 		{
@@ -359,30 +368,62 @@ void Rigidbody::OnCreated()
 
 void Rigidbody::OnDestroyed()
 {
+	ClearColliders(); // OnDisabled() isn't called if the scene is stopped
+
 	mImplementation = nullptr;
 }
 
 void Rigidbody::OnEnabled()
 {
-	UpdateColliders();
-
 #if B3D_DEBUG
 	CheckForNestedRigibody();
 #endif
 
-	const TShared<SceneInstance>& sceneInstance = SceneObject()->GetScene();
-	mImplementation->AddToScene(*sceneInstance->GetPhysicsScene());
+	mIsActive = true;
+	RefreshIsInPhysicsScene();
 }
 
 void Rigidbody::OnDisabled()
 {
-	ClearColliders();
-	mImplementation->RemoveFromScene();
+	mIsActive = false;
+	RefreshIsInPhysicsScene();
+}
+
+void Rigidbody::RefreshIsInPhysicsScene()
+{
+	const bool isMovable = SO()->IsMovable();
+	if(mIsActive && !isMovable)
+		B3D_LOG(Warning, LogPhysics, "Rigidbody on scene object '{0}' has no effect, as the scene object isn't movable. Set its mobility to Movable, ideally before adding the Rigidbody.", SO()->GetName());
+
+	const bool isInPhysicsScene = mIsActive && isMovable;
+	if(mIsInPhysicsScene == isInPhysicsScene)
+		return;
+
+	mIsInPhysicsScene = isInPhysicsScene;
+	if(isInPhysicsScene)
+	{
+		const Transform& transform = SO()->GetTransform();
+		mImplementation->SetTransform(transform.GetPosition(), transform.GetRotation());
+
+		UpdateColliders();
+		mImplementation->AddToScene(*SO()->GetScene()->GetPhysicsScene());
+	}
+	else
+	{
+		ClearColliders();
+		mImplementation->RemoveFromScene();
+	}
 }
 
 void Rigidbody::OnTransformChanged(TransformChangedFlags flags)
 {
-	if((flags & TCF_Parent) != 0)
+	if(mImplementation == nullptr) // Not created yet
+		return;
+
+	if((flags & TCF_Mobility) != 0)
+		RefreshIsInPhysicsScene();
+
+	if((flags & TCF_Parent) != 0 && mIsInPhysicsScene)
 	{
 		ClearColliders();
 		UpdateColliders();

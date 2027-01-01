@@ -44,6 +44,9 @@ namespace b3d
 		B3D_SCRIPT_EXPORT(ExportName(IsRunning), Property(Getter))
 		bool IsRunning() const { return mComponentState == ComponentState::Running; }
 
+		/** Checks are the components currently in the Stopped state. */
+		bool IsStopped() const { return mComponentState == ComponentState::Stopped; }
+
 		/**
 		 * Returns a list of all components of the specified type currently in the scene.
 		 *
@@ -131,6 +134,7 @@ namespace b3d
 		std::array<Vector<HComponent>*, 3> mComponentsPerState = { { &mActiveComponents, &mInactiveComponents, &mUninitializedComponents } };
 
 		ComponentState mComponentState = ComponentState::Running;
+		bool mUpdatedSinceStart = false; /**< True if the scene was updated at least once since it was last stopped. Always false while stopped. */
 		bool mDisableStateChange = false;
 		Vector<ComponentStateChange> mStateChanges;
 	};
@@ -242,6 +246,19 @@ namespace b3d
 		/** @copydoc GetTime */
 		SceneTime& GetTime() { return mTime; }
 
+		/**
+		 * Determines if scene objects can be moved regardless of their mobility. Disabled by default.
+		 *
+		 * Only has an effect while the scene is playing, as objects can always be moved while it is stopped, before its first update, and
+		 * right after they are created. Enable it only while moving objects, as until it is disabled all objects follow their parents.
+		 */
+		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(AllowStaticMovement))
+		B3D_EXPORT void SetAllowStaticMovement(bool allow);
+
+		/** @copydoc SetAllowStaticMovement */
+		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(AllowStaticMovement))
+		bool GetAllowStaticMovement() const { return mAllowStaticMovement; }
+
 		/** Returns the ID of the resource that the scene instance is associated with (e.g. resource the scene was loaded from.). */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(AssociatedResourceId))
 		const UUID& GetAssociatedResourceId() const { return mAssociatedResourceId; }
@@ -300,6 +317,9 @@ namespace b3d
 		/** Returns the game object collection storing all the scene's game objects. */
 		const TShared<GameObjectCollection>& GetGameObjectCollection() const { return mGameObjectCollection; }
 
+		/** Checks if only movable scene objects can be moved, apart from those that were just created. */
+		bool IsMovementRestricted() const { return mUpdatedSinceStart && !mAllowStaticMovement; }
+
 		/** Sets the ID of the resource that the scene instance is associated with (e.g. resource the scene was loaded from.). */
 		void SetAssociatedResourceId(const UUID& id) { mAssociatedResourceId = id; }
 
@@ -349,6 +369,7 @@ namespace b3d
 		HSceneObject mRoot;
 		UUID mAssociatedResourceId; /**< ID of the resource the scene was loaded from, if any. */
 		bool mIsActive = true;
+		bool mAllowStaticMovement = false;
 		TShared<PhysicsScene> mPhysicsScene;
 		TShared<NavigationScene> mNavigationScene;
 		TShared<RendererScene> mRendererScene;

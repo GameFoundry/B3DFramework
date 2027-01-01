@@ -44,7 +44,7 @@ HSceneObject SceneObject::CreateInternal(const TShared<GameObjectCollection>& ow
 	sceneObject->mId = UUIDGenerator::GenerateRandom();
 
 	sceneObject->CreateECSEntity(&ownerCollection->GetECSRegistry());
-	sceneObject->mECSRegistry->AddTag<ecs::Movable>(sceneObject->mECSEntity);
+	sceneObject->AddMobilityTag(ObjectMobility::Static);
 
 	return CreateInternal(ownerCollection, sceneObject);
 }
@@ -106,6 +106,7 @@ void SceneObject::CreateECSEntity(ecs::Registry* registry)
 	mECSRegistry->AddComponent<ecs::WorldTransform>(mECSEntity, ecs::WorldTransform());
 	mECSRegistry->AddComponent<ecs::HierarchyDepth>(mECSEntity, ecs::HierarchyDepth());
 	mECSRegistry->AddComponent<ecs::Parent>(mECSEntity, ecs::Parent{ ecs::kNullEntity });
+	mECSRegistry->AddTag<ecs::JustCreated>(mECSEntity);
 }
 
 void SceneObject::DestroyImmediate()
@@ -274,6 +275,27 @@ bool SceneObject::IsMovable() const
 	return mECSRegistry->HasAllOf<ecs::Movable>(mECSEntity);
 }
 
+bool SceneObject::CanMove() const
+{
+	if(mECSRegistry->HasAnyOf<ecs::Movable, ecs::JustCreated>(mECSEntity))
+		return true;
+
+	const TShared<SceneInstance> scene = GetScene();
+	return scene == nullptr || !scene->IsMovementRestricted();
+}
+
+bool SceneObject::CheckCanMove() const
+{
+	const bool canMove = CanMove();
+
+#if B3D_BUILD_TYPE_DEVELOPMENT
+	if(!canMove)
+		B3D_LOG(Warning, LogScene, "Cannot move scene object '{0}', as it isn't movable. Set its mobility to Movable if it needs to move while the scene is playing.", GetName());
+#endif
+
+	return canMove;
+}
+
 Transform& SceneObject::GetMutableLocalTransform()
 {
 	B3D_ASSERT(mECSRegistry != nullptr);
@@ -337,7 +359,7 @@ void SceneObject::SetLocalTransform(const Transform& transform)
 {
 	B3D_ASSERT(mECSRegistry != nullptr);
 
-	if(!IsMovable())
+	if(!CheckCanMove())
 		return;
 
 	GetMutableLocalTransform() = transform;
@@ -346,34 +368,34 @@ void SceneObject::SetLocalTransform(const Transform& transform)
 
 void SceneObject::SetPosition(const Vector3& position)
 {
-	if(IsMovable())
-	{
-		GetMutableLocalTransform().SetPosition(position);
-		NotifyTransformChanged(TCF_Transform);
-	}
+	if(!CheckCanMove())
+		return;
+
+	GetMutableLocalTransform().SetPosition(position);
+	NotifyTransformChanged(TCF_Transform);
 }
 
 void SceneObject::SetRotation(const Quaternion& rotation)
 {
-	if(IsMovable())
-	{
-		GetMutableLocalTransform().SetRotation(rotation);
-		NotifyTransformChanged(TCF_Transform);
-	}
+	if(!CheckCanMove())
+		return;
+
+	GetMutableLocalTransform().SetRotation(rotation);
+	NotifyTransformChanged(TCF_Transform);
 }
 
 void SceneObject::SetScale(const Vector3& scale)
 {
-	if(IsMovable())
-	{
-		GetMutableLocalTransform().SetScale(scale);
-		NotifyTransformChanged(TCF_Transform);
-	}
+	if(!CheckCanMove())
+		return;
+
+	GetMutableLocalTransform().SetScale(scale);
+	NotifyTransformChanged(TCF_Transform);
 }
 
 void SceneObject::SetWorldPosition(const Vector3& position)
 {
-	if(!IsMovable())
+	if(!CheckCanMove())
 		return;
 
 	Transform& localTfrm = GetMutableLocalTransform();
@@ -387,7 +409,7 @@ void SceneObject::SetWorldPosition(const Vector3& position)
 
 void SceneObject::SetWorldRotation(const Quaternion& rotation)
 {
-	if(!IsMovable())
+	if(!CheckCanMove())
 		return;
 
 	Transform& localTfrm = GetMutableLocalTransform();
@@ -401,7 +423,7 @@ void SceneObject::SetWorldRotation(const Quaternion& rotation)
 
 void SceneObject::SetWorldScale(const Vector3& scale)
 {
-	if(!IsMovable())
+	if(!CheckCanMove())
 		return;
 
 	Transform& localTfrm = GetMutableLocalTransform();
@@ -441,65 +463,65 @@ Matrix4 SceneObject::GetLocalMatrix() const
 
 void SceneObject::Move(const Vector3& vec)
 {
-	if(IsMovable())
-	{
-		GetMutableLocalTransform().Move(vec);
-		NotifyTransformChanged(TCF_Transform);
-	}
+	if(!CheckCanMove())
+		return;
+
+	GetMutableLocalTransform().Move(vec);
+	NotifyTransformChanged(TCF_Transform);
 }
 
 void SceneObject::MoveRelative(const Vector3& vec)
 {
-	if(IsMovable())
-	{
-		GetMutableLocalTransform().MoveRelative(vec);
-		NotifyTransformChanged(TCF_Transform);
-	}
+	if(!CheckCanMove())
+		return;
+
+	GetMutableLocalTransform().MoveRelative(vec);
+	NotifyTransformChanged(TCF_Transform);
 }
 
 void SceneObject::Rotate(const Vector3& axis, const Radian& angle)
 {
-	if(IsMovable())
-	{
-		GetMutableLocalTransform().Rotate(axis, angle);
-		NotifyTransformChanged(TCF_Transform);
-	}
+	if(!CheckCanMove())
+		return;
+
+	GetMutableLocalTransform().Rotate(axis, angle);
+	NotifyTransformChanged(TCF_Transform);
 }
 
 void SceneObject::Rotate(const Quaternion& q)
 {
-	if(IsMovable())
-	{
-		GetMutableLocalTransform().Rotate(q);
-		NotifyTransformChanged(TCF_Transform);
-	}
+	if(!CheckCanMove())
+		return;
+
+	GetMutableLocalTransform().Rotate(q);
+	NotifyTransformChanged(TCF_Transform);
 }
 
 void SceneObject::Roll(const Radian& angle)
 {
-	if(IsMovable())
-	{
-		GetMutableLocalTransform().Roll(angle);
-		NotifyTransformChanged(TCF_Transform);
-	}
+	if(!CheckCanMove())
+		return;
+
+	GetMutableLocalTransform().Roll(angle);
+	NotifyTransformChanged(TCF_Transform);
 }
 
 void SceneObject::Yaw(const Radian& angle)
 {
-	if(IsMovable())
-	{
-		GetMutableLocalTransform().Yaw(angle);
-		NotifyTransformChanged(TCF_Transform);
-	}
+	if(!CheckCanMove())
+		return;
+
+	GetMutableLocalTransform().Yaw(angle);
+	NotifyTransformChanged(TCF_Transform);
 }
 
 void SceneObject::Pitch(const Radian& angle)
 {
-	if(IsMovable())
-	{
-		GetMutableLocalTransform().Pitch(angle);
-		NotifyTransformChanged(TCF_Transform);
-	}
+	if(!CheckCanMove())
+		return;
+
+	GetMutableLocalTransform().Pitch(angle);
+	NotifyTransformChanged(TCF_Transform);
 }
 
 void SceneObject::SetForward(const Vector3& forwardDir)
@@ -513,37 +535,65 @@ void SceneObject::SetForward(const Vector3& forwardDir)
 
 void SceneObject::NotifyTransformChanged(TransformChangedFlags flags) const
 {
-	// If object is immovable, don't send transform changed events nor mark the transform dirty
-	TransformChangedFlags componentFlags = flags;
-	if(!IsMovable())
-		componentFlags = (TransformChangedFlags)(componentFlags & ~TCF_Transform);
-	else
+	if((flags & TCF_Transform) != 0)
 	{
 		mECSRegistry->AddTag<ecs::TransformDirty>(mECSEntity);
 		mDirtyHash++;
 	}
 
-	// Only send component flags if we haven't removed them all
-	if(componentFlags != 0)
+	const TShared<SceneInstance> scene = GetScene();
+	if(scene != nullptr)
 	{
-		const TShared<SceneInstance>& scene = GetScene();
 		for(auto& entry : mComponents)
 		{
 			if(entry->SupportsNotify(flags))
 			{
 				const bool alwaysRun = entry->HasFlag(ComponentFlag::AlwaysRun);
-				if(alwaysRun || scene->IsRunning() || (flags & TCF_NotifyStopped) != 0)
-					entry->OnTransformChanged(componentFlags);
+				if(alwaysRun || !scene->IsStopped() || (entry->GetNotifyFlags() & TCF_NotifyStopped) != 0)
+					entry->OnTransformChanged(flags);
 			}
 		}
 	}
 
-	// Mobility flag is only relevant for this scene object
-	flags = (TransformChangedFlags)(flags & ~TCF_Mobility);
-	if(flags != 0)
+	for(const HSceneObject& child : mChildren)
 	{
-		for(auto& entry : mChildren)
-			entry->NotifyTransformChanged(flags);
+		TransformChangedFlags childFlags = flags;
+		if((flags & TCF_Transform) != 0 && !child->CanMove())
+		{
+			childFlags = (TransformChangedFlags)(childFlags & ~TCF_Transform);
+
+			const Transform& parentTransform = GetTransform();
+			const Transform& childWorldTransform = mECSRegistry->GetComponents<ecs::WorldTransform>(child->mECSEntity);
+			Transform& childLocalTransform = child->GetMutableLocalTransform();
+
+			Transform movedTransform = childLocalTransform;
+			movedTransform.MakeWorld(parentTransform);
+
+			// Objects are often notified of a change without having moved, e.g. when they're attached to another object. Floating point precision drops with distance from the origin.
+			constexpr float kMinimumPositionTolerance = 0.001f;
+			constexpr float kRelativePositionTolerance = 0.000001f;
+			constexpr float kRotationAndScaleTolerance = 0.0001f;
+
+			const Vector3& position = childWorldTransform.GetPosition();
+			const float positionTolerance = std::max(kMinimumPositionTolerance, kRelativePositionTolerance * std::max({ Math::Abs(position.X), Math::Abs(position.Y), Math::Abs(position.Z) }));
+			const bool isSamePosition = Math::ApproxEquals(movedTransform.GetPosition(), position, positionTolerance);
+			const bool isSameRotation = Math::ApproxEquals(movedTransform.GetRotation(), childWorldTransform.GetRotation(), kRotationAndScaleTolerance);
+			const bool isSameScale = Math::ApproxEquals(movedTransform.GetScale(), childWorldTransform.GetScale(), kRotationAndScaleTolerance);
+
+			// Keep the child in place by recalculating its local transform
+			if(!isSamePosition || !isSameRotation || !isSameScale)
+			{
+				childLocalTransform = childWorldTransform;
+				childLocalTransform.MakeLocal(parentTransform);
+
+#if B3D_BUILD_TYPE_DEVELOPMENT
+				B3D_LOG(Warning, LogScene, "Scene object '{0}' stays behind when its parent '{1}' moves, as it isn't movable. Set its mobility to Movable if it should follow the parent.", child->GetName(), GetName());
+#endif
+			}
+		}
+
+		if(childFlags != 0)
+			child->NotifyTransformChanged(childFlags);
 	}
 }
 
@@ -554,8 +604,7 @@ void SceneObject::UpdateWorldTransform() const
 	Transform& worldTfrm = const_cast<SceneObject*>(this)->GetMutableWorldTransform();
 	worldTfrm = GetLocalTransform();
 
-	// Don't allow movement from parent when not movable
-	if(mParent != nullptr && mECSRegistry->HasAllOf<ecs::Movable>(mECSEntity))
+	if(mParent != nullptr)
 		worldTfrm.MakeWorld(mParent->GetTransform());
 
 	mECSRegistry->RemoveTag<ecs::TransformDirty>(mECSEntity);
@@ -573,9 +622,6 @@ void SceneObject::SetParent(const HSceneObject& parent, bool keepWorldTransform)
 #if B3D_IS_ENGINE
 	UUID originalPrefabResourceId = GetPrefabResourceId();
 #endif
-
-	if(!mECSRegistry->HasAllOf<ecs::Movable>(mECSEntity))
-		keepWorldTransform = true;
 
 	SetParentInternal(parent, keepWorldTransform);
 
@@ -599,6 +645,11 @@ void SceneObject::SetParentInternal(const HSceneObject& parent, bool keepWorldTr
 
 	if(mParent == nullptr || mParent != parent)
 	{
+		// If the object isn't allowed to move it also has to stay in place when its parent changes. This must be checked before the scene changes.
+		const bool canMove = keepWorldTransform ? CanMove() : CheckCanMove();
+		if(!canMove)
+			keepWorldTransform = true;
+
 		Transform worldTfrm;
 
 		// Make sure the object keeps its world coordinates
@@ -639,7 +690,7 @@ void SceneObject::SetParentInternal(const HSceneObject& parent, bool keepWorldTr
 		}
 
 		if(HasGameObjectFlag(GameObjectTransientFlag::Initialized))
-			NotifyTransformChanged((TransformChangedFlags)(TCF_Parent | TCF_Transform));
+			NotifyTransformChanged(canMove ? (TransformChangedFlags)(TCF_Parent | TCF_Transform) : TCF_Parent);
 	}
 }
 
@@ -675,7 +726,7 @@ void SceneObject::SetScene(const TShared<SceneInstance>& scene)
 		if(mECSRegistry == nullptr)
 		{
 			CreateECSEntity(sceneRegistry);
-			mECSRegistry->AddTag<ecs::Movable>(mECSEntity);
+			AddMobilityTag(ObjectMobility::Static);
 
 			updatedRegistry = true;
 		}
@@ -689,6 +740,7 @@ void SceneObject::SetScene(const TShared<SceneInstance>& scene)
 			Transform localTfrm = GetLocalTransform();
 			Transform worldTfrm = GetTransform();
 			ObjectMobility mobility = GetMobility();
+			const bool isJustCreated = oldRegistry->HasAllOf<ecs::JustCreated>(oldEntity);
 			ecs::HierarchyDepth hierarchyDepth = oldRegistry->GetComponents<ecs::HierarchyDepth>(oldEntity);
 
 			// Create new entity in new registry (old entity still alive for component reads)
@@ -698,6 +750,9 @@ void SceneObject::SetScene(const TShared<SceneInstance>& scene)
 			mECSRegistry->AddComponent<ecs::WorldTransform>(mECSEntity, ecs::WorldTransform(worldTfrm));
 			mECSRegistry->AddComponent<ecs::HierarchyDepth>(mECSEntity, hierarchyDepth);
 			AddMobilityTag(mobility);
+
+			if(isJustCreated)
+				mECSRegistry->AddTag<ecs::JustCreated>(mECSEntity);
 
 			// Notify components so they can migrate their ECS fragments
 			// (old entity is still alive — components can read from it)
@@ -965,10 +1020,10 @@ ObjectMobility SceneObject::GetMobility() const
 	if(mECSRegistry->HasAllOf<ecs::Immovable>(mECSEntity))
 		return ObjectMobility::Immovable;
 
-	if(mECSRegistry->HasAllOf<ecs::Static>(mECSEntity))
-		return ObjectMobility::Static;
+	if(mECSRegistry->HasAllOf<ecs::Movable>(mECSEntity))
+		return ObjectMobility::Movable;
 
-	return ObjectMobility::Movable;
+	return ObjectMobility::Static;
 }
 
 void SceneObject::AddMobilityTag(ObjectMobility mobility)
@@ -993,16 +1048,15 @@ void SceneObject::SetMobility(ObjectMobility mobility)
 	if(currentMobility == mobility)
 		return;
 
+	// Apply the movement so far, otherwise the object could still follow its parent afterwards
+	UpdateWorldTransformIfDirty();
+
 	mECSRegistry->RemoveTag<ecs::Movable>(mECSEntity);
 	mECSRegistry->RemoveTag<ecs::Immovable>(mECSEntity);
 	mECSRegistry->RemoveTag<ecs::Static>(mECSEntity);
 	AddMobilityTag(mobility);
 
-	// If mobility changed to movable, update both the mobility flag and transform, otherwise just mobility
-	if(mobility == ObjectMobility::Movable)
-		NotifyTransformChanged((TransformChangedFlags)(TCF_Transform | TCF_Mobility));
-	else
-		NotifyTransformChanged(TCF_Mobility);
+	NotifyTransformChanged(TCF_Mobility);
 }
 
 HSceneObject SceneObject::Clone()

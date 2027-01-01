@@ -17,6 +17,10 @@ namespace b3d
 	///
 	/// The shape and mass of a rigidbody is governed by its colliders. At least one collider must be attached to the 
 	/// collider. To attach a collider, place it on the same scene object as the rigidbody, or a child scene object.
+	///
+	/// The mobility of the scene object must be ObjectMobility::Movable, otherwise the rigidbody has no effect and its 
+	/// colliders are static. Likewise, colliders on child scene objects that aren&apos;t movable are static and aren&apos;t 
+	/// attached to the rigidbody.
 	/// </summary>
 	[ShowInInspector]
 	public partial class Rigidbody : Component

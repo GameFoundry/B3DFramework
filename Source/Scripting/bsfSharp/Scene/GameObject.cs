@@ -64,7 +64,7 @@ namespace b3d
         /// </summary>
         Parent = 0x02,
         /// <summary>
-        /// Component will be notified when its scene object's mobility state changes.
+        /// Component will be notified when the mobility of its scene object, or any of the parents, changes.
         /// </summary>
         Mobility = 0x04
 }

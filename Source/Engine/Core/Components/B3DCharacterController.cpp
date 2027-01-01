@@ -25,7 +25,7 @@ CharacterCollisionFlags CharacterController::Move(const Vector3& displacement)
 {
 	CharacterCollisionFlags outFlags;
 
-	if(mImplementation == nullptr)
+	if(mImplementation == nullptr || !CheckIsMovable())
 		return outFlags;
 
 	outFlags = mImplementation->Move(displacement);
@@ -44,7 +44,7 @@ Vector3 CharacterController::GetFootPosition() const
 
 void CharacterController::SetFootPosition(const Vector3& position)
 {
-	if(mImplementation == nullptr)
+	if(mImplementation == nullptr || !CheckIsMovable())
 		return;
 
 	mImplementation->SetFootPosition(position);
@@ -149,6 +149,16 @@ void CharacterController::OnTransformChanged(TransformChangedFlags flags)
 		return;
 
 	mImplementation->SetPosition(SO()->GetTransform().GetPosition());
+}
+
+bool CharacterController::CheckIsMovable() const
+{
+	if(SO()->IsMovable())
+		return true;
+
+	B3D_LOG(Warning, LogPhysics, "Cannot move the CharacterController on scene object '{0}', as the scene object isn't movable. Set its mobility to Movable.", SO()->GetName());
+
+	return false;
 }
 
 void CharacterController::UpdateSceneObjectPositionFromController()

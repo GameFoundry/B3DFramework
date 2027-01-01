@@ -59,6 +59,9 @@ namespace b3d
 	 *
 	 * The shape and mass of a rigidbody is governed by its colliders. At least one collider must be attached to the collider.
 	 * To attach a collider, place it on the same scene object as the rigidbody, or a child scene object.
+	 *
+	 * The mobility of the scene object must be ObjectMobility::Movable, otherwise the rigidbody has no effect and its colliders are
+	 * static. Likewise, colliders on child scene objects that aren't movable are static and aren't attached to the rigidbody.
 	 */
 	class B3D_SCRIPT_EXPORT(DocumentationGroup(Physics)) Rigidbody : public Component
 	{
@@ -334,6 +337,9 @@ namespace b3d
 		/** Unregisters the collider from the Rigidbody. */
 		B3D_EXPORT void RemoveCollider(const HCollider& collider);
 
+		/** Adds the rigidbody to the physics scene or removes it, depending on whether it's active and its scene object is movable. Logs a warning if it's active but not movable. */
+		void RefreshIsInPhysicsScene();
+
 		/** Checks if the rigidbody is nested under another rigidbody, and throws out a warning if so. */
 		B3D_EXPORT void CheckForNestedRigibody();
 
@@ -367,6 +373,8 @@ namespace b3d
 		float mSleepThreshold = 0.0f;
 		bool mUseGravity = true;
 		bool mIsKinematic = false;
+		bool mIsActive = false; /**< True between calls to OnEnabled() and OnDisabled(). */
+		bool mIsInPhysicsScene = false;
 
 		/************************************************************************/
 		/* 								RTTI		                     		*/
