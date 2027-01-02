@@ -328,14 +328,8 @@ void UtilityTestSuite::TestAlignedFrameAllocations()
 	FrameAllocator allocator(1024);
 #if B3D_DEBUG && B3D_BUILD_TYPE_DEVELOPMENT
 	// Check all memory on every allocation
-	ConfigVariable* const checkFrequencyVariable = GetConfigVariableManager().FindVariable("debug.FrameAllocatorCheckFrequency");
-	B3D_TEST_ASSERT(checkFrequencyVariable != nullptr && std::strcmp(checkFrequencyVariable->GetTypeName(), "u32") == 0)
-	if(checkFrequencyVariable == nullptr)
-		return;
-
-	TConfigVariable<u32>& checkFrequency = *static_cast<TConfigVariable<u32>*>(checkFrequencyVariable);
-	const u32 previousCheckFrequency = checkFrequency;
-	checkFrequency.Set(1);
+	const u32 previousCheckFrequency = gDebugFrameAllocatorCheckFrequency;
+	gDebugFrameAllocatorCheckFrequency.Set(1);
 #endif
 
 	// Reject oversized requests before allocating a block or advancing the current allocation offset.
@@ -395,7 +389,7 @@ void UtilityTestSuite::TestAlignedFrameAllocations()
 	allocator.Clear();
 
 #if B3D_DEBUG && B3D_BUILD_TYPE_DEVELOPMENT
-	checkFrequency.Set(previousCheckFrequency);
+	gDebugFrameAllocatorCheckFrequency.Set(previousCheckFrequency);
 #endif
 }
 

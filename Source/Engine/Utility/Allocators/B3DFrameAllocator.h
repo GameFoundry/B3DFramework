@@ -18,6 +18,16 @@ namespace b3d
 
 	class FrameAllocatorTag;
 
+#if B3D_DEBUG && B3D_BUILD_TYPE_DEVELOPMENT
+	template <typename T> class TConfigVariable;
+
+	/**
+	 * Every frame allocator checks all of its memory for corruption each time it makes this many allocations. Use this to find out when
+	 * memory gets corrupted, as it's otherwise only checked when it's released. Low values are slow. 0, the default, disables these checks.
+	 */
+	extern B3D_EXPORT TConfigVariable<u32> gDebugFrameAllocatorCheckFrequency;
+#endif
+
 	/**
 	 * Frame allocator. Performs very fast allocations using a bump allocator pattern but can only free all of its memory
 	 * at once. Perfect for allocations that last just a single frame.
