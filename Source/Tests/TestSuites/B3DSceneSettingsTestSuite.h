@@ -26,6 +26,8 @@ namespace b3d
 		void TestReplaceContents();
 		/** Verifies settings without a known type are copied. */
 		void TestClonedSettings();
+		/** Verifies settings that share a native type, but aren't of an equal type, are stored separately. */
+		void TestSharedNativeType();
 		/** Verifies gravity is the one in the settings. */
 		void TestGravity();
 	};

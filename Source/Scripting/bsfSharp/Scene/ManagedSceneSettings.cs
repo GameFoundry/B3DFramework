@@ -11,7 +11,7 @@ namespace b3d
 
     /// <summary>
     /// Base class for scene settings defined in script code. They are saved together with the scene, and follow the same
-    /// serialization rules as components. Use <see cref="SceneInstance.GetSettings"/> and
+    /// serialization rules as components. Derived types can't be generic. Use <see cref="SceneInstance.GetSettings"/> and
     /// <see cref="SceneInstance.SetSettings"/> to access them.
     /// </summary>
     public class ManagedSceneSettings : SceneSettings
@@ -22,16 +22,13 @@ namespace b3d
         protected ManagedSceneSettings()
         {
             Internal_CreateInstance(this);
+
+            if (GetType().IsGenericType)
+                throw new NotSupportedException("Scene settings can't have a generic type: " + GetType());
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern void Internal_CreateInstance(ManagedSceneSettings settings);
-
-        [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern void Internal_Read(IntPtr sceneInstance, ManagedSceneSettings settings);
-
-        [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern void Internal_Write(IntPtr sceneInstance, ManagedSceneSettings settings);
     }
 
     /** @} */

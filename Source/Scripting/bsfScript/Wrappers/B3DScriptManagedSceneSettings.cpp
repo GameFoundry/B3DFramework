@@ -3,9 +3,9 @@
 #include "Wrappers/B3DScriptManagedSceneSettings.h"
 #include "B3DManagedSceneSettings.h"
 #include "B3DMonoClass.h"
-#include "B3DScriptSceneInstance.generated.h"
-#include "Serialization/B3DBinaryCloner.h"
-#include "Serialization/B3DManagedSerializableObject.h"
+#include "B3DMonoUtil.h"
+#include "Serialization/B3DManagedTypeInfo.h"
+#include "Serialization/B3DScriptAssemblyManager.h"
 
 using namespace b3d;
 
@@ -18,36 +18,39 @@ ScriptManagedSceneSettings::ScriptManagedSceneSettings(const TShared<ManagedScen
 void ScriptManagedSceneSettings::SetupScriptBindings()
 {
 	sInteropMetaData.ScriptClass->AddInternalCall("Internal_CreateInstance", (void*)&ScriptManagedSceneSettings::InternalCreateInstance);
-	sInteropMetaData.ScriptClass->AddInternalCall("Internal_Read", (void*)&ScriptManagedSceneSettings::InternalRead);
-	sInteropMetaData.ScriptClass->AddInternalCall("Internal_Write", (void*)&ScriptManagedSceneSettings::InternalWrite);
+}
+
+void ScriptManagedSceneSettings::InitializeAdditionalMetaData(ScriptTypeMetaData& metaData)
+{
+	TScriptReflectableWrapper::InitializeAdditionalMetaData(metaData);
+	metaData.ReflectableCreateCallback = &CreateScriptObjectAndWrapper;
+}
+
+MonoObject* ScriptManagedSceneSettings::CreateScriptObjectAndWrapper(const TShared<IReflectable>& nativeObject)
+{
+	const TShared<ManagedSceneSettings> settings = B3DRTTICast<ManagedSceneSettings>(nativeObject);
+
+	TShared<ManagedObjectInfo> objectInformation;
+	if(!ScriptAssemblyManager::Instance().GetSerializableObjectInfo(settings->GetManagedNamespace(), settings->GetManagedTypeName(), objectInformation))
+		return nullptr;
+
+	// Create the wrapper before the constructor runs, so that it doesn't create another native object
+	MonoObject* const scriptObject = objectInformation->ScriptClass->CreateInstance(false);
+	ScriptObjectWrapper::Create<ScriptManagedSceneSettings>(settings, scriptObject);
+	MonoClass::Construct(scriptObject);
+	settings->MoveValuesToScriptObject(scriptObject, objectInformation);
+
+	return scriptObject;
 }
 
 void ScriptManagedSceneSettings::InternalCreateInstance(MonoObject* scriptObject)
 {
-	ScriptObjectWrapper::Create<ScriptManagedSceneSettings>(B3DMakeShared<ManagedSceneSettings>(), scriptObject);
-}
-
-void ScriptManagedSceneSettings::InternalRead(ScriptSceneInstance* sceneInstance, MonoObject* inOutSettings)
-{
-	const TShared<ManagedSerializableObject> data = ManagedSerializableObject::CreateFromExisting(inOutSettings);
-	if(!sceneInstance->IsNativeObjectValid() || !B3D_ENSURE(data != nullptr))
+	if(GetScriptObjectWrapper(scriptObject) != nullptr)
 		return;
 
-	const TShared<ManagedSerializableObject> storedSettings = static_cast<SceneInstance*>(sceneInstance->GetNativeObject())->GetSettings<ManagedSceneSettingsCollection>().Find(*data);
-	if(storedSettings != nullptr)
-		B3DRTTICast<ManagedSerializableObject>(BinaryCloner::Clone(storedSettings.get()))->Deserialize(inOutSettings, data->GetObjectInfo());
-}
+	String typeNamespace;
+	String typeName;
+	MonoUtil::GetClassName(scriptObject, typeNamespace, typeName);
 
-void ScriptManagedSceneSettings::InternalWrite(ScriptSceneInstance* sceneInstance, MonoObject* settings)
-{
-	const TShared<ManagedSerializableObject> data = ManagedSerializableObject::CreateFromExisting(settings);
-	if(!sceneInstance->IsNativeObjectValid() || !B3D_ENSURE(data != nullptr))
-		return;
-
-	data->Serialize();
-
-	SceneInstance* const nativeSceneInstance = static_cast<SceneInstance*>(sceneInstance->GetNativeObject());
-	ManagedSceneSettingsCollection collection = nativeSceneInstance->GetSettings<ManagedSceneSettingsCollection>();
-	collection.Set(data);
-	nativeSceneInstance->SetSettings(collection);
+	ScriptObjectWrapper::Create<ScriptManagedSceneSettings>(B3DMakeShared<ManagedSceneSettings>(typeNamespace, typeName), scriptObject);
 }

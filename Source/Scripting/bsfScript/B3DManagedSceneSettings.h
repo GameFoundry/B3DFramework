@@ -11,10 +11,41 @@ namespace b3d
 	 *  @{
 	 */
 
-	/** Native object of scene settings whose type is defined in script code. The script object holds the values, and ManagedSceneSettingsCollection stores them in a scene. */
+	/**
+	 * Scene settings whose type is defined in script code. Values are kept if script assemblies are reloaded or the type no longer exists, unless the settings have a script object. Use Clone() to create a
+	 * copy without one.
+	 */
 	struct B3D_SCRIPT_INTEROP_EXPORT ManagedSceneSettings : SceneSettings
 	{
 		ManagedSceneSettings() = default;
+
+		/** Creates settings of the provided script type. */
+		ManagedSceneSettings(const String& typeNamespace, const String& typeName)
+			: mNamespace(typeNamespace), mTypeName(typeName)
+		{ }
+
+		// The values can be in the script object, which is only copied by Clone()
+		ManagedSceneSettings(const ManagedSceneSettings&) = delete;
+		ManagedSceneSettings& operator=(const ManagedSceneSettings&) = delete;
+
+		bool TypeEquals(const SceneSettings& other) const override;
+
+		/** Returns the script object that has the values, or null if it wasn't created. */
+		MonoObject* GetManagedInstance() const;
+
+		/** Returns the namespace of the script type. */
+		const String& GetManagedNamespace() const { return mNamespace; }
+
+		/** Returns the name of the script type, without the namespace. */
+		const String& GetManagedTypeName() const { return mTypeName; }
+
+		/** Assigns the values to a newly created script object, which must be of the type described by @p objectInformation. Must be called once the script object is associated with these settings. */
+		void MoveValuesToScriptObject(MonoObject* scriptObject, const TShared<ManagedObjectInfo>& objectInformation);
+
+	private:
+		String mNamespace;
+		String mTypeName;
+		TShared<ManagedSerializableObject> mSerializedObjectData; /**< Values to assign to the script object once it's created. Null afterwards. */
 
 		/************************************************************************/
 		/* 								RTTI		                     		*/
@@ -23,29 +54,6 @@ namespace b3d
 		friend class ManagedSceneSettingsRTTI;
 		static RTTIType* GetRttiStatic();
 		RTTIType* GetRtti() const override;
-	};
-
-	/** All settings of a scene whose types are defined in script code. Only stores serialized data, so settings are kept even while their type doesn't exist. */
-	struct B3D_SCRIPT_INTEROP_EXPORT ManagedSceneSettingsCollection : SceneSettings
-	{
-		ManagedSceneSettingsCollection() = default;
-
-		/** Returns settings of the same script type as @p type, or null if there are none. They must not be changed, and must be cloned before they're deserialized. */
-		TShared<ManagedSerializableObject> Find(const ManagedSerializableObject& type) const;
-
-		/** Adds settings, which replaces existing settings of the same script type. They must already be serialized, and must not be changed afterwards. */
-		void Set(const TShared<ManagedSerializableObject>& settings);
-
-		/************************************************************************/
-		/* 								RTTI		                     		*/
-		/************************************************************************/
-	public:
-		friend class ManagedSceneSettingsCollectionRTTI;
-		static RTTIType* GetRttiStatic();
-		RTTIType* GetRtti() const override;
-
-	private:
-		Vector<TShared<ManagedSerializableObject>> mSettings;
 	};
 
 	/** @} */

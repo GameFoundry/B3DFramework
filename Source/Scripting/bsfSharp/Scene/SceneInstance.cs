@@ -20,17 +20,12 @@ namespace b3d
         public T GetSettings<T>() where T : SceneSettings, new()
         {
             T settings = new T();
-            if (settings is ManagedSceneSettings managedSettings)
-            {
-                ManagedSceneSettings.Internal_Read(mCachedPtr, managedSettings);
-                return settings;
-            }
-
             return (T)Internal_GetSettings(mCachedPtr, settings) ?? settings;
         }
 
         /// <summary>
-        /// Changes settings that apply to the whole scene. Replaces existing settings of the same type.
+        /// Changes settings that apply to the whole scene. Replaces existing settings of the same type. Each call creates a
+        /// copy, so avoid calling this every frame.
         /// </summary>
         /// <param name="settings">Settings to copy to the scene.</param>
         public void SetSettings(SceneSettings settings)
@@ -38,10 +33,7 @@ namespace b3d
             if (settings == null)
                 throw new ArgumentNullException(nameof(settings));
 
-            if (settings is ManagedSceneSettings managedSettings)
-                ManagedSceneSettings.Internal_Write(mCachedPtr, managedSettings);
-            else
-                Internal_SetSettings(mCachedPtr, settings);
+            Internal_SetSettings(mCachedPtr, settings);
         }
     }
 

@@ -6,7 +6,7 @@
 #include "B3DManagedSceneSettings.h"
 #include "Reflection/B3DRTTIType.h"
 #include "RTTI/B3DSceneSettingsRTTI.h"
-#include "RTTI/B3DStdRTTI.h"
+#include "RTTI/B3DStringRTTI.h"
 #include "Serialization/B3DManagedSerializableObject.h"
 
 namespace b3d
@@ -18,7 +18,30 @@ namespace b3d
 
 	class B3D_SCRIPT_INTEROP_EXPORT ManagedSceneSettingsRTTI : public TRTTIType<ManagedSceneSettings, SceneSettings, ManagedSceneSettingsRTTI>
 	{
+		TShared<ManagedSerializableObject> mSerializedObjectData;
+
+		B3D_RTTI_BEGIN_MEMBERS
+			B3D_RTTI_MEMBER(mNamespace, 0)
+			B3D_RTTI_MEMBER(mTypeName, 1)
+			B3D_RTTI_GENERATED_MEMBER(mSerializedObjectData, 2)
+		B3D_RTTI_END_MEMBERS
+
 	public:
+		void OnOperationStarted(ManagedSceneSettings& object, RTTIOperationTypeFlags operationType, RTTIOperationContext& context) override
+		{
+			if(operationType.IsSet(RTTIOperationType::ReadBit))
+			{
+				MonoObject* const managedInstance = object.GetManagedInstance();
+				mSerializedObjectData = managedInstance != nullptr ? ManagedSerializableObject::CreateFromExisting(managedInstance) : object.mSerializedObjectData;
+			}
+		}
+
+		void OnOperationEnded(ManagedSceneSettings& object, RTTIOperationTypeFlags operationType, RTTIOperationContext& context) override
+		{
+			if(operationType.IsSet(RTTIOperationType::WriteBit))
+				object.mSerializedObjectData = mSerializedObjectData;
+		}
+
 		const String& GetRttiName() override
 		{
 			static String name = "ManagedSceneSettings";
@@ -33,31 +56,6 @@ namespace b3d
 		TShared<IReflectable> NewRttiObject() override
 		{
 			return B3DMakeShared<ManagedSceneSettings>();
-		}
-	};
-
-	class B3D_SCRIPT_INTEROP_EXPORT ManagedSceneSettingsCollectionRTTI : public TRTTIType<ManagedSceneSettingsCollection, SceneSettings, ManagedSceneSettingsCollectionRTTI>
-	{
-	private:
-		B3D_RTTI_BEGIN_MEMBERS
-			B3D_RTTI_MEMBER_CONTAINER(mSettings, 0)
-		B3D_RTTI_END_MEMBERS
-
-	public:
-		const String& GetRttiName() override
-		{
-			static String name = "ManagedSceneSettingsCollection";
-			return name;
-		}
-
-		u32 GetRttiId() const override
-		{
-			return TID_ManagedSceneSettingsCollection;
-		}
-
-		TShared<IReflectable> NewRttiObject() override
-		{
-			return B3DMakeShared<ManagedSceneSettingsCollection>();
 		}
 	};
 

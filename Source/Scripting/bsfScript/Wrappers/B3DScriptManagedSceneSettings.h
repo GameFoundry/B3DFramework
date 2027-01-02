@@ -8,8 +8,6 @@
 
 namespace b3d
 {
-	class ScriptSceneInstance;
-
 	/** @addtogroup ScriptInteropEngine
 	 *  @{
 	 */
@@ -24,16 +22,20 @@ namespace b3d
 
 		static void SetupScriptBindings();
 
-		/** Returns null, as the type of the script object isn't known. Native objects are only created for existing script objects. */
+		/** Initializes the RTTI type ID, and the callback used to create script objects. */
+		static void InitializeAdditionalMetaData(ScriptTypeMetaData& metaData);
+
+		/** Returns null, as the type of the script object depends on the native object. Use CreateScriptObjectAndWrapper() instead. */
 		static MonoObject* CreateScriptObject(bool construct) { return nullptr; }
+
+		/** Creates a script object of the type that @p nativeObject was defined with, and assigns the values to it. Returns null if the type no longer exists. */
+		static MonoObject* CreateScriptObjectAndWrapper(const TShared<IReflectable>& nativeObject);
 
 	private:
 		/************************************************************************/
 		/* 								CLR HOOKS						   		*/
 		/************************************************************************/
 		static void InternalCreateInstance(MonoObject* scriptObject);
-		static void InternalRead(ScriptSceneInstance* sceneInstance, MonoObject* inOutSettings);
-		static void InternalWrite(ScriptSceneInstance* sceneInstance, MonoObject* settings);
 	};
 
 	/** @} */

@@ -27,6 +27,12 @@ namespace b3d
 		 *  @{
 		 */
 
+		/**
+		 * Checks if the provided settings have the same type as this object. A scene stores at most one settings object of each type. Override this if different types of settings share the same
+		 * RTTI type.
+		 */
+		B3D_EXPORT virtual bool TypeEquals(const SceneSettings& other) const;
+
 		/** Creates a copy that doesn't share any data with this object. */
 		B3D_EXPORT TShared<SceneSettings> Clone() const;
 

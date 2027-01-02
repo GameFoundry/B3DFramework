@@ -48,6 +48,25 @@ namespace b3d
 	};
 
 	RTTIType* UnitTestSceneSettings::GetRttiStatic() { return UnitTestSceneSettingsRTTI::Instance(); }
+
+	/** Settings that share one native type, and are told apart by their name. Settings defined in script code work the same way. */
+	struct UnitTestNamedSceneSettings : UnitTestSceneSettings
+	{
+		UnitTestNamedSceneSettings() = default;
+
+		UnitTestNamedSceneSettings(const String& name, u32 value)
+			: Value(value)
+		{
+			Name = name;
+		}
+
+		bool TypeEquals(const SceneSettings& other) const override
+		{
+			return SceneSettings::TypeEquals(other) && Name == static_cast<const UnitTestNamedSceneSettings&>(other).Name;
+		}
+
+		u32 Value = 0;
+	};
 } // namespace b3d
 
 static const Vector3 kMoonGravity(0.0f, -1.622f, 0.0f);
@@ -90,6 +109,7 @@ SceneSettingsTestSuite::SceneSettingsTestSuite()
 	B3D_ADD_TEST(SceneSettingsTestSuite::TestInstantiate)
 	B3D_ADD_TEST(SceneSettingsTestSuite::TestReplaceContents)
 	B3D_ADD_TEST(SceneSettingsTestSuite::TestClonedSettings)
+	B3D_ADD_TEST(SceneSettingsTestSuite::TestSharedNativeType)
 	B3D_ADD_TEST(SceneSettingsTestSuite::TestGravity)
 }
 
@@ -277,6 +297,27 @@ void SceneSettingsTestSuite::TestClonedSettings()
 	B3D_TEST_ASSERT(clone != nullptr && clone->Name == "Cloned")
 	clone->Name = "Changed";
 	B3D_TEST_ASSERT(collection.Get<UnitTestSceneSettings>().Name == "Cloned")
+}
+
+void SceneSettingsTestSuite::TestSharedNativeType()
+{
+	SceneSettingsCollection collection;
+	collection.SetShared(B3DMakeShared<UnitTestNamedSceneSettings>("First", 1));
+	collection.SetShared(B3DMakeShared<UnitTestNamedSceneSettings>("Second", 2));
+
+	const auto fnGetValue = [&collection](const String& name)
+	{
+		const SceneSettings* const settings = collection.Find(UnitTestNamedSceneSettings(name, 0));
+		return settings != nullptr ? static_cast<const UnitTestNamedSceneSettings*>(settings)->Value : 0;
+	};
+
+	B3D_TEST_ASSERT(fnGetValue("First") == 1)
+	B3D_TEST_ASSERT(fnGetValue("Second") == 2)
+	B3D_TEST_ASSERT(fnGetValue("Third") == 0)
+
+	collection.SetShared(B3DMakeShared<UnitTestNamedSceneSettings>("First", 3));
+	B3D_TEST_ASSERT(fnGetValue("First") == 3)
+	B3D_TEST_ASSERT(fnGetValue("Second") == 2)
 }
 
 void SceneSettingsTestSuite::TestGravity()
