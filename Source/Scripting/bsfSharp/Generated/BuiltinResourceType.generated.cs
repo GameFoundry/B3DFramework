@@ -24,7 +24,6 @@ namespace b3d
 		PlainText = 30005,
 		ScriptCode = 30006,
 		PhysicsMesh = 1099,
-		NavigationMesh = 1319,
 		AudioClip = 1111,
 		AnimationClip = 1115,
 		VectorField = 1180,

@@ -123,8 +123,13 @@ namespace b3d
 		}
 
 		/// <summary>
-		/// Removes all scene objects from the scene, except for persistent objects. If <paramref name="forceAll"/> is true, 
-		/// removes even the persistent objects.
+		/// Triggered after settings of any type change, including when a scene is loaded into the scene instance.
+		/// </summary>
+		public event Action OnSettingsChanged;
+
+		/// <summary>
+		/// Removes all scene objects from the scene, except for persistent objects, and resets all settings to default values. 
+		/// If <paramref name="forceAll"/> is true, removes even the persistent objects.
 		/// </summary>
 		public void Clear(bool forceAll = false)
 		{
@@ -169,6 +174,14 @@ namespace b3d
 		private static extern void Internal_Create(SceneInstance managedInstance, string name);
 		[MethodImpl(MethodImplOptions.InternalCall)]
 		private static extern void Internal_Create0(SceneInstance managedInstance, string name, SceneObject root);
+		[MethodImpl(MethodImplOptions.InternalCall)]
+		private static extern SceneSettings Internal_GetSettings(IntPtr thisPtr, SceneSettings type);
+		[MethodImpl(MethodImplOptions.InternalCall)]
+		private static extern void Internal_SetSettings(IntPtr thisPtr, SceneSettings settings);
+		private void Internal_OnSettingsChanged()
+		{
+			OnSettingsChanged?.Invoke();
+		}
 	}
 
 	/** @} */

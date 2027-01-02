@@ -11,7 +11,7 @@ namespace b3d
 	 */
 
 	/// <summary>
-	/// Settings that navigation is built with. All parts of a navigation mesh must be built with the same settings.
+	/// Settings that navigation is built with. All navigation that is used together must be built with the same settings.
 	/// </summary>
 	[StructLayout(LayoutKind.Sequential), SerializeObject]
 	public partial struct NavigationSettings

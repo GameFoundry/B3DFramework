@@ -18,6 +18,7 @@
 #include "B3DPhysXCollider.h"
 #include "B3DPhysXColliderShape.h"
 #include "Components/B3DRigidbody.h"
+#include "Physics/B3DPhysicsSceneSettings.h"
 #include "Utility/B3DTime.h"
 #include "Math/B3DVector3.h"
 #include "Math/B3DAABox.h"
@@ -613,7 +614,7 @@ PhysXScene::PhysXScene(PxPhysics* physics, const PhysicsCreateInformation& input
 	: mPhysics(physics), mEventCallback(*this)
 {
 	PxSceneDesc sceneDesc(scale); // TODO - Test out various other parameters provided by scene desc
-	sceneDesc.gravity = ToPxVector(input.Gravity);
+	sceneDesc.gravity = ToPxVector(PhysicsSceneSettings().Gravity);
 	sceneDesc.cpuDispatcher = &gPhysXCPUDispatcher;
 	sceneDesc.filterShader = PhysXFilterShader;
 	sceneDesc.simulationEventCallback = &mEventCallback;

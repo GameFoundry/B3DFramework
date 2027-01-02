@@ -36,7 +36,7 @@ namespace b3d
 		 * Blocks until the tiles are built. Can be called on any thread.
 		 *
 		 * @param	settings	Settings to build with. Must be valid.
-		 * @param	shapes		See NavigationMesh::BuildChunks().
+		 * @param	shapes		See NavigationChunk::Build().
 		 * @param	tiles		Positions of the tiles to build, each listed once.
 		 * @return				Built tiles, in the same order as @p tiles.
 		 */

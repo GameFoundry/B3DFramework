@@ -59,7 +59,6 @@ namespace b3d
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_CapsuleOverlapAny", (void*)&ScriptPhysicsScene::InternalCapsuleOverlapAny);
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_ConvexOverlapAny", (void*)&ScriptPhysicsScene::InternalConvexOverlapAny);
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_GetGravity", (void*)&ScriptPhysicsScene::InternalGetGravity);
-		sInteropMetaData.ScriptClass->AddInternalCall("Internal_SetGravity", (void*)&ScriptPhysicsScene::InternalSetGravity);
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_AddBroadPhaseRegion", (void*)&ScriptPhysicsScene::InternalAddBroadPhaseRegion);
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_RemoveBroadPhaseRegion", (void*)&ScriptPhysicsScene::InternalRemoveBroadPhaseRegion);
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_ClearBroadPhaseRegions", (void*)&ScriptPhysicsScene::InternalClearBroadPhaseRegions);
@@ -599,14 +598,6 @@ namespace b3d
 		tmp__output = static_cast<PhysicsScene*>(self->GetNativeObject())->GetGravity();
 
 		*__output = tmp__output;
-	}
-
-	void ScriptPhysicsScene::InternalSetGravity(ScriptPhysicsScene* self, TVector3<float>* gravity)
-	{
-		if(!self->IsNativeObjectValid())
-			return;
-
-		static_cast<PhysicsScene*>(self->GetNativeObject())->SetGravity(*gravity);
 	}
 
 	uint32_t ScriptPhysicsScene::InternalAddBroadPhaseRegion(ScriptPhysicsScene* self, __TAABox_float_Interop* region)

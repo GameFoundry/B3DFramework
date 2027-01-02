@@ -55,6 +55,7 @@ void PlayInEditor::SetStateImmediate(PlayInEditorState state)
 			mAssociatedScene->GetTime().Reset();
 			mAssociatedScene->SetComponentState(ComponentState::Stopped);
 			mAssociatedScene->SetRoot(mSavedScene);
+			mAssociatedScene->SetSettingsCollection(mSavedSceneSettings);
 			mAssociatedScene->SetAssociatedResourceId(mSavedSceneResourceId);
 
 			// Restore instance data as cloning the hierarchy created new game object handles, and we wish to ensure that anything holding the old handles still remains valid.
@@ -144,6 +145,7 @@ void PlayInEditor::SaveSceneInMemory()
 	mSavedSceneGameObjectCollection = GameObjectCollection::Create();
 	mSavedScene = mAssociatedScene->GetRoot()->Clone(mSavedSceneGameObjectCollection, true);
 	mSavedSceneInstanceData = SceneUtility::RecordSceneObjectHierarchyInstanceData(mAssociatedScene->GetRoot());
+	mSavedSceneSettings = mAssociatedScene->GetSettingsCollection();
 	mSavedSceneResourceId = mAssociatedScene->GetAssociatedResourceId();
 
 	// Remove objects with "dont save" flag

@@ -200,11 +200,11 @@ namespace b3d
 		virtual void OnTransformChanged(TransformChangedFlags flags) {}
 
 		/**
-		 * Called when the parent SceneObject's ECS entity is migrated to a new registry (e.g. when moving between
-		 * scenes). The old scene and entity are provided so that components can access sub-systems (renderer, physics,
-		 * etc.) and read any data stored only in ECS fragments.
+		 * Called when the parent SceneObject's ECS entity is migrated to a new registry, e.g. when moving between scenes, or when a persistent
+		 * object stays in a scene instance that loads another scene. The old registry and entity are provided so that components can move
+		 * any data stored in ECS fragments.
 		 */
-		virtual void OnSceneChanged(SceneInstance* oldScene, ecs::Entity oldEntity) {}
+		virtual void OnECSEntityMigrated(ecs::Registry& oldRegistry, ecs::Entity oldEntity) {}
 
 		/**
 		 * Destroys the component without delay. Object will be removed from its game object collection, and reference to the object

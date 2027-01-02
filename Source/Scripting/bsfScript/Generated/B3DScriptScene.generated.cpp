@@ -29,6 +29,7 @@ namespace b3d
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_GetRef", (void*)&ScriptScene::InternalGetRef);
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_Instantiate", (void*)&ScriptScene::InternalInstantiate);
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_Create", (void*)&ScriptScene::InternalCreate);
+		sInteropMetaData.ScriptClass->AddInternalCall("Internal_Create0", (void*)&ScriptScene::InternalCreate0);
 
 	}
 
@@ -69,6 +70,17 @@ namespace b3d
 		if(scriptObjectWrappersceneObject != nullptr)
 			tmpsceneObject = B3DStaticGameObjectCast<SceneObject>(scriptObjectWrappersceneObject->GetBaseNativeObjectAsHandle());
 		TResourceHandle<Scene> nativeObject = Scene::Create(tmpsceneObject);
+		ScriptObjectWrapper::Create<ScriptScene>(nativeObject, scriptObject);
+	}
+
+	void ScriptScene::InternalCreate0(MonoObject* scriptObject, MonoObject* sceneInstance)
+	{
+		TShared<SceneInstance> tmpsceneInstance;
+		ScriptSceneInstance* scriptObjectWrappersceneInstance;
+		scriptObjectWrappersceneInstance = ScriptSceneInstance::GetScriptObjectWrapper(sceneInstance);
+		if(scriptObjectWrappersceneInstance != nullptr)
+			tmpsceneInstance = std::static_pointer_cast<SceneInstance>(scriptObjectWrappersceneInstance->GetBaseNativeObjectAsShared());
+		TResourceHandle<Scene> nativeObject = Scene::Create(tmpsceneInstance);
 		ScriptObjectWrapper::Create<ScriptScene>(nativeObject, scriptObject);
 	}
 }

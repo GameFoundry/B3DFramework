@@ -46,5 +46,7 @@ namespace b3d
 		void TestSceneObjectSerialization();
 		void TestSceneObjectClone();
 		void TestSceneObjectCloneTransformIndependence();
+		/** Persistent objects keep working when the root of the scene is replaced with one from another game object collection. */
+		void TestPersistentObjectRootChange();
 	};
 } // namespace b3d

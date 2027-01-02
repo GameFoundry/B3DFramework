@@ -2772,7 +2772,7 @@ Use {0}, {1}, etc. in the string value for values that might change dynamically.
 	</class>
 	<class native="NavigationScene" script="NavigationScene">
 		<doc>Navigation of a scene, used for finding out where agents can walk. Agents can only walk in the chunks that were added to it.
-Queries can be called from any thread, also while chunks are being added or removed. The exception is the call to SetNavigationMesh(), during which no other method can be called. Each query sees a tile either before or after it changed, but a query that runs during a change can see only some of the changed tiles.</doc>
+Queries can be called from any thread, also while chunks are being added or removed. Each query sees a tile either before or after it changed, but a query that runs during a change can see only some of the changed tiles.</doc>
 		<method native="FindPath" script="FindPath" static="false">
 			<doc>Finds the shortest path between two positions. Blocks until the search is done. See FindPathAsync() for long paths.</doc>
 			<param name="start" type="Vector3">
@@ -2903,9 +2903,6 @@ Queries can be called from any thread, also while chunks are being added or remo
 				<doc>True if the agent can&apos;t get to the end, because of an obstacle, a ledge, or as there is no place to walk close to the start.</doc>
 			</returns>
 		</method>
-		<property name="NavigationMesh" type="RRef&lt;NavigationMesh&gt;" getter="GetNavigationMesh" setter="SetNavigationMesh" static="false">
-			<doc>Sets the navigation mesh whose chunks are used in the scene. Removes all chunks, and paths found before the call are no longer valid. Without a navigation mesh there is no place to walk.</doc>
-		</property>
 	</class>
 	<class native="AnimationUtility" script="AnimationUtility">
 		<doc>Helper class for dealing with animations, animation clips and curves.</doc>
@@ -4941,19 +4938,6 @@ This object is intended to remain static in the world. You /can/ move it, but it
 			<doc>Source is currently stopped (play will resume from start).</doc>
 		</enumentry>
 	</enum>
-	<class native="Bone" script="Bone">
-		<doc>Component that maps animation for specific bone also be applied to the SceneObject this component is attached to. The component will attach to the first found parent Animation component.</doc>
-		<property name="Name" type="string" getter="GetBoneName" setter="SetBoneName" static="false">
-			<doc>Determines the name of the bone the component is referencing.</doc>
-		</property>
-	</class>
-	<struct native="LightProbeInfo" script="LightProbeInfo">
-		<doc>Information about a single probe in the light probe volume.</doc>
-		<field name="Handle" type="int">
-		</field>
-		<field name="Position" type="Vector3">
-		</field>
-	</struct>
 	<enum native="JointBody" script="JointBody">
 		<doc>Specifies first or second body referenced by a Joint.</doc>
 		<enumentry native="Target" script="Target">
@@ -4969,6 +4953,19 @@ This object is intended to remain static in the world. You /can/ move it, but it
 			<doc>Creates a new flexible space GUI element.</doc>
 		</ctor>
 	</class>
+	<class native="Bone" script="Bone">
+		<doc>Component that maps animation for specific bone also be applied to the SceneObject this component is attached to. The component will attach to the first found parent Animation component.</doc>
+		<property name="Name" type="string" getter="GetBoneName" setter="SetBoneName" static="false">
+			<doc>Determines the name of the bone the component is referencing.</doc>
+		</property>
+	</class>
+	<struct native="LightProbeInfo" script="LightProbeInfo">
+		<doc>Information about a single probe in the light probe volume.</doc>
+		<field name="Handle" type="int">
+		</field>
+		<field name="Position" type="Vector3">
+		</field>
+	</struct>
 	<struct native="ContactPoint" script="ContactPoint">
 		<doc>Information about a single contact point during physics collision.</doc>
 		<field name="Position" type="Vector3">
@@ -6286,13 +6283,61 @@ Angular degrees of freedom are partitioned as twist (around X axis) and swing (a
 			<doc>Returns the drive&apos;s target angular velocity.</doc>
 		</property>
 	</class>
+	<struct native="CharacterInformation" script="CharacterInformation">
+		<doc>Describes a single character in a font of a specific size.</doc>
+		<field name="CharId" type="int">
+			<doc>Character ID, corresponding to a Unicode key.</doc>
+		</field>
+		<field name="Page" type="int">
+			<doc>Index of the texture the character is located on.</doc>
+		</field>
+		<field name="UvX" type="float">
+			<doc>Texture coordinates of the character in the page texture.</doc>
+		</field>
+		<field name="UvY" type="float">
+			<doc>Texture coordinates of the character in the page texture.</doc>
+		</field>
+		<field name="UvWidth" type="float">
+			<doc>Width/height of the character in texture coordinates. When the character is rendered at multiple subpixel positions (see FontBitmapInformation::SubpixelPositionCount), the bitmap for each position follows the previous one to the right, <see cref="UvWidth"/> apart.</doc>
+		</field>
+		<field name="UvHeight" type="float">
+			<doc>Width/height of the character in texture coordinates. When the character is rendered at multiple subpixel positions (see FontBitmapInformation::SubpixelPositionCount), the bitmap for each position follows the previous one to the right, <see cref="UvWidth"/> apart.</doc>
+		</field>
+		<field name="Width" type="float">
+			<doc>Width/height of the character in pixels.</doc>
+		</field>
+		<field name="Height" type="float">
+			<doc>Width/height of the character in pixels.</doc>
+		</field>
+		<field name="XOffset" type="float">
+			<doc>Offset for the visible portion of the character in pixels.</doc>
+		</field>
+		<field name="YOffset" type="float">
+			<doc>Offset for the visible portion of the character in pixels.</doc>
+		</field>
+		<field name="XAdvance" type="float">
+			<doc>Determines how much to advance the pen after writing this character, in pixels.</doc>
+		</field>
+		<field name="YAdvance" type="float">
+			<doc>Determines how much to advance the pen after writing this character, in pixels.</doc>
+		</field>
+		<field name="PointSize" type="float">
+			<doc>Size in points that the character was generated from. May be 0 if glyph was generated using pixel width/height.</doc>
+		</field>
+		<field name="KerningPairs" type="KerningPair">
+			<doc>Pairs that determine if certain character pairs should be closer or father together. for example &quot;AV&quot; combination.</doc>
+		</field>
+	</struct>
+	<class native="SceneSettings" script="SceneSettings">
+		<doc>Base class for settings that apply to a whole scene, and are saved together with it. Derive from it to add settings of your own. The derived type must implement RTTI, be copyable, and have a default constructor that sets the default values.</doc>
+	</class>
 	<class native="IEditorSceneInstance" script="IEditorSceneInstance">
 		<doc>Interface that provides editor-specific information about a scene instance.</doc>
 	</class>
 	<class native="SceneInstance" script="SceneInstance">
 		<doc>Contains information about an instantiated scene.</doc>
 		<method native="Clear" script="Clear" static="false">
-			<doc>Removes all scene objects from the scene, except for persistent objects. If <paramref name="forceAll"/> is true, removes even the persistent objects.</doc>
+			<doc>Removes all scene objects from the scene, except for persistent objects, and resets all settings to default values. If <paramref name="forceAll"/> is true, removes even the persistent objects.</doc>
 			<param name="forceAll" type="bool">
 			</param>
 		</method>
@@ -6350,6 +6395,9 @@ Only has an effect while the scene is playing, as objects can always be moved wh
 		<property name="IsRunning" type="bool" getter="IsRunning" setter="" static="false">
 			<doc>Checks are the components currently in the Running state.</doc>
 		</property>
+		<event native="OnSettingsChanged" script="OnSettingsChanged" static="false">
+			<doc>Triggered after settings of any type change, including when a scene is loaded into the scene instance.</doc>
+		</event>
 	</class>
 	<class native="Decal" script="Decal">
 		<doc>Wraps Decal as a Component.</doc>
@@ -8118,17 +8166,6 @@ Attributes are split into up to three vertex streams: positions in stream 0; nor
 			<doc>A list of potential values this parameter can take on.</doc>
 		</field>
 	</struct>
-	<class native="NavigationMesh" script="NavigationMesh">
-		<doc>Describes the navigation of a world. The places where agents can walk are stored in chunks, separate from the navigation mesh, so that they can be built, saved and loaded one by one.</doc>
-		<ctor>
-			<doc>Creates a navigation mesh without any chunks. The settings aren&apos;t checked, see NavigationSettings::Validate().</doc>
-			<param name="settings" type="NavigationSettings">
-			</param>
-		</ctor>
-		<property name="Settings" type="NavigationSettings" getter="GetSettings" setter="" static="false">
-			<doc>Returns the settings that all chunks are built with.</doc>
-		</property>
-	</class>
 	<class native="MeshImportOptions" script="MeshImportOptions">
 		<doc>Contains import options you may use to control how is a mesh imported from some external format into engine format.</doc>
 		<ctor>
@@ -10462,8 +10499,8 @@ If this is disabled, then color grading and white balancing will not be enabled 
 		<method native="ClearBroadPhaseRegions" script="ClearPhysicsRegions" static="false">
 			<doc>Removes all physics regions.</doc>
 		</method>
-		<property name="Gravity" type="Vector3" getter="GetGravity" setter="SetGravity" static="false">
-			<doc>Determines the global gravity value for all objects in the scene.</doc>
+		<property name="Gravity" type="Vector3" getter="GetGravity" setter="" static="false">
+			<doc>Returns the acceleration that gravity applies to all objects in the scene. Use PhysicsSceneSettings::Gravity to change it.</doc>
 		</property>
 	</class>
 	<struct native="SpriteSheetGridAnimation" script="SpriteSheetGridAnimation">
@@ -10611,6 +10648,14 @@ If this is disabled, then color grading and white balancing will not be enabled 
 		</property>
 		<property name="UVRange" type="TArea2&lt;float,float&gt;" getter="GetUVRange" setter="" static="false">
 			<doc>Determines the UV range that the image is referencing.</doc>
+		</property>
+	</class>
+	<class native="PhysicsSceneSettings" script="PhysicsSceneSettings">
+		<doc>Physics settings that apply to a whole scene.</doc>
+		<ctor>
+		</ctor>
+		<property name="Gravity" type="Vector3" getter="GetGravity" setter="SetGravity" static="false">
+			<doc>Acceleration that gravity applies to all objects in the scene, in meters per second squared.</doc>
 		</property>
 	</class>
 	<enum native="VectorGraphicsRasterizationScaling" script="VectorGraphicsRasterizationScaling">
@@ -11276,7 +11321,7 @@ If this is disabled, then color grading and white balancing will not be enabled 
 		</enumentry>
 	</enum>
 	<struct native="NavigationSettings" script="NavigationSettings">
-		<doc>Settings that navigation is built with. All parts of a navigation mesh must be built with the same settings.</doc>
+		<doc>Settings that navigation is built with. All navigation that is used together must be built with the same settings.</doc>
 		<ctor>
 		</ctor>
 		<field name="Grid" type="NavigationGridSettings">
@@ -11364,6 +11409,41 @@ If this is disabled, then color grading and white balancing will not be enabled 
 			<doc>Distance to the hit, from the place on the ground that is closest to the start. Zero if there is none.</doc>
 		</field>
 	</struct>
+	<class native="TonemappingSettings" script="TonemappingSettings">
+		<doc>Settings that control tonemap post-process.</doc>
+		<ctor>
+		</ctor>
+		<property name="FilmicCurveShoulderStrength" type="float" getter="GetFilmicCurveShoulderStrength" setter="SetFilmicCurveShoulderStrength" static="false">
+			<doc>Controls the shoulder (upper non-linear) section of the filmic curve used for tonemapping. Mostly affects bright areas of the image and allows you to reduce over-exposure.</doc>
+		</property>
+		<property name="FilmicCurveLinearStrength" type="float" getter="GetFilmicCurveLinearStrength" setter="SetFilmicCurveLinearStrength" static="false">
+			<doc>Controls the linear (middle) section of the filmic curve used for tonemapping. Mostly affects mid-range areas of the image.</doc>
+		</property>
+		<property name="FilmicCurveLinearAngle" type="float" getter="GetFilmicCurveLinearAngle" setter="SetFilmicCurveLinearAngle" static="false">
+			<doc>Controls the linear (middle) section of the filmic curve used for tonemapping. Mostly affects mid-range areas of the image and allows you to control how quickly does the curve climb.</doc>
+		</property>
+		<property name="FilmicCurveToeStrength" type="float" getter="GetFilmicCurveToeStrength" setter="SetFilmicCurveToeStrength" static="false">
+			<doc>Controls the toe (lower non-linear) section of the filmic curve used for tonemapping. Mostly affects dark areas of the image and allows you to reduce under-exposure.</doc>
+		</property>
+		<property name="FilmicCurveToeNumerator" type="float" getter="GetFilmicCurveToeNumerator" setter="SetFilmicCurveToeNumerator" static="false">
+			<doc>Controls the toe (lower non-linear) section of the filmic curve. used for tonemapping. Affects low-range.</doc>
+		</property>
+		<property name="FilmicCurveToeDenominator" type="float" getter="GetFilmicCurveToeDenominator" setter="SetFilmicCurveToeDenominator" static="false">
+			<doc>Controls the toe (lower non-linear) section of the filmic curve used for tonemapping. Affects low-range.</doc>
+		</property>
+		<property name="FilmicCurveLinearWhitePoint" type="float" getter="GetFilmicCurveLinearWhitePoint" setter="SetFilmicCurveLinearWhitePoint" static="false">
+			<doc>Controls the white point of the filmic curve used for tonemapping. Affects the entire curve.</doc>
+		</property>
+	</class>
+	<class native="NavigationSceneSettings" script="NavigationSceneSettings">
+		<doc>Navigation settings that apply to a whole scene.</doc>
+		<ctor>
+			<doc>Creates settings with a single agent that has default values.</doc>
+		</ctor>
+		<property name="BuildSettings" type="NavigationSettings" getter="GetBuildSettings" setter="SetBuildSettings" static="false">
+			<doc>Settings that all navigation of the scene must be built with. Changing them removes the navigation that is in the scene, and it must be built again.</doc>
+		</property>
+	</class>
 	<enum native="ParticleEmissionModeType" script="ParticleEmissionModeType">
 		<doc>Types of emission modes.</doc>
 		<enumentry native="Random" script="Random">
@@ -11895,32 +11975,6 @@ If this is disabled, then color grading and white balancing will not be enabled 
 			<doc>Determines how quickly does the eye adaptation adjust to smaller values. This affects how quickly does the automatic exposure changes when the scene brightness decreases. In range [0.01f, 20.0f].</doc>
 		</property>
 	</class>
-	<class native="TonemappingSettings" script="TonemappingSettings">
-		<doc>Settings that control tonemap post-process.</doc>
-		<ctor>
-		</ctor>
-		<property name="FilmicCurveShoulderStrength" type="float" getter="GetFilmicCurveShoulderStrength" setter="SetFilmicCurveShoulderStrength" static="false">
-			<doc>Controls the shoulder (upper non-linear) section of the filmic curve used for tonemapping. Mostly affects bright areas of the image and allows you to reduce over-exposure.</doc>
-		</property>
-		<property name="FilmicCurveLinearStrength" type="float" getter="GetFilmicCurveLinearStrength" setter="SetFilmicCurveLinearStrength" static="false">
-			<doc>Controls the linear (middle) section of the filmic curve used for tonemapping. Mostly affects mid-range areas of the image.</doc>
-		</property>
-		<property name="FilmicCurveLinearAngle" type="float" getter="GetFilmicCurveLinearAngle" setter="SetFilmicCurveLinearAngle" static="false">
-			<doc>Controls the linear (middle) section of the filmic curve used for tonemapping. Mostly affects mid-range areas of the image and allows you to control how quickly does the curve climb.</doc>
-		</property>
-		<property name="FilmicCurveToeStrength" type="float" getter="GetFilmicCurveToeStrength" setter="SetFilmicCurveToeStrength" static="false">
-			<doc>Controls the toe (lower non-linear) section of the filmic curve used for tonemapping. Mostly affects dark areas of the image and allows you to reduce under-exposure.</doc>
-		</property>
-		<property name="FilmicCurveToeNumerator" type="float" getter="GetFilmicCurveToeNumerator" setter="SetFilmicCurveToeNumerator" static="false">
-			<doc>Controls the toe (lower non-linear) section of the filmic curve. used for tonemapping. Affects low-range.</doc>
-		</property>
-		<property name="FilmicCurveToeDenominator" type="float" getter="GetFilmicCurveToeDenominator" setter="SetFilmicCurveToeDenominator" static="false">
-			<doc>Controls the toe (lower non-linear) section of the filmic curve used for tonemapping. Affects low-range.</doc>
-		</property>
-		<property name="FilmicCurveLinearWhitePoint" type="float" getter="GetFilmicCurveLinearWhitePoint" setter="SetFilmicCurveLinearWhitePoint" static="false">
-			<doc>Controls the white point of the filmic curve used for tonemapping. Affects the entire curve.</doc>
-		</property>
-	</class>
 	<class native="WhiteBalanceSettings" script="WhiteBalanceSettings">
 		<doc>Settings that control white balance post-process.</doc>
 		<ctor>
@@ -12270,15 +12324,20 @@ Alternatively you can also skip manually calling ReleaseInternalReference() and 
 		</ctor>
 	</class>
 	<class native="Scene" script="Scene">
-		<doc>Saveable hierarchy of scene objects that can be instantiated into a SceneInstance.</doc>
+		<doc>Saveable hierarchy of scene objects, and settings that apply to the whole scene, that can be instantiated into a SceneInstance.</doc>
 		<method native="Instantiate" script="Instantiate" static="false">
 			<doc>Instantiates a scene by creating an instance of the scene object hierarchy.</doc>
 			<returns type="SceneInstance">
 			</returns>
 		</method>
 		<ctor>
-			<doc>Creates a new scene from the provided scene object. The provided scene object and all saveable children will be cloned as part of the scene.</doc>
+			<doc>Creates a new scene from the provided scene object. The provided scene object and all saveable children will be cloned as part of the scene. All settings of the scene have default values, so use the other overload to save a scene instance.</doc>
 			<param name="sceneObject" type="SceneObject">
+			</param>
+		</ctor>
+		<ctor>
+			<doc>Creates a new scene from all saveable scene objects of a scene instance, and its settings.</doc>
+			<param name="sceneInstance" type="SceneInstance">
 			</param>
 		</ctor>
 	</class>
@@ -12301,51 +12360,6 @@ Alternatively you can also skip manually calling ReleaseInternalReference() and 
 		<enumentry native="Scale" script="Scale">
 		</enumentry>
 	</enum>
-	<struct native="CharacterInformation" script="CharacterInformation">
-		<doc>Describes a single character in a font of a specific size.</doc>
-		<field name="CharId" type="int">
-			<doc>Character ID, corresponding to a Unicode key.</doc>
-		</field>
-		<field name="Page" type="int">
-			<doc>Index of the texture the character is located on.</doc>
-		</field>
-		<field name="UvX" type="float">
-			<doc>Texture coordinates of the character in the page texture.</doc>
-		</field>
-		<field name="UvY" type="float">
-			<doc>Texture coordinates of the character in the page texture.</doc>
-		</field>
-		<field name="UvWidth" type="float">
-			<doc>Width/height of the character in texture coordinates. When the character is rendered at multiple subpixel positions (see FontBitmapInformation::SubpixelPositionCount), the bitmap for each position follows the previous one to the right, <see cref="UvWidth"/> apart.</doc>
-		</field>
-		<field name="UvHeight" type="float">
-			<doc>Width/height of the character in texture coordinates. When the character is rendered at multiple subpixel positions (see FontBitmapInformation::SubpixelPositionCount), the bitmap for each position follows the previous one to the right, <see cref="UvWidth"/> apart.</doc>
-		</field>
-		<field name="Width" type="float">
-			<doc>Width/height of the character in pixels.</doc>
-		</field>
-		<field name="Height" type="float">
-			<doc>Width/height of the character in pixels.</doc>
-		</field>
-		<field name="XOffset" type="float">
-			<doc>Offset for the visible portion of the character in pixels.</doc>
-		</field>
-		<field name="YOffset" type="float">
-			<doc>Offset for the visible portion of the character in pixels.</doc>
-		</field>
-		<field name="XAdvance" type="float">
-			<doc>Determines how much to advance the pen after writing this character, in pixels.</doc>
-		</field>
-		<field name="YAdvance" type="float">
-			<doc>Determines how much to advance the pen after writing this character, in pixels.</doc>
-		</field>
-		<field name="PointSize" type="float">
-			<doc>Size in points that the character was generated from. May be 0 if glyph was generated using pixel width/height.</doc>
-		</field>
-		<field name="KerningPairs" type="KerningPair">
-			<doc>Pairs that determine if certain character pairs should be closer or father together. for example &quot;AV&quot; combination.</doc>
-		</field>
-	</struct>
 	<enum native="FontBitmapPageType" script="FontBitmapPageType">
 		<doc>Available types of FontBitmapPage.</doc>
 		<enumentry native="Runtime" script="Runtime">
@@ -16622,8 +16636,6 @@ Alternatively you can also skip manually calling ReleaseInternalReference() and 
 		<enumentry native="ScriptCode" script="ScriptCode">
 		</enumentry>
 		<enumentry native="PhysicsMesh" script="PhysicsMesh">
-		</enumentry>
-		<enumentry native="NavigationMesh" script="NavigationMesh">
 		</enumentry>
 		<enumentry native="AudioClip" script="AudioClip">
 		</enumentry>

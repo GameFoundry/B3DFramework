@@ -15,6 +15,7 @@ namespace b3d
 		u32 EnabledCount = 0; /**< Number of OnEnabled() calls. Not serialized. */
 		u32 DisabledCount = 0; /**< Number of OnDisabled() calls. Not serialized. */
 		u32 UpdateCount = 0; /**< Number of Update() calls. Not serialized. */
+		Vector3 GravityWhenCreated = Vector3::kZero; /**< Gravity in the scene settings at the time of OnCreated(). Not serialized. */
 
 		/************************************************************************/
 		/* 							COMPONENT OVERRIDES                    		*/
@@ -23,6 +24,7 @@ namespace b3d
 		void Update() override { UpdateCount++; }
 
 	protected:
+		void OnCreated() override;
 		void OnEnabled() override { EnabledCount++; }
 		void OnDisabled() override { DisabledCount++; }
 

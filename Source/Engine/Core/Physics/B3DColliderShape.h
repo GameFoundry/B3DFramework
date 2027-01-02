@@ -111,7 +111,7 @@ namespace b3d
 
 		/** Position of the collider shape, relative to the parent collider. */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(Position))
-		virtual void SetPosition(const Vector3& position) { mPosition = position; }
+		virtual void SetPosition(const Vector3& position) { mPosition = position; NotifyChanged(); }
 
 		/** @copydoc SetPosition */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(Position))
@@ -119,14 +119,14 @@ namespace b3d
 
 		/** Rotation of the collider shape, relative to the parent collider. */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(Rotation))
-		virtual void SetRotation(const Quaternion& rotation) { mRotation = rotation; }
+		virtual void SetRotation(const Quaternion& rotation) { mRotation = rotation; NotifyChanged(); }
 
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(Rotation))
 		Quaternion GetRotation() const { return mRotation; }
 
 		/** Scale of the collider shape, relative to the parent collider. */
 		B3D_SCRIPT_EXPORT(Property(Setter), ExportName(Scale))
-		virtual void SetScale(const Vector3& scale) { mScale = scale; }
+		virtual void SetScale(const Vector3& scale) { mScale = scale; NotifyChanged(); }
 
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(Scale))
 		Vector3 GetScale() const { return mScale; }
@@ -210,23 +210,23 @@ namespace b3d
 
 		/** Changes or sets the collider shape to a plane. */
 		B3D_SCRIPT_EXPORT()
-		virtual void SetShape(const PlaneColliderShapeInformation& information) { mShapeInformation = information; }
+		virtual void SetShape(const PlaneColliderShapeInformation& information) { mShapeInformation = information; NotifyChanged(); }
 
 		/** Changes or sets the collider shape to a box. */
 		B3D_SCRIPT_EXPORT()
-		virtual void SetShape(const BoxColliderShapeInformation& information) { mShapeInformation = information; }
+		virtual void SetShape(const BoxColliderShapeInformation& information) { mShapeInformation = information; NotifyChanged(); }
 
 		/** Changes or sets the collider shape to a sphere. */
 		B3D_SCRIPT_EXPORT()
-		virtual void SetShape(const SphereColliderShapeInformation& information) { mShapeInformation = information; }
+		virtual void SetShape(const SphereColliderShapeInformation& information) { mShapeInformation = information; NotifyChanged(); }
 
 		/** Changes or sets the collider shape to a capsule. */
 		B3D_SCRIPT_EXPORT()
-		virtual void SetShape(const CapsuleColliderShapeInformation& information) { mShapeInformation = information; }
+		virtual void SetShape(const CapsuleColliderShapeInformation& information) { mShapeInformation = information; NotifyChanged(); }
 
 		/** Changes or sets the collider shape to a mesh. */
 		B3D_SCRIPT_EXPORT()
-		virtual void SetShape(const MeshColliderShapeInformation& information) { mShapeInformation = information; }
+		virtual void SetShape(const MeshColliderShapeInformation& information) { mShapeInformation = information; NotifyChanged(); }
 
 		/** Returns information about the shape, whatever its type is. */
 		const ColliderShapeInformation& GetShapeInformation() const { return mShapeInformation; }
@@ -310,6 +310,9 @@ namespace b3d
 
 		/** Updates the local shape transform based on the requested local transform values, and the object the shape is currently attached to. */
 		virtual void UpdateTransform() = 0;
+
+		/** Notifies the parent collider, if any, that the geometry or the local transform of the shape has changed. */
+		B3D_EXPORT void NotifyChanged();
 
 		Vector3 mPosition = Vector3::kZero;
 		Quaternion mRotation = Quaternion::kIdentity;

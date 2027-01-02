@@ -3,8 +3,10 @@
 #include "Components/B3DCollider.h"
 #include "Scene/B3DSceneObject.h"
 #include "Components/B3DRigidbody.h"
+#include "ECS/B3DRegistry.h"
 #include "Math/B3DRay.h"
 #include "Physics/B3DPhysics.h"
+#include "Physics/B3DPhysicsMesh.h"
 #include "RTTI/B3DColliderRTTI.h"
 #include "Scene/B3DSceneInstance.h"
 
@@ -35,6 +37,7 @@ void Collider::SetIsTrigger(bool value)
 
 	// Triggers don't support parent rigidbody, so refresh
 	RefreshParentRigidbody();
+	MarkNavigationDirty();
 }
 
 void Collider::SetMass(float mass)
@@ -94,6 +97,15 @@ void Collider::SetCollisionReportMode(CollisionReportMode mode)
 	UpdateCollisionReportMode();
 }
 
+void Collider::SetAffectsNavigation(bool value)
+{
+	if(mAffectsNavigation == value)
+		return;
+
+	mAffectsNavigation = value;
+	MarkNavigationDirty();
+}
+
 void Collider::OnCreated()
 {
 	if(!RefreshParentRigidbody())
@@ -132,10 +144,34 @@ void Collider::OnCreated()
 		// For rigidbodies we add/remove shapes when the collider is enabled/disabled. This is because we can't just add/remove
 		// the rigidbody from the scene, as we can do with the internal collider implementation, as we own that one.
 	}
+
+	ecs::Registry& registry = *GetECSRegistry();
+	registry.GetOrAddComponent<ecs::ColliderList>(GetECSEntity()).Colliders.Add(this);
+	registry.GetOrAddComponent<ecs::ColliderBounds>(GetECSEntity()).Bounds.Merge(CalculateBounds());
+
+	if(IsNavigationObstacle())
+		MarkNavigationDirty();
 }
 
 void Collider::OnDestroyed()
 {
+	ecs::Registry& registry = *GetECSRegistry();
+	if(registry.HasAllOf<ecs::ColliderList>(GetECSEntity()))
+	{
+		TInlineArray<Collider*, 1>& colliders = registry.GetComponents<ecs::ColliderList>(GetECSEntity()).Colliders;
+		colliders.RemoveValue(this);
+
+		if(!colliders.Empty())
+		{
+			RefreshBounds();
+
+			if(IsNavigationObstacle())
+				MarkNavigationDirty();
+		}
+		else
+			registry.RemoveComponents<ecs::ColliderBounds, ecs::ColliderList, ecs::NavigationDirty>(GetECSEntity());
+	}
+
 	if(!mParentRigidbody.IsValid())
 	{
 		for (const auto& shape : mShapes)
@@ -183,6 +219,9 @@ void Collider::OnEnabled()
 		const TShared<SceneInstance>& sceneInstance = SceneObject()->GetScene();
 		mImplementation->AddToScene(*sceneInstance->GetPhysicsScene());
 	}
+
+	if(IsNavigationObstacle())
+		MarkNavigationDirty();
 }
 
 void Collider::OnDisabled()
@@ -200,6 +239,9 @@ void Collider::OnDisabled()
 	}
 	else
 		mImplementation->RemoveFromScene();
+
+	if(IsNavigationObstacle())
+		MarkNavigationDirty();
 }
 
 void Collider::OnTransformChanged(TransformChangedFlags flags)
@@ -210,16 +252,57 @@ void Collider::OnTransformChanged(TransformChangedFlags flags)
 	if((flags & (TCF_Parent | TCF_Mobility)) != 0)
 		RefreshParentRigidbody();
 
+	// Changes made before the object became movable weren't tracked
+	if((flags & TCF_Mobility) != 0 && GetEnabled() && IsNavigationObstacle())
+		MarkNavigationDirty();
+
 	const TShared<SceneInstance>& scene = SceneObject()->GetScene();
 	const TShared<PhysicsScene>& physicsScene = scene->GetPhysicsScene();
 
 	// Don't update the transform if it's due to Physics update since then we can guarantee it will remain at the same
-	// relative transform to its parent
-	if(physicsScene->IsUpdateInProgress())
+	// relative transform to its parent. Colliders without a parent rigidbody, such as triggers, still need to follow the object.
+	const bool isPhysicsUpdate = physicsScene->IsUpdateInProgress();
+	if(mParentRigidbody != nullptr && isPhysicsUpdate)
 		return;
 
 	if((flags & (TCF_Parent | TCF_Transform)) != 0)
+	{
 		UpdateTransform();
+
+		// Several colliders of the scene object can get here, but the bounds only need to be updated once. Let the first one do it.
+		const ecs::Registry& registry = *GetECSRegistry();
+		if(registry.HasAllOf<ecs::ColliderList>(GetECSEntity()))
+		{
+			for(const Collider* collider : registry.GetComponents<ecs::ColliderList>(GetECSEntity()).Colliders)
+			{
+				if(collider->mParentRigidbody != nullptr && isPhysicsUpdate)
+					continue;
+
+				if(collider == this)
+					RefreshBounds();
+
+				break;
+			}
+		}
+
+		if(GetEnabled() && IsNavigationObstacle())
+			MarkNavigationDirty();
+	}
+}
+
+void Collider::OnECSEntityMigrated(ecs::Registry& oldRegistry, ecs::Entity oldEntity)
+{
+	// The first collider that is notified moves the fragments for all colliders of the scene object
+	if(oldRegistry.HasAllOf<ecs::ColliderList>(oldEntity))
+	{
+		ecs::Registry& registry = *GetECSRegistry();
+		registry.AddComponent<ecs::ColliderList>(GetECSEntity(), std::move(oldRegistry.GetComponents<ecs::ColliderList>(oldEntity)));
+		registry.AddComponent<ecs::ColliderBounds>(GetECSEntity(), oldRegistry.GetComponents<ecs::ColliderBounds>(oldEntity));
+		oldRegistry.RemoveComponents<ecs::ColliderBounds, ecs::ColliderList, ecs::NavigationDirty>(oldEntity);
+	}
+
+	if(GetEnabled() && IsNavigationObstacle())
+		MarkNavigationDirty();
 }
 
 bool Collider::SetRigidbody(const HRigidbody& rigidbody)
@@ -291,6 +374,12 @@ bool Collider::SetRigidbody(const HRigidbody& rigidbody)
 	mParentRigidbody = rigidbody;
 	UpdateCollisionReportMode();
 	UpdateTransform();
+	RefreshBounds();
+
+	// Also when the object isn't movable. That means it just stopped being so, and its collider now stays where the rigidbody left it.
+	ecs::Registry& registry = *GetECSRegistry();
+	if(mAffectsNavigation && !mIsTrigger && registry.HasAllOf<ecs::ColliderList>(GetECSEntity()))
+		registry.AddTag<ecs::NavigationDirty>(GetECSEntity());
 
 	return true;
 }
@@ -389,6 +478,55 @@ void Collider::UpdateCollisionReportMode()
 
 	for(auto& shape : mShapes)
 		shape->SetCollisionReportMode(mode);
+}
+
+void Collider::NotifyShapeChanged()
+{
+	RefreshBounds();
+
+	if(GetEnabled() && IsNavigationObstacle())
+		MarkNavigationDirty();
+}
+
+AABox Collider::CalculateBounds() const
+{
+	AABox bounds = AABox::kInfinite;
+	for(const auto& shape : mShapes)
+	{
+		const ColliderShapeInformation& shapeInformation = shape->GetShapeInformation();
+		if(const auto* const meshInformation = std::get_if<MeshColliderShapeInformation>(&shapeInformation))
+		{
+			if(meshInformation->Mesh == nullptr)
+				continue;
+
+			if(!meshInformation->Mesh.IsValid())
+				return AABox(Vector3(-(float)kMaximumSceneExtent), Vector3((float)kMaximumSceneExtent));
+		}
+
+		bounds.Merge(shapeInformation.CalculateBounds(shape->GetWorldTransform()));
+	}
+
+	return bounds;
+}
+
+void Collider::RefreshBounds()
+{
+	ecs::Registry& registry = *GetECSRegistry();
+	if(!registry.HasAllOf<ecs::ColliderList>(GetECSEntity()))
+		return;
+
+	AABox bounds = AABox::kInfinite;
+	for(const Collider* const collider : registry.GetComponents<ecs::ColliderList>(GetECSEntity()).Colliders)
+		bounds.Merge(collider->CalculateBounds());
+
+	registry.GetComponents<ecs::ColliderBounds>(GetECSEntity()).Bounds = bounds;
+}
+
+void Collider::MarkNavigationDirty()
+{
+	ecs::Registry& registry = *GetECSRegistry();
+	if(SO()->IsMovable() && registry.HasAllOf<ecs::ColliderList>(GetECSEntity()))
+		registry.AddTag<ecs::NavigationDirty>(GetECSEntity());
 }
 
 RTTIType* Collider::GetRttiStatic()

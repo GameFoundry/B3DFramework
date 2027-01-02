@@ -185,6 +185,8 @@ namespace b3d
 		TID_ManagedTypeInfoResourceReference = 50053,
 		TID_ManagedTypeInfoEnum = 50054,
 		TID_SerializableFieldDataReflectableRef = 50055,
+		TID_ManagedSceneSettings = 50056,
+		TID_ManagedSceneSettingsCollection = 50057,
 	};
 
 	/**	Types of resources accessible from script code. */
@@ -203,7 +205,6 @@ namespace b3d
 		StringTable = TID_StringTable,
 		PhysicsMaterial = TID_PhysicsMaterial,
 		PhysicsMesh = TID_PhysicsMesh,
-		NavigationMesh = TID_NavigationMesh,
 		AudioClip = TID_AudioClip,
 		AnimationClip = TID_AnimationClip,
 		VectorField = TID_VectorField,

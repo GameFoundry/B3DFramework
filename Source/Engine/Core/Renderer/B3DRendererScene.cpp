@@ -47,6 +47,12 @@ namespace b3d
 
 	void RendererScene::SetOwner(const TShared<SceneInstance>& scene)
 	{
+		mLightRemovedHandle.Disconnect();
+		mRenderableRemovedHandle.Disconnect();
+		mDecalRemovedHandle.Disconnect();
+		mParticleSystemRemovedHandle.Disconnect();
+		mReflectionProbeRemovedHandle.Disconnect();
+
 		mOwner = scene;
 		ecs::Registry& registry = scene->GetECSRegistry();
 

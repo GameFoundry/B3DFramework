@@ -410,6 +410,8 @@ void SceneInstance::Initialize()
 {
 	CoreObject::Initialize();
 
+	mPhysicsScene->SetOwner(std::static_pointer_cast<SceneInstance>(GetShared()));
+	mNavigationScene->SetOwner(std::static_pointer_cast<SceneInstance>(GetShared()));
 	mAnimationScene->SetOwner(std::static_pointer_cast<SceneInstance>(GetShared()));
 	mParticleScene->SetOwner(std::static_pointer_cast<SceneInstance>(GetShared()));
 	mRendererScene->SetOwner(std::static_pointer_cast<SceneInstance>(GetShared()));
@@ -469,6 +471,12 @@ void SceneInstance::SetAllowStaticMovement(bool allow)
 	mAllowStaticMovement = allow;
 }
 
+void SceneInstance::SetSettingsCollection(const SceneSettingsCollection& settings)
+{
+	mSettings = settings;
+	OnSettingsChanged();
+}
+
 void SceneInstance::SetRoot(const HSceneObject& newRoot)
 {
 	if(newRoot == nullptr)
@@ -504,6 +512,9 @@ void SceneInstance::SetRoot(const HSceneObject& newRoot)
 
 	oldRoot->Destroy();
 	oldGameObjectCollection->DestroyQueuedObjects();
+
+	// The renderer scene subscribes to the registry of the collection, and must remain subscribed to the old one until all its objects are destroyed
+	mRendererScene->SetOwner(std::static_pointer_cast<SceneInstance>(GetShared()));
 }
 
 void SceneInstance::Clear(bool forceAll)
@@ -527,6 +538,7 @@ void SceneInstance::Clear(bool forceAll)
 
 	HSceneObject newRoot = SceneObject::CreateInternal(gameObjectCollection, "SceneRoot");
 	SetRoot(newRoot);
+	SetSettingsCollection(SceneSettingsCollection());
 	SetAssociatedResourceId(UUID::kEmpty);
 }
 

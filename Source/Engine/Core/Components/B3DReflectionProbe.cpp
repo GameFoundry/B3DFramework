@@ -399,9 +399,9 @@ void ReflectionProbe::OnDestroyed()
 	CoreObject::Destroy();
 }
 
-void ReflectionProbe::OnSceneChanged(SceneInstance* oldScene, ecs::Entity oldEntity)
+void ReflectionProbe::OnECSEntityMigrated(ecs::Registry& oldRegistry, ecs::Entity oldEntity)
 {
-	ecs::ReflectionProbeECSUtility::ChangeScene(oldScene, oldEntity, *SceneObject()->GetScene(), GetECSEntity(), GetEnabled());
+	ecs::ReflectionProbeECSUtility::ChangeScene(oldRegistry, oldEntity, *SceneObject()->GetScene(), GetECSEntity(), GetEnabled());
 }
 
 void ReflectionProbe::OnTransformChanged(TransformChangedFlags flags)

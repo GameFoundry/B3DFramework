@@ -12,6 +12,7 @@
 #include "Math/B3DVector2.h"
 #include "Math/B3DQuaternion.h"
 #include "Script/B3DIScriptExportable.h"
+#include "Utility/B3DEvent.h"
 
 namespace b3d
 {
@@ -158,7 +159,6 @@ namespace b3d
 	{
 		float TypicalLength = 1.0f; /**< Typical length of an object in the scene. */
 		float TypicalSpeed = 9.81f; /**< Typical speed of an object in the scene. */
-		Vector3 Gravity = Vector3(0.0f, -9.81f, 0.0f); /**< Initial gravity. */
 		bool InitCooking = true; /**< Determines should the cooking library be initialized. */
 		/** Flags that control global physics option. */
 		PhysicsFlags Flags = PhysicsFlag::CCT_OverlapRecovery | PhysicsFlag::CCT_PreciseSweeps | PhysicsFlag::CCD_Enable;
@@ -567,13 +567,9 @@ namespace b3d
 		 */
 		virtual void SetMaxTesselationEdgeLength(float length) = 0;
 
-		/** @copydoc SetGravity() */
+		/** Returns the acceleration that gravity applies to all objects in the scene. Use PhysicsSceneSettings::Gravity to change it. */
 		B3D_SCRIPT_EXPORT(ExportName(Gravity), Property(Getter))
 		virtual Vector3 GetGravity() const = 0;
-
-		/** Determines the global gravity value for all objects in the scene. */
-		B3D_SCRIPT_EXPORT(ExportName(Gravity), Property(Setter))
-		virtual void SetGravity(const Vector3& gravity) = 0;
 
 		/**
 		 * Adds a new physics region. Certain physics options require you to set up regions in which physics objects are
@@ -594,6 +590,9 @@ namespace b3d
 		/** @name Internal
 		 *  @{
 		 */
+
+		/** Sets the scene instance that owns this scene. PhysicsSceneSettings of the scene instance are applied now, and each time they change. */
+		B3D_EXPORT void SetOwner(const TShared<SceneInstance>& scene);
 
 		/******************************************************************************************************************/
 		/************************************************* CREATION *******************************************************/
@@ -635,10 +634,16 @@ namespace b3d
 		/** @} */
 	protected:
 		PhysicsScene() = default;
-		virtual ~PhysicsScene() = default;
+		B3D_EXPORT virtual ~PhysicsScene();
+
+		/** Sets the acceleration that gravity applies to all objects in the scene. */
+		virtual void SetGravity(const Vector3& gravity) = 0;
 
 		bool mUpdateInProgress = false;
 		PhysicsFlags mFlags;
+
+	private:
+		HEvent mSettingsChangedHandle;
 	};
 
 	/** @} */

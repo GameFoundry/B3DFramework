@@ -6,6 +6,7 @@
 #include "FileSystem/B3DDataStream.h"
 #include "Navigation/B3DNavigationChunk.h"
 #include "Reflection/B3DRTTIType.h"
+#include "RTTI/B3DNavigationSettingsRTTI.h"
 #include "RTTI/B3DStdRTTI.h"
 
 namespace b3d
@@ -21,11 +22,12 @@ namespace b3d
 		B3D_RTTI_BEGIN_MEMBERS
 			B3D_RTTI_MEMBER_NAMED(x, mCoordinates.X, 0)
 			B3D_RTTI_MEMBER_NAMED(z, mCoordinates.Z, 1)
-			B3D_RTTI_MEMBER(mSettingsHash, 2)
-			B3D_RTTI_MEMBER(mTileCountPerSide, 3)
-			B3D_RTTI_MEMBER(mAgentCount, 4)
+			// B3D_RTTI_MEMBER(mSettingsHash, 2)
+			// B3D_RTTI_MEMBER(mTileCountPerSide, 3)
+			// B3D_RTTI_MEMBER(mAgentCount, 4)
 			B3D_RTTI_MEMBER(mTileInputHashes, 5)
 			B3D_RTTI_MEMBER(mTileDataEnds, 6)
+			B3D_RTTI_MEMBER(mSettings, 8)
 		B3D_RTTI_END_MEMBERS
 
 		RTTIDataBlock GetData(NavigationChunk* object)

@@ -23,18 +23,22 @@ namespace b3d
 	class NavigationGraph : public std::enable_shared_from_this<NavigationGraph>
 	{
 	public:
-		/** Creates a graph without any chunks. The settings must be valid. */
+		/** Creates a graph without any chunks, to which chunks that were built with @p settings can be added. */
 		NavigationGraph(const NavigationSettings& settings);
 		~NavigationGraph();
 
 		/**
 		 * Queues chunks to be added and removed by a worker thread.
 		 *
-		 * @param	addedChunks		Chunks to add. They must not change until the operation completes. Each replaces the chunk at the same position, if there is one.
+		 * @param	addedChunks		Chunks to add. They must not change until the operation completes. Each replaces the chunk at the same position, if there is one. Chunks that were built with other settings
+		 *							than those of the graph aren't added, and log an error.
 		 * @param	removedChunks	Positions of chunks to remove after the others are added.
 		 * @return					Operation that completes when the change was applied, or dropped by StopChanges().
 		 */
 		TAsyncOp<void> QueueChange(Vector<TShared<NavigationChunk>> addedChunks, Vector<NavigationGridCoordinates> removedChunks);
+
+		/** Queues a change of the settings that chunks must be built with. Removes all chunks that are in the graph at that point. */
+		void QueueSettingsChange(const NavigationSettings& settings);
 
 		/** Drops all changes that weren't applied yet, without waiting. A change that is being applied may stop halfway. The graph can't be changed afterwards. */
 		void StopChanges();
@@ -56,11 +60,12 @@ namespace b3d
 		struct Search;
 		class SearchScope;
 
-		/** Chunks added and removed together. */
+		/** Settings and chunks that are changed together. */
 		struct Change
 		{
 			Change() = default;
 
+			TOptional<NavigationSettings> Settings; /**< Applied before the chunks are added. */
 			Vector<TShared<NavigationChunk>> AddedChunks;
 			Vector<NavigationGridCoordinates> RemovedChunks;
 			TAsyncOp<void> Operation;
@@ -81,20 +86,24 @@ namespace b3d
 		/** Locks the tiles, so that they can be changed. Lets all queries that are already waiting for the lock go first. Only called by the task that applies the changes. */
 		UniqueLock LockForWriting() const;
 
+		/** Queues a change, and makes sure there is a task that applies it. */
+		void QueueChange(Change change);
+
 		/** Applies queued changes until there are none left. */
 		void ApplyQueuedChanges();
 
 		/** Replaces all tiles at the position of a chunk, except those that stay the same. The tiles are only removed if @p chunk is null. */
 		void ReplaceChunk(const NavigationGridCoordinates& coordinates, const NavigationChunk* chunk);
 
-		const NavigationSettings mSettings;
-		const u64 mSettingsHash;
+		NavigationSettings mSettings; /**< Settings that all chunks in the graph were built with. Only accessed by the task that applies the changes, as are the two fields below. */
+		u64 mSettingsHash = 0;
+		UnorderedMap<NavigationGridCoordinates, ChunkTiles> mChunks;
 
-		mutable SharedMutex mMutex; /**< Protects mAgents and everything in it. Use LockForReading() and LockForWriting(). */
+		mutable SharedMutex mMutex; /**< Protects mAgentTiles and everything in it. Use LockForReading() and LockForWriting(). */
 		mutable std::atomic<u32> mWaitingQueryCount = 0;
 		mutable std::atomic<bool> mIsChangeWaiting = false; /**< While true, new queries wait. */
-		Vector<TUnique<AgentTiles>> mAgents; /**< One per agent in the settings. */
-		UnorderedMap<NavigationGridCoordinates, ChunkTiles> mChunks; /**< Only accessed by the task that applies the changes. */
+		Vector<TUnique<AgentTiles>> mAgentTiles; /**< One object per agent in the settings. Empty until the first chunk is added. */
+		u64 mAgentTilesVersion = 0; /**< Increased each time an object in mAgentTiles is replaced. The address of an object can't be used for that, as a new object can have the same one. */
 
 		Mutex mChangeMutex; /**< Protects mQueuedChanges and mIsApplyingChanges. */
 		Deque<Change> mQueuedChanges;

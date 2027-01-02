@@ -519,7 +519,6 @@ namespace b3d
 	class StringTable;
 	class PhysicsMaterial;
 	class PhysicsMesh;
-	class NavigationMesh;
 	class NavigationChunk;
 	class AudioClip;
 	class StreamingData;
@@ -867,11 +866,15 @@ namespace b3d
 		TID_MeshStreamingMetaData = 1316,
 		TID_MeshLevelOfDetailByteCounts = 1317,
 		TID_UnitTestSerializationObjectC = 1318,
-		TID_NavigationMesh = 1319,
+		//TID_NavigationMesh = 1319,
 		TID_NavigationChunk = 1320,
 		TID_NavigationSettings = 1321,
 		TID_NavigationGridSettings = 1322,
 		TID_NavigationAgentSettings = 1323,
+		TID_NavigationSceneSettings = 1324,
+		TID_PhysicsSceneSettings = 1325,
+		TID_UnitTestSceneSettings = 1326,
+		TID_SceneSettings = 1327,
 
 		// Moved from Engine layer
 		TID_Camera = 30000,
@@ -939,7 +942,6 @@ namespace b3d
 	typedef TResourceHandle<StringTable> HStringTable;
 	typedef TResourceHandle<PhysicsMaterial> HPhysicsMaterial;
 	typedef TResourceHandle<PhysicsMesh> HPhysicsMesh;
-	typedef TResourceHandle<NavigationMesh> HNavigationMesh;
 	typedef TResourceHandle<NavigationChunk> HNavigationChunk;
 	typedef TResourceHandle<AudioClip> HAudioClip;
 	typedef TResourceHandle<AnimationClip> HAnimationClip;

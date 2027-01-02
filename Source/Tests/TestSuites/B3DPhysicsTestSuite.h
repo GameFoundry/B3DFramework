@@ -38,6 +38,18 @@ namespace b3d
 		void TestColliderShapeHash();
 		/** Verifies the bounds and the content hash of a physics mesh, also after it is saved and loaded. */
 		void TestPhysicsMesh();
+		/** Verifies the ECS fragments of an object with multiple colliders, when they are added, moved, changed and removed, in both a playing and a stopped scene. */
+		void TestColliderFragments();
+		/** Verifies the ECS fragments move along with an object that moves to another scene. */
+		void TestColliderFragmentsSceneChange();
+		/** Verifies bounds of a mesh collider with and without a mesh. */
+		void TestColliderFragmentsMesh();
+		/** Triggers aren't attached to the rigidbody, but must follow the object while physics moves it. */
+		void TestTriggerFollowsRigidbody();
+		/** Verifies which changes report that navigation is out of date, and that static objects never do. */
+		void TestNavigationDirty();
+		/** Verifies navigation is reported as out of date when a collider is no longer controlled by a rigidbody, and that its bounds are then up to date. */
+		void TestNavigationDirtyRigidbody();
 		/** Verifies a cloned collider keeps its navigation setting. */
 		void TestAffectsNavigationClone();
 	};

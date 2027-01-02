@@ -23,10 +23,20 @@ Scene::~Scene()
 
 HScene Scene::Create(const HSceneObject& root)
 {
+	return CreateInternal(root, SceneSettingsCollection());
+}
+
+HScene Scene::Create(const TShared<SceneInstance>& sceneInstance)
+{
+	return CreateInternal(sceneInstance->GetRoot(), sceneInstance->GetSettingsCollection());
+}
+
+HScene Scene::CreateInternal(const HSceneObject& root, const SceneSettingsCollection& settings)
+{
 	TShared<Scene> newScene = CreateEmpty();
 	newScene->mUUID = UUIDGenerator::GenerateRandom(); // TODO - This should be done automatically on resource creation
 
-	newScene->ReplaceInternalHierarchy(root);
+	newScene->ReplaceContents(root, settings);
 	newScene->Initialize();
 
 	return B3DStaticResourceCast<Scene>(GetResources().CreateResourceHandle(newScene, newScene->mUUID));
@@ -40,7 +50,12 @@ TShared<Scene> Scene::CreateEmpty()
 	return newScene;
 }
 
-void Scene::ReplaceInternalHierarchy(const HSceneObject& sceneObject)
+void Scene::ReplaceContents(const TShared<SceneInstance>& sceneInstance)
+{
+	ReplaceContents(sceneInstance->GetRoot(), sceneInstance->GetSettingsCollection());
+}
+
+void Scene::ReplaceContents(const HSceneObject& sceneObject, const SceneSettingsCollection& settings)
 {
 	const TShared<GameObjectCollection> newGameObjectCollection = GameObjectCollection::Create();
 	HSceneObject newRoot = sceneObject->Clone(newGameObjectCollection, true);
@@ -66,6 +81,7 @@ void Scene::ReplaceInternalHierarchy(const HSceneObject& sceneObject)
 
 	mRoot = newRoot;
 	mGameObjectCollection = newGameObjectCollection;
+	mSettings = settings;
 
 	// TODO - Might need to record nested prefab instance deltas here
 }
@@ -103,6 +119,8 @@ HSceneObject Scene::Instantiate(TShared<SceneInstance>& inOutSceneInstance) cons
 	else
 		inOutSceneInstance = SceneInstance::Create("SceneInstance", clone, GetId());
 
+	// Components can read the settings as soon as they're initialized
+	inOutSceneInstance->SetSettingsCollection(mSettings);
 	clone->Initialize();
 	return clone;
 }

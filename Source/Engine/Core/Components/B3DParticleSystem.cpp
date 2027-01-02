@@ -474,9 +474,9 @@ void ParticleSystem::OnEnabled()
 		Play();
 }
 
-void ParticleSystem::OnSceneChanged(SceneInstance* oldScene, ecs::Entity oldEntity)
+void ParticleSystem::OnECSEntityMigrated(ecs::Registry& oldRegistry, ecs::Entity oldEntity)
 {
-	ecs::ParticleSystemECSUtility::ChangeScene(oldScene, oldEntity, *SceneObject()->GetScene(), GetECSEntity(), GetEnabled());
+	ecs::ParticleSystemECSUtility::ChangeScene(oldRegistry, oldEntity, *SceneObject()->GetScene(), GetECSEntity(), GetEnabled());
 }
 
 void ParticleSystem::OnTransformChanged(TransformChangedFlags flags)

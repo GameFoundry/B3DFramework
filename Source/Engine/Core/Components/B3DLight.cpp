@@ -415,10 +415,9 @@ void Light::OnDestroyed()
 	CoreObject::Destroy();
 }
 
-void Light::OnSceneChanged(SceneInstance* oldScene, ecs::Entity oldEntity)
+void Light::OnECSEntityMigrated(ecs::Registry& oldRegistry, ecs::Entity oldEntity)
 {
-	ecs::LightECSUtility::ChangeScene(
-		oldScene, oldEntity, *SceneObject()->GetScene(), GetECSEntity(), GetEnabled());
+	ecs::LightECSUtility::ChangeScene(oldRegistry, oldEntity, *SceneObject()->GetScene(), GetECSEntity(), GetEnabled());
 }
 
 void Light::OnTransformChanged(TransformChangedFlags flags)

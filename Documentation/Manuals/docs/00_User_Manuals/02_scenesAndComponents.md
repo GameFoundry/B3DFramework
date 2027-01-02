@@ -328,4 +328,32 @@ String name = sceneInstance->GetName();
 bool isActive = sceneInstance->IsActive();
 ~~~~~~~~~~~~~
 
+## Scene settings
+
+Settings that apply to a whole scene, rather than to one of its objects, are stored in the scene itself. Each group of settings has its own type that derives from @b3d::SceneSettings, such as @b3d::PhysicsSceneSettings or @b3d::NavigationSceneSettings.
+
+Call @b3d::SceneInstance::GetSettings to retrieve settings of a specific type. They have default values if they were never set. To change them make a copy, and provide it to @b3d::SceneInstance::SetSettings.
+
+~~~~~~~~~~~~~{.cpp}
+PhysicsSceneSettings settings = sceneInstance->GetSettings<PhysicsSceneSettings>();
+settings.Gravity = Vector3(0.0f, -1.622f, 0.0f);
+sceneInstance->SetSettings(settings);
+~~~~~~~~~~~~~
+
+Settings are saved if you create the **Scene** from a scene instance, and each scene instance created from that **Scene** starts with them. They can be used as soon as components are created. Subscribe to @b3d::SceneInstance::OnSettingsChanged to be notified when any of them change.
+
+You can also create settings of your own. Derive from @b3d::SceneSettings, set the default values in the default constructor, and implement RTTI as described in the [serializing objects](06_Gameplay/01_serializingObjects.md) manual.
+
+~~~~~~~~~~~~~{.cpp}
+struct WeatherSceneSettings : SceneSettings
+{
+	float RainStrength = 0.0f;
+
+	static RTTIType* GetRttiStatic();
+	RTTIType* GetRtti() const override;
+};
+
+float rainStrength = sceneInstance->GetSettings<WeatherSceneSettings>().RainStrength;
+~~~~~~~~~~~~~
+
 For more advanced scene management topics including component states, finding components, scene clearing, time management, and scene object flags, see the [Advanced Scene Management](06_Gameplay/03_advancedScenes.md) manual.

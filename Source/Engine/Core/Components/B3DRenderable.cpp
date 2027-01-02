@@ -222,9 +222,9 @@ void Renderable::OnDestroyed()
 	CoreObject::Destroy();
 }
 
-void Renderable::OnSceneChanged(SceneInstance* oldScene, ecs::Entity oldEntity)
+void Renderable::OnECSEntityMigrated(ecs::Registry& oldRegistry, ecs::Entity oldEntity)
 {
-	ecs::RenderableECSUtility::ChangeScene(oldScene, oldEntity, *SceneObject()->GetScene(), GetECSEntity(), GetEnabled());
+	ecs::RenderableECSUtility::ChangeScene(oldRegistry, oldEntity, *SceneObject()->GetScene(), GetECSEntity(), GetEnabled());
 }
 
 void Renderable::OnTransformChanged(TransformChangedFlags flags)

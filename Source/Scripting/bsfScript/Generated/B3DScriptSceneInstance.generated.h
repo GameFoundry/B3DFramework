@@ -7,6 +7,7 @@
 #include "B3DScriptNonReflectableWrapper.h"
 #include "Utility/B3DUUID.h"
 
+namespace b3d { class SceneInstanceEx; }
 namespace b3d
 {
 	class B3D_SCRIPT_INTEROP_EXPORT ScriptSceneInstance : public TScriptNonReflectableWrapper<SceneInstance, ScriptSceneInstance>
@@ -19,9 +20,17 @@ namespace b3d
 
 		static void SetupScriptBindings();
 
+		virtual void RegisterEvents();
+		virtual void UnregisterEvents();
 		static MonoObject* CreateScriptObject(bool construct);
 
 	private:
+		void OnSettingsChanged();
+
+		typedef void(B3D_THUNKCALL *OnSettingsChangedThunkDefinition) (MonoObject*, MonoException**);
+		static OnSettingsChangedThunkDefinition OnSettingsChangedThunk;
+
+		HEvent OnSettingsChangedConnection;
 		static MonoString* InternalGetName(ScriptSceneInstance* self);
 		static MonoObject* InternalGetRoot(ScriptSceneInstance* self);
 		static bool InternalIsActive(ScriptSceneInstance* self);
@@ -39,5 +48,7 @@ namespace b3d
 		static bool InternalIsRunning(ScriptSceneInstance* self);
 		static void InternalCreate(MonoObject* scriptObject, MonoString* name);
 		static void InternalCreate0(MonoObject* scriptObject, MonoString* name, MonoObject* root);
+		static MonoObject* InternalGetSettings(ScriptSceneInstance* self, MonoObject* type);
+		static void InternalSetSettings(ScriptSceneInstance* self, MonoObject* settings);
 	};
 }

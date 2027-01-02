@@ -225,7 +225,10 @@ void SceneObject::UnsetFlags(SceneObjectFlags flags)
 
 void SceneObject::Initialize()
 {
-	Function<void(SceneObject*)> fnInitialize = [&fnInitialize](SceneObject* sceneObject)
+	FrameAllocatorScope frameScope;
+	FrameVector<HComponent> createdComponents;
+
+	Function<void(SceneObject*)> fnInitialize = [&fnInitialize, &createdComponents](SceneObject* sceneObject)
 	{
 		if(sceneObject->GetScene() == nullptr)
 		{
@@ -241,28 +244,26 @@ void SceneObject::Initialize()
 		for(auto& component : sceneObject->mComponents)
 		{
 			if(!component->HasGameObjectFlag(GameObjectTransientFlag::Initialized))
+			{
 				component->Initialize();
+				createdComponents.push_back(component);
+			}
 		}
 
 		for(auto& child : sceneObject->mChildren)
 			fnInitialize(child.Get());
 	};
 
-	const TShared<SceneInstance>& scene = GetScene();
-	Function<void(SceneObject*)> fnTriggerComponentCreatedEvents = [&fnTriggerComponentCreatedEvents, &scene](SceneObject* sceneObject)
-	{
-		if(!sceneObject->HasGameObjectFlag(GameObjectTransientFlag::Initialized))
-			return;
-
-		for(auto& component : sceneObject->mComponents)
-			scene->NotifyComponentCreated(component, sceneObject->GetActive());
-
-		for(auto& child : sceneObject->mChildren)
-				fnTriggerComponentCreatedEvents(child.Get());
-	};
-
 	fnInitialize(this);
-	fnTriggerComponentCreatedEvents(this);
+
+	// Only trigger events for components that were just initialized, as the hierarchy can contain persistent objects that are already running
+	const TShared<SceneInstance>& scene = GetScene();
+	for(const HComponent& component : createdComponents)
+	{
+		// Events of an earlier component could have destroyed it
+		if(!component.IsDestroyed())
+			scene->NotifyComponentCreated(component, component->SceneObject()->GetActive());
+	}
 }
 
 /************************************************************************/
@@ -711,7 +712,7 @@ void SceneObject::ClearParent()
 void SceneObject::SetScene(const TShared<SceneInstance>& scene)
 {
 	const TShared<SceneInstance> currentScene = mParentScene.lock();
-	if(currentScene == scene)
+	if(currentScene == scene && (scene == nullptr || mECSRegistry == &scene->GetECSRegistry()))
 		return;
 
 	mParentScene = scene;
@@ -754,10 +755,13 @@ void SceneObject::SetScene(const TShared<SceneInstance>& scene)
 			if(isJustCreated)
 				mECSRegistry->AddTag<ecs::JustCreated>(mECSEntity);
 
+			for(auto& entry : mComponents)
+				entry->SetECSEntity(mECSRegistry, mECSEntity);
+
 			// Notify components so they can migrate their ECS fragments
 			// (old entity is still alive — components can read from it)
 			for(auto& entry : mComponents)
-				entry->OnSceneChanged(currentScene.get(), oldEntity);
+				entry->OnECSEntityMigrated(*oldRegistry, oldEntity);
 
 			// Old entity no longer needed
 			oldRegistry->EraseEntity(oldEntity);
@@ -1208,8 +1212,7 @@ void SceneObject::InternalAddComponent(const TShared<Component>& component, bool
 void SceneObject::InternalAddComponent(const HComponent& component, bool initialize)
 {
 	component->mParent = GetHandle();
-	component->mECSRegistry = mECSRegistry;
-	component->mECSEntity = mECSEntity;
+	component->SetECSEntity(mECSRegistry, mECSEntity);
 	component->mThisHandle = component;
 
 	if(component->mId.Empty())

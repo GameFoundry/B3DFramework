@@ -87,18 +87,21 @@ Check if gravity is enabled:
 bool usesGravity = rigidbody->GetUseGravity();
 ~~~~~~~~~~~~~
 
-You can also change the strength of gravity by changing its acceleration factor. This can be done through the **PhysicsScene**. Call @b3d::PhysicsScene::SetGravity to change gravity.
+You can also change the strength of gravity by changing its acceleration factor. This applies to all rigidbodies in a scene, and is done through @b3d::PhysicsSceneSettings. See the [scene settings](../02_scenesAndComponents.md#scene-settings) manual.
 
 ~~~~~~~~~~~~~{.cpp}
 // Set gravity of the main scene to the value on the Moon
-const TShared<PhysicsScene>& physicsScene = GetSceneManager().GetMainScene()->GetPhysicsScene();
-physicsScene->SetGravity(Vector3(0.0f, -1.622f, 0.0f)); // in m/s^2
+const TShared<SceneInstance>& scene = GetSceneManager().GetMainScene();
+
+PhysicsSceneSettings settings = scene->GetSettings<PhysicsSceneSettings>();
+settings.Gravity = Vector3(0.0f, -1.622f, 0.0f); // in m/s^2
+scene->SetSettings(settings);
 ~~~~~~~~~~~~~
 
 Query current gravity:
 
 ~~~~~~~~~~~~~{.cpp}
-Vector3 gravity = physicsScene->GetGravity();
+Vector3 gravity = scene->GetSettings<PhysicsSceneSettings>().Gravity;
 ~~~~~~~~~~~~~
 
 ## Manual forces

@@ -58,6 +58,10 @@ namespace b3d
 		void TestPathValidity();
 		/** Verifies chunks are added and removed in order, and that those which can't be added log an error. */
 		void TestSceneChunks();
+		/** Verifies only chunks that were built with the settings of the scene are added, and that changing the settings removes them. */
+		void TestDifferentSettings();
+		/** Verifies paths can be searched for while the settings and all chunks are replaced. */
+		void TestDifferentSettingsDuringSearch();
 		/** Verifies paths stay valid when more tiles are added than there is initially space for. */
 		void TestSceneGrowth();
 		/** Verifies queries can run on multiple threads while chunks are changing. */

@@ -5,7 +5,7 @@ title: Scenes and prefabs
 Scenes and prefabs are the primary way to organize and reuse your game content. Scenes allow you to save and load complete hierarchies of scene objects, while prefabs enable you to create reusable templates that can be instantiated multiple times.
 
 # Scenes
-A @b3d::Scene is a saveable hierarchy of scene objects that can be instantiated into a scene instance. Scenes are resources, which means they can be saved to disk and loaded like any other resource.
+A @b3d::Scene is a saveable hierarchy of scene objects, together with [settings](../02_scenesAndComponents.md#scene-settings) that apply to the whole scene. It can be instantiated into a scene instance. Scenes are resources, which means they can be saved to disk and loaded like any other resource.
 
 ## Creating scenes
 You can create a scene from any scene object hierarchy using @b3d::Scene::Create:
@@ -25,6 +25,12 @@ enemy->SetParent(root);
 
 // Create a scene from the hierarchy
 HScene scene = Scene::Create(root);
+~~~~~~~~~~~~~
+
+To also include the settings of a scene, create it from a scene instance:
+
+~~~~~~~~~~~~~{.cpp}
+HScene scene = Scene::Create(GetSceneManager().GetMainScene());
 ~~~~~~~~~~~~~
 
 ## Saving and loading scenes

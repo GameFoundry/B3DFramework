@@ -9,10 +9,11 @@
 #include "Math/B3DMath.h"
 #include "Mesh/B3DMeshData.h"
 #include "Navigation/B3DNavigationChunk.h"
-#include "Navigation/B3DNavigationMesh.h"
 #include "Navigation/B3DNavigationScene.h"
+#include "Navigation/B3DNavigationSceneSettings.h"
 #include "Navigation/B3DNavigationTileBuilder.h"
 #include "Physics/B3DPhysicsMesh.h"
+#include "Physics/B3DPhysicsSceneSettings.h"
 #include "Scene/B3DSceneInstance.h"
 #include "Serialization/B3DBinarySerializer.h"
 #include "Threading/B3DScheduler.h"
@@ -130,13 +131,13 @@ static NavigationShape CreatePlane(const Vector3& origin, const Vector3& normal)
 static Vector<HNavigationChunk> BuildChunksAroundOrigin(const NavigationSettings& settings, const Vector<NavigationShape>& shapes)
 {
 	const NavigationGridCoordinates chunks[] = { { -1, -1 }, { 0, -1 }, { -1, 0 }, { 0, 0 } };
-	return NavigationMesh::Create(settings)->BuildChunks(shapes, TArrayView<const NavigationGridCoordinates>(chunks, 4));
+	return NavigationChunk::Build(settings, shapes, TArrayView<const NavigationGridCoordinates>(chunks, 4));
 }
 
 /** Checks if two chunks have the same tiles. */
 static bool HaveSameTiles(const NavigationChunk& lhs, const NavigationChunk& rhs)
 {
-	if(lhs.GetCoordinates() != rhs.GetCoordinates() || lhs.GetSettingsHash() != rhs.GetSettingsHash() || lhs.GetTileCount() != rhs.GetTileCount() || lhs.GetAgentCount() != rhs.GetAgentCount())
+	if(lhs.GetCoordinates() != rhs.GetCoordinates() || lhs.GetSettings().GenerateHash() != rhs.GetSettings().GenerateHash() || lhs.GetTileCount() != rhs.GetTileCount())
 		return false;
 
 	for(u32 tileIndex = 0; tileIndex < lhs.GetTileCount(); tileIndex++)
@@ -144,7 +145,7 @@ static bool HaveSameTiles(const NavigationChunk& lhs, const NavigationChunk& rhs
 		if(lhs.GetTileInputHash(tileIndex) != rhs.GetTileInputHash(tileIndex))
 			return false;
 
-		for(u32 agentIndex = 0; agentIndex < lhs.GetAgentCount(); agentIndex++)
+		for(u32 agentIndex = 0; agentIndex < (u32)lhs.GetSettings().Agents.size(); agentIndex++)
 		{
 			const TArrayView<const u8> lhsData = lhs.GetTileData(tileIndex, agentIndex);
 			const TArrayView<const u8> rhsData = rhs.GetTileData(tileIndex, agentIndex);
@@ -237,6 +238,8 @@ NavigationTestSuite::NavigationTestSuite()
 	B3D_ADD_TEST(NavigationTestSuite::TestRayCast)
 	B3D_ADD_TEST(NavigationTestSuite::TestPathValidity)
 	B3D_ADD_TEST(NavigationTestSuite::TestSceneChunks)
+	B3D_ADD_TEST(NavigationTestSuite::TestDifferentSettings)
+	B3D_ADD_TEST(NavigationTestSuite::TestDifferentSettingsDuringSearch)
 	B3D_ADD_TEST(NavigationTestSuite::TestSceneGrowth)
 	B3D_ADD_TEST(NavigationTestSuite::TestConcurrentQueries)
 	B3D_ADD_TEST(NavigationTestSuite::TestContinuousQueries)
@@ -279,7 +282,7 @@ void NavigationTestSuite::TestSettings()
 
 		LoggingScope loggingScope(*this);
 		loggingScope.ExpectError("Navigation settings are not valid");
-		B3D_TEST_ASSERT(NavigationMesh::Create(settings)->BuildChunks({}, { NavigationGridCoordinates(0, 0) }).empty())
+		B3D_TEST_ASSERT(NavigationChunk::Build(settings, {}, { NavigationGridCoordinates(0, 0) }).empty())
 	}
 
 	const Function<void(NavigationSettings&)> validChanges[] = {
@@ -394,7 +397,7 @@ void NavigationTestSuite::TestFlatGround()
 	const NavigationTestQuery emptyQuery(settings, BuildChunksAroundOrigin(settings, {}));
 	B3D_TEST_ASSERT(emptyQuery.GetTileCount() == 0)
 
-	B3D_TEST_ASSERT(NavigationMesh::Create(settings)->BuildChunks({}, {}).empty())
+	B3D_TEST_ASSERT(NavigationChunk::Build(settings, {}, {}).empty())
 }
 
 void NavigationTestSuite::TestSlopeLimit()
@@ -510,7 +513,7 @@ void NavigationTestSuite::TestStackedRooms()
 	for(u32 wallIndex = 0; wallIndex <= kRoomCount; wallIndex++)
 		shapes.push_back(CreateBox(Vector3((float)wallIndex * kRoomSize - 0.1f, 0.0f, 0.0f), Vector3((float)wallIndex * kRoomSize + 0.1f, (float)kFloorCount * kFloorHeight, 16.0f)));
 
-	const NavigationTestQuery query(settings, NavigationMesh::Create(settings)->BuildChunks(shapes, { NavigationGridCoordinates(0, 0) }));
+	const NavigationTestQuery query(settings, NavigationChunk::Build(settings, shapes, { NavigationGridCoordinates(0, 0) }));
 	B3D_TEST_ASSERT(query.IsValid())
 
 	for(u32 floorIndex = 0; floorIndex < kFloorCount; floorIndex++)
@@ -583,7 +586,7 @@ void NavigationTestSuite::TestMultipleAgents()
 	};
 
 	const Vector<HNavigationChunk> chunks = BuildChunksAroundOrigin(settings, shapes);
-	B3D_TEST_ASSERT(chunks[0]->GetAgentCount() == 2)
+	B3D_TEST_ASSERT(chunks[0]->GetSettings().Agents.size() == 2)
 
 	const NavigationTestQuery smallQuery(settings, chunks, 0);
 	const NavigationTestQuery largeQuery(settings, chunks, 1);
@@ -685,7 +688,6 @@ static Vector<NavigationShape> CreateObstacleCourse()
 void NavigationTestSuite::TestChunkIndependence()
 {
 	const NavigationSettings settings = CreateSettings();
-	const HNavigationMesh mesh = NavigationMesh::Create(settings);
 
 	Vector<NavigationShape> shapes = CreateObstacleCourse();
 	const Vector<HNavigationChunk> chunks = BuildChunksAroundOrigin(settings, shapes);
@@ -693,7 +695,7 @@ void NavigationTestSuite::TestChunkIndependence()
 
 	for(const HNavigationChunk& chunk : chunks)
 	{
-		const Vector<HNavigationChunk> chunksBuiltAlone = mesh->BuildChunks(shapes, { chunk->GetCoordinates() });
+		const Vector<HNavigationChunk> chunksBuiltAlone = NavigationChunk::Build(settings, shapes, { chunk->GetCoordinates() });
 		B3D_TEST_ASSERT(chunksBuiltAlone.size() == 1)
 		B3D_TEST_ASSERT(HaveSameTiles(*chunk, *chunksBuiltAlone[0]))
 	}
@@ -710,20 +712,20 @@ void NavigationTestSuite::TestChunkIndependence()
 	}
 
 	B3D_TEST_ASSERT(closeShapes.size() < shapes.size() / 2)
-	B3D_TEST_ASSERT(HaveSameTiles(*chunks[3], *mesh->BuildChunks(closeShapes, { NavigationGridCoordinates(0, 0) })[0]))
+	B3D_TEST_ASSERT(HaveSameTiles(*chunks[3], *NavigationChunk::Build(settings, closeShapes, { NavigationGridCoordinates(0, 0) })[0]))
 
 	std::reverse(shapes.begin(), shapes.end());
-	B3D_TEST_ASSERT(HaveSameTiles(*chunks[3], *mesh->BuildChunks(shapes, { NavigationGridCoordinates(0, 0) })[0]))
+	B3D_TEST_ASSERT(HaveSameTiles(*chunks[3], *NavigationChunk::Build(settings, shapes, { NavigationGridCoordinates(0, 0) })[0]))
 
 	// A shape that exactly touches the border of a tile is treated the same, no matter which chunks are built
 	const NavigationShape touchingBox = CreateBox(Vector3(chunkSize + borderSize, 0.0f, 0.0f), Vector3(chunkSize + borderSize + 1.0f, 1.0f, 5.0f));
 	const Vector<NavigationShape> touchingShapes = { CreatePlane(Vector3::kZero, Vector3::kUnitY), touchingBox };
 	const NavigationGridCoordinates neighbors[] = { NavigationGridCoordinates(0, 0), NavigationGridCoordinates(1, 0) };
-	const HNavigationChunk chunkBuiltAlone = mesh->BuildChunks(touchingShapes, { neighbors[0] })[0];
-	B3D_TEST_ASSERT(HaveSameTiles(*chunkBuiltAlone, *mesh->BuildChunks(touchingShapes, TArrayView<const NavigationGridCoordinates>(neighbors, 2))[0]))
+	const HNavigationChunk chunkBuiltAlone = NavigationChunk::Build(settings, touchingShapes, { neighbors[0] })[0];
+	B3D_TEST_ASSERT(HaveSameTiles(*chunkBuiltAlone, *NavigationChunk::Build(settings, touchingShapes, TArrayView<const NavigationGridCoordinates>(neighbors, 2))[0]))
 
 	// Chunks that are far apart can be built together
-	const Vector<HNavigationChunk> distantChunks = mesh->BuildChunks(shapes, { NavigationGridCoordinates(1000, -1000), NavigationGridCoordinates(0, 0), NavigationGridCoordinates(-2000, 500) });
+	const Vector<HNavigationChunk> distantChunks = NavigationChunk::Build(settings, shapes, { NavigationGridCoordinates(1000, -1000), NavigationGridCoordinates(0, 0), NavigationGridCoordinates(-2000, 500) });
 	B3D_TEST_ASSERT(distantChunks.size() == 3)
 	B3D_TEST_ASSERT(distantChunks[0]->GetCoordinates() == NavigationGridCoordinates(1000, -1000))
 	B3D_TEST_ASSERT(!distantChunks[0]->GetTileData(0, 0).IsEmpty())
@@ -733,13 +735,12 @@ void NavigationTestSuite::TestChunkIndependence()
 void NavigationTestSuite::TestInputHash()
 {
 	const NavigationSettings settings = CreateSettings();
-	const HNavigationMesh mesh = NavigationMesh::Create(settings);
 	const NavigationGridCoordinates chunk(0, 0);
 
 	// Chunk goes from 0 to 32 meters, and its first tile from 0 to 16
-	const auto fnGetHashes = [&mesh, &chunk](const Vector<NavigationShape>& shapes)
+	const auto fnGetHashes = [&settings, &chunk](const Vector<NavigationShape>& shapes)
 	{
-		const HNavigationChunk builtChunk = mesh->BuildChunks(shapes, { chunk })[0];
+		const HNavigationChunk builtChunk = NavigationChunk::Build(settings, shapes, { chunk })[0];
 
 		Vector<u64> hashes;
 		for(u32 tileIndex = 0; tileIndex < builtChunk->GetTileCount(); tileIndex++)
@@ -780,14 +781,13 @@ void NavigationTestSuite::TestInputHash()
 
 	NavigationSettings changedSettings = settings;
 	changedSettings.Agents[0].Height = 1.9f;
-	const Vector<HNavigationChunk> changedChunks = NavigationMesh::Create(changedSettings)->BuildChunks(fnCreateShapes(boxMesh, position), { chunk });
+	const Vector<HNavigationChunk> changedChunks = NavigationChunk::Build(changedSettings, fnCreateShapes(boxMesh, position), { chunk });
 	B3D_TEST_ASSERT(changedChunks[0]->GetTileInputHash(0) != hashes[0])
 }
 
 void NavigationTestSuite::TestChunkConnections()
 {
 	const NavigationSettings settings = CreateSettings();
-	const HNavigationMesh mesh = NavigationMesh::Create(settings);
 	const float chunkSize = settings.Grid.GetChunkSize();
 
 	for(const NavigationGridCoordinates& firstChunk : { NavigationGridCoordinates(0, 0), NavigationGridCoordinates(-1, -1), NavigationGridCoordinates(311, -312) })
@@ -801,7 +801,7 @@ void NavigationTestSuite::TestChunkConnections()
 		for(i32 z = 0; z < 2; z++)
 		{
 			for(i32 x = 0; x < 2; x++)
-				chunks.push_back(mesh->BuildChunks(shapes, { NavigationGridCoordinates(firstChunk.X + x, firstChunk.Z + z) })[0]);
+				chunks.push_back(NavigationChunk::Build(settings, shapes, { NavigationGridCoordinates(firstChunk.X + x, firstChunk.Z + z) })[0]);
 		}
 
 		const auto fnGetPosition = [&origin, &normal](float x, float z)
@@ -839,11 +839,11 @@ void NavigationTestSuite::TestTileHeightLimit()
 	B3D_TEST_ASSERT(query.IsWalkable(Vector3(-8.0f, 0.0f, 8.0f)))
 }
 
-/** Creates a navigation scene and adds chunks to it. */
-static TShared<NavigationScene> CreateScene(const HNavigationMesh& mesh, const Vector<HNavigationChunk>& chunks)
+/** Creates a navigation scene with the provided settings and adds chunks to it. */
+static TShared<NavigationScene> CreateScene(const NavigationSettings& settings, const Vector<HNavigationChunk>& chunks = {})
 {
 	const TShared<NavigationScene> scene = NavigationScene::Create();
-	scene->SetNavigationMesh(mesh);
+	scene->SetSettings(settings);
 	scene->AddChunksAsync(chunks).BlockUntilComplete();
 
 	return scene;
@@ -884,7 +884,7 @@ static bool IsPathWalkable(const NavigationScene& scene, const NavigationPath& p
 
 void NavigationTestSuite::TestFindPath()
 {
-	const HNavigationMesh mesh = NavigationMesh::Create(CreateSettings());
+	const NavigationSettings settings = CreateSettings();
 	const Vector<NavigationShape> shapes = {
 		CreatePlane(Vector3::kZero, Vector3::kUnitY),
 
@@ -892,7 +892,7 @@ void NavigationTestSuite::TestFindPath()
 		CreateBox(Vector3(-1.0f, -1.0f, -20.0f), Vector3(1.0f, 3.0f, 50.0f))
 	};
 
-	const TShared<NavigationScene> scene = CreateScene(mesh, BuildChunksAroundOrigin(mesh->GetSettings(), shapes));
+	const TShared<NavigationScene> scene = CreateScene(settings, BuildChunksAroundOrigin(settings, shapes));
 	const Vector3 left(-10.0f, 0.0f, 10.0f);
 	const Vector3 right(10.0f, 0.0f, 10.0f);
 
@@ -933,7 +933,6 @@ void NavigationTestSuite::TestFindPath()
 
 void NavigationTestSuite::TestFindPathStatus()
 {
-	const HNavigationMesh mesh = NavigationMesh::Create(CreateSettings());
 	const Vector<NavigationShape> shapes = {
 		// Two parts of the ground that aren't connected
 		CreateBox(Vector3(-30.0f, -1.0f, -30.0f), Vector3(-2.0f, 0.0f, 30.0f)),
@@ -950,8 +949,7 @@ void NavigationTestSuite::TestFindPathStatus()
 	NavigationSettings settings = CreateSettings();
 	settings.Grid.TileCellCount = 20;
 	settings.Grid.ChunkTileCount = 8;
-	const HNavigationMesh smallTileMesh = NavigationMesh::Create(settings);
-	const TShared<NavigationScene> scene = CreateScene(smallTileMesh, BuildChunksAroundOrigin(settings, shapes));
+	const TShared<NavigationScene> scene = CreateScene(settings, BuildChunksAroundOrigin(settings, shapes));
 
 	const Vector3 start(-20.0f, 0.0f, -25.0f);
 	const Vector3 end(-20.0f, 0.0f, 25.0f);
@@ -989,7 +987,7 @@ void NavigationTestSuite::TestFindPathStatus()
 	}
 
 	LoggingScope loggingScope(*this);
-	loggingScope.ExpectError("Cannot search for agent 1, as the navigation mesh has only 1 agents.");
+	loggingScope.ExpectError("Cannot search for agent 1, as navigation was built for only 1 agents.");
 	options.AgentIndex = 1;
 	B3D_TEST_ASSERT(!scene->FindPath(start, end, path, options))
 	B3D_TEST_ASSERT(path.Status == NavigationPathStatus::NotFound && path.Points.empty())
@@ -997,7 +995,7 @@ void NavigationTestSuite::TestFindPathStatus()
 
 void NavigationTestSuite::TestFindPathAsync()
 {
-	const HNavigationMesh mesh = NavigationMesh::Create(CreateSettings());
+	const NavigationSettings settings = CreateSettings();
 	const Vector3 start(-25.0f, 0.0f, 25.0f);
 	const Vector3 end(25.0f, 0.0f, 25.0f);
 	const Vector<NavigationShape> shapes = { CreatePlane(Vector3::kZero, Vector3::kUnitY), CreateBox(Vector3(-1.0f, -1.0f, -20.0f), Vector3(1.0f, 3.0f, 50.0f)) };
@@ -1005,7 +1003,7 @@ void NavigationTestSuite::TestFindPathAsync()
 	Vector<TAsyncOp<NavigationPath>> operations;
 	NavigationPath expectedPath;
 	{
-		const TShared<NavigationScene> scene = CreateScene(mesh, BuildChunksAroundOrigin(mesh->GetSettings(), shapes));
+		const TShared<NavigationScene> scene = CreateScene(settings, BuildChunksAroundOrigin(settings, shapes));
 		B3D_TEST_ASSERT(scene->FindPath(start, end, expectedPath))
 
 		// Wait without giving the scheduler of this thread a chance to run, so this only ends if another thread does the search
@@ -1029,18 +1027,19 @@ void NavigationTestSuite::TestFindPathAsync()
 	}
 
 	const TAsyncOp<NavigationPath> operation = NavigationScene::Create()->FindPathAsync(start, end);
-	B3D_TEST_ASSERT(operation.HasCompleted() && operation.GetReturnValue().Status == NavigationPathStatus::NotFound)
+	operation.BlockUntilComplete();
+	B3D_TEST_ASSERT(operation.GetReturnValue().Status == NavigationPathStatus::NotFound)
 }
 
 void NavigationTestSuite::TestFindNearestPoint()
 {
-	const HNavigationMesh mesh = NavigationMesh::Create(CreateSettings());
+	const NavigationSettings settings = CreateSettings();
 	const Vector<NavigationShape> shapes = {
 		CreateBox(Vector3(-20.0f, -1.0f, -20.0f), Vector3(0.4f, 0.0f, 20.0f)),
 		CreateBox(Vector3(-20.0f, 2.8f, -20.0f), Vector3(-10.0f, 3.0f, 20.0f))
 	};
 
-	const TShared<NavigationScene> scene = CreateScene(mesh, BuildChunksAroundOrigin(mesh->GetSettings(), shapes));
+	const TShared<NavigationScene> scene = CreateScene(settings, BuildChunksAroundOrigin(settings, shapes));
 
 	// The edge is at X = 0
 	Vector3 point;
@@ -1068,14 +1067,13 @@ void NavigationTestSuite::TestRayCast()
 	settings.Grid.TileCellCount = 10;
 	settings.Grid.ChunkTileCount = 16;
 
-	const HNavigationMesh mesh = NavigationMesh::Create(settings);
 	const Vector3 slopeNormal = Vector3::Normalize(Vector3(-0.2f, 1.0f, 0.0f));
 	const Vector<NavigationShape> shapes = {
 		CreatePlane(Vector3::kZero, slopeNormal),
 		CreateBox(Vector3(20.0f, -10.0f, -10.0f), Vector3(22.0f, 10.0f, 10.0f))
 	};
 
-	const TShared<NavigationScene> scene = CreateScene(mesh, BuildChunksAroundOrigin(settings, shapes));
+	const TShared<NavigationScene> scene = CreateScene(settings, BuildChunksAroundOrigin(settings, shapes));
 	const auto fnGetPosition = [](float x, float z) { return Vector3(x, x * 0.2f, z); };
 
 	// Rays with more than 64 polygons, as each tile is only 2 meters wide
@@ -1096,7 +1094,7 @@ void NavigationTestSuite::TestRayCast()
 	const Quaternion rotation(Vector3::kUnitY, Degree(33.0f));
 	const Transform obstacleTransform(Vector3(3.0f, 0.0f, 2.0f), rotation, Vector3::kOne);
 	const Vector<NavigationShape> edgeShapes = { CreatePlane(Vector3::kZero, Vector3::kUnitY), NavigationShape(BoxColliderShapeInformation(Vector3(0.5f, 1.5f, 10.0f)), obstacleTransform) };
-	const TShared<NavigationScene> edgeScene = CreateScene(mesh, BuildChunksAroundOrigin(settings, edgeShapes));
+	const TShared<NavigationScene> edgeScene = CreateScene(settings, BuildChunksAroundOrigin(settings, edgeShapes));
 
 	for(u32 rayIndex = 0; rayIndex < 1000; rayIndex++)
 	{
@@ -1114,7 +1112,6 @@ void NavigationTestSuite::TestRayCast()
 void NavigationTestSuite::TestPathValidity()
 {
 	const NavigationSettings settings = CreateSettings();
-	const HNavigationMesh mesh = NavigationMesh::Create(settings);
 	const NavigationGridCoordinates chunkCoordinates(0, 0);
 
 	const Vector<NavigationShape> emptyShapes = { CreatePlane(Vector3::kZero, Vector3::kUnitY) };
@@ -1123,10 +1120,10 @@ void NavigationTestSuite::TestPathValidity()
 		Vector<NavigationShape> shapes = emptyShapes;
 		shapes.push_back(CreateBox(position - Vector3(1.0f, 1.0f, 1.0f), position + Vector3(1.0f, 2.0f, 1.0f)));
 
-		return mesh->BuildChunks(shapes, { chunkCoordinates });
+		return NavigationChunk::Build(settings, shapes, { chunkCoordinates });
 	};
 
-	const TShared<NavigationScene> scene = CreateScene(mesh, BuildChunksAroundOrigin(settings, emptyShapes));
+	const TShared<NavigationScene> scene = CreateScene(settings, BuildChunksAroundOrigin(settings, emptyShapes));
 
 	// A chunk has 2x2 tiles of 16 meters. The path only goes through the first one of this chunk, and through the chunk to the left.
 	NavigationPath path;
@@ -1136,7 +1133,7 @@ void NavigationTestSuite::TestPathValidity()
 	B3D_TEST_ASSERT(scene->IsPathValid(path))
 
 	// Chunk that is the same as before, and one where another tile has changed
-	scene->AddChunksAsync(mesh->BuildChunks(emptyShapes, { chunkCoordinates })).BlockUntilComplete();
+	scene->AddChunksAsync(NavigationChunk::Build(settings, emptyShapes, { chunkCoordinates })).BlockUntilComplete();
 	B3D_TEST_ASSERT(scene->IsPathValid(path))
 	scene->AddChunksAsync(fnBuildWithObstacle(Vector3(24.0f, 0.0f, 24.0f))).BlockUntilComplete();
 	B3D_TEST_ASSERT(scene->IsPathValid(path))
@@ -1145,7 +1142,7 @@ void NavigationTestSuite::TestPathValidity()
 	B3D_TEST_ASSERT(scene->RayCast(Vector3(24.0f, 0.0f, 18.0f), Vector3(24.0f, 0.0f, 30.0f), hit))
 
 	// Paths of one scene aren't valid in another
-	const TShared<NavigationScene> otherScene = CreateScene(mesh, BuildChunksAroundOrigin(settings, emptyShapes));
+	const TShared<NavigationScene> otherScene = CreateScene(settings, BuildChunksAroundOrigin(settings, emptyShapes));
 	B3D_TEST_ASSERT(!otherScene->IsPathValid(path))
 
 	// The path goes through the tile that has changed
@@ -1157,9 +1154,9 @@ void NavigationTestSuite::TestPathValidity()
 	scene->RemoveChunksAsync({ NavigationGridCoordinates(-1, 0) }).BlockUntilComplete();
 	B3D_TEST_ASSERT(!scene->IsPathValid(path))
 
-	// The same chunks again, but with the navigation mesh set again
+	// The same chunk again, but removed in the meantime
 	B3D_TEST_ASSERT(scene->FindPath(Vector3(10.0f, 0.0f, 10.0f), Vector3(12.0f, 0.0f, 10.0f), path) && scene->IsPathValid(path))
-	scene->SetNavigationMesh(mesh);
+	scene->RemoveChunksAsync({ chunkCoordinates });
 	scene->AddChunksAsync(BuildChunksAroundOrigin(settings, emptyShapes)).BlockUntilComplete();
 	B3D_TEST_ASSERT(!scene->IsPathValid(path))
 
@@ -1169,12 +1166,11 @@ void NavigationTestSuite::TestPathValidity()
 
 void NavigationTestSuite::TestSceneChunks()
 {
-	const HNavigationMesh mesh = NavigationMesh::Create(CreateSettings());
+	const NavigationSettings settings = CreateSettings();
 	const Vector<NavigationShape> shapes = { CreatePlane(Vector3::kZero, Vector3::kUnitY) };
-	const Vector<HNavigationChunk> chunks = BuildChunksAroundOrigin(mesh->GetSettings(), shapes);
+	const Vector<HNavigationChunk> chunks = BuildChunksAroundOrigin(settings, shapes);
 
-	const TShared<NavigationScene> scene = CreateScene(mesh, {});
-	B3D_TEST_ASSERT(scene->GetNavigationMesh() == mesh)
+	const TShared<NavigationScene> scene = CreateScene(settings);
 
 	const Vector3 left(-8.0f, 0.0f, 8.0f);
 	const Vector3 right(8.0f, 0.0f, 8.0f);
@@ -1188,7 +1184,7 @@ void NavigationTestSuite::TestSceneChunks()
 	B3D_TEST_ASSERT(scene->FindPath(left, right, path))
 
 	// The scene doesn't need the chunks, and changes to the scene don't affect them
-	const Vector<HNavigationChunk> originalChunks = BuildChunksAroundOrigin(mesh->GetSettings(), shapes);
+	const Vector<HNavigationChunk> originalChunks = BuildChunksAroundOrigin(settings, shapes);
 	B3D_TEST_ASSERT(HaveSameTiles(*chunks[3], *originalChunks[3]))
 
 	// Changes are applied in order
@@ -1202,17 +1198,13 @@ void NavigationTestSuite::TestSceneChunks()
 	Vector3 point;
 	B3D_TEST_ASSERT(!scene->FindNearestPoint(left, point) && scene->FindNearestPoint(right, point))
 
-	// Changes that are queued when the navigation mesh changes, or the scene is destroyed, are complete but have no effect
-	const TAsyncOp<void> droppedOperation = scene->AddChunksAsync(chunks);
-	scene->SetNavigationMesh(nullptr);
+	// Changes that are queued when the scene is destroyed still complete
+	const TAsyncOp<void> droppedOperation = CreateScene(settings)->AddChunksAsync(chunks);
 	droppedOperation.BlockUntilComplete();
-	B3D_TEST_ASSERT(!scene->FindNearestPoint(right, point))
-	scene->RemoveChunksAsync({ chunks[2]->GetCoordinates() }).BlockUntilComplete();
-	CreateScene(mesh, {})->AddChunksAsync(chunks);
 
 	// Chunks can be destroyed while they are being added
-	Vector<HNavigationChunk> destroyedChunks = BuildChunksAroundOrigin(mesh->GetSettings(), shapes);
-	const TShared<NavigationScene> destroyedChunkScene = CreateScene(mesh, {});
+	Vector<HNavigationChunk> destroyedChunks = BuildChunksAroundOrigin(settings, shapes);
+	const TShared<NavigationScene> destroyedChunkScene = CreateScene(settings);
 	const TAsyncOp<void> destroyedChunkOperation = destroyedChunkScene->AddChunksAsync(destroyedChunks);
 	for(HNavigationChunk& chunk : destroyedChunks)
 		chunk.Destroy();
@@ -1221,12 +1213,11 @@ void NavigationTestSuite::TestSceneChunks()
 	B3D_TEST_ASSERT(destroyedChunkScene->FindPath(left, right, path))
 
 	// Each agent has its own tiles
-	NavigationSettings otherSettings = mesh->GetSettings();
+	NavigationSettings otherSettings = settings;
 	otherSettings.Agents.push_back(NavigationAgentSettings());
 	otherSettings.Agents[1].Radius = 1.5f;
-	const HNavigationMesh otherMesh = NavigationMesh::Create(otherSettings);
 	const Vector<NavigationShape> gapShapes = { shapes[0], CreateBox(Vector3(-1.0f, -1.0f, -50.0f), Vector3(1.0f, 3.0f, 7.0f)), CreateBox(Vector3(-1.0f, -1.0f, 9.0f), Vector3(1.0f, 3.0f, 50.0f)) };
-	const TShared<NavigationScene> agentScene = CreateScene(otherMesh, BuildChunksAroundOrigin(otherSettings, gapShapes));
+	const TShared<NavigationScene> agentScene = CreateScene(otherSettings, BuildChunksAroundOrigin(otherSettings, gapShapes));
 
 	NavigationPathOptions options;
 	B3D_TEST_ASSERT(agentScene->FindPath(left, right, path, options))
@@ -1236,9 +1227,6 @@ void NavigationTestSuite::TestSceneChunks()
 	B3D_TEST_ASSERT(agentScene->IsPathValid(path) && agentScene->IsPathValid(largeAgentPath))
 
 	LoggingScope loggingScope(*this);
-	loggingScope.ExpectError("Cannot add the navigation chunk at X: -1, Z: -1, as it was built with different settings than those of the navigation mesh.");
-	agentScene->AddChunksAsync({ chunks[0] }).BlockUntilComplete();
-	B3D_TEST_ASSERT(agentScene->IsPathValid(path))
 
 	// A tile with damaged data is replaced by the same tile once its data is right
 	const NavigationChunk& validChunk = *chunks[3];
@@ -1246,7 +1234,7 @@ void NavigationTestSuite::TestSceneChunks()
 	Vector<NavigationTile> damagedTiles(validChunk.GetTileCount());
 	for(u32 tileIndex = 0; tileIndex < validChunk.GetTileCount(); tileIndex++)
 	{
-		damagedTiles[tileIndex].Coordinates = mesh->GetSettings().Grid.GetTileInChunk(validChunk.GetCoordinates(), tileIndex);
+		damagedTiles[tileIndex].Coordinates = settings.Grid.GetTileInChunk(validChunk.GetCoordinates(), tileIndex);
 		damagedTiles[tileIndex].InputHash = validChunk.GetTileInputHash(tileIndex);
 		damagedTiles[tileIndex].AgentData.Resize(1);
 
@@ -1254,18 +1242,148 @@ void NavigationTestSuite::TestSceneChunks()
 		damagedTiles[tileIndex].AgentData[0].assign(data.begin(), data.end());
 	}
 
-	const TShared<NavigationScene> damagedScene = CreateScene(mesh, {});
+	const TShared<NavigationScene> damagedScene = CreateScene(settings);
 	loggingScope.ExpectError("Tile 0 of the navigation chunk at X: 0, Z: 0 isn't valid for agent 0. Build the chunk again.");
-	damagedScene->AddChunksAsync({ NavigationChunk::Create(mesh->GetSettings(), validChunk.GetCoordinates(), damagedTiles) }).BlockUntilComplete();
+	damagedScene->AddChunksAsync({ NavigationChunk::Create(settings, validChunk.GetCoordinates(), damagedTiles) }).BlockUntilComplete();
 	B3D_TEST_ASSERT(!damagedScene->FindNearestPoint(right, point))
 	damagedScene->AddChunksAsync({ chunks[3] }).BlockUntilComplete();
 	B3D_TEST_ASSERT(damagedScene->FindNearestPoint(right, point))
 
 	loggingScope.ExpectError("Cannot add a navigation chunk that isn't loaded.");
 	agentScene->AddChunksAsync({ HNavigationChunk() }).BlockUntilComplete();
+}
 
-	loggingScope.ExpectError("Cannot add navigation chunks to a scene without a navigation mesh.");
-	scene->AddChunksAsync(chunks).BlockUntilComplete();
+void NavigationTestSuite::TestDifferentSettings()
+{
+	// The height of the ground tells which of the two chunks are in the scene
+	NavigationSettings lowSettings = CreateSettings();
+	NavigationSettings highSettings = lowSettings;
+	highSettings.Agents[0].Radius = 0.8f;
+	highSettings.Agents.push_back(NavigationAgentSettings());
+
+	const Vector3 low(8.0f, 0.0f, 8.0f);
+	const Vector3 high(8.0f, 20.0f, 8.0f);
+	const NavigationGridCoordinates coordinates[] = { { 0, 0 }, { 1, 0 } };
+	const Vector<HNavigationChunk> lowChunks = NavigationChunk::Build(lowSettings, { CreatePlane(low, Vector3::kUnitY) }, TArrayView<const NavigationGridCoordinates>(coordinates, 2));
+	const Vector<HNavigationChunk> highChunks = NavigationChunk::Build(highSettings, { CreatePlane(high, Vector3::kUnitY) }, TArrayView<const NavigationGridCoordinates>(coordinates, 2));
+
+	const auto fnHasOnly = [](const NavigationScene& scene, const Vector3& existing, const Vector3& missing)
+	{
+		// Neighboring chunks are included, as all of them must have the same settings
+		const Vector3 nextChunkOffset(32.0f, 0.0f, 0.0f);
+
+		Vector3 point;
+		return scene.FindNearestPoint(existing, point) && scene.FindNearestPoint(existing + nextChunkOffset, point) && !scene.FindNearestPoint(missing, point) && !scene.FindNearestPoint(missing + nextChunkOffset, point);
+	};
+
+	LoggingScope loggingScope(*this);
+	loggingScope.ExpectError("Cannot add the navigation chunk at X: 0, Z: 0, as it was built with different settings than those of the scene. Build it again.");
+	loggingScope.ExpectError("Cannot add the navigation chunk at X: 1, Z: 0, as it was built with different settings than those of the scene. Build it again.");
+
+	const TShared<SceneInstance> sceneInstance = SceneInstance::Create("Navigation test");
+	const TShared<NavigationScene>& scene = sceneInstance->GetNavigationScene();
+	Vector3 point;
+
+	// Settings that were never changed have default values
+	scene->AddChunksAsync(lowChunks).BlockUntilComplete();
+	B3D_TEST_ASSERT(!scene->FindNearestPoint(low, point))
+	scene->AddChunksAsync(NavigationChunk::Build(NavigationSceneSettings().BuildSettings, { CreatePlane(low, Vector3::kUnitY) }, { coordinates[0] })).BlockUntilComplete();
+	B3D_TEST_ASSERT(scene->FindNearestPoint(low, point))
+
+	// Only chunks that match are added, regardless of the order. They can be added right after the settings change.
+	NavigationSceneSettings sceneSettings;
+	sceneSettings.BuildSettings = lowSettings;
+	sceneInstance->SetSettings(sceneSettings);
+	scene->AddChunksAsync(highChunks);
+	scene->AddChunksAsync(lowChunks);
+	scene->AddChunksAsync(highChunks).BlockUntilComplete();
+	B3D_TEST_ASSERT(fnHasOnly(*scene, low, high))
+
+	NavigationPath path;
+	B3D_TEST_ASSERT(scene->FindPath(low, low + Vector3(32.0f, 0.0f, 0.0f), path))
+
+	// Nothing is removed if other settings change, or if they stay the same
+	sceneInstance->SetSettings(PhysicsSceneSettings());
+	sceneInstance->SetSettings(sceneSettings);
+	scene->RemoveChunksAsync({ NavigationGridCoordinates(100, 100) }).BlockUntilComplete();
+	B3D_TEST_ASSERT(fnHasOnly(*scene, low, high) && scene->IsPathValid(path))
+
+	// Changing the settings removes all chunks
+	sceneSettings.BuildSettings = highSettings;
+	sceneInstance->SetSettings(sceneSettings);
+	scene->AddChunksAsync(lowChunks).BlockUntilComplete();
+	B3D_TEST_ASSERT(!scene->FindNearestPoint(low, point) && !scene->IsPathValid(path))
+	scene->AddChunksAsync(highChunks).BlockUntilComplete();
+	B3D_TEST_ASSERT(fnHasOnly(*scene, high, low))
+
+	// The same chunks can be added again once the settings are changed back
+	sceneSettings.BuildSettings = lowSettings;
+	sceneInstance->SetSettings(sceneSettings);
+	scene->AddChunksAsync(lowChunks).BlockUntilComplete();
+	B3D_TEST_ASSERT(fnHasOnly(*scene, low, high) && !scene->IsPathValid(path))
+}
+
+/**
+ * Keeps running a query on a worker thread, until @p isDone is set. Every query is a separate task, as a task that only ends once navigation has changed would block the change if both were queued on the
+ * same worker thread.
+ */
+static void PostRepeatedQuery(const Function<void()>& fnQuery, const std::atomic<bool>& isDone, WaitGroup& waitGroup)
+{
+	GetApplication().GetTaskScheduler().Post(SchedulerTask([fnQuery, &isDone, &waitGroup]
+	{
+		fnQuery();
+
+		if(isDone)
+			waitGroup.NotifyDone();
+		else
+			PostRepeatedQuery(fnQuery, isDone, waitGroup);
+	}, "Navigation test queries"));
+}
+
+void NavigationTestSuite::TestDifferentSettingsDuringSearch()
+{
+	NavigationSettings settings = CreateSettings();
+	settings.Grid.CellSize = 0.5f;
+	settings.Grid.TileCellCount = 8;
+	settings.Grid.ChunkTileCount = 16;
+	NavigationSettings multipleAgentSettings = settings;
+	multipleAgentSettings.Agents.push_back(NavigationAgentSettings());
+
+	const Vector<NavigationShape> shapes = CreateObstacleCourse();
+	const Vector<HNavigationChunk> chunks = BuildChunksAroundOrigin(settings, shapes);
+	const Vector<HNavigationChunk> multipleAgentChunks = BuildChunksAroundOrigin(multipleAgentSettings, shapes);
+	const TShared<NavigationScene> scene = CreateScene(multipleAgentSettings, multipleAgentChunks);
+
+	// The second agent only exists some of the time
+	LoggingScope loggingScope(*this);
+	loggingScope.IgnoreError("Cannot search for agent 1, as navigation was built for only 1 agents.");
+
+	std::atomic<bool> isDone = false;
+	std::atomic<u32> queryCount = 0;
+	WaitGroup waitGroup;
+	for(u32 taskIndex = 0; taskIndex < 4; taskIndex++)
+	{
+		waitGroup.Increment();
+		PostRepeatedQuery([&scene, &queryCount]
+		{
+			NavigationPathOptions options;
+			options.AgentIndex = 1;
+			options.MaximumNodeCount = 65535;
+
+			NavigationPath path;
+			scene->FindPath(Vector3(-60.0f, 0.0f, -10.0f), Vector3(60.0f, 0.0f, 60.0f), path, options);
+			queryCount++;
+		}, isDone, waitGroup);
+	}
+
+	for(u32 changeIndex = 0; changeIndex < 20 || queryCount < 100; changeIndex++)
+	{
+		scene->SetSettings(changeIndex % 2 == 0 ? settings : multipleAgentSettings);
+		scene->AddChunksAsync(changeIndex % 2 == 0 ? chunks : multipleAgentChunks).BlockUntilComplete();
+	}
+
+	isDone = true;
+	waitGroup.Wait();
 }
 
 void NavigationTestSuite::TestSceneGrowth()
@@ -1276,13 +1394,12 @@ void NavigationTestSuite::TestSceneGrowth()
 	settings.Grid.TileCellCount = 8;
 	settings.Grid.ChunkTileCount = 32;
 
-	const HNavigationMesh mesh = NavigationMesh::Create(settings);
 	const Vector<HNavigationChunk> chunks = BuildChunksAroundOrigin(settings, { CreatePlane(Vector3::kZero, Vector3::kUnitY) });
-	const TShared<NavigationScene> scene = CreateScene(mesh, { chunks[0] });
+	const TShared<NavigationScene> scene = CreateScene(settings, { chunks[0] });
 
 	// Replace some tiles, so that not all have been added only once
 	const Vector<NavigationShape> obstacleShapes = { CreatePlane(Vector3::kZero, Vector3::kUnitY), CreateBox(Vector3(-52.0f, -1.0f, -52.0f), Vector3(-50.0f, 2.0f, -50.0f)) };
-	scene->AddChunksAsync(mesh->BuildChunks(obstacleShapes, { chunks[0]->GetCoordinates() })).BlockUntilComplete();
+	scene->AddChunksAsync(NavigationChunk::Build(settings, obstacleShapes, { chunks[0]->GetCoordinates() })).BlockUntilComplete();
 
 	NavigationPathOptions options;
 	options.MaximumNodeCount = 65535;
@@ -1313,10 +1430,9 @@ void NavigationTestSuite::TestConcurrentQueries()
 	settings.Grid.TileCellCount = 8;
 	settings.Grid.ChunkTileCount = 16;
 
-	const HNavigationMesh mesh = NavigationMesh::Create(settings);
 	const Vector<HNavigationChunk> chunks = BuildChunksAroundOrigin(settings, { CreatePlane(Vector3::kZero, Vector3::kUnitY) });
 	const Vector<HNavigationChunk> obstacleChunks = BuildChunksAroundOrigin(settings, CreateObstacleCourse());
-	const TShared<NavigationScene> scene = CreateScene(mesh, chunks);
+	const TShared<NavigationScene> scene = CreateScene(settings, chunks);
 
 	// The last two chunks change all the time, and cause the scene to grow. The first two stay the same.
 	std::atomic<bool> isDone = false;
@@ -1326,31 +1442,26 @@ void NavigationTestSuite::TestConcurrentQueries()
 	for(u32 taskIndex = 0; taskIndex < 6; taskIndex++)
 	{
 		waitGroup.Increment();
-		GetApplication().GetTaskScheduler().Post(SchedulerTask([&, taskIndex]
+		PostRepeatedQuery([&scene, &failureCount, &queryCount, taskIndex]
 		{
 			NavigationPath stablePath;
+			const Vector3 stableStart(-60.0f, 0.0f, -10.0f - (float)taskIndex);
+			if(!scene->FindPath(stableStart, Vector3(60.0f, 0.0f, -10.0f), stablePath) || GetLength(stablePath) > 125.0f)
+				failureCount++;
+
+			// The result depends on which tiles exist at the time, but if there is a path its points are consistent
 			NavigationPath path;
-			while(!isDone)
-			{
-				const Vector3 stableStart(-60.0f, 0.0f, -10.0f - (float)taskIndex);
-				if(!scene->FindPath(stableStart, Vector3(60.0f, 0.0f, -10.0f), stablePath) || GetLength(stablePath) > 125.0f)
-					failureCount++;
+			scene->FindPath(stableStart, Vector3(10.0f, 0.0f, 50.0f), path);
+			if(path.Status != NavigationPathStatus::NotFound && (path.Points.empty() || (path.Points[0].Position - stableStart).Length() > 0.21f))
+				failureCount++;
 
-				// The result depends on which tiles exist at the time, but if there is a path its points are consistent
-				scene->FindPath(stableStart, Vector3(10.0f, 0.0f, 50.0f), path);
-				if(path.Status != NavigationPathStatus::NotFound && (path.Points.empty() || (path.Points[0].Position - stableStart).Length() > 0.21f))
-					failureCount++;
+			NavigationRayHit hit;
+			scene->RayCast(Vector3(10.0f, 0.0f, -10.0f), Vector3(10.0f, 0.0f, 60.0f), hit);
 
-				NavigationRayHit hit;
-				scene->RayCast(Vector3(10.0f, 0.0f, -10.0f), Vector3(10.0f, 0.0f, 60.0f), hit);
-
-				Vector3 point;
-				scene->FindNearestPoint(Vector3(10.0f, 0.0f, 10.0f), point);
-				queryCount++;
-			}
-
-			waitGroup.NotifyDone();
-		}, "Navigation test queries"));
+			Vector3 point;
+			scene->FindNearestPoint(Vector3(10.0f, 0.0f, 10.0f), point);
+			queryCount++;
+		}, isDone, waitGroup);
 	}
 
 	for(u32 changeIndex = 0; changeIndex < 40 || queryCount < 100; changeIndex++)
@@ -1372,10 +1483,9 @@ void NavigationTestSuite::TestContinuousQueries()
 	settings.Grid.TileCellCount = 8;
 	settings.Grid.ChunkTileCount = 16;
 
-	const HNavigationMesh mesh = NavigationMesh::Create(settings);
 	const Vector<HNavigationChunk> chunks = BuildChunksAroundOrigin(settings, { CreatePlane(Vector3::kZero, Vector3::kUnitY) });
 	const Vector<HNavigationChunk> obstacleChunks = BuildChunksAroundOrigin(settings, CreateObstacleCourse());
-	const TShared<NavigationScene> scene = CreateScene(mesh, chunks);
+	const TShared<NavigationScene> scene = CreateScene(settings, chunks);
 
 	// Far more than needed, but the change would take even longer if it only got the lock by chance
 	const TimePoint timeout = Clock::now() + std::chrono::seconds(5);
@@ -1391,8 +1501,8 @@ void NavigationTestSuite::TestContinuousQueries()
 
 void NavigationTestSuite::TestDistantScene()
 {
-	const HNavigationMesh mesh = NavigationMesh::Create(CreateSettings());
-	const float chunkSize = mesh->GetSettings().Grid.GetChunkSize();
+	const NavigationSettings settings = CreateSettings();
+	const float chunkSize = settings.Grid.GetChunkSize();
 
 	for(const Vector3& center : { Vector3(10000.0f, 200.0f, 10000.0f), Vector3(-10000.0f, 200.0f, 10000.0f), Vector3(-10000.0f, -50.0f, -10000.0f) })
 	{
@@ -1405,10 +1515,10 @@ void NavigationTestSuite::TestDistantScene()
 		for(const float x : { -chunkSize, 0.0f, chunkSize })
 		{
 			for(const float z : { -chunkSize, 0.0f, chunkSize })
-				chunks.push_back(mesh->BuildChunks(shapes, { mesh->GetSettings().Grid.GetChunkAtPosition(center + Vector3(x, 0.0f, z)) })[0]);
+				chunks.push_back(NavigationChunk::Build(settings, shapes, { settings.Grid.GetChunkAtPosition(center + Vector3(x, 0.0f, z)) })[0]);
 		}
 
-		const TShared<NavigationScene> scene = CreateScene(mesh, chunks);
+		const TShared<NavigationScene> scene = CreateScene(settings, chunks);
 		const Vector3 start = center + Vector3(-20.0f, 0.0f, -20.0f);
 		const Vector3 end = center + Vector3(20.0f, 0.0f, -20.0f);
 
@@ -1431,10 +1541,6 @@ void NavigationTestSuite::TestSerialization()
 	settings.Agents[1].Radius = 0.8f;
 	settings.Agents[1].SlopeLimit = Degree(20.0f);
 
-	const TShared<NavigationMesh> mesh = SaveAndLoad(*NavigationMesh::Create(settings));
-	B3D_TEST_ASSERT(mesh->GetSettings().Agents.size() == 2)
-	B3D_TEST_ASSERT(mesh->GetSettings().GenerateHash() == settings.GenerateHash())
-
 	const Vector<HNavigationChunk> chunks = BuildChunksAroundOrigin(settings, CreateObstacleCourse());
 	for(const HNavigationChunk& chunk : chunks)
 	{
@@ -1442,6 +1548,6 @@ void NavigationTestSuite::TestSerialization()
 		B3D_TEST_ASSERT(HaveSameTiles(*chunk, *SaveAndLoad(*chunk)))
 	}
 
-	const HNavigationChunk emptyChunk = NavigationMesh::Create(settings)->BuildChunks({}, { NavigationGridCoordinates(-3, 7) })[0];
+	const HNavigationChunk emptyChunk = NavigationChunk::Build(settings, {}, { NavigationGridCoordinates(-3, 7) })[0];
 	B3D_TEST_ASSERT(HaveSameTiles(*emptyChunk, *SaveAndLoad(*emptyChunk)))
 }

@@ -29,8 +29,6 @@ namespace b3d
 		static MonoObject* CreateScriptObject(bool construct);
 
 	private:
-		static void InternalSetNavigationMesh(ScriptNavigationScene* self, MonoObject* mesh);
-		static MonoObject* InternalGetNavigationMesh(ScriptNavigationScene* self);
 		static bool InternalFindPath(ScriptNavigationScene* self, TVector3<float>* start, TVector3<float>* end, __NavigationPathInterop* outPath, __NavigationPathOptionsInterop* options);
 		static MonoObject* InternalFindPathAsync(ScriptNavigationScene* self, TVector3<float>* start, TVector3<float>* end, __NavigationPathOptionsInterop* options);
 		static bool InternalIsPathValid(ScriptNavigationScene* self, __NavigationPathInterop* path);

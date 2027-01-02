@@ -10,7 +10,10 @@ namespace b3d
 	 *  @{
 	 */
 
-	/// <summary>Saveable hierarchy of scene objects that can be instantiated into a SceneInstance.</summary>
+	/// <summary>
+	/// Saveable hierarchy of scene objects, and settings that apply to the whole scene, that can be instantiated into a 
+	/// SceneInstance.
+	/// </summary>
 	[ShowInInspector]
 	public partial class Scene : Resource
 	{
@@ -19,11 +22,18 @@ namespace b3d
 
 		/// <summary>
 		/// Creates a new scene from the provided scene object. The provided scene object and all saveable children will be 
-		/// cloned as part of the scene.
+		/// cloned as part of the scene. All settings of the scene have default values, so use the other overload to save a scene 
+		/// instance.
 		/// </summary>
 		public Scene(SceneObject sceneObject)
 		{
 			Internal_Create(this, sceneObject);
+		}
+
+		/// <summary>Creates a new scene from all saveable scene objects of a scene instance, and its settings.</summary>
+		public Scene(SceneInstance sceneInstance)
+		{
+			Internal_Create0(this, sceneInstance);
 		}
 
 		/// <summary>Returns a reference wrapper for this resource.</summary>
@@ -53,6 +63,8 @@ namespace b3d
 		private static extern SceneInstance Internal_Instantiate(IntPtr thisPtr);
 		[MethodImpl(MethodImplOptions.InternalCall)]
 		private static extern void Internal_Create(Scene managedInstance, SceneObject sceneObject);
+		[MethodImpl(MethodImplOptions.InternalCall)]
+		private static extern void Internal_Create0(Scene managedInstance, SceneInstance sceneInstance);
 	}
 
 	/** @} */

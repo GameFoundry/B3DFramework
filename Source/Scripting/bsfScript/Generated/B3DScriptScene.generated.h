@@ -25,5 +25,6 @@ namespace b3d
 
 		static MonoObject* InternalInstantiate(ScriptScene* self);
 		static void InternalCreate(MonoObject* scriptObject, MonoObject* sceneObject);
+		static void InternalCreate0(MonoObject* scriptObject, MonoObject* sceneInstance);
 	};
 }

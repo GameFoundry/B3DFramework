@@ -569,6 +569,18 @@ namespace b3d
 		return object->GetTypeId() == T::GetRttiStatic()->GetRttiId();
 	}
 
+	/** Returns true if both objects are of exactly the same type, and false if either is null. */
+	inline bool B3DRTTIIsSameType(const IReflectable* lhs, const IReflectable* rhs)
+	{
+		return lhs != nullptr && rhs != nullptr && lhs->GetTypeId() == rhs->GetTypeId();
+	}
+
+	/** Returns true if both objects are of exactly the same type, and false if either is null. */
+	inline bool B3DRTTIIsSameType(const TShared<IReflectable>& lhs, const TShared<IReflectable>& rhs)
+	{
+		return B3DRTTIIsSameType(lhs.get(), rhs.get());
+	}
+
 	/** Creates a new object just from its type ID. */
 	B3D_EXPORT TShared<IReflectable> B3DRTTICreate(u32 rttiId);
 

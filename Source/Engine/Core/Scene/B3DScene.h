@@ -4,6 +4,7 @@
 
 #include "B3DPrerequisites.h"
 #include "Scene/B3DGameObject.h"
+#include "Scene/B3DSceneSettings.h"
 #include "Resources/B3DResource.h"
 
 namespace b3d
@@ -12,7 +13,7 @@ namespace b3d
 	 *  @{
 	 */
 
-	/** Saveable hierarchy of scene objects that can be instantiated into a SceneInstance. */
+	/** Saveable hierarchy of scene objects, and settings that apply to the whole scene, that can be instantiated into a SceneInstance. */
 	class B3D_SCRIPT_EXPORT(DocumentationGroup(Localization)) Scene : public Resource
 	{
 	public:
@@ -25,9 +26,24 @@ namespace b3d
 
 		bool AllowAsyncLoading() const override { return false; }
 
-		/** Creates a new scene from the provided scene object. The provided scene object and all saveable children will be cloned as part of the scene. */
+		/** @copydoc SceneInstance::GetSettings */
+		template <class T>
+		const T& GetSettings() const { return mSettings.Get<T>(); }
+
+		/** Changes settings that scene instances will have when they're instantiated. Existing scene instances aren't affected. Replaces existing settings of the same type. */
+		template <class T>
+		void SetSettings(const T& settings) { mSettings.Set(settings); }
+
+		/**
+		 * Creates a new scene from the provided scene object. The provided scene object and all saveable children will be cloned as part of the scene. All settings of the scene have default values, so
+		 * use the other overload to save a scene instance.
+		 */
 		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(Scene))
 		B3D_EXPORT static HScene Create(const HSceneObject& sceneObject);
+
+		/** Creates a new scene from all saveable scene objects of a scene instance, and its settings. */
+		B3D_SCRIPT_EXPORT(ExtensionConstructorForType(Scene))
+		B3D_EXPORT static HScene Create(const TShared<SceneInstance>& sceneInstance);
 
 	public: // ***** INTERNAL ******
 		/** @name Internal
@@ -53,8 +69,8 @@ namespace b3d
 		 */
 		B3D_EXPORT HSceneObject Instantiate(TShared<SceneInstance>& inOutSceneInstance) const;
 
-		/** Replaces the contents of this scene with new contents from the provided object. */
-		B3D_EXPORT void ReplaceInternalHierarchy(const HSceneObject& sceneObject);
+		/** Replaces the contents of this scene with a copy of all saveable scene objects of a scene instance, and its settings. */
+		B3D_EXPORT void ReplaceContents(const TShared<SceneInstance>& sceneInstance);
 
 		/** @} */
 
@@ -62,7 +78,14 @@ namespace b3d
 		/**	Creates an empty and uninitialized scene. */
 		static TShared<Scene> CreateEmpty();
 
+		/** Creates a new scene from the provided scene object and its saveable children, and the provided settings. */
+		static HScene CreateInternal(const HSceneObject& sceneObject, const SceneSettingsCollection& settings);
+
+		/** Replaces the contents of this scene with a copy of the provided object and its saveable children, and the provided settings. */
+		void ReplaceContents(const HSceneObject& sceneObject, const SceneSettingsCollection& settings);
+
 		HSceneObject mRoot;
+		SceneSettingsCollection mSettings;
 		UUID mUUID;
 		TShared<GameObjectCollection> mGameObjectCollection; /**< Collection owning the internal hierarchy. */
 

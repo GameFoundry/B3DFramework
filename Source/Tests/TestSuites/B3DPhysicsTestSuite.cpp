@@ -10,6 +10,7 @@
 #include "Components/B3DPlaneCollider.h"
 #include "Components/B3DRigidbody.h"
 #include "Components/B3DSphereCollider.h"
+#include "ECS/B3DRegistry.h"
 #include "FileSystem/B3DDataStream.h"
 #include "GpuBackend/B3DVertexDescription.h"
 #include "Math/B3DAABox.h"
@@ -58,6 +59,39 @@ static bool IsHitFromAbove(const SceneInstance& scene, const Vector3& position)
 {
 	PhysicsQueryHit hit;
 	return scene.GetPhysicsScene()->RayCast(position + Vector3(0.0f, 3.0f, 0.0f), -Vector3::kUnitY, hit, BS_ALL_LAYERS, 3.0f);
+}
+
+/** Returns the combined bounds of all colliders of a scene object. */
+static const AABox& GetColliderBounds(const HSceneObject& sceneObject)
+{
+	return sceneObject->GetECSRegistry()->GetComponents<ecs::ColliderBounds>(sceneObject->GetECSEntity()).Bounds;
+}
+
+/** Returns all colliders of a scene object. */
+static const TInlineArray<Collider*, 1>& GetColliders(const HSceneObject& sceneObject)
+{
+	return sceneObject->GetECSRegistry()->GetComponents<ecs::ColliderList>(sceneObject->GetECSEntity()).Colliders;
+}
+
+/** Checks if a scene object has any of the fragments related to its colliders. */
+static bool HasColliderFragments(const ecs::Registry& registry, ecs::Entity entity)
+{
+	return registry.HasAllOf<ecs::ColliderBounds>(entity) || registry.HasAllOf<ecs::ColliderList>(entity) || registry.HasAllOf<ecs::NavigationDirty>(entity);
+}
+
+/** Checks if two boxes are the same, except for a small difference. */
+static bool IsSameBox(const AABox& a, const AABox& b)
+{
+	return Math::ApproxEquals(a.Minimum, b.Minimum, 0.001f) && Math::ApproxEquals(a.Maximum, b.Maximum, 0.001f);
+}
+
+/** Checks if navigation around a scene object was reported as out of date since the last call. */
+static bool ConsumeNavigationDirty(const HSceneObject& sceneObject)
+{
+	const bool isDirty = sceneObject->GetECSRegistry()->HasAllOf<ecs::NavigationDirty>(sceneObject->GetECSEntity());
+	sceneObject->GetECSRegistry()->RemoveTag<ecs::NavigationDirty>(sceneObject->GetECSEntity());
+
+	return isDirty;
 }
 
 /** Returns the volume enclosed by the triangles. Negative if the triangles face inwards. */
@@ -137,6 +171,12 @@ PhysicsTestSuite::PhysicsTestSuite()
 	B3D_ADD_TEST(PhysicsTestSuite::TestColliderMobility)
 	B3D_ADD_TEST(PhysicsTestSuite::TestCharacterControllerMobility)
 	B3D_ADD_TEST(PhysicsTestSuite::TestPhysicsChangesWhileStopped)
+	B3D_ADD_TEST(PhysicsTestSuite::TestColliderFragments)
+	B3D_ADD_TEST(PhysicsTestSuite::TestColliderFragmentsSceneChange)
+	B3D_ADD_TEST(PhysicsTestSuite::TestColliderFragmentsMesh)
+	B3D_ADD_TEST(PhysicsTestSuite::TestTriggerFollowsRigidbody)
+	B3D_ADD_TEST(PhysicsTestSuite::TestNavigationDirty)
+	B3D_ADD_TEST(PhysicsTestSuite::TestNavigationDirtyRigidbody)
 	B3D_ADD_TEST(PhysicsTestSuite::TestAffectsNavigationClone)
 }
 
@@ -729,6 +769,265 @@ void PhysicsTestSuite::TestPhysicsChangesWhileStopped()
 	Simulate(*scene);
 	B3D_TEST_ASSERT(bodySceneObject->GetTransform().GetPosition() == position)
 	B3D_TEST_ASSERT(IsHitFromAbove(*scene, position))
+
+	scene->Destroy();
+}
+
+void PhysicsTestSuite::TestColliderFragments()
+{
+	for(const ComponentState componentState : { ComponentState::Running, ComponentState::Stopped })
+	{
+		const TShared<SceneInstance> scene = SceneInstance::Create("TestColliderFragments");
+		scene->SetComponentState(componentState);
+
+		u32 removedCount = 0;
+		auto removedEvent = scene->GetECSRegistry().OnComponentRemoved<ecs::ColliderBounds>().Connect([&removedCount](ecs::Entity) { removedCount++; });
+
+		const HSceneObject sceneObject = scene->CreateSceneObject("Colliders");
+		B3D_TEST_ASSERT(!HasColliderFragments(scene->GetECSRegistry(), sceneObject->GetECSEntity()))
+
+		const HBoxCollider first = sceneObject->AddComponent<BoxCollider>();
+		first->SetExtents(Vector3(1.0f, 1.0f, 1.0f));
+		B3D_TEST_ASSERT(GetColliders(sceneObject).Size() == 1 && GetColliders(sceneObject)[0] == first.Get())
+		B3D_TEST_ASSERT(IsSameBox(GetColliderBounds(sceneObject), AABox(Vector3(-1.0f, -1.0f, -1.0f), Vector3(1.0f, 1.0f, 1.0f))))
+
+		const HBoxCollider second = sceneObject->AddComponent<BoxCollider>();
+		second->SetExtents(Vector3(1.0f, 1.0f, 1.0f));
+		second->SetCenter(Vector3(10.0f, 0.0f, 0.0f));
+		const HSphereCollider third = sceneObject->AddComponent<SphereCollider>();
+		third->SetRadius(2.0f);
+		third->SetCenter(Vector3(0.0f, 20.0f, 0.0f));
+		B3D_TEST_ASSERT(GetColliders(sceneObject).Size() == 3)
+		B3D_TEST_ASSERT(IsSameBox(GetColliderBounds(sceneObject), AABox(Vector3(-2.0f, -1.0f, -2.0f), Vector3(11.0f, 22.0f, 2.0f))))
+
+		// Triggers and disabled colliders are included
+		second->SetIsTrigger(true);
+		third->SetEnabled(false);
+		sceneObject->SetPosition(Vector3(100.0f, 0.0f, 0.0f));
+		B3D_TEST_ASSERT(GetColliders(sceneObject).Size() == 3)
+		B3D_TEST_ASSERT(IsSameBox(GetColliderBounds(sceneObject), AABox(Vector3(98.0f, -1.0f, -2.0f), Vector3(111.0f, 22.0f, 2.0f))))
+
+		// Shapes can also be changed directly
+		third->GetShapes()[0]->SetPosition(Vector3(0.0f, 30.0f, 0.0f));
+		B3D_TEST_ASSERT(IsSameBox(GetColliderBounds(sceneObject), AABox(Vector3(98.0f, -1.0f, -2.0f), Vector3(111.0f, 32.0f, 2.0f))))
+
+		// The bounds also follow the object after the collider that was added first is removed
+		first->Destroy(true);
+		B3D_TEST_ASSERT(GetColliders(sceneObject).Size() == 2)
+		sceneObject->SetPosition(Vector3::kZero);
+		B3D_TEST_ASSERT(IsSameBox(GetColliderBounds(sceneObject), AABox(Vector3(-2.0f, -1.0f, -2.0f), Vector3(11.0f, 32.0f, 2.0f))))
+
+		third->Destroy(true);
+		B3D_TEST_ASSERT(GetColliders(sceneObject).Size() == 1 && GetColliders(sceneObject)[0] == second.Get())
+		B3D_TEST_ASSERT(IsSameBox(GetColliderBounds(sceneObject), AABox(Vector3(9.0f, -1.0f, -1.0f), Vector3(11.0f, 1.0f, 1.0f))))
+		B3D_TEST_ASSERT(removedCount == 0)
+
+		second->Destroy(true);
+		B3D_TEST_ASSERT(!HasColliderFragments(scene->GetECSRegistry(), sceneObject->GetECSEntity()))
+		B3D_TEST_ASSERT(removedCount == 1)
+
+		sceneObject->AddComponent<BoxCollider>();
+		sceneObject->AddComponent<BoxCollider>();
+		sceneObject->Destroy(true);
+		B3D_TEST_ASSERT(removedCount == 2)
+
+		removedEvent.Disconnect();
+		scene->Destroy();
+	}
+}
+
+void PhysicsTestSuite::TestColliderFragmentsSceneChange()
+{
+	const TShared<SceneInstance> oldScene = SceneInstance::Create("TestColliderFragmentsOld");
+	const TShared<SceneInstance> newScene = SceneInstance::Create("TestColliderFragmentsNew");
+
+	u32 removedCount = 0;
+	auto removedEvent = oldScene->GetECSRegistry().OnComponentRemoved<ecs::ColliderBounds>().Connect([&removedCount](ecs::Entity) { removedCount++; });
+
+	const HSceneObject movableSceneObject = oldScene->CreateSceneObject("Movable");
+	movableSceneObject->SetMobility(ObjectMobility::Movable);
+	movableSceneObject->AddComponent<BoxCollider>();
+	movableSceneObject->AddComponent<SphereCollider>();
+	const HSceneObject staticSceneObject = oldScene->CreateSceneObject("Static");
+	staticSceneObject->AddComponent<BoxCollider>();
+
+	const AABox bounds = GetColliderBounds(movableSceneObject);
+	ConsumeNavigationDirty(movableSceneObject);
+
+	movableSceneObject->SetParent(newScene->GetRoot());
+	staticSceneObject->SetParent(newScene->GetRoot());
+	B3D_TEST_ASSERT(movableSceneObject->GetECSRegistry() == &newScene->GetECSRegistry())
+	B3D_TEST_ASSERT(removedCount == 2)
+	B3D_TEST_ASSERT(GetColliders(movableSceneObject).Size() == 2)
+	B3D_TEST_ASSERT(GetColliders(staticSceneObject).Size() == 1)
+	B3D_TEST_ASSERT(IsSameBox(GetColliderBounds(movableSceneObject), bounds))
+	B3D_TEST_ASSERT(ConsumeNavigationDirty(movableSceneObject))
+	B3D_TEST_ASSERT(!ConsumeNavigationDirty(staticSceneObject))
+
+	movableSceneObject->SetPosition(Vector3(5.0f, 0.0f, 0.0f));
+	B3D_TEST_ASSERT(IsSameBox(GetColliderBounds(movableSceneObject), AABox(bounds.Minimum + Vector3(5.0f, 0.0f, 0.0f), bounds.Maximum + Vector3(5.0f, 0.0f, 0.0f))))
+
+	removedEvent.Disconnect();
+	oldScene->Destroy();
+	newScene->Destroy();
+}
+
+void PhysicsTestSuite::TestColliderFragmentsMesh()
+{
+	const TShared<SceneInstance> scene = SceneInstance::Create("TestColliderFragmentsMesh");
+
+	const HSceneObject sceneObject = scene->CreateSceneObject("Mesh");
+	sceneObject->SetPosition(Vector3(10.0f, 0.0f, 0.0f));
+	const HMeshCollider collider = sceneObject->AddComponent<MeshCollider>();
+	B3D_TEST_ASSERT(GetColliderBounds(sceneObject).Minimum.X > GetColliderBounds(sceneObject).Maximum.X)
+	B3D_TEST_ASSERT(!GetColliderBounds(sceneObject).Intersects(kTestBounds))
+
+	const AABox meshBounds(Vector3(-1.0f, -2.0f, -3.0f), Vector3(1.0f, 2.0f, 3.0f));
+	collider->SetMesh(PhysicsMesh::Create(CreateBoxMeshData(meshBounds), PhysicsMeshType::Triangle));
+	const AABox& bounds = GetColliderBounds(sceneObject);
+	B3D_TEST_ASSERT(Math::ApproxEquals(bounds.Minimum, Vector3(9.0f, -2.0f, -3.0f), 0.01f) && Math::ApproxEquals(bounds.Maximum, Vector3(11.0f, 2.0f, 3.0f), 0.01f))
+
+	collider->SetMesh(HPhysicsMesh());
+	B3D_TEST_ASSERT(!GetColliderBounds(sceneObject).Intersects(kTestBounds))
+
+	scene->Destroy();
+}
+
+void PhysicsTestSuite::TestTriggerFollowsRigidbody()
+{
+	const TShared<SceneInstance> scene = SceneInstance::Create("TestTriggerFollowsRigidbody");
+
+	const HSceneObject body = scene->CreateSceneObject("Body");
+	body->SetMobility(ObjectMobility::Movable);
+	body->AddComponent<Rigidbody>();
+
+	const HSceneObject triggerSceneObject = scene->CreateSceneObject("Trigger");
+	triggerSceneObject->SetMobility(ObjectMobility::Movable);
+	triggerSceneObject->SetParent(body);
+	const HBoxCollider trigger = triggerSceneObject->AddComponent<BoxCollider>();
+	trigger->SetIsTrigger(true);
+	B3D_TEST_ASSERT(trigger->GetRigidbody() == nullptr)
+
+	Simulate(*scene);
+	B3D_TEST_ASSERT(triggerSceneObject->GetTransform().GetPosition().Y < -0.5f)
+	B3D_TEST_ASSERT(IsSameBox(GetColliderBounds(triggerSceneObject), trigger->GetShapes()[0]->GetShapeInformation().CalculateBounds(triggerSceneObject->GetTransform())))
+
+	// Bounds must also be right if the first collider is attached to the rigidbody
+	const HBoxCollider attachedCollider = body->AddComponent<BoxCollider>();
+	const HBoxCollider secondTrigger = body->AddComponent<BoxCollider>();
+	secondTrigger->SetIsTrigger(true);
+	B3D_TEST_ASSERT(attachedCollider->GetRigidbody() != nullptr && GetColliders(body)[0] == attachedCollider.Get())
+
+	Simulate(*scene);
+	B3D_TEST_ASSERT(IsSameBox(GetColliderBounds(body), secondTrigger->GetShapes()[0]->GetShapeInformation().CalculateBounds(body->GetTransform())))
+
+	scene->Destroy();
+}
+
+void PhysicsTestSuite::TestNavigationDirty()
+{
+	for(const ObjectMobility mobility : { ObjectMobility::Movable, ObjectMobility::Immovable, ObjectMobility::Static })
+	{
+		const bool isMovable = mobility == ObjectMobility::Movable;
+		const TShared<SceneInstance> scene = SceneInstance::Create("TestNavigationDirty");
+
+		const HSceneObject sceneObject = scene->CreateSceneObject("Collider");
+		sceneObject->SetMobility(mobility);
+		const HBoxCollider collider = sceneObject->AddComponent<BoxCollider>();
+		B3D_TEST_ASSERT(ConsumeNavigationDirty(sceneObject) == isMovable)
+
+		// Changes that affect navigation
+		if(isMovable)
+		{
+			sceneObject->SetPosition(Vector3(5.0f, 0.0f, 0.0f));
+			B3D_TEST_ASSERT(ConsumeNavigationDirty(sceneObject))
+		}
+
+		collider->SetExtents(Vector3(3.0f, 3.0f, 3.0f));
+		B3D_TEST_ASSERT(ConsumeNavigationDirty(sceneObject) == isMovable)
+		collider->GetShapes()[0]->SetRotation(Quaternion(Degree(45.0f), Degree(0.0f), Degree(0.0f)));
+		B3D_TEST_ASSERT(ConsumeNavigationDirty(sceneObject) == isMovable)
+		collider->SetEnabled(false);
+		B3D_TEST_ASSERT(ConsumeNavigationDirty(sceneObject) == isMovable)
+		collider->SetEnabled(true);
+		B3D_TEST_ASSERT(ConsumeNavigationDirty(sceneObject) == isMovable)
+
+		const HBoxCollider otherCollider = sceneObject->AddComponent<BoxCollider>();
+		B3D_TEST_ASSERT(ConsumeNavigationDirty(sceneObject) == isMovable)
+		otherCollider->Destroy(true);
+		B3D_TEST_ASSERT(ConsumeNavigationDirty(sceneObject) == isMovable)
+
+		collider->SetIsTrigger(true);
+		B3D_TEST_ASSERT(ConsumeNavigationDirty(sceneObject) == isMovable)
+		collider->SetExtents(Vector3(2.0f, 2.0f, 2.0f));
+		B3D_TEST_ASSERT(!ConsumeNavigationDirty(sceneObject))
+		collider->SetIsTrigger(false);
+		B3D_TEST_ASSERT(ConsumeNavigationDirty(sceneObject) == isMovable)
+
+		collider->SetAffectsNavigation(false);
+		B3D_TEST_ASSERT(ConsumeNavigationDirty(sceneObject) == isMovable)
+		collider->SetExtents(Vector3(1.0f, 1.0f, 1.0f));
+		B3D_TEST_ASSERT(!ConsumeNavigationDirty(sceneObject))
+		collider->SetAffectsNavigation(true);
+		B3D_TEST_ASSERT(ConsumeNavigationDirty(sceneObject) == isMovable)
+
+		// Changes that don't
+		collider->SetMass(5.0f);
+		collider->SetAffectsNavigation(true);
+		B3D_TEST_ASSERT(!ConsumeNavigationDirty(sceneObject))
+
+		collider->SetEnabled(false);
+		ConsumeNavigationDirty(sceneObject);
+		collider->SetExtents(Vector3(2.0f, 2.0f, 2.0f));
+		B3D_TEST_ASSERT(!ConsumeNavigationDirty(sceneObject))
+		collider->SetEnabled(true);
+		ConsumeNavigationDirty(sceneObject);
+
+		// A change that wasn't applied yet isn't lost when the object stops being movable
+		sceneObject->SetMobility(ObjectMobility::Static);
+		B3D_TEST_ASSERT(!ConsumeNavigationDirty(sceneObject))
+		sceneObject->SetMobility(ObjectMobility::Movable);
+		sceneObject->SetMobility(ObjectMobility::Static);
+		B3D_TEST_ASSERT(ConsumeNavigationDirty(sceneObject))
+
+		scene->Destroy();
+	}
+}
+
+void PhysicsTestSuite::TestNavigationDirtyRigidbody()
+{
+	const TShared<SceneInstance> scene = SceneInstance::Create("TestNavigationDirtyRigidbody");
+
+	const HSceneObject sceneObject = scene->CreateSceneObject("Body");
+	sceneObject->SetMobility(ObjectMobility::Movable);
+	const HBoxCollider collider = sceneObject->AddComponent<BoxCollider>();
+	ConsumeNavigationDirty(sceneObject);
+
+	// No longer an obstacle
+	const HRigidbody rigidbody = sceneObject->AddComponent<Rigidbody>();
+	B3D_TEST_ASSERT(collider->GetRigidbody() == rigidbody)
+	B3D_TEST_ASSERT(ConsumeNavigationDirty(sceneObject))
+
+	Simulate(*scene);
+	B3D_TEST_ASSERT(sceneObject->GetTransform().GetPosition().Y < -0.5f)
+	B3D_TEST_ASSERT(!ConsumeNavigationDirty(sceneObject))
+
+	// Stays where it fell
+	{
+		LoggingScope logScope(*this);
+		logScope.ExpectWarning("Rigidbody on scene object 'Body' has no effect");
+		sceneObject->SetMobility(ObjectMobility::Static);
+	}
+
+	B3D_TEST_ASSERT(ConsumeNavigationDirty(sceneObject))
+	B3D_TEST_ASSERT(IsSameBox(GetColliderBounds(sceneObject), collider->GetShapes()[0]->GetShapeInformation().CalculateBounds(sceneObject->GetTransform())))
+
+	sceneObject->SetMobility(ObjectMobility::Movable);
+	Simulate(*scene);
+	ConsumeNavigationDirty(sceneObject);
+	rigidbody->Destroy(true);
+	B3D_TEST_ASSERT(ConsumeNavigationDirty(sceneObject))
+	B3D_TEST_ASSERT(IsSameBox(GetColliderBounds(sceneObject), collider->GetShapes()[0]->GetShapeInformation().CalculateBounds(sceneObject->GetTransform())))
 
 	scene->Destroy();
 }

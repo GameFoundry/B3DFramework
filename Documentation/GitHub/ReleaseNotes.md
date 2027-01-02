@@ -6,6 +6,14 @@
  * Breaking change: new scene objects are now static by default, and static objects can no longer move while the scene is playing. They also stay in place if their parent moves. Call SceneObject::SetMobility(ObjectMobility::Movable) on all objects that move at runtime, and on their children. This includes objects with a Rigidbody or a CharacterController, animated bones, and most cameras.
  * Objects that aren't movable can still be placed after they are created, until the next scene update, and while the scene is stopped. Tools can move them at any time by using SceneInstance::SetAllowStaticMovement.
 
+**Scene settings**
+ * Settings that apply to a whole scene are now stored in the scene and saved with it. Use SceneInstance::GetSettings and SceneInstance::SetSettings, and derive from SceneSettings to add your own.
+ * Breaking change: PhysicsScene::SetGravity and PhysicsCreateInformation::Gravity were removed. Use PhysicsSceneSettings::Gravity instead.
+ * Breaking change: Component::OnSceneChanged was renamed to OnECSEntityMigrated, and now receives the old ECS registry instead of the old scene instance.
+ * Scene::Create now accepts a SceneInstance, which also saves its settings.
+ * Fixed persistent objects when another scene is loaded into their scene instance. Their components were created a second time, or used freed memory.
+ * Fixed triggers not following an object that is moved by physics.
+
 ## 0.2 - 2026-08-17
 
 **BSL improvements**

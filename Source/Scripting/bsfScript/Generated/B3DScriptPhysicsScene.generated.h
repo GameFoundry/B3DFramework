@@ -59,7 +59,6 @@ namespace b3d
 		static bool InternalCapsuleOverlapAny(ScriptPhysicsScene* self, TCapsule<float>* capsule, TQuaternion<float>* rotation, uint64_t layer);
 		static bool InternalConvexOverlapAny(ScriptPhysicsScene* self, MonoObject* mesh, TVector3<float>* position, TQuaternion<float>* rotation, uint64_t layer);
 		static void InternalGetGravity(ScriptPhysicsScene* self, TVector3<float>* __output);
-		static void InternalSetGravity(ScriptPhysicsScene* self, TVector3<float>* gravity);
 		static uint32_t InternalAddBroadPhaseRegion(ScriptPhysicsScene* self, __TAABox_float_Interop* region);
 		static void InternalRemoveBroadPhaseRegion(ScriptPhysicsScene* self, uint32_t handle);
 		static void InternalClearBroadPhaseRegions(ScriptPhysicsScene* self);

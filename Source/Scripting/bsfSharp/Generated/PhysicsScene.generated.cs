@@ -20,8 +20,10 @@ namespace b3d
 		private PhysicsScene(bool __dummy0) { }
 		protected PhysicsScene() { }
 
-		/// <summary>Determines the global gravity value for all objects in the scene.</summary>
-		[ShowInInspector]
+		/// <summary>
+		/// Returns the acceleration that gravity applies to all objects in the scene. Use PhysicsSceneSettings::Gravity to 
+		/// change it.
+		/// </summary>
 		[NativeWrapper]
 		public Vector3 Gravity
 		{
@@ -31,7 +33,6 @@ namespace b3d
 				Internal_GetGravity(mCachedPtr, out temp);
 				return temp;
 			}
-			set { Internal_SetGravity(mCachedPtr, ref value); }
 		}
 
 		/// <summary>Casts a ray into the scene and returns the closest found hit, if any.</summary>
@@ -457,8 +458,6 @@ namespace b3d
 		private static extern bool Internal_ConvexOverlapAny(IntPtr thisPtr, RRef<PhysicsMesh> mesh, ref Vector3 position, ref Quaternion rotation, ulong layer);
 		[MethodImpl(MethodImplOptions.InternalCall)]
 		private static extern void Internal_GetGravity(IntPtr thisPtr, out Vector3 __output);
-		[MethodImpl(MethodImplOptions.InternalCall)]
-		private static extern void Internal_SetGravity(IntPtr thisPtr, ref Vector3 gravity);
 		[MethodImpl(MethodImplOptions.InternalCall)]
 		private static extern int Internal_AddBroadPhaseRegion(IntPtr thisPtr, ref AABox region);
 		[MethodImpl(MethodImplOptions.InternalCall)]

@@ -2,6 +2,8 @@
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "B3DSceneObjectTransformTestSuite.h"
 
+#include "Components/B3DBoxCollider.h"
+#include "Components/B3DLight.h"
 #include "Math/B3DMath.h"
 #include "Scene/B3DSceneObject.h"
 #include "Scene/B3DSceneInstance.h"
@@ -62,6 +64,7 @@ SceneObjectTransformTestSuite::SceneObjectTransformTestSuite()
 	B3D_ADD_TEST(SceneObjectTransformTestSuite::TestSceneObjectSerialization)
 	B3D_ADD_TEST(SceneObjectTransformTestSuite::TestSceneObjectClone)
 	B3D_ADD_TEST(SceneObjectTransformTestSuite::TestSceneObjectCloneTransformIndependence)
+	B3D_ADD_TEST(SceneObjectTransformTestSuite::TestPersistentObjectRootChange)
 }
 
 /************************************************************************/
@@ -966,6 +969,48 @@ void SceneObjectTransformTestSuite::TestSceneObjectCloneTransformIndependence()
 
 	// Original should be unaffected
 	B3D_TEST_ASSERT(Math::ApproxEquals(root->GetLocalTransform().GetPosition(), Vector3(100.0f, 200.0f, 300.0f), kEpsilon))
+
+	scene->Destroy();
+}
+
+void SceneObjectTransformTestSuite::TestPersistentObjectRootChange()
+{
+	const TShared<SceneInstance> scene = SceneInstance::Create("TestPersistentObjectRootChange");
+	const TShared<GameObjectCollection> savedCollection = GameObjectCollection::Create();
+	const HSceneObject savedRoot = scene->GetRoot()->Clone(savedCollection, true);
+
+	const HSceneObject persistent = scene->CreateSceneObject("Persistent");
+	persistent->SetFlags(SceneObjectFlag::RuntimePersistent);
+	persistent->SetMobility(ObjectMobility::Movable);
+	persistent->SetPosition(Vector3(1.0f, 2.0f, 3.0f));
+	const HBoxCollider collider = persistent->AddComponent<BoxCollider>();
+	const HLight light = persistent->AddComponent<Light>();
+	light->SetIntensity(123.0f);
+
+	const HSceneObject child = scene->CreateSceneObject("Child");
+	child->SetMobility(ObjectMobility::Movable);
+	child->SetParent(persistent);
+
+	scene->SetRoot(savedRoot);
+	savedRoot->Initialize();
+
+	ecs::Registry& registry = scene->GetECSRegistry();
+	B3D_TEST_ASSERT(&registry == &savedCollection->GetECSRegistry())
+	B3D_TEST_ASSERT(persistent->GetParent() == savedRoot)
+	for(const ecs::Registry* objectRegistry : { persistent->GetECSRegistry(), child->GetECSRegistry(), collider->GetECSRegistry(), light->GetECSRegistry() })
+		B3D_TEST_ASSERT(objectRegistry == &registry)
+
+	B3D_TEST_ASSERT(light->GetECSEntity() == persistent->GetECSEntity() && light->GetIntensity() == 123.0f)
+	B3D_TEST_ASSERT(registry.HasAllOf<ecs::ColliderBounds>(persistent->GetECSEntity()))
+	B3D_TEST_ASSERT(registry.HasAllOf<ecs::LightId>(persistent->GetECSEntity()))
+
+	persistent->SetPosition(Vector3(4.0f, 5.0f, 6.0f));
+	B3D_TEST_ASSERT(IsAt(persistent, Vector3(4.0f, 5.0f, 6.0f)))
+	B3D_TEST_ASSERT(IsAt(child, Vector3(3.0f, 3.0f, 3.0f)))
+
+	// The renderer scene releases the light when its fragment is removed from the new registry
+	registry.RemoveComponents<ecs::Light>(persistent->GetECSEntity());
+	B3D_TEST_ASSERT(!registry.HasAllOf<ecs::LightId>(persistent->GetECSEntity()))
 
 	scene->Destroy();
 }

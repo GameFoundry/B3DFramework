@@ -84,15 +84,10 @@ namespace b3d
 		 * from old entity to new (removal from old triggers OnWillRemove → auto-cleanup on old scene).
 		 * Optionally registers in new renderer scene if @p registerWithRenderer is true (e.g. can be false if entity exists, but is currently not active/disabled).
 		 */
-		static void ChangeScene(SceneInstance* oldScene, ecs::Entity oldEntity, SceneInstance& newScene, ecs::Entity newEntity, bool registerWithRenderer)
+		static void ChangeScene(ecs::Registry& oldRegistry, ecs::Entity oldEntity, SceneInstance& newScene, ecs::Entity newEntity, bool registerWithRenderer)
 		{
 			ecs::Registry& newRegistry = newScene.GetECSRegistry();
-
-			if(oldScene != nullptr)
-			{
-				ecs::Registry& oldRegistry = oldScene->GetECSRegistry();
-				(MigrateSingle<DataFragments>(oldRegistry, oldEntity, newRegistry, newEntity), ...);
-			}
+			(MigrateSingle<DataFragments>(oldRegistry, oldEntity, newRegistry, newEntity), ...);
 
 			if(registerWithRenderer)
 			{

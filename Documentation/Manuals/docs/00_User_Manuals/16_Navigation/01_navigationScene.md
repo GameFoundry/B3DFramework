@@ -7,18 +7,18 @@ Navigation queries find out where characters can walk in a scene, for example to
 Each scene has its own navigation. Retrieve it by calling @b3d::SceneInstance::GetNavigationScene.
 
 # Adding chunks
-A scene starts without any navigation. Provide the navigation mesh with @b3d::NavigationScene::SetNavigationMesh, and then the chunks to walk in with @b3d::NavigationScene::AddChunksAsync. See the [navigation meshes](00_navigationMesh.md) manual on how to create them.
+A scene starts without any navigation. Provide the chunks to walk in with @b3d::NavigationScene::AddChunksAsync. See the [building navigation](00_buildingNavigation.md) manual on how to create them.
 
 ~~~~~~~~~~~~~{.cpp}
 const TShared<NavigationScene>& navigationScene = GetSceneManager().GetMainScene()->GetNavigationScene();
-
-navigationScene->SetNavigationMesh(navigationMesh);
 TAsyncOp<void> operation = navigationScene->AddChunksAsync(chunks);
 ~~~~~~~~~~~~~
 
 Chunks are added by a worker thread. Queries can be used at any time, but they only find places in chunks that were already added. Call **BlockUntilComplete** on the returned operation if you need all of them. The scene copies what it needs, so chunks can be unloaded once the operation completes.
 
 If the world changes, build the affected chunks again and add them. They replace the previous chunks at the same position, and only tiles that are different are updated. Use @b3d::NavigationScene::RemoveChunksAsync to remove chunks that are no longer needed.
+
+Chunks must be built with the settings in @b3d::NavigationSceneSettings of the scene. Others are left out and an error is logged. If you change those settings, all chunks are removed from the scene. Build them again and add them.
 
 # Finding a path
 Call @b3d::NavigationScene::FindPath to find the shortest path between two positions. It returns true if the path leads to the end.
@@ -84,7 +84,7 @@ All queries accept a @b3d::NavigationQueryOptions structure.
 
 ~~~~~~~~~~~~~{.cpp}
 NavigationQueryOptions options;
-options.AgentIndex = 1; // Second agent in the settings of the navigation mesh
+options.AgentIndex = 1; // Second agent in the settings that the chunks were built with
 options.SearchRadius = 0.5f; // Provided positions can be this far from the closest place to walk, horizontally...
 options.SearchHeight = 1.0f; // ...and vertically
 
@@ -104,4 +104,4 @@ navigationScene->FindPath(start, end, path, pathOptions);
 @b3d::NavigationPathOptions::MaximumNodeCount limits how long a search can take. The default is usually enough for paths of up to a hundred meters, or less if there are many obstacles. Raise it if searches for longer paths return **SearchLimitReached**, and prefer @b3d::NavigationScene::FindPathAsync for them.
 
 # Threads
-All queries can be called from any thread, also while chunks are being added or removed. The only exception is @b3d::NavigationScene::SetNavigationMesh, during which the navigation scene can't be used by other threads.
+All queries can be called from any thread, also while chunks are being added or removed.

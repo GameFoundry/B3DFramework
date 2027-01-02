@@ -66,7 +66,7 @@ This is useful for:
 
 # Clearing scenes
 
-You can remove all objects from a scene instance using @b3d::SceneInstance::Clear:
+You can remove all objects from a scene instance using @b3d::SceneInstance::Clear. This also resets all [scene settings](../02_scenesAndComponents.md#scene-settings) to their default values.
 
 ~~~~~~~~~~~~~{.cpp}
 TShared<SceneInstance> sceneInstance = SceneInstance::Create("MyScene");

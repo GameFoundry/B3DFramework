@@ -4,66 +4,35 @@
 #include "B3DApplication.h"
 #include "Navigation/B3DNavigationChunk.h"
 #include "Navigation/B3DNavigationGraph.h"
-#include "Navigation/B3DNavigationMesh.h"
+#include "Navigation/B3DNavigationSceneSettings.h"
+#include "Scene/B3DSceneInstance.h"
 #include "Threading/B3DScheduler.h"
 
 using namespace b3d;
 
-NavigationScene::NavigationScene() = default;
+NavigationScene::NavigationScene()
+{
+	const NavigationSettings settings = NavigationSceneSettings().BuildSettings;
+	mGraph = B3DMakeShared<NavigationGraph>(settings);
+	mSettingsHash = settings.GenerateHash();
+}
 
 NavigationScene::~NavigationScene()
 {
-	if(mGraph != nullptr)
-		mGraph->StopChanges();
-}
-
-void NavigationScene::SetNavigationMesh(const HNavigationMesh& mesh)
-{
-	if(mGraph != nullptr)
-		mGraph->StopChanges();
-
-	mNavigationMesh = nullptr;
-	mGraph = nullptr;
-
-	if(mesh == nullptr)
-		return;
-
-	if(!mesh.IsLoaded())
-	{
-		B3D_LOG(Error, LogNavigation, "Cannot use a navigation mesh that isn't loaded.");
-		return;
-	}
-
-	if(!mesh->GetSettings().Validate())
-		return;
-
-	mNavigationMesh = mesh;
-	mGraph = B3DMakeShared<NavigationGraph>(mesh->GetSettings());
+	mSettingsChangedHandle.Disconnect();
+	mGraph->StopChanges();
 }
 
 TAsyncOp<void> NavigationScene::AddChunksAsync(TArrayView<const HNavigationChunk> chunks)
 {
 	Vector<TShared<NavigationChunk>> loadedChunks;
-	if(mGraph == nullptr)
-		B3D_LOG(Error, LogNavigation, "Cannot add navigation chunks to a scene without a navigation mesh.");
-	else
+	loadedChunks.reserve(chunks.Size());
+	for(const HNavigationChunk& chunk : chunks)
 	{
-		loadedChunks.reserve(chunks.Size());
-		for(const HNavigationChunk& chunk : chunks)
-		{
-			if(chunk.IsLoaded())
-				loadedChunks.push_back(chunk.GetShared());
-			else
-				B3D_LOG(Error, LogNavigation, "Cannot add a navigation chunk that isn't loaded.");
-		}
-	}
-
-	if(loadedChunks.empty())
-	{
-		TAsyncOp<void> operation;
-		operation.CompleteOperation();
-
-		return operation;
+		if(chunk.IsLoaded())
+			loadedChunks.push_back(chunk.GetShared());
+		else
+			B3D_LOG(Error, LogNavigation, "Cannot add a navigation chunk that isn't loaded.");
 	}
 
 	return mGraph->QueueChange(std::move(loadedChunks), {});
@@ -71,37 +40,17 @@ TAsyncOp<void> NavigationScene::AddChunksAsync(TArrayView<const HNavigationChunk
 
 TAsyncOp<void> NavigationScene::RemoveChunksAsync(TArrayView<const NavigationGridCoordinates> chunks)
 {
-	if(mGraph == nullptr)
-	{
-		TAsyncOp<void> operation;
-		operation.CompleteOperation();
-
-		return operation;
-	}
-
 	return mGraph->QueueChange({}, Vector<NavigationGridCoordinates>(chunks.begin(), chunks.end()));
 }
 
 bool NavigationScene::FindPath(const Vector3& start, const Vector3& end, NavigationPath& outPath, const NavigationPathOptions& options) const
 {
-	if(mGraph == nullptr)
-	{
-		outPath = NavigationPath();
-		return false;
-	}
-
 	return mGraph->FindPath(start, end, outPath, options);
 }
 
 TAsyncOp<NavigationPath> NavigationScene::FindPathAsync(const Vector3& start, const Vector3& end, const NavigationPathOptions& options) const
 {
 	TAsyncOp<NavigationPath> operation;
-	if(mGraph == nullptr)
-	{
-		operation.CompleteOperation(NavigationPath());
-		return operation;
-	}
-
 	GetApplication().GetTaskScheduler().Post(SchedulerTask([graph = mGraph, operation, start, end, options]() mutable
 	{
 		NavigationPath path;
@@ -114,24 +63,36 @@ TAsyncOp<NavigationPath> NavigationScene::FindPathAsync(const Vector3& start, co
 
 bool NavigationScene::IsPathValid(const NavigationPath& path) const
 {
-	return mGraph != nullptr && mGraph->IsPathValid(path);
+	return mGraph->IsPathValid(path);
 }
 
 bool NavigationScene::FindNearestPoint(const Vector3& position, Vector3& outPoint, const NavigationQueryOptions& options) const
 {
-	return mGraph != nullptr && mGraph->FindNearestPoint(position, outPoint, options);
+	return mGraph->FindNearestPoint(position, outPoint, options);
 }
 
 bool NavigationScene::RayCast(const Vector3& start, const Vector3& end, NavigationRayHit& outHit, const NavigationQueryOptions& options) const
 {
-	if(mGraph == nullptr)
-	{
-		outHit = NavigationRayHit();
-		outHit.Point = start;
-		return true;
-	}
-
 	return mGraph->RayCast(start, end, outHit, options);
+}
+
+void NavigationScene::SetOwner(const TShared<SceneInstance>& scene)
+{
+	const auto fnApplySettings = [this, scene = scene.get()] { SetSettings(scene->GetSettings<NavigationSceneSettings>().BuildSettings); };
+	fnApplySettings();
+
+	mSettingsChangedHandle.Disconnect();
+	mSettingsChangedHandle = scene->OnSettingsChanged.Connect(fnApplySettings);
+}
+
+void NavigationScene::SetSettings(const NavigationSettings& settings)
+{
+	const u64 settingsHash = settings.GenerateHash();
+	if(settingsHash == mSettingsHash)
+		return;
+
+	mSettingsHash = settingsHash;
+	mGraph->QueueSettingsChange(settings);
 }
 
 TShared<NavigationScene> NavigationScene::Create()

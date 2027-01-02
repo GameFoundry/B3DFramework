@@ -144,6 +144,12 @@ Transform ColliderShape::GetWorldTransform() const
 	return transform;
 }
 
+void ColliderShape::NotifyChanged()
+{
+	if(mParentCollider != nullptr)
+		mParentCollider->NotifyShapeChanged();
+}
+
 TShared<ColliderShape> ColliderShape::CreatePlane(const PlaneColliderShapeInformation& information)
 {
 	TShared<ColliderShape> shape = GetPhysics().CreateColliderShape();

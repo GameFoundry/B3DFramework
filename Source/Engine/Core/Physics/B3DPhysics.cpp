@@ -3,6 +3,8 @@
 #include "Physics/B3DPhysics.h"
 #include "Math/B3DRay.h"
 #include "Components/B3DCollider.h"
+#include "Physics/B3DPhysicsSceneSettings.h"
+#include "Scene/B3DSceneInstance.h"
 
 using namespace b3d;
 
@@ -37,6 +39,20 @@ bool Physics::IsCollisionEnabled(u64 groupA, u64 groupB) const
 bool PhysicsScene::RayCast(const Ray& ray, PhysicsQueryHit& hit, u64 layer, float max) const
 {
 	return RayCast(ray.Origin, ray.Direction, hit, layer, max);
+}
+
+PhysicsScene::~PhysicsScene()
+{
+	mSettingsChangedHandle.Disconnect();
+}
+
+void PhysicsScene::SetOwner(const TShared<SceneInstance>& scene)
+{
+	const auto fnApplySettings = [this, scene = scene.get()] { SetGravity(scene->GetSettings<PhysicsSceneSettings>().Gravity); };
+	fnApplySettings();
+
+	mSettingsChangedHandle.Disconnect();
+	mSettingsChangedHandle = scene->OnSettingsChanged.Connect(fnApplySettings);
 }
 
 Vector<PhysicsQueryHit> PhysicsScene::RayCastAll(const Ray& ray, u64 layer, float max) const

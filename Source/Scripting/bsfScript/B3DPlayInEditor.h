@@ -4,6 +4,7 @@
 
 #include "B3DScriptEnginePrerequisites.h"
 #include "Scene/B3DPrefabUtility.h"
+#include "Scene/B3DSceneSettings.h"
 #include "Utility/B3DModule.h"
 
 namespace b3d
@@ -99,6 +100,7 @@ namespace b3d
 		TShared<GameObjectCollection> mSavedSceneGameObjectCollection;
 		HSceneObject mSavedScene;
 		UnorderedMap<UUID, TShared<GameObjectInstanceData>> mSavedSceneInstanceData;
+		SceneSettingsCollection mSavedSceneSettings;
 		UUID mSavedSceneResourceId;
 	};
 

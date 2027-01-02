@@ -14,30 +14,14 @@ namespace b3d
 	/// Navigation of a scene, used for finding out where agents can walk. Agents can only walk in the chunks that were added 
 	/// to it.
 	///
-	/// Queries can be called from any thread, also while chunks are being added or removed. The exception is the call to 
-	/// SetNavigationMesh(), during which no other method can be called. Each query sees a tile either before or after it 
-	/// changed, but a query that runs during a change can see only some of the changed tiles.
+	/// Queries can be called from any thread, also while chunks are being added or removed. Each query sees a tile either 
+	/// before or after it changed, but a query that runs during a change can see only some of the changed tiles.
 	/// </summary>
 	[ShowInInspector]
 	public partial class NavigationScene : ScriptObject
 	{
 		private NavigationScene(bool __dummy0) { }
 		protected NavigationScene() { }
-
-		/// <summary>
-		/// Sets the navigation mesh whose chunks are used in the scene. Removes all chunks, and paths found before the call are 
-		/// no longer valid. Without a navigation mesh there is no place to walk.
-		/// </summary>
-		/// <param name="mesh">
-		/// Navigation mesh to use, or null for none. Must be loaded and have valid settings, see NavigationSettings::Validate().
-		/// </param>
-		[ShowInInspector]
-		[NativeWrapper]
-		public RRef<NavigationMesh> NavigationMesh
-		{
-			get { return Internal_GetNavigationMesh(mCachedPtr); }
-			set { Internal_SetNavigationMesh(mCachedPtr, value); }
-		}
 
 		/// <summary>
 		/// Finds the shortest path between two positions. Blocks until the search is done. See FindPathAsync() for long paths.
@@ -163,10 +147,6 @@ namespace b3d
 			return Internal_RayCast(mCachedPtr, ref start, ref end, out outHit, ref options);
 		}
 
-		[MethodImpl(MethodImplOptions.InternalCall)]
-		private static extern void Internal_SetNavigationMesh(IntPtr thisPtr, RRef<NavigationMesh> mesh);
-		[MethodImpl(MethodImplOptions.InternalCall)]
-		private static extern RRef<NavigationMesh> Internal_GetNavigationMesh(IntPtr thisPtr);
 		[MethodImpl(MethodImplOptions.InternalCall)]
 		private static extern bool Internal_FindPath(IntPtr thisPtr, ref Vector3 start, ref Vector3 end, out NavigationPath outPath, ref NavigationPathOptions options);
 		[MethodImpl(MethodImplOptions.InternalCall)]

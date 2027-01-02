@@ -12,7 +12,7 @@ NavigationChunk::NavigationChunk()
 { }
 
 NavigationChunk::NavigationChunk(const NavigationSettings& settings, const NavigationGridCoordinates& coordinates, TArrayView<const NavigationTile> tiles)
-	: Resource(false), mCoordinates(coordinates), mSettingsHash(settings.GenerateHash()), mTileCountPerSide(settings.Grid.ChunkTileCount), mAgentCount((u32)settings.Agents.size())
+	: Resource(false), mCoordinates(coordinates), mSettings(settings)
 {
 	B3D_ASSERT(tiles.Size() == GetTileCount());
 
@@ -24,7 +24,7 @@ NavigationChunk::NavigationChunk(const NavigationSettings& settings, const Navig
 	}
 
 	mTileInputHashes.reserve(tiles.Size());
-	mTileDataEnds.reserve(tiles.Size() * mAgentCount);
+	mTileDataEnds.reserve(tiles.Size() * settings.Agents.size());
 	mData.reserve(dataSize);
 
 	for(u32 tileIndex = 0; tileIndex < (u32)tiles.Size(); tileIndex++)
@@ -42,9 +42,37 @@ NavigationChunk::NavigationChunk(const NavigationSettings& settings, const Navig
 	}
 }
 
+Vector<HNavigationChunk> NavigationChunk::Build(const NavigationSettings& settings, TArrayView<const NavigationShape> shapes, TArrayView<const NavigationGridCoordinates> chunks)
+{
+	if(!settings.Validate())
+		return {};
+
+	const u32 tileCountPerChunk = settings.Grid.ChunkTileCount * settings.Grid.ChunkTileCount;
+
+	Vector<NavigationGridCoordinates> tileCoordinates;
+	tileCoordinates.reserve(chunks.Size() * tileCountPerChunk);
+	for(const NavigationGridCoordinates& chunk : chunks)
+	{
+		for(u32 tileIndex = 0; tileIndex < tileCountPerChunk; tileIndex++)
+			tileCoordinates.push_back(settings.Grid.GetTileInChunk(chunk, tileIndex));
+	}
+
+	const Vector<NavigationTile> tiles = NavigationTileBuilder::BuildTiles(settings, shapes, tileCoordinates);
+
+	Vector<HNavigationChunk> output;
+	output.reserve(chunks.Size());
+	for(u64 chunkIndex = 0; chunkIndex < chunks.Size(); chunkIndex++)
+	{
+		const TArrayView<const NavigationTile> chunkTiles(tiles.data() + chunkIndex * tileCountPerChunk, tileCountPerChunk);
+		output.push_back(Create(settings, chunks[chunkIndex], chunkTiles));
+	}
+
+	return output;
+}
+
 TArrayView<const u8> NavigationChunk::GetTileData(u32 tileIndex, u32 agentIndex) const
 {
-	const u32 entryIndex = tileIndex * mAgentCount + agentIndex;
+	const u32 entryIndex = tileIndex * (u32)mSettings.Agents.size() + agentIndex;
 	const u32 dataStart = entryIndex > 0 ? mTileDataEnds[entryIndex - 1] : 0;
 
 	return TArrayView<const u8>(mData.data() + dataStart, mTileDataEnds[entryIndex] - dataStart);

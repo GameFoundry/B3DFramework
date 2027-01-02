@@ -9,14 +9,18 @@
 #include "B3DScriptSceneInstance.generated.h"
 #include "B3DScriptIEditorSceneInstance.generated.h"
 #include "Wrappers/B3DScriptSceneObject.h"
-#include "B3DScriptResourceWrapper.h"
 #include "B3DScriptPhysicsScene.generated.h"
+#include "B3DScriptResourceWrapper.h"
 #include "B3DScriptNavigationScene.generated.h"
+#include "B3DScriptSceneSettings.generated.h"
 #include "../../../Engine/Core/Components/B3DCamera.h"
 #include "B3DScriptCamera.generated.h"
+#include "../Extensions/B3DSceneInstanceEx.h"
 
 namespace b3d
 {
+	ScriptSceneInstance::OnSettingsChangedThunkDefinition ScriptSceneInstance::OnSettingsChangedThunk; 
+
 	ScriptSceneInstance::ScriptSceneInstance(const TShared<SceneInstance>& nativeObject)
 		:TScriptNonReflectableWrapper(nativeObject)
 	{
@@ -47,7 +51,10 @@ namespace b3d
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_IsRunning", (void*)&ScriptSceneInstance::InternalIsRunning);
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_Create", (void*)&ScriptSceneInstance::InternalCreate);
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_Create0", (void*)&ScriptSceneInstance::InternalCreate0);
+		sInteropMetaData.ScriptClass->AddInternalCall("Internal_GetSettings", (void*)&ScriptSceneInstance::InternalGetSettings);
+		sInteropMetaData.ScriptClass->AddInternalCall("Internal_SetSettings", (void*)&ScriptSceneInstance::InternalSetSettings);
 
+		OnSettingsChangedThunk = (OnSettingsChangedThunkDefinition)sInteropMetaData.ScriptClass->GetMethodExact("Internal_OnSettingsChanged", "")->GetThunk();
 	}
 
 	MonoObject* ScriptSceneInstance::CreateScriptObject(bool construct)
@@ -59,6 +66,19 @@ namespace b3d
 			return sInteropMetaData.ScriptClass->CreateInstance("bool", ctorParams);
 
 		return sInteropMetaData.ScriptClass->CreateInstance(false);
+	}
+	void ScriptSceneInstance::OnSettingsChanged()
+	{
+		MonoUtil::InvokeThunk(OnSettingsChangedThunk, GetScriptObject());
+	}
+
+	void ScriptSceneInstance::RegisterEvents()
+	{
+		OnSettingsChangedConnection = static_cast<SceneInstance*>(GetNativeObject())->OnSettingsChanged.Connect([this]() { OnSettingsChanged(); });
+	}
+	void ScriptSceneInstance::UnregisterEvents()
+	{
+		OnSettingsChangedConnection.Disconnect();
 	}
 	MonoString* ScriptSceneInstance::InternalGetName(ScriptSceneInstance* self)
 	{
@@ -262,5 +282,37 @@ namespace b3d
 			tmproot = B3DStaticGameObjectCast<SceneObject>(scriptObjectWrapperroot->GetBaseNativeObjectAsHandle());
 		TShared<SceneInstance> nativeObject = SceneInstance::Create(tmpname, tmproot);
 		ScriptObjectWrapper::Create<ScriptSceneInstance>(nativeObject, scriptObject);
+	}
+
+	MonoObject* ScriptSceneInstance::InternalGetSettings(ScriptSceneInstance* self, MonoObject* type)
+	{
+		TShared<SceneSettings> tmp__output;
+		if(!self->IsNativeObjectValid())
+			return {};
+
+		TShared<SceneSettings> tmptype;
+		ScriptSceneSettingsWrapperBase* scriptObjectWrappertype;
+		scriptObjectWrappertype = (ScriptSceneSettingsWrapperBase*)ScriptSceneSettings::GetScriptObjectWrapper(type);
+		if(scriptObjectWrappertype != nullptr)
+			tmptype = std::static_pointer_cast<SceneSettings>(scriptObjectWrappertype->GetBaseNativeObjectAsShared());
+		tmp__output = SceneInstanceEx::GetSettings(std::static_pointer_cast<SceneInstance>(self->GetBaseNativeObjectAsShared()), tmptype);
+
+		MonoObject* __output;
+		__output = ScriptSceneSettings::GetOrCreateScriptObject(tmp__output);
+
+		return __output;
+	}
+
+	void ScriptSceneInstance::InternalSetSettings(ScriptSceneInstance* self, MonoObject* settings)
+	{
+		if(!self->IsNativeObjectValid())
+			return;
+
+		TShared<SceneSettings> tmpsettings;
+		ScriptSceneSettingsWrapperBase* scriptObjectWrappersettings;
+		scriptObjectWrappersettings = (ScriptSceneSettingsWrapperBase*)ScriptSceneSettings::GetScriptObjectWrapper(settings);
+		if(scriptObjectWrappersettings != nullptr)
+			tmpsettings = std::static_pointer_cast<SceneSettings>(scriptObjectWrappersettings->GetBaseNativeObjectAsShared());
+		SceneInstanceEx::SetSettings(std::static_pointer_cast<SceneInstance>(self->GetBaseNativeObjectAsShared()), tmpsettings);
 	}
 }

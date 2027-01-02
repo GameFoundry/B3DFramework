@@ -172,6 +172,13 @@ namespace b3d
 		friend class SceneObjectHierarchyDelta;
 		friend class PrefabUtility;
 
+		/** Changes the entity that holds the ECS fragments of this object, together with the registry the entity belongs to. */
+		void SetECSEntity(ecs::Registry* registry, ecs::Entity entity)
+		{
+			mECSRegistry = registry;
+			mECSEntity = entity;
+		}
+
 		/**	Initializes instance data and assigns the GameObject after construction. */
 		B3D_EXPORT void InitializeInstanceData(const TShared<GameObject>& object);
 

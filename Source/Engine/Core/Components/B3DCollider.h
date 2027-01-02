@@ -3,6 +3,7 @@
 #pragma once
 
 #include "B3DPrerequisites.h"
+#include "Math/B3DAABox.h"
 #include "Physics/B3DColliderShape.h"
 #include "Scene/B3DComponent.h"
 
@@ -89,7 +90,7 @@ namespace b3d
 		 * colliders controlled by a Rigidbody, which are never taken into account. Enabled by default.
 		 */
 		B3D_SCRIPT_EXPORT(ExportName(AffectsNavigation), Property(Setter))
-		void SetAffectsNavigation(bool value) { mAffectsNavigation = value; }
+		B3D_EXPORT void SetAffectsNavigation(bool value);
 
 		/** @copydoc SetAffectsNavigation */
 		B3D_SCRIPT_EXPORT(ExportName(AffectsNavigation), Property(Getter))
@@ -159,12 +160,14 @@ namespace b3d
 	protected:
 		friend class SceneObject;
 		friend class Rigidbody;
+		friend class ColliderShape;
 
 		B3D_EXPORT void OnCreated() override;
 		B3D_EXPORT void OnDestroyed() override;
 		B3D_EXPORT void OnDisabled() override;
 		B3D_EXPORT void OnEnabled() override;
 		B3D_EXPORT void OnTransformChanged(TransformChangedFlags flags) override;
+		B3D_EXPORT void OnECSEntityMigrated(ecs::Registry& oldRegistry, ecs::Entity oldEntity) override;
 
 	protected:
 		/**
@@ -199,6 +202,21 @@ namespace b3d
 		 * detached/attached if the parent rigidbody changed, was added or removed. Returns true if parent changed.
 		 */
 		B3D_EXPORT bool RefreshParentRigidbody();
+
+		/** Notifies the collider that the geometry of one of its shapes, or its transform relative to the collider, has changed. */
+		void NotifyShapeChanged();
+
+		/** Returns world space bounds of all shapes of this collider. */
+		AABox CalculateBounds() const;
+
+		/** Updates ecs::ColliderBounds of the scene object, for all of its colliders. Does nothing if none of them were created yet. */
+		void RefreshBounds();
+
+		/** Checks if navigation goes around this collider while it is enabled. */
+		bool IsNavigationObstacle() const { return mAffectsNavigation && !mIsTrigger && mParentRigidbody == nullptr; }
+
+		/** Adds ecs::NavigationDirty to the scene object. Does nothing if the scene object isn't movable, or if none of its colliders were created yet. */
+		void MarkNavigationDirty();
 
 		TInlineArray<TShared<ColliderShape>, 1> mShapes;
 		TUnique<IColliderImplementation> mImplementation;
@@ -237,6 +255,32 @@ namespace b3d
 	 * @addtogroup Physics-Internal
 	 * @{
 	 */
+
+	namespace ecs
+	{
+		/**
+		 * World space bounds of all colliders of a scene object, including triggers and disabled ones. The minimum is larger than the maximum if none of them have a shape. Covers the whole scene if a
+		 * physics mesh isn't loaded. Isn't updated while physics moves a scene object whose colliders are all controlled by a Rigidbody, only once
+		 * they no longer are.
+		 */
+		struct ColliderBounds
+		{
+			AABox Bounds = AABox::kInfinite;
+		};
+
+		/** All colliders of a scene object, including triggers and disabled ones. Never empty. */
+		struct ColliderList
+		{
+			TInlineArray<Collider*, 1> Colliders;
+		};
+
+		/**
+		 * Tag indicating that navigation around the scene object might be out of date, because a collider that affects navigation was added, removed, moved, changed, enabled or disabled. Only added to
+		 * movable objects, and those that stop being movable while a Rigidbody controls them. Not added if the last collider is removed, in which case ColliderBounds is removed. Colliders that are
+		 * enabled or disabled while the scene is stopped aren't tracked.
+		 */
+		struct NavigationDirty {};
+	} // namespace ecs
 
 	/** Low-level interface for a collider used by the Collider component. Should be implemented by the physics plugin to provide collider functionality. */
 	class IColliderImplementation

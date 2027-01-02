@@ -1,14 +1,10 @@
 ---
-title: Navigation meshes
+title: Building navigation
 ---
 
-A navigation mesh describes where in a world the characters controlled by the game can walk. It is built from the same shapes that are used for physics.
+Navigation describes where in a world the characters controlled by the game can walk. It is built from the same shapes that are used for physics.
 
-Navigation is represented by two resources:
- - @b3d::NavigationMesh - Settings that all navigation of a world is built with, such as the sizes of the characters.
- - @b3d::NavigationChunk - Places where characters can walk in one square part of the world.
-
-A world has one navigation mesh and as many chunks as are needed to cover it. As chunks are separate from each other, large worlds can be built, saved and loaded in parts.
+Navigation is stored in @b3d::NavigationChunk resources. Each has the places where characters can walk in one square part of the world, and a world has as many chunks as are needed to cover it. As chunks are separate from each other, large worlds can be built, saved and loaded in parts.
 
 Once they are built, add them to a scene to search for paths. See the [navigation queries](01_navigationScene.md) manual.
 
@@ -41,14 +37,23 @@ settings.Grid.ChunkTileCount = 8; // 8 * 16 = 128 meters
 
 The cell size has the largest effect on build time. The radius of agents is rounded up to a multiple of the cell size. With the default cells a radius of 0.35 meters becomes 0.4 meters, and agents can only walk through gaps that are wider than 0.8 meters. Use smaller cells if agents need to walk through narrower gaps.
 
-Once all settings are set, create the navigation mesh. It keeps a copy of the settings, so later changes don't affect it.
+# Settings of a scene
+All chunks of a scene must be built with the same settings. Store them in the scene through @b3d::NavigationSceneSettings, and use them each time you build a part of it. They are saved together with the scene. See the [scene settings](../02_scenesAndComponents.md#scene-settings) manual.
 
 ~~~~~~~~~~~~~{.cpp}
-HNavigationMesh navigationMesh = NavigationMesh::Create(settings);
+const TShared<SceneInstance>& scene = GetSceneManager().GetMainScene();
+
+NavigationSceneSettings sceneSettings;
+sceneSettings.BuildSettings = settings;
+scene->SetSettings(sceneSettings);
 ~~~~~~~~~~~~~
 
+A scene whose settings you never change has a single agent with default values.
+
+A scene only accepts chunks that were built with its settings. Changing the settings removes all chunks that are in the scene, and you must build them again.
+
 # Building chunks
-Call @b3d::NavigationMesh::BuildChunks to build one or multiple chunks. It accepts a list of @b3d::NavigationShape objects, each of which is a collider shape and its world transform.
+Call @b3d::NavigationChunk::Build to build one or multiple chunks. It accepts a list of @b3d::NavigationShape objects, each of which is a collider shape and its world transform.
 
 ~~~~~~~~~~~~~{.cpp}
 Vector<NavigationShape> shapes;
@@ -70,7 +75,8 @@ for(i32 z = firstChunk.Z; z <= lastChunk.Z; z++)
 		coordinates.push_back(NavigationGridCoordinates(x, z));
 }
 
-Vector<HNavigationChunk> chunks = navigationMesh->BuildChunks(shapes, coordinates);
+const NavigationSettings& buildSettings = scene->GetSettings<NavigationSceneSettings>().BuildSettings;
+Vector<HNavigationChunk> chunks = NavigationChunk::Build(buildSettings, shapes, coordinates);
 ~~~~~~~~~~~~~
 
 Characters can only walk in chunks that were built. In this example the ground lies in four chunks, so building only the chunk with the tree would leave most of the ground without navigation.
@@ -88,11 +94,9 @@ A chunk doesn't depend on other chunks, only on the shapes. This means that you 
 The call blocks until all chunks are built, while the work is done by the worker threads. If you don't want to wait, call it from a scheduler task.
 
 # Saving and loading
-Both the navigation mesh and its chunks are saved and loaded like any other resource. Save chunks into separate packages, so that they can be loaded one by one, and so that multiple people can work on different parts of the same world.
+Chunks are saved and loaded like any other resource. Save them into separate packages, so that they can be loaded one by one, and so that multiple people can work on different parts of the same world.
 
 ~~~~~~~~~~~~~{.cpp}
-GetResources().SaveAsSinglePackage(navigationMesh, "D:/MyGame/Assets/", "WorldNavigation");
-
 for(const HNavigationChunk& chunk : chunks)
 {
 	const NavigationGridCoordinates& coordinates = chunk->GetCoordinates();
@@ -103,8 +107,7 @@ for(const HNavigationChunk& chunk : chunks)
 Load them using the path of the package, followed by the name of the resource in it.
 
 ~~~~~~~~~~~~~{.cpp}
-HNavigationMesh loadedMesh = GetResources().Load<NavigationMesh>("D:/MyGame/Assets/WorldNavigation.b3d/WorldNavigation");
 HNavigationChunk loadedChunk = GetResources().Load<NavigationChunk>("D:/MyGame/Assets/WorldNavigation_0_0.b3d/WorldNavigation_0_0");
 ~~~~~~~~~~~~~
 
-Chunks can only be used together with the navigation mesh that has the settings they were built with. If you change the settings, build all chunks again.
+Each chunk remembers the settings it was built with, see @b3d::NavigationChunk::GetSettings. They must be the same as the settings of the scene that the chunk is added to.

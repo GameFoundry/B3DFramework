@@ -125,7 +125,7 @@ namespace b3d
 		B3D_EXPORT RTTIType* GetRtti() const override;
 	};
 
-	/** Settings that navigation is built with. All parts of a navigation mesh must be built with the same settings. */
+	/** Settings that navigation is built with. All navigation that is used together must be built with the same settings. */
 	struct B3D_SCRIPT_EXPORT(DocumentationGroup(Navigation), ExportAsStruct(true)) NavigationSettings : IReflectable
 	{
 		NavigationSettings() = default;

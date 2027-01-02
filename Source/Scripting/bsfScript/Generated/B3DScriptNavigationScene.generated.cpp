@@ -5,10 +5,7 @@
 #include "B3DMonoClass.h"
 #include "B3DMonoUtil.h"
 #include "../../../Engine/Core/Navigation/B3DNavigationScene.h"
-#include "B3DScriptResourceManager.h"
-#include "Wrappers/B3DScriptRRefBase.h"
 #include "Wrappers/B3DScriptAsyncOp.h"
-#include "../../../Engine/Core/Navigation/B3DNavigationMesh.h"
 #include "B3DScriptTVector3.generated.h"
 #include "B3DScriptNavigationPath.generated.h"
 #include "B3DScriptNavigationRayHit.generated.h"
@@ -30,8 +27,6 @@ namespace b3d
 
 	void ScriptNavigationScene::SetupScriptBindings()
 	{
-		sInteropMetaData.ScriptClass->AddInternalCall("Internal_SetNavigationMesh", (void*)&ScriptNavigationScene::InternalSetNavigationMesh);
-		sInteropMetaData.ScriptClass->AddInternalCall("Internal_GetNavigationMesh", (void*)&ScriptNavigationScene::InternalGetNavigationMesh);
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_FindPath", (void*)&ScriptNavigationScene::InternalFindPath);
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_FindPathAsync", (void*)&ScriptNavigationScene::InternalFindPathAsync);
 		sInteropMetaData.ScriptClass->AddInternalCall("Internal_IsPathValid", (void*)&ScriptNavigationScene::InternalIsPathValid);
@@ -50,38 +45,6 @@ namespace b3d
 
 		return sInteropMetaData.ScriptClass->CreateInstance(false);
 	}
-	void ScriptNavigationScene::InternalSetNavigationMesh(ScriptNavigationScene* self, MonoObject* mesh)
-	{
-		if(!self->IsNativeObjectValid())
-			return;
-
-		TResourceHandle<NavigationMesh> tmpmesh;
-		ScriptRRefBase* scriptObjectWrappermesh;
-		scriptObjectWrappermesh = ScriptRRefBase::GetScriptObjectWrapper(mesh);
-		if(scriptObjectWrappermesh != nullptr)
-			tmpmesh = B3DStaticResourceCast<NavigationMesh>(scriptObjectWrappermesh->GetNativeObject());
-		static_cast<NavigationScene*>(self->GetNativeObject())->SetNavigationMesh(tmpmesh);
-	}
-
-	MonoObject* ScriptNavigationScene::InternalGetNavigationMesh(ScriptNavigationScene* self)
-	{
-		TResourceHandle<NavigationMesh> tmp__output;
-		if(!self->IsNativeObjectValid())
-			return {};
-
-		tmp__output = static_cast<NavigationScene*>(self->GetNativeObject())->GetNavigationMesh();
-
-		MonoObject* __output;
-		ScriptRRefBase* script__output;
-		script__output = ScriptResourceManager::Instance().GetScriptRRef(tmp__output);
-		if(script__output != nullptr)
-			__output = script__output->GetScriptObject();
-		else
-			__output = nullptr;
-
-		return __output;
-	}
-
 	bool ScriptNavigationScene::InternalFindPath(ScriptNavigationScene* self, TVector3<float>* start, TVector3<float>* end, __NavigationPathInterop* outPath, __NavigationPathOptionsInterop* options)
 	{
 		bool tmp__output;

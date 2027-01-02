@@ -9,6 +9,7 @@
 #include "B3DMonoMethod.h"
 #include "B3DMonoProperty.h"
 #include "Wrappers/B3DScriptManagedResource.h"
+#include "Wrappers/B3DScriptManagedSceneSettings.h"
 #include "Wrappers/B3DScriptComponent.h"
 #include "B3DManagedSerializableObject.h"
 #include "B3DManagedResource.h"
@@ -52,6 +53,7 @@ void ScriptAssemblyManager::LoadAssemblyInfo(const String& assemblyName)
 
 	MonoClass* resourceClass = ScriptResource::GetMetaData()->ScriptClass;
 	MonoClass* managedResourceClass = ScriptManagedResource::GetMetaData()->ScriptClass;
+	MonoClass* managedSceneSettingsClass = ScriptManagedSceneSettings::GetMetaData()->ScriptClass;
 
 	// Populate class data
 	const Vector<MonoClass*>& allClasses = curAssembly->GetAllClasses();
@@ -60,6 +62,7 @@ void ScriptAssemblyManager::LoadAssemblyInfo(const String& assemblyName)
 		const bool isSerializable =
 			curClass->IsSubClassOf(mBuiltin.ComponentClass) ||
 			curClass->IsSubClassOf(resourceClass) ||
+			curClass->IsSubClassOf(managedSceneSettingsClass) ||
 			curClass->HasAttribute(mBuiltin.SerializeObjectAttribute);
 
 		const bool isInspectable =
@@ -67,7 +70,8 @@ void ScriptAssemblyManager::LoadAssemblyInfo(const String& assemblyName)
 
 		if((isSerializable || isInspectable) &&
 		   curClass != mBuiltin.ComponentClass && curClass != resourceClass &&
-		   curClass != mBuiltin.ManagedComponentClass && curClass != managedResourceClass)
+		   curClass != mBuiltin.ManagedComponentClass && curClass != managedResourceClass &&
+		   curClass != managedSceneSettingsClass)
 		{
 			TShared<ManagedTypeInfoObject> typeInfo = B3DMakeShared<ManagedTypeInfoObject>();
 			typeInfo->TypeNamespace = curClass->GetNamespace();

@@ -72,7 +72,7 @@ namespace
 	};
 } // namespace
 
-/** Connected tiles of one agent, and the memory they are stored in. */
+/** Connected tiles of one kind of agent, and the memory they are stored in. */
 struct NavigationGraph::AgentTiles
 {
 	/** Creates an object without tiles. @p capacity is the largest number of tiles it can store. */
@@ -125,7 +125,7 @@ struct NavigationGraph::AgentTiles
 	}
 
 	dtNavMesh Mesh;
-	const u64 Id; /**< Unique among the agents of all graphs. */
+	const u64 Id; /**< Unique among the agents and settings of all graphs. */
 	const u32 Capacity;
 	u32 Count = 0;
 };
@@ -163,9 +163,12 @@ public:
 	SearchScope(const NavigationGraph& graph, u32 agentIndex, u32 maximumNodeCount = kMinimumNodeCount)
 		: mGraph(graph), mLock(graph.LockForReading())
 	{
-		if(agentIndex >= mGraph.mAgents.size())
+		if(mGraph.mAgentTiles.empty())
+			return;
+
+		if(agentIndex >= mGraph.mAgentTiles.size())
 		{
-			B3D_LOG(Error, LogNavigation, "Cannot search for agent {0}, as the navigation mesh has only {1} agents.", agentIndex, mGraph.mAgents.size());
+			B3D_LOG(Error, LogNavigation, "Cannot search for agent {0}, as navigation was built for only {1} agents.", agentIndex, mGraph.mAgentTiles.size());
 			return;
 		}
 
@@ -190,8 +193,9 @@ public:
 			mSearch = B3DMakeUnique<Search>(maximumNodeCount);
 
 		mAgentIndex = agentIndex;
-		mAgent = mGraph.mAgents[mAgentIndex].get();
-		mSearch->Query.init(&mAgent->Mesh, (i32)maximumNodeCount);
+		mAgentTiles = mGraph.mAgentTiles[mAgentIndex].get();
+		mAgentTilesVersion = mGraph.mAgentTilesVersion;
+		mSearch->Query.init(&mAgentTiles->Mesh, (i32)maximumNodeCount);
 	}
 
 	~SearchScope()
@@ -214,24 +218,25 @@ public:
 
 	Search* operator->() const { return mSearch.get(); }
 
-	/** Returns false if the options aren't valid, in which case there is nothing to search. */
-	bool IsValid() const { return mSearch != nullptr; }
+	/** Returns false if there is nothing to search, because there are no chunks or the options aren't valid. */
+	bool IsValid() const { return mAgentTiles != nullptr; }
 
-	/** Returns the agent to search for. */
-	const AgentTiles& GetAgent() const { return *mAgent; }
+	/** Returns the tiles to search. */
+	const AgentTiles& GetAgentTiles() const { return *mAgentTiles; }
 
-	/** Lets other threads change the tiles. Returns false if a search that is in progress must start over, because the tiles are now stored in another object. */
+	/** Lets other threads change the tiles. Returns false if a search that is in progress must start over, because the tiles are now stored in another object. Check IsValid() again in that case. */
 	bool AllowChanges()
 	{
 		mLock.unlock();
 		mLock = mGraph.LockForReading();
 
-		const AgentTiles* const agent = mGraph.mAgents[mAgentIndex].get();
-		if(agent == mAgent)
+		if(mAgentTilesVersion == mGraph.mAgentTilesVersion)
 			return true;
 
-		mAgent = agent;
-		mSearch->Query.init(&mAgent->Mesh, (i32)mSearch->MaximumNodeCount);
+		mAgentTilesVersion = mGraph.mAgentTilesVersion;
+		mAgentTiles = mAgentIndex < mGraph.mAgentTiles.size() ? mGraph.mAgentTiles[mAgentIndex].get() : nullptr;
+		if(mAgentTiles != nullptr)
+			mSearch->Query.init(&mAgentTiles->Mesh, (i32)mSearch->MaximumNodeCount);
 
 		return false;
 	}
@@ -241,18 +246,13 @@ private:
 	TUnique<Search> mSearch;
 	SharedLock mLock; // After mSearch, so that it is released before the memory of the search is freed
 	u32 mAgentIndex = 0;
-	const AgentTiles* mAgent = nullptr;
+	const AgentTiles* mAgentTiles = nullptr;
+	u64 mAgentTilesVersion = 0;
 };
 
 NavigationGraph::NavigationGraph(const NavigationSettings& settings)
 	: mSettings(settings), mSettingsHash(settings.GenerateHash())
-{
-	static std::atomic<u64> sNextAgentId = 1;
-
-	mAgents.reserve(settings.Agents.size());
-	for(u64 agentIndex = 0; agentIndex < settings.Agents.size(); agentIndex++)
-		mAgents.push_back(B3DMakeUnique<AgentTiles>(settings.Grid, kInitialTileCapacity, sNextAgentId++));
-}
+{ }
 
 NavigationGraph::~NavigationGraph() = default;
 
@@ -297,18 +297,32 @@ TAsyncOp<void> NavigationGraph::QueueChange(Vector<TShared<NavigationChunk>> add
 	change.RemovedChunks = std::move(removedChunks);
 
 	const TAsyncOp<void> operation = change.Operation;
+	QueueChange(std::move(change));
+
+	return operation;
+}
+
+void NavigationGraph::QueueSettingsChange(const NavigationSettings& settings)
+{
+	Change change;
+	change.Settings = settings;
+
+	QueueChange(std::move(change));
+}
+
+void NavigationGraph::QueueChange(Change change)
+{
 	{
 		Lock lock(mChangeMutex);
 		mQueuedChanges.push_back(std::move(change));
 
 		if(mIsApplyingChanges)
-			return operation;
+			return;
 
 		mIsApplyingChanges = true;
 	}
 
 	GetApplication().GetTaskScheduler().Post(SchedulerTask([graph = shared_from_this()] { graph->ApplyQueuedChanges(); }, "Change navigation tiles"));
-	return operation;
 }
 
 void NavigationGraph::ApplyQueuedChanges()
@@ -326,6 +340,22 @@ void NavigationGraph::ApplyQueuedChanges()
 
 			change = std::move(mQueuedChanges.front());
 			mQueuedChanges.pop_front();
+		}
+
+		if(change.Settings && !mIsStopped)
+		{
+			if(!mChunks.empty())
+				B3D_LOG(Info, LogNavigation, "Removing {0} navigation chunks, as the settings of the scene have changed. Build them again.", mChunks.size());
+
+			mSettings = std::move(*change.Settings);
+			mSettingsHash = mSettings.GenerateHash();
+			mChunks.clear();
+
+			Vector<TUnique<AgentTiles>> agentTiles;
+			UniqueLock lock = LockForWriting();
+			std::swap(mAgentTiles, agentTiles);
+			mAgentTilesVersion++;
+			lock.unlock(); // Before the old tiles are freed
 		}
 
 		for(TShared<NavigationChunk>& chunk : change.AddedChunks)
@@ -349,10 +379,27 @@ void NavigationGraph::ApplyQueuedChanges()
 
 void NavigationGraph::ReplaceChunk(const NavigationGridCoordinates& coordinates, const NavigationChunk* chunk)
 {
-	if(chunk != nullptr && chunk->GetSettingsHash() != mSettingsHash)
+	if(chunk != nullptr && chunk->GetSettings().GenerateHash() != mSettingsHash)
 	{
-		B3D_LOG(Error, LogNavigation, "Cannot add the navigation chunk at X: {0}, Z: {1}, as it was built with different settings than those of the navigation mesh.", coordinates.X, coordinates.Z);
+		B3D_LOG(Error, LogNavigation, "Cannot add the navigation chunk at X: {0}, Z: {1}, as it was built with different settings than those of the scene. Build it again.", coordinates.X, coordinates.Z);
 		return;
+	}
+
+	if(chunk != nullptr && mAgentTiles.empty())
+	{
+		if(!mSettings.Validate())
+			return;
+
+		static std::atomic<u64> sNextAgentTilesId = 1;
+
+		Vector<TUnique<AgentTiles>> agentTiles;
+		agentTiles.reserve(mSettings.Agents.size());
+		for(u64 agentIndex = 0; agentIndex < mSettings.Agents.size(); agentIndex++)
+			agentTiles.push_back(B3DMakeUnique<AgentTiles>(mSettings.Grid, kInitialTileCapacity, sNextAgentTilesId++));
+
+		const UniqueLock lock = LockForWriting();
+		mAgentTiles = std::move(agentTiles);
+		mAgentTilesVersion++;
 	}
 
 	const auto foundChunk = mChunks.find(coordinates);
@@ -360,7 +407,7 @@ void NavigationGraph::ReplaceChunk(const NavigationGridCoordinates& coordinates,
 	if(isNewChunk && chunk == nullptr)
 		return;
 
-	const u32 agentCount = (u32)mAgents.size();
+	const u32 agentCount = (u32)mAgentTiles.size();
 	const u32 tileCount = mSettings.Grid.ChunkTileCount * mSettings.Grid.ChunkTileCount;
 
 	ChunkTiles& chunkTiles = isNewChunk ? mChunks[coordinates] : foundChunk->second;
@@ -381,7 +428,7 @@ void NavigationGraph::ReplaceChunk(const NavigationGridCoordinates& coordinates,
 
 		for(u32 agentIndex = 0; agentIndex < agentCount; agentIndex++)
 		{
-			TUnique<AgentTiles>& agent = mAgents[agentIndex];
+			TUnique<AgentTiles>& agentTiles = mAgentTiles[agentIndex];
 			u64& reference = chunkTiles.References[tileIndex * agentCount + agentIndex];
 
 			const TArrayView<const u8> chunkData = chunk != nullptr ? chunk->GetTileData(tileIndex, agentIndex) : TArrayView<const u8>();
@@ -398,22 +445,23 @@ void NavigationGraph::ReplaceChunk(const NavigationGridCoordinates& coordinates,
 
 			// Detour can't store more tiles than it was created with. Copy the tiles into a larger object, during which they can still be searched. All tiles keep their references, which is only
 			// possible because no slot is empty, as an empty slot would forget which references it already used.
-			if(data != nullptr && reference == 0 && agent->Count == agent->Capacity)
+			if(data != nullptr && reference == 0 && agentTiles->Count == agentTiles->Capacity)
 			{
-				TUnique<AgentTiles> largerAgent = B3DMakeUnique<AgentTiles>(mSettings.Grid, agent->Capacity * 2, agent->Id);
+				TUnique<AgentTiles> largerAgentTiles = B3DMakeUnique<AgentTiles>(mSettings.Grid, agentTiles->Capacity * 2, agentTiles->Id);
 
-				const dtNavMesh& mesh = agent->Mesh;
+				const dtNavMesh& mesh = agentTiles->Mesh;
 				for(i32 slotIndex = 0; slotIndex < mesh.getMaxTiles(); slotIndex++)
 				{
 					const dtMeshTile* const tile = mesh.getTile(slotIndex);
 					u8* const tileData = (u8*)B3DAllocate(tile->dataSize);
 					memcpy(tileData, tile->data, tile->dataSize);
 
-					largerAgent->AddTile(tileData, (u32)tile->dataSize, mesh.getTileRef(tile));
+					largerAgentTiles->AddTile(tileData, (u32)tile->dataSize, mesh.getTileRef(tile));
 				}
 
 				UniqueLock lock = LockForWriting();
-				std::swap(agent, largerAgent);
+				std::swap(agentTiles, largerAgentTiles);
+				mAgentTilesVersion++;
 				lock.unlock(); // Before the old tiles are freed
 			}
 
@@ -421,9 +469,9 @@ void NavigationGraph::ReplaceChunk(const NavigationGridCoordinates& coordinates,
 			{
 				const UniqueLock lock = LockForWriting();
 				if(reference != 0)
-					removedData = agent->RemoveTile(reference);
+					removedData = agentTiles->RemoveTile(reference);
 
-				reference = data != nullptr ? agent->AddTile(data, (u32)chunkData.Size()) : 0;
+				reference = data != nullptr ? agentTiles->AddTile(data, (u32)chunkData.Size()) : 0;
 			}
 
 			B3DFree(removedData);
@@ -471,6 +519,9 @@ bool NavigationGraph::FindPath(const Vector3& start, const Vector3& end, Navigat
 	// Start over if a polygon that is needed was removed during the search. The last attempt keeps the lock, so that it always finishes.
 	for(u32 attemptIndex = 0; attemptIndex <= kMaximumInterruptedSearchCount && polygonCount == 0; attemptIndex++)
 	{
+		if(!search.IsValid())
+			return false;
+
 		const dtPolyRef startPolygon = search->FindNearestPolygon(start, options, startPoint);
 		const dtPolyRef endPolygon = search->FindNearestPolygon(end, options, endPoint);
 		if(startPolygon == 0 || endPolygon == 0)
@@ -492,7 +543,7 @@ bool NavigationGraph::FindPath(const Vector3& start, const Vector3& end, Navigat
 
 		status = search->Query.finalizeSlicedFindPath(search->Polygons.data(), &polygonCount, (i32)search->Polygons.size());
 
-		const dtNavMesh& mesh = search.GetAgent().Mesh;
+		const dtNavMesh& mesh = search.GetAgentTiles().Mesh;
 		if(!std::all_of(search->Polygons.begin(), search->Polygons.begin() + polygonCount, [&mesh](dtPolyRef polygon) { return mesh.isValidPolyRef(polygon); }))
 			polygonCount = 0;
 	}
@@ -515,7 +566,7 @@ bool NavigationGraph::FindPath(const Vector3& start, const Vector3& end, Navigat
 
 	outPath.Points.assign(search->Points.begin(), search->Points.begin() + pointCount);
 	outPath.Polygons.assign(search->Polygons.begin(), search->Polygons.begin() + polygonCount);
-	outPath.GroundId = search.GetAgent().Id;
+	outPath.GroundId = search.GetAgentTiles().Id;
 
 	return outPath.Status == NavigationPathStatus::Complete;
 }
@@ -553,7 +604,7 @@ bool NavigationGraph::RayCast(const Vector3& start, const Vector3& end, Navigati
 	{
 		const dtMeshTile* tile = nullptr;
 		const dtPoly* polygonData = nullptr;
-		search.GetAgent().Mesh.getTileAndPolyByRefUnsafe(polygon, &tile, &polygonData);
+		search.GetAgentTiles().Mesh.getTileAndPolyByRefUnsafe(polygon, &tile, &polygonData);
 
 		Vector3 center;
 		dtCalcPolyCenter(&center.X, polygonData->verts, polygonData->vertCount, tile->verts);
@@ -597,10 +648,10 @@ bool NavigationGraph::IsPathValid(const NavigationPath& path) const
 		return false;
 
 	const SharedLock lock = LockForReading();
-	const auto foundAgent = std::find_if(mAgents.begin(), mAgents.end(), [&path](const TUnique<AgentTiles>& agent) { return agent->Id == path.GroundId; });
-	if(foundAgent == mAgents.end())
+	const auto foundAgentTiles = std::find_if(mAgentTiles.begin(), mAgentTiles.end(), [&path](const TUnique<AgentTiles>& agentTiles) { return agentTiles->Id == path.GroundId; });
+	if(foundAgentTiles == mAgentTiles.end())
 		return false;
 
-	const dtNavMesh& mesh = (*foundAgent)->Mesh;
+	const dtNavMesh& mesh = (*foundAgentTiles)->Mesh;
 	return std::all_of(path.Polygons.begin(), path.Polygons.end(), [&mesh](u64 polygon) { return mesh.isValidPolyRef(polygon); });
 }

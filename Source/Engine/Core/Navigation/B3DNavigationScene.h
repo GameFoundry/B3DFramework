@@ -7,6 +7,7 @@
 #include "Navigation/B3DNavigationSettings.h"
 #include "Script/B3DIScriptExportable.h"
 #include "Threading/B3DAsyncOp.h"
+#include "Utility/B3DEvent.h"
 
 namespace b3d
 {
@@ -19,8 +20,8 @@ namespace b3d
 	/**
 	 * Navigation of a scene, used for finding out where agents can walk. Agents can only walk in the chunks that were added to it.
 	 *
-	 * Queries can be called from any thread, also while chunks are being added or removed. The exception is the call to SetNavigationMesh(), during which no other method can be called. Each query sees
-	 * a tile either before or after it changed, but a query that runs during a change can see only some of the changed tiles.
+	 * Queries can be called from any thread, also while chunks are being added or removed. Each query sees a tile either before or after it changed, but a query that runs during a change can see only
+	 * some of the changed tiles.
 	 */
 	class B3D_SCRIPT_EXPORT(DocumentationGroup(Navigation)) NavigationScene : public IScriptExportable
 	{
@@ -29,25 +30,13 @@ namespace b3d
 		B3D_EXPORT virtual ~NavigationScene();
 
 		/**
-		 * Sets the navigation mesh whose chunks are used in the scene. Removes all chunks, and paths found before the call are no longer valid. Without a navigation mesh there is no place to walk.
-		 *
-		 * @param	mesh	Navigation mesh to use, or null for none. Must be loaded and have valid settings, see NavigationSettings::Validate().
-		 */
-		B3D_SCRIPT_EXPORT(ExportName(NavigationMesh), Property(Setter))
-		B3D_EXPORT void SetNavigationMesh(const HNavigationMesh& mesh);
-
-		/** @copydoc SetNavigationMesh */
-		B3D_SCRIPT_EXPORT(ExportName(NavigationMesh), Property(Getter))
-		const HNavigationMesh& GetNavigationMesh() const { return mNavigationMesh; }
-
-		/**
 		 * Adds chunks, or updates those that were already added. Paths stay valid unless they go over a tile that is different from before. Changes to chunks happen in the order in which they were
 		 * requested.
 		 *
-		 * @param	chunks	Loaded chunks to add. Must be built with the settings of the navigation mesh of the scene, otherwise they are ignored and an error is logged. If the scene has another chunk
-		 *					at the same position it is replaced.
-		 * @return			Operation that completes when the chunks were added, after which they can be unloaded. It also completes if chunks were ignored, or if the navigation mesh was changed before they
-		 *					were added.
+		 * Chunks must be built with the settings in NavigationSceneSettings of the scene. Others are ignored, and an error is logged. Changing those settings removes all chunks.
+		 *
+		 * @param	chunks	Loaded chunks to add. If the scene has another chunk at the same position it is replaced.
+		 * @return			Operation that completes when the chunks were added, after which they can be unloaded. It also completes if chunks were ignored, or if the scene was destroyed.
 		 */
 		B3D_EXPORT TAsyncOp<void> AddChunksAsync(TArrayView<const HNavigationChunk> chunks);
 
@@ -108,12 +97,25 @@ namespace b3d
 		B3D_SCRIPT_EXPORT(ExportName(RayCast))
 		B3D_EXPORT bool RayCast(const Vector3& start, const Vector3& end, NavigationRayHit& outHit, const NavigationQueryOptions& options = NavigationQueryOptions()) const;
 
-		/** Creates a scene without a navigation mesh. */
+		/** Creates a scene without any chunks, which uses the default values of NavigationSceneSettings. */
 		B3D_EXPORT static TShared<NavigationScene> Create();
 
+		/** @name Internal
+		 *  @{
+		 */
+
+		/** Sets the scene instance that owns this scene. From then on its NavigationSceneSettings are used, also when they change. */
+		B3D_EXPORT void SetOwner(const TShared<SceneInstance>& scene);
+
+		/** Sets the settings that chunks must be built with. Removes all chunks if the settings are different from before. */
+		B3D_EXPORT void SetSettings(const NavigationSettings& settings);
+
+		/** @} */
+
 	private:
-		HNavigationMesh mNavigationMesh;
-		TShared<NavigationGraph> mGraph; /**< Null if there's no navigation mesh. Shared with worker threads, so that a search can finish after the scene is destroyed. */
+		TShared<NavigationGraph> mGraph; /**< Shared with worker threads, so that a search can finish after the scene is destroyed. */
+		u64 mSettingsHash = 0; /**< Hash of the settings last provided to the graph. */
+		HEvent mSettingsChangedHandle;
 	};
 
 	/** @} */

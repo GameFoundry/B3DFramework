@@ -272,7 +272,7 @@ namespace b3d
 		B3D_EXPORT void OnEnabled() override;
 		B3D_EXPORT void OnDisabled() override;
 		B3D_EXPORT void OnDestroyed() override;
-		B3D_EXPORT void OnSceneChanged(SceneInstance* oldScene, ecs::Entity oldEntity) override;
+		B3D_EXPORT void OnECSEntityMigrated(ecs::Registry& oldRegistry, ecs::Entity oldEntity) override;
 		B3D_EXPORT void OnTransformChanged(TransformChangedFlags flags) override;
 
 		/************************************************************************/

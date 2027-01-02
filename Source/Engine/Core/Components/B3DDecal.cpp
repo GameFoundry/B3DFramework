@@ -254,9 +254,9 @@ void Decal::OnDestroyed()
 	CoreObject::Destroy();
 }
 
-void Decal::OnSceneChanged(SceneInstance* oldScene, ecs::Entity oldEntity)
+void Decal::OnECSEntityMigrated(ecs::Registry& oldRegistry, ecs::Entity oldEntity)
 {
-	ecs::DecalECSUtility::ChangeScene(oldScene, oldEntity, *SceneObject()->GetScene(), GetECSEntity(), GetEnabled());
+	ecs::DecalECSUtility::ChangeScene(oldRegistry, oldEntity, *SceneObject()->GetScene(), GetECSEntity(), GetEnabled());
 }
 
 void Decal::OnTransformChanged(TransformChangedFlags flags)

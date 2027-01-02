@@ -9,6 +9,8 @@
 #include "Scene/B3DGameObject.h"
 #include "Utility/B3DTime.h"
 #include "Scene/B3DGameObjectCollection.h"
+#include "Scene/B3DSceneSettings.h"
+#include "Utility/B3DEvent.h"
 
 namespace b3d
 {
@@ -259,6 +261,23 @@ namespace b3d
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(AllowStaticMovement))
 		bool GetAllowStaticMovement() const { return mAllowStaticMovement; }
 
+		/**
+		 * Returns settings of a specific type that apply to the whole scene. They have default values if they were never set.
+		 *
+		 * @tparam	T	Type derived from SceneSettings.
+		 * @return		Settings that are valid until settings of the same type are set, another scene is loaded into the scene instance, or it is cleared. Make a copy to keep them for longer, or to change them.
+		 */
+		template <class T>
+		const T& GetSettings() const { return mSettings.Get<T>(); }
+
+		/** Changes settings that apply to the whole scene. Replaces existing settings of the same type. */
+		template <class T>
+		void SetSettings(const T& settings)
+		{
+			mSettings.Set(settings);
+			OnSettingsChanged();
+		}
+
 		/** Returns the ID of the resource that the scene instance is associated with (e.g. resource the scene was loaded from.). */
 		B3D_SCRIPT_EXPORT(Property(Getter), ExportName(AssociatedResourceId))
 		const UUID& GetAssociatedResourceId() const { return mAssociatedResourceId; }
@@ -279,7 +298,7 @@ namespace b3d
 		TShared<IEditorSceneInstance> GetEditorSceneInstance() const { return mEditorSceneInstance.lock(); }
 #endif
 
-		/** Removes all scene objects from the scene, except for persistent objects. If @p forceAll is true, removes even the persistent objects. */
+		/** Removes all scene objects from the scene, except for persistent objects, and resets all settings to default values. If @p forceAll is true, removes even the persistent objects. */
 		B3D_SCRIPT_EXPORT()
 		B3D_EXPORT void Clear(bool forceAll = false);
 
@@ -303,10 +322,20 @@ namespace b3d
 		/** Creates a new scene instance with an existing hierarchy and associated resource ID. */
 		B3D_EXPORT static TShared<SceneInstance> Create(const String& name, const HSceneObject& root, const UUID& associatedResourceId);
 
+		/** Triggered after settings of any type change, including when a scene is loaded into the scene instance. */
+		B3D_SCRIPT_EXPORT()
+		Event<void()> OnSettingsChanged;
+
 		/**
 		 * @name Internal
 		 * @{
 		 */
+
+		/** Returns settings of all types. */
+		const SceneSettingsCollection& GetSettingsCollection() const { return mSettings; }
+
+		/** Replaces settings of all types. Those that aren't in the collection get default values. */
+		B3D_EXPORT void SetSettingsCollection(const SceneSettingsCollection& settings);
 
 		/** Returns the ECS registry for this scene. */
 		ecs::Registry& GetECSRegistry() { return mGameObjectCollection->GetECSRegistry(); }
@@ -370,6 +399,7 @@ namespace b3d
 		UUID mAssociatedResourceId; /**< ID of the resource the scene was loaded from, if any. */
 		bool mIsActive = true;
 		bool mAllowStaticMovement = false;
+		SceneSettingsCollection mSettings;
 		TShared<PhysicsScene> mPhysicsScene;
 		TShared<NavigationScene> mNavigationScene;
 		TShared<RendererScene> mRendererScene;

@@ -4,6 +4,8 @@
 
 #include "B3DPrerequisites.h"
 #include "Reflection/B3DRTTIType.h"
+#include "RTTI/B3DSceneSettingsRTTI.h"
+#include "RTTI/B3DStdRTTI.h"
 #include "RTTI/B3DUUIDRTTI.h"
 #include "Scene/B3DScene.h"
 #include "Scene/B3DSceneObject.h"
@@ -23,6 +25,7 @@ namespace b3d
 		B3D_RTTI_BEGIN_MEMBERS
 			B3D_RTTI_GENERATED_MEMBER(mRootSceneObject, 0)
 			B3D_RTTI_MEMBER(mUUID, 3)
+			B3D_RTTI_MEMBER_CONTAINER_NAMED(mSettings, mSettings.mSettings, 4)
 		B3D_RTTI_END_MEMBERS
 
 	public:
@@ -46,6 +49,9 @@ namespace b3d
 			if(operationType.IsSet(RTTIOperationType::WriteBit))
 			{
 				object.mRoot = mRootSceneObject->GetHandle();
+
+				if(object.mSettings.RemoveUnknown() > 0)
+					B3D_LOG(Warning, LogScene, "Ignoring scene settings of an unknown type, likely because a plugin isn't loaded. They will be lost if the scene is saved again.");
 
 				if(!operationType.IsSet(RTTIOperationType::PreExistingObjectBit))
 					object.Initialize();
