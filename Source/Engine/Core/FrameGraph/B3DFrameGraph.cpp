@@ -2387,6 +2387,7 @@ namespace b3d::render
 			// Every submission records on a pool of its own, as a pool records one command buffer at a time. A task takes the pool over to
 			// record the submission, and this thread takes it back once every task completed.
 			WaitGroup waitGroup;
+			FrameAllocatorScope frameScope;
 			FrameVector<u32> windowSubmissionIndices;
 			for(u32 submissionIndex = 0; submissionIndex < submissionCount; submissionIndex++)
 			{

@@ -1467,6 +1467,8 @@ TShared<IReflectable> BinarySerializer::Decode(const TShared<DataStream>& stream
 		}
 	}
 
+	const FrameAllocatorScope frameScope(mAlloc);
+
 	BufferedBitstreamReader bufferedStream(&mBuffer, stream, dataLength, kReadPreloadChunkBytes, kReadMaxBufferBytes);
 	BinaryDeserializationContext deserializationContext(*mAlloc, bufferedStream, endBits, flags, context);
 

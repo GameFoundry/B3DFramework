@@ -108,11 +108,21 @@ namespace b3d
 		/** Debug trailer size (post-guard). */
 		static constexpr u32 kDebugTrailerSize = kGuardSize;
 #endif
-		static constexpr u32 kDefaultBlockSize = 1024 * 1024;  // 1 MB
 		static constexpr u32 kBlockAlignment = 16;
 
 	public:
-		B3D_EXPORT FrameAllocator(u32 blockSize = kDefaultBlockSize);
+		/** Default size of the blocks that memory is allocated from, in bytes. */
+		static constexpr u32 kDefaultBlockSize = 1024 * 1024;
+
+		/**
+		 * Constructs an empty allocator.
+		 *
+		 * @param	blockSize		Size of the blocks that memory is allocated from, in bytes. Allocations can be larger than this.
+		 * @param	requiresFrame	If true, allocating without an open frame is an error, reported in debug builds. Use this for allocators
+		 *							whose memory is only released by closing frames, as memory allocated outside of a frame is then never
+		 *							released.
+		 */
+		B3D_EXPORT FrameAllocator(u32 blockSize = kDefaultBlockSize, bool requiresFrame = false);
 		B3D_EXPORT ~FrameAllocator();
 
 		/**
@@ -230,6 +240,9 @@ namespace b3d
 		 * explicitly freed (mTotalAllocatedBytes == 0).
 		 *
 		 * @note
+		 * In debug builds, asserts if the bytes directly before or after any of the deallocated allocations were overwritten.
+		 *
+		 * @note
 		 * Optionally merges multiple freed blocks into a single larger block to reduce fragmentation.
 		 *
 		 * @note	Not thread safe.
@@ -245,13 +258,6 @@ namespace b3d
 		 * @note	Only available in debug builds.
 		 */
 		B3D_EXPORT bool CheckMemory() const;
-
-		/**
-		 * Sets the frequency of automatic memory integrity checks.
-		 *
-		 * @param	frequency	Check every N allocations. Set to 0 to disable automatic checks.
-		 */
-		void SetCheckFrequency(u32 frequency) { mCheckFrequency = frequency; }
 #endif
 
 	private:
@@ -265,8 +271,8 @@ namespace b3d
 
 #if B3D_DEBUG
 		ThreadId mOwnerThread;
+		bool mRequiresFrame;
 		u32 mAllocationCount = 0;
-		u32 mCheckFrequency = 50;
 #endif
 
 		/**
@@ -308,6 +314,15 @@ namespace b3d
 		 * @return	True if guards are intact, false if corruption detected.
 		 */
 		bool ValidateAllocation(const u8* data, u32 totalSize, u32 userSize) const;
+
+		/**
+		 * Validates integrity of the allocations within a block.
+		 *
+		 * @param	block	Block to validate.
+		 * @param	start	Start of the first allocation to validate. All allocations after it are validated as well.
+		 * @return			True if the allocations are intact, false if corruption detected.
+		 */
+		bool CheckBlock(const MemoryBlock& block, const u8* start) const;
 #endif
 	};
 
@@ -417,6 +432,9 @@ namespace b3d
 	/**
 	 * Returns the current fiber's frame allocator. The main fiber uses the thread's allocator, including any
 	 * frames opened before binding the scheduler. Worker allocations and allocator references are local to the task.
+	 *
+	 * Open a frame before allocating, for example with FrameAllocatorScope. Memory is released when the frame closes, and memory
+	 * allocated without a frame is never released. This also applies to containers that use the allocator, such as FrameVector.
 	 *
 	 * @note	Thread safe.
 	 */
@@ -542,13 +560,6 @@ namespace b3d
 	 * @return	True if all allocations are intact, false if corruption detected.
 	 */
 	B3D_EXPORT bool B3DFrameCheckMemory();
-
-	/**
-	 * Sets the automatic check frequency for the global frame allocator.
-	 *
-	 * @param	frequency	Check every N allocations. 0 disables automatic checks.
-	 */
-	B3D_EXPORT void B3DFrameSetCheckFrequency(u32 frequency);
 #endif
 
 	/** Opens a frame scope on construction and closes it on destruction. See B3DMarkAllocatorFrame(). */

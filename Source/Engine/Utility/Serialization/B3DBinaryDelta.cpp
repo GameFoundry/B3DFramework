@@ -647,6 +647,8 @@ TShared<SerializedObject> GenerateObjectDelta(TOptional<Object<IsLHSIReflectable
 
 TShared<SerializedObject> IDeltaHandler::GenerateDelta(const TShared<IReflectable>& original, const TShared<IReflectable>& modified, RTTIOperationContext& context, bool replicableOnly)
 {
+	const FrameAllocatorScope frameScope;
+
 	ObjectMap objectMap;
 	return GenerateDeltaRecursive(original.get(), modified.get(), objectMap, context, replicableOnly);
 }

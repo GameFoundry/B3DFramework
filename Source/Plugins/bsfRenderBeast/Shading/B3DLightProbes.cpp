@@ -468,6 +468,7 @@ void LightProbes::UpdateProbes(FrameGraph& graph)
 		u32 Face[2];
 	};
 
+	const FrameAllocatorScope frameScope;
 	FrameUnorderedMap<std::pair<i32, i32>, Edge, pair_hash> edgeMap;
 	for(u32 i = 0; i < (u32)outerFaces.size(); i++)
 	{

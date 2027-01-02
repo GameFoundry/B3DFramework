@@ -2,8 +2,21 @@
 //*********** Licensed under the MIT license. See LICENSE.md for full terms. This notice is not to be removed. ***********//
 #include "B3DUtilityPrerequisites.h"
 #include "Allocators/B3DFrameAllocator.h"
+#include "Debug/B3DDebug.h"
+#include "Error/B3DCrashHandler.h"
+#include "Utility/B3DConfigVariable.h"
 
 using namespace b3d;
+
+#if B3D_DEBUG && B3D_BUILD_TYPE_DEVELOPMENT
+namespace b3d
+{
+	TConfigVariable<u32> gDebugFrameAllocatorCheckFrequency("debug.FrameAllocatorCheckFrequency",
+		"Every frame allocator checks all of its memory for corruption each time it makes this many allocations. Use this to find out when memory "
+		"gets corrupted, as it's otherwise only checked when it's released. Low values are slow. 0 disables these checks. Only available in "
+		"development builds with debug checks.", 0);
+} // namespace b3d
+#endif
 
 u8* FrameAllocator::MemoryBlock::Alloc(u32 allocationSize)
 {
@@ -18,12 +31,13 @@ void FrameAllocator::MemoryBlock::Clear()
 	FreePointer = 0;
 }
 
-FrameAllocator::FrameAllocator(u32 blockSize)
+FrameAllocator::FrameAllocator(u32 blockSize, bool requiresFrame)
 	: mBlockSize(blockSize), mFreeBlock(nullptr), mNextBlockIndex(0), mTotalAllocatedBytes(0), mLastFrame(nullptr)
 	, mCurrentFrameDepth(0)
 {
 #if B3D_DEBUG
 	mOwnerThread = ThreadId();
+	mRequiresFrame = requiresFrame;
 #endif
 }
 
@@ -76,6 +90,8 @@ u8* FrameAllocator::AllocateAligned(size_t allocationSize, size_t alignment)
 
 #if B3D_DEBUG
 	B3D_ASSERT(mOwnerThread == ThreadId() && "FrameAllocator accessed from different thread than owner");
+	B3D_ENSURE_ONCE_LOG(!mRequiresFrame || mCurrentFrameDepth > 0, "Allocating from a frame allocator without an open frame. The memory will never be released. Use FrameAllocatorScope to open a frame. Allocated at:\n{0}", CrashHandler::GetStackTrace());
+
 	constexpr size_t kOverhead = kDebugHeaderSize + kDebugTrailerSize;
 #else
 	constexpr size_t kOverhead = 0;
@@ -128,10 +144,13 @@ u8* FrameAllocator::AllocateAligned(size_t allocationSize, size_t alignment)
 	// Write post-guard after user data
 	std::memcpy(userData + allocationSize, &kGuardPattern, kGuardSize);
 
-	// Periodic integrity check
+#if B3D_BUILD_TYPE_DEVELOPMENT
 	mAllocationCount++;
-	if(mCheckFrequency > 0 && (mAllocationCount % mCheckFrequency) == 0)
-		CheckMemory();
+
+	const u32 checkFrequency = gDebugFrameAllocatorCheckFrequency;
+	if(checkFrequency > 0 && (mAllocationCount % checkFrequency) == 0)
+		B3D_ASSERT(CheckMemory() && "Memory corruption detected: guard bytes overwritten");
+#endif
 
 	// Return pointer past both alignment offset and debug header
 	return userData;
@@ -185,13 +204,13 @@ void FrameAllocator::MarkFrame()
 	B3D_ASSERT(mOwnerThread == ThreadId() && "FrameAllocator accessed from different thread than owner");
 #endif
 
+	// The marker itself belongs to the new frame
+	mCurrentFrameDepth++;
+
 	// Store the previous marker without padding so Clear() rewinds to the exact byte where the frame began.
 	u8* framePointer = Allocate(sizeof(mLastFrame));
 	std::memcpy(framePointer, &mLastFrame, sizeof(mLastFrame));
 	mLastFrame = framePointer;
-
-	// Increment frame depth to track nesting level
-	mCurrentFrameDepth++;
 }
 
 void FrameAllocator::Clear()
@@ -211,9 +230,6 @@ void FrameAllocator::Clear()
 
 		B3D_ASSERT(mBlocks.size() > 0 && mNextBlockIndex > 0);
 
-		// Decrement frame depth since we're exiting a frame scope. Need to do this before the Free call below.
-		mCurrentFrameDepth--;
-
 		// Save the frame pointer and follow linked list BEFORE calling Free,
 		// because Free fills memory with 0xDD pattern in debug builds
 		u8* framePointer = (u8*)mLastFrame;
@@ -222,6 +238,9 @@ void FrameAllocator::Clear()
 
 		// Free the frame marker allocation (this will fill memory with freed pattern)
 		Free((u8*)mLastFrame);
+
+		// The marker belongs to the frame being closed, and Free() asserts that the depth matches, so leave the frame only after freeing it
+		mCurrentFrameDepth--;
 
 		// Update to previous frame marker
 		mLastFrame = previousFrame;
@@ -246,6 +265,8 @@ void FrameAllocator::Clear()
 			if(framePointer >= currentBlock->Data && framePointer < blockEnd)
 			{
 				// Found the block containing the frame marker
+				B3D_ASSERT(CheckBlock(*currentBlock, framePointer) && "Memory corruption detected on Clear(): guard bytes overwritten");
+
 				// Calculate how much memory to free from this block
 				u8* dataEnd = currentBlock->Data + currentBlock->FreePointer;
 				u32 sizeInBlock = (u32)(dataEnd - framePointer);
@@ -268,6 +289,8 @@ void FrameAllocator::Clear()
 			else
 			{
 				// Frame marker is not in this block - this entire block was allocated after the marker
+				B3D_ASSERT(CheckBlock(*currentBlock, currentBlock->Data) && "Memory corruption detected on Clear(): guard bytes overwritten");
+
 				// Mark it as completely freed
 				currentBlock->FreePointer = 0;
 				mNextBlockIndex = (u32)blockIndex;
@@ -318,6 +341,8 @@ void FrameAllocator::Clear()
 				"Not all frame allocated bytes were properly released. "
 				"This indicates a memory leak - memory was allocated but not freed before Clear().");
 		}
+
+		B3D_ASSERT(CheckMemory() && "Memory corruption detected on Clear(): guard bytes overwritten");
 #endif
 
 		// Merge all blocks into one large block to reduce fragmentation
@@ -420,33 +445,41 @@ bool FrameAllocator::CheckMemory() const
 	for(u32 blockIndex = 0; blockIndex < mNextBlockIndex; ++blockIndex)
 	{
 		const MemoryBlock& block = *mBlocks[blockIndex];
-		const u8* current = block.Data;
-		const u8* const end = block.Data + block.FreePointer;
-		while(current < end)
-		{
-			// Aligned allocations keep their header next to the user data. Their total size includes the leading padding.
-			const u8* header = current;
-			while(header < end && *header == 0)
-				header++;
+		if(!CheckBlock(block, block.Data))
+			return false;
+	}
 
-			constexpr u32 kOverhead = kDebugHeaderSize + kDebugTrailerSize;
-			if(end - header < kOverhead)
-				return false;
+	return true;
+}
 
-			u32 totalSize;
-			u32 frameDepth;
-			u32 userSize;
-			ReadDebugHeader(header, totalSize, frameDepth, userSize);
+bool FrameAllocator::CheckBlock(const MemoryBlock& block, const u8* start) const
+{
+	const u8* current = start;
+	const u8* const end = block.Data + block.FreePointer;
+	while(current < end)
+	{
+		// Aligned allocations keep their header next to the user data. Their total size includes the leading padding.
+		const u8* header = current;
+		while(header < end && *header == 0)
+			header++;
 
-			// A damaged size must never stall the walk or let it read outside the block.
-			if(userSize > end - header - kOverhead || totalSize != (header - current) + kOverhead + userSize)
-				return false;
+		constexpr u32 kOverhead = kDebugHeaderSize + kDebugTrailerSize;
+		if(end - header < kOverhead)
+			return false;
 
-			if(!ValidateAllocation(header, totalSize, userSize))
-				return false;
+		u32 totalSize;
+		u32 frameDepth;
+		u32 userSize;
+		ReadDebugHeader(header, totalSize, frameDepth, userSize);
 
-			current += totalSize;
-		}
+		// A damaged size must never stall the walk or let it read outside the block.
+		if(userSize > end - header - kOverhead || totalSize != (header - current) + kOverhead + userSize)
+			return false;
+
+		if(!ValidateAllocation(header, totalSize, userSize))
+			return false;
+
+		current += totalSize;
 	}
 
 	return true;
@@ -463,7 +496,7 @@ B3D_EXPORT FrameAllocator& GetFrameAllocator()
 	{
 		constexpr u32 kFiberBlockSize = 4 * 1024;
 		if(!*gFiberFrameAllocator)
-			*gFiberFrameAllocator = B3DMakeUnique<FrameAllocator>(kFiberBlockSize);
+			*gFiberFrameAllocator = B3DMakeUnique<FrameAllocator>(kFiberBlockSize, true);
 
 		return **gFiberFrameAllocator;
 	}
@@ -472,7 +505,7 @@ B3D_EXPORT FrameAllocator& GetFrameAllocator()
 		// Keep the thread allocator available through thread-local destruction.
 		static B3D_THREADLOCAL FrameAllocator* threadFrameAllocator = nullptr;
 		if(!threadFrameAllocator)
-			threadFrameAllocator = B3DNew<FrameAllocator>();
+			threadFrameAllocator = B3DNew<FrameAllocator>(FrameAllocator::kDefaultBlockSize, true);
 
 		return *threadFrameAllocator;
 	}
@@ -512,11 +545,6 @@ B3D_EXPORT void B3DClearAllocatorFrame()
 B3D_EXPORT bool B3DFrameCheckMemory()
 {
 	return GetFrameAllocator().CheckMemory();
-}
-
-B3D_EXPORT void B3DFrameSetCheckFrequency(u32 frequency)
-{
-	GetFrameAllocator().SetCheckFrequency(frequency);
 }
 #endif
 } // namespace b3d

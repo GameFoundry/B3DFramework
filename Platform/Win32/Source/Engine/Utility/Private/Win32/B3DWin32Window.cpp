@@ -508,6 +508,7 @@ void Win32Window::EnableAllWindowsInternal()
 
 void Win32Window::RestoreModalWindowsInternal()
 {
+	const FrameAllocatorScope frameScope;
 	FrameVector<HWND> windowsToDisable;
 	HWND bringToFrontHwnd = 0;
 

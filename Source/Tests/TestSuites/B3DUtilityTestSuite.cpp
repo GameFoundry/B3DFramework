@@ -28,6 +28,7 @@
 #include "Utility/B3DBitstream.h"
 #include "Utility/B3DBufferedBitstream.h"
 #include "Utility/B3DQueue.h"
+#include "Utility/B3DConfigVariable.h"
 #include "Threading/B3DThread.h"
 #include "Threading/B3DThreadEventQueue.h"
 #include "Threading/B3DSingleConsumerQueue.h"
@@ -323,9 +324,18 @@ UtilityTestSuite::UtilityTestSuite()
 void UtilityTestSuite::TestAlignedFrameAllocations()
 {
 	// Exercise alignment within a block and on a new block, including the 256-byte alignment used by ray tracing scratch data.
+	FrameAllocatorScope frameScope;
 	FrameAllocator allocator(1024);
-#if B3D_DEBUG
-	allocator.SetCheckFrequency(1);
+#if B3D_DEBUG && B3D_BUILD_TYPE_DEVELOPMENT
+	// Check all memory on every allocation
+	ConfigVariable* const checkFrequencyVariable = GetConfigVariableManager().FindVariable("debug.FrameAllocatorCheckFrequency");
+	B3D_TEST_ASSERT(checkFrequencyVariable != nullptr && std::strcmp(checkFrequencyVariable->GetTypeName(), "u32") == 0)
+	if(checkFrequencyVariable == nullptr)
+		return;
+
+	TConfigVariable<u32>& checkFrequency = *static_cast<TConfigVariable<u32>*>(checkFrequencyVariable);
+	const u32 previousCheckFrequency = checkFrequency;
+	checkFrequency.Set(1);
 #endif
 
 	// Reject oversized requests before allocating a block or advancing the current allocation offset.
@@ -369,6 +379,13 @@ void UtilityTestSuite::TestAlignedFrameAllocations()
 
 #if B3D_DEBUG
 	B3D_TEST_ASSERT(allocator.CheckMemory())
+
+	// A write past the end of an allocation must be detected
+	const u8 original = large[2048];
+	large[2048] = (u8)~original;
+	B3D_TEST_ASSERT(!allocator.CheckMemory())
+	large[2048] = original;
+	B3D_TEST_ASSERT(allocator.CheckMemory())
 #endif
 
 	allocator.Free(large);
@@ -376,6 +393,10 @@ void UtilityTestSuite::TestAlignedFrameAllocations()
 	allocator.Free((u8*)value);
 	allocator.Free(prefix);
 	allocator.Clear();
+
+#if B3D_DEBUG && B3D_BUILD_TYPE_DEVELOPMENT
+	checkFrequency.Set(previousCheckFrequency);
+#endif
 }
 
 void UtilityTestSuite::TestFiberFrameAllocator()
